@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -13,10 +18,12 @@ import org.junit.jupiter.api.Test;
 
 import com.jamdeck.core.model.MusicalMode;
 import com.jamdeck.core.model.PitchClass;
+import com.javabot.jamhunter.theory.Fretboard;
 import com.studio.app.chords.ChordVoicingService.ChordIdentity;
 import com.studio.app.chords.EmbellishmentHint.Kind;
 import com.studio.events.ActiveChord;
 import com.studio.events.ChordQualityKind;
+import com.studio.harmonic.realloops.RealLoopChordParser;
 
 class VoicingEmbellishmentSolverTest {
 
@@ -47,7 +54,7 @@ class VoicingEmbellishmentSolverTest {
         // #2 is D: 5->7 (A, 4th)
         assertTrue(emHints.stream().anyMatch(h -> h.string() == 4 && h.fret() == 7 && h.kind() == Kind.HAMMER_ON));
 
-        // A7 Upper Triad x-7-5-6-x-x in E Dorian -> G: 6->7 (D, sus4) + A: 7->9 (F#, 6)
+        // A7 Upper Triad x-7-5-6-x-x in E Dorian -> non-avoid hints (6=F#, R=A, b3->3) outrank avoid sus4 flick (D)
         ActiveChord a7 = ActiveChord.of(9, "A7", ChordQualityKind.DOM7, "7", null, 1, 1, 0, 4);
         ChordIdentity a7Id = ChordVoicingService.resolveIdentity(a7);
         VoicingOption a7Upper = svc.optionsForChord(a7Id, false).stream()
@@ -56,7 +63,9 @@ class VoicingEmbellishmentSolverTest {
                 .orElseThrow();
         List<EmbellishmentHint> a7Hints = VoicingEmbellishmentSolver.solve(a7Upper, a7Id, eDorian, 3);
         assertFalse(a7Hints.isEmpty());
-        assertTrue(a7Hints.stream().anyMatch(h -> h.string() == 3 && h.fret() == 7 && h.intervalLabel().equals("4")));
+        assertTrue(a7Hints.stream().anyMatch(h -> h.string() == 5 && h.fret() == 9 && h.intervalLabel().equals("6")));
+        assertFalse(a7Hints.stream().anyMatch(h -> h.string() == 3 && h.fret() == 7 && h.intervalLabel().equals("4")),
+                "4th over A7's major 3rd must never be labeled as a plain '4' destination");
     }
 
     @Test
@@ -95,7 +104,8 @@ class VoicingEmbellishmentSolverTest {
         assertTrue(aHints.stream().anyMatch(h -> h.string() == 4 && h.fret() == 4 && h.intervalLabel().equals("6")),
                 "Diatonic E->F# (6th) on A triad must pass");
 
-        // E triad (IV in B Mixolydian) x-x-x-4-5-4 -> e: 4->5 (A = Mixolydian ★ Money Note!)
+        // E triad (IV in B Mixolydian) x-x-x-4-5-4 -> A (e:4->5) is an avoid 4th over E's major 3rd G# and MUST NOT be starred;
+        // clean in-window tensions (7=D#, 2=F#) take the top two slots instead!
         ActiveChord eMaj = ActiveChord.of(4, "E", ChordQualityKind.MAJOR, "", null, 9, 2, 0, 4);
         ChordIdentity eId = ChordVoicingService.resolveIdentity(eMaj);
         VoicingOption eTriad = svc.optionsForChord(eId, false).stream()
@@ -103,8 +113,26 @@ class VoicingEmbellishmentSolverTest {
                 .findFirst()
                 .orElseThrow();
         List<EmbellishmentHint> eHints = VoicingEmbellishmentSolver.solve(eTriad, eId, bMixo, 2);
-        assertTrue(eHints.stream().anyMatch(h -> h.string() == 1 && h.fret() == 5 && h.moneyNote()),
-                "E triad e:4->5 hits A (B Mixolydian ★ Money Note)");
+        assertFalse(eHints.stream().anyMatch(h -> h.string() == 1 && h.fret() == 5),
+                "Avoid 4th A over E major triad must be cut behind non-avoid hints and never starred");
+
+        // A triad (IV in E Mixolydian, Q4.1 Meditation example) x-x-x-9-10-9 -> leads with 6=F# and 9=B;
+        // D (e:9->10) is an unstarred sus4 flick only when a 3rd slot is available, never starred!
+        HarmonicKeyContext eMixo = HarmonicKeyContext.parse("E", "Mixolydian", null);
+        VoicingOption aHighTriad = svc.optionsForChord(aId, false).stream()
+                .filter(o -> o.fretSignature().equals("x-x-x-9-10-9"))
+                .findFirst()
+                .orElseThrow();
+        List<EmbellishmentHint> aTop2 = VoicingEmbellishmentSolver.solve(aHighTriad, aId, eMixo, 2);
+        assertEquals(2, aTop2.size());
+        assertTrue(aTop2.stream().anyMatch(h -> h.intervalLabel().equals("6") && h.noteName().equals("F#")));
+        assertTrue(aTop2.stream().anyMatch(h -> h.intervalLabel().equals("9") && h.noteName().equals("B")));
+        List<EmbellishmentHint> aTop3 = VoicingEmbellishmentSolver.solve(aHighTriad, aId, eMixo, 3);
+        assertEquals(3, aTop3.size());
+        EmbellishmentHint thirdSlot = aTop3.get(2);
+        assertEquals("sus4", thirdSlot.intervalLabel());
+        assertEquals("D", thirdSlot.noteName());
+        assertFalse(thirdSlot.moneyNote(), "Avoid sus4 flick D over A in E Mixolydian must never be starred");
     }
 
     @Test
@@ -161,6 +189,133 @@ class VoicingEmbellishmentSolverTest {
             for (EmbellishmentHint h : hints) {
                 assertTrue(strings.add(h.string()), "Max 1 embellishment per string");
             }
+        }
+    }
+
+    /** Test 9 (Q4.1 W1, W2, W4 + distinct pitch classes): property test over all 278 corpus chord-in-key pairs + probes. */
+    @Test
+    void corpusChordInKeyPropertyTestRejectsWrongThirdsSeventhsAvoidStarsAndDuplicatePitchClasses() throws Exception {
+        List<String[]> pairs = new ArrayList<>();
+        try (InputStream in = getClass().getResourceAsStream("/corpus_chord_key_pairs.csv")) {
+            assertTrue(in != null, "Missing corpus_chord_key_pairs.csv test resource");
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line = br.readLine(); // header
+                while ((line = br.readLine()) != null) {
+                    if (line.isBlank()) {
+                        continue;
+                    }
+                    String[] cols = line.split(",", -1);
+                    pairs.add(cols);
+                }
+            }
+        }
+        assertTrue(pairs.size() >= 250, "Expected full corpus chord-in-key fixture");
+        // Add review probe pairs (W1, W2)
+        pairs.add(new String[] { "Em7", "E", "Ionian" });
+        pairs.add(new String[] { "A7", "E", "Blues" });
+        pairs.add(new String[] { "Em", "E", "Mixolydian" });
+
+        try (ChordVoicingService svc = new ChordVoicingService()) {
+            for (String[] row : pairs) {
+                String symbol = row[0];
+                String key = row[1];
+                String mode = row[2];
+                HarmonicKeyContext ctx = HarmonicKeyContext.parse(key, mode, null);
+                ActiveChord chord = RealLoopChordParser.parseChord(symbol, ctx.moneyNoteSemitone(), 0, 0, 4);
+                ChordIdentity id = ChordVoicingService.resolveIdentity(chord);
+                List<Integer> chordIntervals = id.qualityKind().intervals();
+                int third = chordIntervals.contains(4) ? 4 : (chordIntervals.contains(3) ? 3 : -1);
+                int seventh = chordIntervals.contains(10) ? 10 : (chordIntervals.contains(11) ? 11 : -1);
+
+                for (VoicingOption opt : svc.allSolvedOptions(id)) {
+                    List<EmbellishmentHint> hints = VoicingEmbellishmentSolver.solve(opt, id, ctx, 2);
+                    Set<Integer> pitchClasses = new HashSet<>();
+                    for (EmbellishmentHint h : hints) {
+                        int pc = Fretboard.pitchClassAt(h.string(), h.fret());
+                        int rel = Math.floorMod(pc - id.rootSemitone(), 12);
+                        String diag = symbol + " in " + key + " " + mode + " (" + opt.fretSignature() + ") -> " + h.compactCue();
+
+                        assertTrue(pitchClasses.add(pc), "Duplicate pitch class across display slots: " + diag);
+
+                        if (third == 4 && h.kind() != Kind.BLUES_GRACE) {
+                            assertFalse(rel == 3, "Minor 3rd offered on major-3rd chord: " + diag);
+                        }
+                        if (third == 3) {
+                            assertFalse(rel == 4, "Major 3rd offered on minor-3rd chord: " + diag);
+                        }
+                        if (seventh == 10) {
+                            assertFalse(rel == 11, "Major 7th offered on b7 chord: " + diag);
+                        }
+                        if (seventh == 11) {
+                            assertFalse(rel == 10, "Minor 7th offered on maj7 chord: " + diag);
+                        }
+                        if (third >= 0 && rel == Math.floorMod(third + 1, 12) && !chordIntervals.contains(rel)) {
+                            assertFalse(h.moneyNote(), "Starred avoid note a half-step above chord third: " + diag);
+                            if (third == 4 && rel == 5) {
+                                assertEquals("sus4", h.intervalLabel(),
+                                        "Avoid 4th over major 3rd must be labeled sus4: " + diag);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Test 10 (Q4.1 W3): Am with no key context resolves sus2 and sus4 to C, never C#. */
+    @Test
+    void amWithNoKeyContextResolvesSusShapesToCNotCSharp() {
+        try (ChordVoicingService svc = new ChordVoicingService()) {
+            ActiveChord am = RealLoopChordParser.parseChord("Am", null, 0, 0, 4);
+            ChordIdentity amId = ChordVoicingService.resolveIdentity(am);
+            List<VoicingOption> susOptions = svc.allSolvedOptions(amId).stream()
+                    .filter(o -> o.category() == VoicingOption.Category.SUS_TRIAD)
+                    .toList();
+            assertFalse(susOptions.isEmpty());
+
+            boolean sawCResolution = false;
+            for (VoicingOption opt : susOptions) {
+                List<EmbellishmentHint> hints = VoicingEmbellishmentSolver.solve(opt, amId, HarmonicKeyContext.NONE, 3);
+                for (EmbellishmentHint h : hints) {
+                    int pc = Fretboard.pitchClassAt(h.string(), h.fret());
+                    int rel = Math.floorMod(pc - amId.rootSemitone(), 12);
+                    assertFalse(rel == 4, "Am with no key must never resolve to C# (" + opt.fretSignature() + "): " + h);
+                    if (rel == 3) {
+                        sawCResolution = true;
+                    }
+                }
+            }
+            assertTrue(sawCResolution, "Am sus voicings with no key should resolve to b3 (C)");
+        }
+    }
+
+    /** Test 11 (Q4.1 W2, S1): E7 in A Aeolian resolves sus shapes to G# (not G). */
+    @Test
+    void e7InAAeolianResolvesSusShapesToGSharp() {
+        try (ChordVoicingService svc = new ChordVoicingService()) {
+            HarmonicKeyContext aAeolian = HarmonicKeyContext.parse("A", "Aeolian", null);
+            ActiveChord e7 = RealLoopChordParser.parseChord("E7", aAeolian.moneyNoteSemitone(), 0, 0, 4);
+            ChordIdentity e7Id = ChordVoicingService.resolveIdentity(e7);
+            List<VoicingOption> susOptions = svc.allSolvedOptions(e7Id).stream()
+                    .filter(o -> o.category() == VoicingOption.Category.SUS_TRIAD)
+                    .toList();
+            assertFalse(susOptions.isEmpty());
+
+            boolean sawGSharp = false;
+            for (VoicingOption opt : susOptions) {
+                List<EmbellishmentHint> hints = VoicingEmbellishmentSolver.solve(opt, e7Id, aAeolian, 3);
+                for (EmbellishmentHint h : hints) {
+                    int pc = Fretboard.pitchClassAt(h.string(), h.fret());
+                    int rel = Math.floorMod(pc - e7Id.rootSemitone(), 12);
+                    if (h.kind() != Kind.BLUES_GRACE) {
+                        assertFalse(rel == 3, "E7 in A Aeolian must not resolve sus to G natural: " + h);
+                    }
+                    if (rel == 4) {
+                        sawGSharp = true;
+                    }
+                }
+            }
+            assertTrue(sawGSharp, "E7 in A Aeolian must resolve sus shapes to its own major 3rd G#");
         }
     }
 }

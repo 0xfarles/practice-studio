@@ -2,41 +2,49 @@ package com.studio.app.chords;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-import com.jamdeck.core.model.PitchClass;
 import com.javabot.jamhunter.theory.Fretboard;
 import com.javabot.jamhunter.theory.Voicing;
 import com.studio.app.chords.ChordVoicingService.ChordIdentity;
 import com.studio.app.chords.EmbellishmentHint.Kind;
 import com.studio.events.ActiveChord;
 import com.studio.events.ChordQualityKind;
+import com.studio.harmonic.HarmonicNoteClassifier;
+import com.studio.harmonic.HarmonicNoteClassifier.NoteClass;
 
 /**
  * Deterministic 4-layer solver producing playable 1–2 fret hammer-on, pull-off,
  * and contextual blues grace-note embellishment targets anchored directly to the
  * sounding strings of any {@link VoicingOption}:
  * <ol>
- *   <li><b>Guitar-Native Anchors:</b> {@code 3↔4}, {@code b3↔4}, {@code 5↔6}, {@code R↔9},
+ *   <li><b>Guitar-Native Anchors:</b> {@code 3↔sus4}, {@code b3↔4}, {@code 5↔6}, {@code R↔9},
  *       {@code R→b7/7}, shell/upper-triad inner-voice {@code b7→6}/{@code 7→6},
  *       sus resolutions, and contextual {@code b3→3} blues grace-note hammers.</li>
  *   <li><b>Biomechanics &amp; Box Window:</b> {@code span <= 4}, pull-off anchor guard,
  *       no unison collisions, and strict containment inside the box's 5-fret window.</li>
- *   <li><b>Live Key/Mode Diatonic Filter:</b> Prevents out-of-mode clashes (e.g., rejects
- *       {@code D} natural over {@code A} in {@code B Mixolydian}) and tags {@code ★ Money Note} hits.</li>
- *   <li><b>Anti-Clutter Ranking:</b> Max 1 fill per string and max {@code N} per box
- *       (2 on conveyor/strip, 3 in popup), preferring Money Notes &amp; melodic top strings.</li>
+ *   <li><b>Chord-First, Key-Second Classification ({@link HarmonicNoteClassifier}):</b>
+ *       Allows the chord's own tones even when borrowed, rejects contradicting thirds/sevenths,
+ *       demotes avoid flicks (such as the 4th over a major 3rd) to unstarred {@code sus4},
+ *       and tags {@code ★ Money Note} hits only on chord tones and tensions.</li>
+ *   <li><b>Anti-Clutter Ranking:</b> Max 1 fill per string, distinct pitch classes across
+ *       display slots, non-avoid hints always ahead of avoid flicks, and max {@code N} per box.</li>
  * </ol>
  */
 public final class VoicingEmbellishmentSolver {
 
     private static final int MAX_EMBELLISH_FRET = 17;
+    private static final int AVOID_FLICK_BASE_PRIORITY = 60;
     // Standard tuning open MIDI pitches indexed by guitarist string 1..6 (6 = Low E2 .. 1 = High E4)
     private static final int[] OPEN_MIDI = { 0, 64, 59, 55, 50, 45, 40 };
+
+    private record RankedCandidate(EmbellishmentHint hint, NoteClass noteClass, int pitchClass) {
+        boolean isAvoidFlick() {
+            return noteClass == NoteClass.AVOID_FLICK;
+        }
+    }
 
     private VoicingEmbellishmentSolver() {
     }
@@ -79,8 +87,9 @@ public final class VoicingEmbellishmentSolver {
                         && ctx.tonic() != null
                         && ctx.tonic().semitone() == chord.rootSemitone());
         int bluesGraceBase = ctx.isPureBlues() ? 94 : 68;
+        int chordThird = HarmonicNoteClassifier.thirdInterval(chord.qualityKind());
 
-        Map<Integer, EmbellishmentHint> bestByString = new HashMap<>();
+        List<RankedCandidate> candidates = new ArrayList<>();
 
         for (int s = 1; s <= maxAllowedString; s++) {
             int baseFret = option.fretOn(s);
@@ -92,36 +101,36 @@ public final class VoicingEmbellishmentSolver {
 
             switch (semi) {
                 case 4 -> { // Major 3rd
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 1,
-                            Kind.HAMMER_ON, "4", 90, startFret, windowEnd, soundingCount, existingMidis, true);
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 2,
-                            Kind.PULL_OFF, "2", 68, startFret, windowEnd, soundingCount, existingMidis, true);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 1,
+                            Kind.HAMMER_ON, "4", 90, startFret, windowEnd, soundingCount, existingMidis);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 2,
+                            Kind.PULL_OFF, "2", 68, startFret, windowEnd, soundingCount, existingMidis);
                     if (allowBluesGrace) {
-                        tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 1,
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 1,
                                 Kind.BLUES_GRACE, "b3→3", bluesGraceBase, startFret, windowEnd,
-                                soundingCount, existingMidis, false);
+                                soundingCount, existingMidis);
                     }
                 }
                 case 3 -> { // Minor 3rd
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 2,
-                            Kind.HAMMER_ON, "4", 88, startFret, windowEnd, soundingCount, existingMidis, true);
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 1,
-                            Kind.PULL_OFF, "2", 70, startFret, windowEnd, soundingCount, existingMidis, true);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 2,
+                            Kind.HAMMER_ON, "4", 88, startFret, windowEnd, soundingCount, existingMidis);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 1,
+                            Kind.PULL_OFF, "2", 70, startFret, windowEnd, soundingCount, existingMidis);
                 }
                 case 7 -> { // Perfect 5th -> iconic Hendrix / Dorian 6th
                     boolean safeFallback = chord.qualityKind() != ChordQualityKind.MINOR
                             && chord.qualityKind() != ChordQualityKind.MIN7
                             && chord.qualityKind() != ChordQualityKind.MIN9
                             && chord.qualityKind() != ChordQualityKind.MIN11;
-                    // In unknown key, avoid assuming Dorian natural 6 on plain minor; when key+mode IS known, diatonic filter decides!
+                    // In unknown key, avoid assuming Dorian natural 6 on plain minor; when key+mode IS known, classifier decides!
                     if (ctx.hasKeyAndMode() || safeFallback) {
-                        tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 2,
-                                Kind.HAMMER_ON, "6", 92, startFret, windowEnd, soundingCount, existingMidis, true);
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 2,
+                                Kind.HAMMER_ON, "6", 92, startFret, windowEnd, soundingCount, existingMidis);
                     }
                 }
                 case 0 -> { // Root
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 2,
-                            Kind.HAMMER_ON, "9", 84, startFret, windowEnd, soundingCount, existingMidis, true);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 2,
+                            Kind.HAMMER_ON, "9", 84, startFret, windowEnd, soundingCount, existingMidis);
                     boolean b7Intrinsic = chord.qualityKind() == ChordQualityKind.MINOR
                             || chord.qualityKind() == ChordQualityKind.MIN7
                             || chord.qualityKind() == ChordQualityKind.MIN9
@@ -129,43 +138,51 @@ public final class VoicingEmbellishmentSolver {
                             || chord.qualityKind() == ChordQualityKind.DOM9
                             || chord.qualityKind() == ChordQualityKind.SUS7;
                     if (ctx.hasKeyAndMode() || b7Intrinsic) {
-                        tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 2,
-                                Kind.PULL_OFF, "b7", 78, startFret, windowEnd, soundingCount, existingMidis, true);
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 2,
+                                Kind.PULL_OFF, "b7", 78, startFret, windowEnd, soundingCount, existingMidis);
                     }
                     boolean maj7Intrinsic = chord.qualityKind() == ChordQualityKind.MAJ7
                             || chord.qualityKind() == ChordQualityKind.MAJ9;
                     if (ctx.hasKeyAndMode() || maj7Intrinsic) {
-                        tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 1,
-                                Kind.PULL_OFF, "7", 72, startFret, windowEnd, soundingCount, existingMidis, true);
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 1,
+                                Kind.PULL_OFF, "7", 72, startFret, windowEnd, soundingCount, existingMidis);
                     }
                 }
                 case 10 -> { // Minor 7th (Shells / Upper Triads) -> iconic Em7↔Em6 / A7↔A13
                     if (ctx.hasKeyAndMode() || chord.qualityKind() == ChordQualityKind.DOM7) {
-                        tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 1,
-                                Kind.PULL_OFF, "6", 86, startFret, windowEnd, soundingCount, existingMidis, true);
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 1,
+                                Kind.PULL_OFF, "6", 86, startFret, windowEnd, soundingCount, existingMidis);
                     }
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 2,
-                            Kind.HAMMER_ON, "R", 76, startFret, windowEnd, soundingCount, existingMidis, true);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 2,
+                            Kind.HAMMER_ON, "R", 76, startFret, windowEnd, soundingCount, existingMidis);
                 }
                 case 11 -> { // Major 7th (Shells / Upper Triads) -> Emaj7↔E6 / maj7→R
                     if (ctx.hasKeyAndMode() || chord.qualityKind() == ChordQualityKind.MAJ7) {
-                        tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 2,
-                                Kind.PULL_OFF, "6", 80, startFret, windowEnd, soundingCount, existingMidis, true);
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 2,
+                                Kind.PULL_OFF, "6", 80, startFret, windowEnd, soundingCount, existingMidis);
                     }
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 1,
-                            Kind.HAMMER_ON, "R", 74, startFret, windowEnd, soundingCount, existingMidis, true);
+                    tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 1,
+                            Kind.HAMMER_ON, "R", 74, startFret, windowEnd, soundingCount, existingMidis);
                 }
-                case 5 -> { // Sus4 -> resolution pull-off into 3rd
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 1,
-                            Kind.PULL_OFF, "3", 85, startFret, windowEnd, soundingCount, existingMidis, true);
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret - 2,
-                            Kind.PULL_OFF, "b3", 82, startFret, windowEnd, soundingCount, existingMidis, true);
+                case 5 -> { // Sus4 -> resolution pull-off into chord's third (or key-filtered third on true sus)
+                    if (chordThird == 4 || chordThird < 0) {
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 1,
+                                Kind.PULL_OFF, "3", 85, startFret, windowEnd, soundingCount, existingMidis);
+                    }
+                    if (chordThird == 3 || chordThird < 0) {
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret - 2,
+                                Kind.PULL_OFF, "b3", 82, startFret, windowEnd, soundingCount, existingMidis);
+                    }
                 }
-                case 2 -> { // Sus2 -> resolution hammer-on into 3rd
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 2,
-                            Kind.HAMMER_ON, "3", 85, startFret, windowEnd, soundingCount, existingMidis, true);
-                    tryOffer(bestByString, option, chord, ctx, s, baseFret, baseFret + 1,
-                            Kind.HAMMER_ON, "b3", 82, startFret, windowEnd, soundingCount, existingMidis, true);
+                case 2 -> { // Sus2 -> resolution hammer-on into chord's third (or key-filtered third on true sus)
+                    if (chordThird == 4 || chordThird < 0) {
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 2,
+                                Kind.HAMMER_ON, "3", 85, startFret, windowEnd, soundingCount, existingMidis);
+                    }
+                    if (chordThird == 3 || chordThird < 0) {
+                        tryOffer(candidates, option, chord, ctx, s, baseFret, baseFret + 1,
+                                Kind.HAMMER_ON, "b3", 82, startFret, windowEnd, soundingCount, existingMidis);
+                    }
                 }
                 default -> {
                     // Diminished / augmented / altered extensions skip auto-fills to stay clean
@@ -173,22 +190,35 @@ public final class VoicingEmbellishmentSolver {
             }
         }
 
-        if (bestByString.isEmpty()) {
+        if (candidates.isEmpty()) {
             return List.of();
         }
-        List<EmbellishmentHint> ranked = new ArrayList<>(bestByString.values());
-        ranked.sort(Comparator
-                .comparingInt(EmbellishmentHint::priority).reversed()
-                .thenComparingInt(EmbellishmentHint::string)
-                .thenComparingInt(EmbellishmentHint::fret));
-        if (ranked.size() > effectiveCap) {
-            return List.copyOf(ranked.subList(0, effectiveCap));
+        candidates.sort(Comparator
+                .comparing(RankedCandidate::isAvoidFlick)
+                .thenComparing(Comparator.comparingInt((RankedCandidate c) -> c.hint().priority()).reversed())
+                .thenComparingInt(c -> c.hint().string())
+                .thenComparingInt(c -> c.hint().fret()));
+
+        // Enforce max 1 hint per string AND distinct pitch classes across display slots
+        List<EmbellishmentHint> selected = new ArrayList<>(Math.min(effectiveCap, candidates.size()));
+        Set<Integer> usedStrings = new HashSet<>();
+        Set<Integer> usedPitchClasses = new HashSet<>();
+        for (RankedCandidate cand : candidates) {
+            if (selected.size() >= effectiveCap) {
+                break;
+            }
+            if (usedStrings.contains(cand.hint().string()) || usedPitchClasses.contains(cand.pitchClass())) {
+                continue;
+            }
+            usedStrings.add(cand.hint().string());
+            usedPitchClasses.add(cand.pitchClass());
+            selected.add(cand.hint());
         }
-        return List.copyOf(ranked);
+        return List.copyOf(selected);
     }
 
     private static void tryOffer(
-            Map<Integer, EmbellishmentHint> bestByString,
+            List<RankedCandidate> candidates,
             VoicingOption option,
             ChordIdentity chord,
             HarmonicKeyContext ctx,
@@ -201,8 +231,7 @@ public final class VoicingEmbellishmentSolver {
             int startFret,
             int windowEnd,
             int soundingCount,
-            Set<Integer> existingMidis,
-            boolean enforceDiatonic
+            Set<Integer> existingMidis
     ) {
         if (candFret < 0 || candFret > MAX_EMBELLISH_FRET || candFret == baseFret) {
             return;
@@ -258,34 +287,42 @@ public final class VoicingEmbellishmentSolver {
             }
         }
 
-        // Layer 3: Diatonic Key/Mode filtering & ★ Money Note tagging
+        // Layer 3: Chord-first, key-second harmonic classification & ★ Money Note eligibility
         int candPc = Fretboard.pitchClassAt(string, candFret);
-        if (enforceDiatonic && ctx.hasKeyAndMode()) {
-            if (!ctx.mode().containsPitch(ctx.tonic(), PitchClass.fromSemitone(candPc))) {
-                return;
-            }
+        NoteClass noteClass = HarmonicNoteClassifier.classify(
+                candPc,
+                chord.rootSemitone(),
+                chord.qualityKind(),
+                ctx.tonic(),
+                ctx.mode(),
+                kind == Kind.BLUES_GRACE);
+        if (noteClass == NoteClass.REJECT) {
+            return;
         }
-        boolean money = (kind != Kind.BLUES_GRACE) && ctx.isMoneyNote(candPc);
+
+        boolean avoidFlick = noteClass == NoteClass.AVOID_FLICK;
+        boolean money = (kind != Kind.BLUES_GRACE)
+                && HarmonicNoteClassifier.allowsMoneyStar(noteClass)
+                && ctx.isMoneyNote(candPc);
+        int effectiveBase = avoidFlick ? AVOID_FLICK_BASE_PRIORITY : basePriority;
+        String effectiveLabel = (avoidFlick && "4".equals(intervalLabel)) ? "sus4" : intervalLabel;
 
         // Layer 4: Priority score (Money Note > higher melodic strings > hammer-on > base idiom)
         int melodicBonus = (6 - string) * 4;
         int moneyBonus = money ? 45 : 0;
         int hammerBonus = kind == Kind.HAMMER_ON ? 6 : 0;
-        int priority = basePriority + moneyBonus + melodicBonus + hammerBonus;
+        int priority = effectiveBase + moneyBonus + melodicBonus + hammerBonus;
 
         EmbellishmentHint cand = new EmbellishmentHint(
                 string,
                 candFret,
                 baseFret,
                 kind,
-                intervalLabel,
+                effectiveLabel,
                 ActiveChord.pitchName(candPc),
                 money,
                 priority
         );
-        EmbellishmentHint prev = bestByString.get(string);
-        if (prev == null || cand.priority() > prev.priority()) {
-            bestByString.put(string, cand);
-        }
+        candidates.add(new RankedCandidate(cand, noteClass, candPc));
     }
 }
