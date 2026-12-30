@@ -35,6 +35,14 @@ public interface PcmAudioSink extends AutoCloseable {
      */
     long audibleFramePosition();
 
+    /**
+     * Free capacity currently available in the output line buffer in stereo frames, or {@code -1}
+     * if unknown / unsupported by this sink. Used for monitor-bus telemetry and zero-prefill.
+     */
+    default int availableBufferFrames() {
+        return -1;
+    }
+
     /** Returns the resolved active output device name. */
     String activeDeviceName();
 

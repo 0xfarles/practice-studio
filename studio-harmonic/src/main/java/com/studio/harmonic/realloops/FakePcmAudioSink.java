@@ -20,6 +20,7 @@ public final class FakePcmAudioSink implements PcmAudioSink {
     private volatile boolean open;
     private volatile boolean running;
     private volatile int frameSize = 4;
+    private volatile int bufferFrames = WavSectionLooperEngine.BUFFER_FRAMES;
     private volatile int sampleRate = RealLoopAudioDecoder.SAMPLE_RATE;
     private volatile long lastWriteNanos;
     private volatile double lastChunkPeak;
@@ -46,6 +47,7 @@ public final class FakePcmAudioSink implements PcmAudioSink {
     public void open(String deviceName, int sampleRate, int channels, int bufferFrames) {
         this.sampleRate = sampleRate > 0 ? sampleRate : RealLoopAudioDecoder.SAMPLE_RATE;
         this.frameSize = Math.max(2, channels * 2);
+        this.bufferFrames = Math.max(256, bufferFrames);
         this.activeDevice = (deviceName == null || deviceName.isBlank()) ? SYSTEM_DEFAULT_DEVICE : deviceName.strip();
         this.writtenFrames.set(0L);
         this.audibleFrames.set(0L);
@@ -105,6 +107,11 @@ public final class FakePcmAudioSink implements PcmAudioSink {
     @Override
     public long audibleFramePosition() {
         return audibleFrames.get();
+    }
+
+    @Override
+    public int availableBufferFrames() {
+        return open ? bufferFrames : -1;
     }
 
     public long writtenFrames() {

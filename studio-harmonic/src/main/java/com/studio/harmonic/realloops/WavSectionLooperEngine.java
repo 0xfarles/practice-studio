@@ -870,7 +870,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             }
         }
         if (monitorBus != null) {
-            monitorBus.flushRing();
+            monitorBus.fadeOutFlushAndPrefill();
         }
         play();
     }
@@ -921,7 +921,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                     active.frameCount(), activeSectionBpms[activeSectionIndex]);
         }
         if (monitorBus != null) {
-            monitorBus.flushRing();
+            monitorBus.fadeOutFlushAndPrefill();
         }
         pollPlayheadTick();
     }
@@ -941,7 +941,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                     active.frameCount(), activeSectionBpms[activeSectionIndex]);
         }
         if (monitorBus != null) {
-            monitorBus.flushRing();
+            monitorBus.fadeOutFlushAndPrefill();
         }
         pollPlayheadTick();
     }

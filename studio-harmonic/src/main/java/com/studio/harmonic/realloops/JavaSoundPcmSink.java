@@ -277,6 +277,19 @@ public final class JavaSoundPcmSink implements PcmAudioSink {
     }
 
     @Override
+    public int availableBufferFrames() {
+        SourceDataLine current;
+        synchronized (this) {
+            current = this.line;
+        }
+        if (current == null || !current.isOpen()) {
+            return -1;
+        }
+        int frameSize = Math.max(1, current.getFormat().getFrameSize());
+        return current.available() / frameSize;
+    }
+
+    @Override
     public synchronized String activeDeviceName() {
         return activeDevice;
     }
