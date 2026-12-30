@@ -7,6 +7,11 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 import org.slf4j.Logger;
@@ -55,6 +60,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     private static final int CUT_XFADE_FRAMES = 720; // 15 ms
     private static final int TEMPO_SWAP_XFADE_FRAMES = 960; // 20 ms equal-power Beat-1 BPM swap
     private static final int MAX_XFADE_FRAMES = TEMPO_SWAP_XFADE_FRAMES;
+    private static final long WRITE_RETRY_SLEEP_MS = 5L;
+    private static final long WRITE_STALL_TIMEOUT_NS = 200_000_000L; // ~200 ms without write progress
 
     private record PlayEpoch(
             long lineFrameStart,
@@ -68,7 +75,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     private record PendingBpmSwap(
             int sectionIndex,
             double bpm,
-            LoadedSectionAudio audio
+            LoadedSectionAudio audio,
+            long requestSeq
     ) {
     }
 
@@ -78,8 +86,11 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     private final StudioEventBus bus;
     private final LongSupplier nanoClock;
     private final AudiationController audiation;
+    private final Executor pumpEventRelay;
+    private final ExecutorService ownedPumpEventExecutor;
 
     private final Object stateLock = new Object();
+    private final Object tempoRequestLock = new Object();
     private final Object playSignal = new Object();
     private final Deque<PlayEpoch> epochs = new ArrayDeque<>();
 
@@ -105,6 +116,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     // Tempo & stretch state
     private double targetBpm = 120.0;
     private double activeBpm = 120.0;
+    private long tempoRequestSeq;
     private boolean stretching;
     private String bpmModeName = RealLoopsBpmMode.LOCKED.wireKey();
     private String tempoStatusNote = "";
@@ -190,6 +202,30 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             boolean preSwellOnQueue,
             boolean autoStartPumpThread
     ) {
+        this(sink, monitorBus, stretchManager, bus, nanoClock, sharedAudiation, initialAudioDevice,
+                initialStemMix, initialGainDb, preSwellOnQueue, autoStartPumpThread, null);
+    }
+
+    /**
+     * Package-private constructor allowing injectable pump-event relay (outbox) for tests.
+     * When {@code pumpEventRelay} is {@code null}, production instances ({@code autoStartPumpThread == true})
+     * run a single ordered daemon relay thread ({@code studio-wav-looper-events}), while manual-step test
+     * instances default to inline delivery ({@code Runnable::run}).
+     */
+    WavSectionLooperEngine(
+            PcmAudioSink sink,
+            MonitorBusPumper monitorBus,
+            LoopStretchManager stretchManager,
+            StudioEventBus bus,
+            LongSupplier nanoClock,
+            AudiationController sharedAudiation,
+            String initialAudioDevice,
+            StemMixMode initialStemMix,
+            double initialGainDb,
+            boolean preSwellOnQueue,
+            boolean autoStartPumpThread,
+            Executor pumpEventRelay
+    ) {
         this.sink = Objects.requireNonNull(sink, "sink");
         this.monitorBus = monitorBus;
         this.stretchManager = stretchManager;
@@ -203,6 +239,22 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         this.gainDb = Math.clamp(Double.isFinite(initialGainDb) ? initialGainDb : 0.0, -18.0, 6.0);
         this.preSwellOnQueue = preSwellOnQueue;
         this.curMasterGain = dbToLinear(this.gainDb);
+
+        if (pumpEventRelay != null) {
+            this.ownedPumpEventExecutor = null;
+            this.pumpEventRelay = pumpEventRelay;
+        } else if (autoStartPumpThread) {
+            ExecutorService relayExec = Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "studio-wav-looper-events");
+                t.setDaemon(true);
+                return t;
+            });
+            this.ownedPumpEventExecutor = relayExec;
+            this.pumpEventRelay = relayExec;
+        } else {
+            this.ownedPumpEventExecutor = null;
+            this.pumpEventRelay = Runnable::run;
+        }
 
         if (this.monitorBus != null) {
             this.monitorBus.setPrimaryDevice(this.requestedAudioDevice);
@@ -397,65 +449,72 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
      * of the next bar; pre-stretches all remaining sections into the LRU cache right after.
      */
     public double requestTargetBpm(double requestedBpm) {
-        RealLoopTrack track;
-        List<LoadedSectionAudio> natives;
-        int curSec;
-        double clamped;
-        StudioEvent.LoopTempoStateEvent initEv;
+        StudioEvent.LoopTempoStateEvent disabledEv = null;
+        double finalTarget;
         long now = nanoClock.getAsLong();
 
-        synchronized (stateLock) {
-            if (loadedTrack == null || nativeSections.isEmpty()) {
-                return 120.0;
-            }
-            track = loadedTrack;
-            natives = nativeSections;
-            curSec = Math.max(0, activeSectionIndex);
-            clamped = PaddedWrapStretcher.clampAndQuantizeBpm(track.bpm(), requestedBpm);
-            this.targetBpm = clamped;
-            if (stretchManager == null) {
-                this.stretching = false;
-                this.tempoStatusNote = "Time-stretcher disabled";
-                initEv = buildTempoEventLocked(now);
-                clamped = track.bpm();
-                this.targetBpm = track.bpm();
-            } else {
-                initEv = buildTempoEventLocked(now);
-            }
-        }
+        synchronized (tempoRequestLock) {
+            RealLoopTrack track;
+            List<LoadedSectionAudio> natives;
+            int curSec;
+            double clamped;
+            long reqSeq;
 
-        if (stretchManager == null) {
-            publishIfActive(initEv);
-            return clamped;
-        }
-
-        String trackId = track.id();
-        double finalTarget = clamped;
-        stretchManager.requestTrackStretch(track, natives, curSec, finalTarget, new LoopStretchManager.StretchCallback() {
-            @Override
-            public void onSectionReady(int sectionIndex, double readyBpm, LoadedSectionAudio audio, boolean activeFlag) {
-                handleStretchedSectionReady(trackId, sectionIndex, readyBpm, audio);
-            }
-
-            @Override
-            public void onStretchingChanged(boolean isStretching, double reqBpm, String errorMessage) {
-                StudioEvent.LoopTempoStateEvent ev;
-                long ts = nanoClock.getAsLong();
-                synchronized (stateLock) {
-                    if (loadedTrack == null || !trackId.equals(loadedTrack.id())) {
-                        return;
-                    }
-                    stretching = isStretching;
-                    if (errorMessage != null && !errorMessage.isBlank()) {
-                        tempoStatusNote = errorMessage;
-                    } else if (!isStretching && tempoStatusNote.startsWith("Stretch error")) {
-                        tempoStatusNote = "";
-                    }
-                    ev = buildTempoEventLocked(ts);
+            synchronized (stateLock) {
+                if (loadedTrack == null || nativeSections.isEmpty()) {
+                    return 120.0;
                 }
-                publishIfActive(ev);
+                track = loadedTrack;
+                natives = nativeSections;
+                curSec = Math.max(0, activeSectionIndex);
+                clamped = PaddedWrapStretcher.clampAndQuantizeBpm(track.bpm(), requestedBpm);
+                reqSeq = ++this.tempoRequestSeq;
+                if (stretchManager == null) {
+                    this.stretching = false;
+                    this.tempoStatusNote = "Time-stretcher disabled";
+                    clamped = track.bpm();
+                    this.targetBpm = track.bpm();
+                    disabledEv = buildTempoEventLocked(now);
+                } else {
+                    this.targetBpm = clamped;
+                }
             }
-        });
+
+            finalTarget = clamped;
+            if (stretchManager != null) {
+                String trackId = track.id();
+                long requestId = reqSeq;
+                stretchManager.requestTrackStretch(track, natives, curSec, finalTarget, new LoopStretchManager.StretchCallback() {
+                    @Override
+                    public void onSectionReady(int sectionIndex, double readyBpm, LoadedSectionAudio audio, boolean activeFlag) {
+                        handleStretchedSectionReady(trackId, requestId, sectionIndex, readyBpm, audio);
+                    }
+
+                    @Override
+                    public void onStretchingChanged(boolean isStretching, double reqBpm, String errorMessage) {
+                        StudioEvent.LoopTempoStateEvent ev;
+                        long ts = nanoClock.getAsLong();
+                        synchronized (stateLock) {
+                            if (loadedTrack == null || !trackId.equals(loadedTrack.id()) || requestId != tempoRequestSeq) {
+                                return;
+                            }
+                            stretching = isStretching;
+                            if (errorMessage != null && !errorMessage.isBlank()) {
+                                tempoStatusNote = errorMessage;
+                            } else if (!isStretching && tempoStatusNote.startsWith("Stretch error")) {
+                                tempoStatusNote = "";
+                            }
+                            ev = buildTempoEventLocked(ts);
+                        }
+                        publishIfActive(ev);
+                    }
+                });
+            }
+        }
+
+        if (disabledEv != null) {
+            publishIfActive(disabledEv);
+        }
         return finalTarget;
     }
 
@@ -487,6 +546,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
 
     private void handleStretchedSectionReady(
             String trackId,
+            long requestId,
             int sectionIndex,
             double readyBpm,
             LoadedSectionAudio audio
@@ -497,6 +557,9 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
 
         synchronized (stateLock) {
             if (closed || loadedTrack == null || !trackId.equals(loadedTrack.id())) {
+                return;
+            }
+            if (requestId != tempoRequestSeq) {
                 return;
             }
             if (sectionIndex < 0 || sectionIndex >= activeSections.length) {
@@ -531,7 +594,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 transEv = buildTransportEventLocked(false, "Ready", now);
             } else {
                 // Playing: stage atomic Beat-1 next-bar swap!
-                pendingActiveSwap = new PendingBpmSwap(sectionIndex, readyBpm, audio);
+                pendingActiveSwap = new PendingBpmSwap(sectionIndex, readyBpm, audio, requestId);
                 tempoEv = buildTempoEventLocked(now);
             }
         }
@@ -572,9 +635,6 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         }
 
         pauseSinkLocked(true);
-        if (stretchManager != null) {
-            stretchManager.onTrackLoaded(track.id());
-        }
 
         long now = nanoClock.getAsLong();
         StudioEvent.ArrangementLoadedEvent arrEv;
@@ -585,49 +645,54 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         StudioEvent.LoopTempoStateEvent tempoEv;
         StudioEvent.MonitorBusChangedEvent monEv;
 
-        synchronized (stateLock) {
-            this.loadedTrack = track;
-            this.nativeSections = List.copyOf(decodedSections);
-            this.activeSections = decodedSections.toArray(new LoadedSectionAudio[0]);
-            this.activeSectionBpms = new double[decodedSections.size()];
-            Arrays.fill(this.activeSectionBpms, track.bpm());
-            this.pendingActiveSwap = null;
-            this.targetBpm = track.bpm();
-            this.activeBpm = track.bpm();
-            this.stretching = false;
-            this.tempoStatusNote = "";
+        synchronized (tempoRequestLock) {
+            if (stretchManager != null) {
+                stretchManager.onTrackLoaded(track.id());
+            }
+            synchronized (stateLock) {
+                this.loadedTrack = track;
+                this.nativeSections = List.copyOf(decodedSections);
+                this.activeSections = decodedSections.toArray(new LoadedSectionAudio[0]);
+                this.activeSectionBpms = new double[decodedSections.size()];
+                Arrays.fill(this.activeSectionBpms, track.bpm());
+                this.pendingActiveSwap = null;
+                this.tempoRequestSeq++;
+                this.targetBpm = track.bpm();
+                this.activeBpm = track.bpm();
+                this.stretching = false;
+                this.tempoStatusNote = "";
 
-            this.activeSectionIndex = 0;
-            this.queuedSectionIndex = null;
-            this.queuedPreSwellFired = false;
-            this.sectionFramePos = 0;
-            this.xfadeTotal = 0;
-            this.xfadePos = 0;
-            this.epochs.clear();
-            this.writtenLineFrames = 0L;
+                this.activeSectionIndex = 0;
+                this.queuedSectionIndex = null;
+                this.queuedPreSwellFired = false;
+                this.sectionFramePos = 0;
+                this.xfadeTotal = 0;
+                this.xfadePos = 0;
+                this.epochs.clear();
 
-            LoadedSectionAudio first = activeSections[0];
-            this.stemMixMode = track.defaultStemMix().resolveAvailable(
-                    first.guitarPcm() != null && !first.section().singleBed(),
-                    first.otherPcm() != null);
-            this.curGuitarGain = targetGuitarGainLocked(first);
-            this.curOtherGain = targetOtherGainLocked(first);
-            this.curMasterGain = dbToLinear(this.gainDb);
+                LoadedSectionAudio first = activeSections[0];
+                this.stemMixMode = track.defaultStemMix().resolveAvailable(
+                        first.guitarPcm() != null && !first.section().singleBed(),
+                        first.otherPcm() != null);
+                this.curGuitarGain = targetGuitarGainLocked(first);
+                this.curOtherGain = targetOtherGainLocked(first);
+                this.curMasterGain = dbToLinear(this.gainDb);
 
-            this.lastTrackKey = track.id() + ":" + track.sections().size();
-            this.lastPublishedSection = 0;
-            this.lastPublishedChordIndex = 0;
-            this.lastPublishedBar = 0;
-            this.lastPublishedBlanked = audiation.isBlanked();
+                this.lastTrackKey = track.id() + ":" + track.sections().size();
+                this.lastPublishedSection = 0;
+                this.lastPublishedChordIndex = 0;
+                this.lastPublishedBar = 0;
+                this.lastPublishedBlanked = audiation.isBlanked();
 
-            JamSectionSummary firstSum = track.toSectionSummary(first.section());
-            arrEv = new StudioEvent.ArrangementLoadedEvent(
-                    track.title(), track.allSectionSummaries(), 0, now);
-            secEv = new StudioEvent.SectionChangedEvent(-1, 0, firstSum, true, false, now);
-            chordEv = buildChordEventLocked(0, 0, lastPublishedBlanked, now);
-            engEv = buildEngineChangedEventLocked(now);
-            tempoEv = buildTempoEventLocked(now);
-            transEv = buildTransportEventLocked(autoPlay, "Ready (" + track.stemSummary() + ")", now);
+                JamSectionSummary firstSum = track.toSectionSummary(first.section());
+                arrEv = new StudioEvent.ArrangementLoadedEvent(
+                        track.title(), track.allSectionSummaries(), 0, now);
+                secEv = new StudioEvent.SectionChangedEvent(-1, 0, firstSum, true, false, now);
+                chordEv = buildChordEventLocked(0, 0, lastPublishedBlanked, now);
+                engEv = buildEngineChangedEventLocked(now);
+                tempoEv = buildTempoEventLocked(now);
+                transEv = buildTransportEventLocked(autoPlay, "Ready (" + track.stemSummary() + ")", now);
+            }
         }
         monEv = buildMonitorEvent(now);
 
@@ -730,7 +795,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
 
     public void play() {
         long now = nanoClock.getAsLong();
-        StudioEvent.TransportStateEvent transEv;
+        StudioEvent.TransportStateEvent transEv = null;
+        StudioEvent.TransportStateEvent openFailedEv = null;
         String resolvedPrimary = null;
         boolean startedNow = false;
         synchronized (stateLock) {
@@ -746,21 +812,29 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                     epochs.clear();
                 } catch (IOException e) {
                     LOG.error("Failed to open Real Loops audio output '{}': {}", requestedAudioDevice, e.getMessage());
-                    transEv = buildTransportEventLocked(false, "Audio output error: " + e.getMessage(), now);
-                    publishIfActive(transEv);
-                    return;
+                    openFailedEv = buildTransportEventLocked(false, "Audio output error: " + e.getMessage(), now);
                 }
             }
-            resolvedPrimary = sink.activeDeviceName();
-            if (!playing) {
-                sink.start();
-                playing = true;
-                startedNow = true;
-                LoadedSectionAudio active = activeSections[activeSectionIndex];
-                recordEpochLocked(writtenLineFrames, activeSectionIndex, sectionFramePos,
-                        active.frameCount(), activeSectionBpms[activeSectionIndex]);
+            if (openFailedEv == null) {
+                resolvedPrimary = sink.activeDeviceName();
+                if (!playing) {
+                    // Flush stale bytes written after last stop (B4) and rebase to running line counter (B1)
+                    sink.flush();
+                    writtenLineFrames = sink.audibleFramePosition();
+                    epochs.clear();
+                    sink.start();
+                    playing = true;
+                    startedNow = true;
+                    LoadedSectionAudio active = activeSections[activeSectionIndex];
+                    recordEpochLocked(writtenLineFrames, activeSectionIndex, sectionFramePos,
+                            active.frameCount(), activeSectionBpms[activeSectionIndex]);
+                }
+                transEv = buildTransportEventLocked(true, "Playing (" + resolvedPrimary + ")", now);
             }
-            transEv = buildTransportEventLocked(true, "Playing (" + resolvedPrimary + ")", now);
+        }
+        if (openFailedEv != null) {
+            publishIfActive(openFailedEv);
+            return;
         }
         if (monitorBus != null) {
             monitorBus.setPrimaryDevice(resolvedPrimary);
@@ -904,7 +978,9 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 LoadedSectionAudio cur = activeSections[activeSectionIndex];
                 int totalBeats = cur.section().bars() * loadedTrack.beatsPerBar();
                 double framesPerBeat = cur.frameCount() / (double) Math.max(1, totalBeats);
-                int audFrame = audibleSectionFrameLocked();
+                long audLine = sinkOpen ? sink.audibleFramePosition() : 0L;
+                PlayEpoch audEp = sinkOpen ? activeAudibleEpochLocked(audLine) : null;
+                int audFrame = audibleSectionFrameLocked(audEp, audLine);
                 double beatsRem = Math.max(0.0, (cur.frameCount() - audFrame) / framesPerBeat);
                 queuedEv = new StudioEvent.SectionQueuedEvent(
                         activeSectionIndex,
@@ -982,10 +1058,10 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             if (playing && prevIdx >= 0 && prevIdx < activeSections.length) {
                 captureDryCrossfadeTailLocked(activeSections[prevIdx], sectionFramePos, CUT_XFADE_FRAMES);
             }
+            installAndClearPendingSwapLocked();
             activeSectionIndex = sectionIndex;
             queuedSectionIndex = null;
             queuedPreSwellFired = false;
-            pendingActiveSwap = null;
             sectionFramePos = 0;
 
             LoadedSectionAudio next = activeSections[sectionIndex];
@@ -1091,7 +1167,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                     || activeSectionIndex >= activeSections.length) {
                 return;
             }
-            PlayEpoch ep = (playing && sinkOpen) ? activeAudibleEpochLocked() : null;
+            long audLine = (playing && sinkOpen) ? sink.audibleFramePosition() : 0L;
+            PlayEpoch ep = (playing && sinkOpen) ? activeAudibleEpochLocked(audLine) : null;
             int audSecIdx = ep != null ? ep.sectionIndex() : activeSectionIndex;
             if (audSecIdx < 0 || audSecIdx >= activeSections.length) {
                 audSecIdx = activeSectionIndex;
@@ -1105,7 +1182,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             double framesPerBeat = epochLen / (double) totalBeats;
             double audibleBpm = (ep != null && ep.sectionBpm() > 0.0) ? ep.sectionBpm() : activeBpm;
 
-            int audFrame = audibleSectionFrameLocked();
+            int audFrame = audibleSectionFrameLocked(ep, audLine);
             double curBeat = Math.max(0.0, Math.min(totalBeats - 1e-6, audFrame / framesPerBeat));
             int wholeBeats = (int) Math.floor(curBeat);
             int barIndex = wholeBeats / bpb;
@@ -1222,12 +1299,10 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                         int nextIdx = queuedSectionIndex;
                         boolean preSwelled = queuedPreSwellFired;
                         captureDryBoundaryTailLocked(active, BOUNDARY_XFADE_FRAMES);
+                        installAndClearPendingSwapLocked();
                         activeSectionIndex = nextIdx;
                         queuedSectionIndex = null;
                         queuedPreSwellFired = false;
-                        if (pendingActiveSwap != null && pendingActiveSwap.sectionIndex() != nextIdx) {
-                            pendingActiveSwap = null;
-                        }
                         sectionFramePos = 0;
                         active = activeSections[nextIdx];
                         activeBpm = activeSectionBpms[nextIdx];
@@ -1364,19 +1439,107 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             monitorBus.offerStereo(dryMonitorBuf, framesRendered);
         }
 
-        // Write primary A2A Send PCM strictly outside stateLock
+        // Write primary A2A Send PCM strictly outside stateLock with short-write backoff (B5)
+        boolean outputLost = false;
         int bytes = framesRendered * 4;
         if (bytes > 0) {
-            sink.writePcm16(pcmBuf, 0, bytes);
+            outputLost = !writeChunkWithBackoff(pcmBuf, bytes);
         }
 
-        // Publish section/tempo switch events strictly outside lock
+        // Enqueue section/tempo switch events onto the ordered relay thread; pump never calls bus.publish (B7)
         if (pendingEvents != null) {
             for (StudioEvent ev : pendingEvents) {
-                publishIfActive(ev);
+                publishFromPump(ev);
             }
         }
+        if (outputLost) {
+            handleAudioOutputLost();
+        }
         return framesRendered;
+    }
+
+    /**
+     * Writes a full PCM16 chunk to the primary sink. On a short/zero write while still playing,
+     * sleeps {@value #WRITE_RETRY_SLEEP_MS} ms; after ~{@code 200 ms} with no progress returns
+     * {@code false} so transport stops with an "Audio output lost" status (B5).
+     */
+    private boolean writeChunkWithBackoff(byte[] pcmBuf, int bytes) {
+        int offset = 0;
+        long noProgressStartNs = 0L;
+        while (offset < bytes) {
+            int written = sink.writePcm16(pcmBuf, offset, bytes - offset);
+            if (written > 0) {
+                offset += written;
+                noProgressStartNs = 0L;
+                if (offset >= bytes) {
+                    return true;
+                }
+            }
+            boolean stillPlaying;
+            synchronized (stateLock) {
+                stillPlaying = playing && !closed;
+            }
+            if (!stillPlaying) {
+                return true;
+            }
+            long nowWall = System.nanoTime();
+            if (noProgressStartNs == 0L) {
+                noProgressStartNs = nowWall;
+            } else if (nowWall - noProgressStartNs >= WRITE_STALL_TIMEOUT_NS) {
+                return false;
+            }
+            try {
+                Thread.sleep(WRITE_RETRY_SLEEP_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return true;
+            }
+        }
+        return true;
+    }
+
+    private void handleAudioOutputLost() {
+        long now = nanoClock.getAsLong();
+        StudioEvent.TransportStateEvent transEv;
+        synchronized (stateLock) {
+            if (!playing || closed) {
+                return;
+            }
+            playing = false;
+            if (sinkOpen) {
+                try {
+                    sink.stop();
+                    sink.flush();
+                } catch (Exception ignored) {
+                }
+                try {
+                    sink.close();
+                } catch (Exception ignored) {
+                }
+                sinkOpen = false;
+            }
+            epochs.clear();
+            transEv = buildTransportEventLocked(false, "Audio output lost", now);
+        }
+        LOG.warn("Real Loops audio output stalled for >= {} ms; stopping transport",
+                WRITE_STALL_TIMEOUT_NS / 1_000_000L);
+        if (monitorBus != null) {
+            monitorBus.stopPlayback();
+        }
+        publishFromPump(transEv);
+    }
+
+    private void installAndClearPendingSwapLocked() {
+        if (pendingActiveSwap != null) {
+            int swapIdx = pendingActiveSwap.sectionIndex();
+            if (swapIdx >= 0 && swapIdx < activeSections.length
+                    && pendingActiveSwap.requestSeq() == tempoRequestSeq
+                    && Math.abs(pendingActiveSwap.bpm() - targetBpm) <= 0.1) {
+                activeSections[swapIdx] = pendingActiveSwap.audio();
+                activeSectionBpms[swapIdx] = pendingActiveSwap.bpm();
+            }
+            pendingActiveSwap = null;
+        }
     }
 
     // ------------------------------------------------------------- internals
@@ -1434,11 +1597,10 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         }
     }
 
-    private PlayEpoch activeAudibleEpochLocked() {
+    private PlayEpoch activeAudibleEpochLocked(long audLine) {
         if (epochs.isEmpty()) {
             return null;
         }
-        long audLine = sinkOpen ? sink.audibleFramePosition() : 0L;
         PlayEpoch match = epochs.peekFirst();
         for (PlayEpoch ep : epochs) {
             if (ep.lineFrameStart() <= audLine) {
@@ -1450,15 +1612,13 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         return match;
     }
 
-    private int audibleSectionFrameLocked() {
+    private int audibleSectionFrameLocked(PlayEpoch ep, long audLine) {
         if (!playing || !sinkOpen) {
             return sectionFramePos;
         }
-        PlayEpoch ep = activeAudibleEpochLocked();
         if (ep == null || ep.sectionLengthFrames() <= 0) {
             return sectionFramePos;
         }
-        long audLine = sink.audibleFramePosition();
         long delta = Math.max(0L, audLine - ep.lineFrameStart());
         return (int) Math.floorMod(ep.sectionFrameStart() + delta, ep.sectionLengthFrames());
     }
@@ -1625,6 +1785,17 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         }
     }
 
+    private void publishFromPump(StudioEvent ev) {
+        if (ev == null) {
+            return;
+        }
+        try {
+            pumpEventRelay.execute(() -> publishIfActive(ev));
+        } catch (RejectedExecutionException ignored) {
+            // Engine is shutting down
+        }
+    }
+
     private void publishIfActive(StudioEvent ev) {
         if (ev == null) {
             return;
@@ -1681,6 +1852,17 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             try {
                 pumpThread.join(1000L);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (ownedPumpEventExecutor != null) {
+            ownedPumpEventExecutor.shutdown();
+            try {
+                if (!ownedPumpEventExecutor.awaitTermination(250L, TimeUnit.MILLISECONDS)) {
+                    ownedPumpEventExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                ownedPumpEventExecutor.shutdownNow();
                 Thread.currentThread().interrupt();
             }
         }

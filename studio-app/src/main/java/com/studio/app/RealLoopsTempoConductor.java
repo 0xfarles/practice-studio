@@ -57,7 +57,7 @@ public final class RealLoopsTempoConductor implements AutoCloseable {
     private long nextFollowPeakBar = 4L;
     private boolean followPeakPreRendered;
     private String lastTrackTitle = "";
-    private boolean closed;
+    private volatile boolean closed;
 
     public RealLoopsTempoConductor(
             StudioHarmonicCoordinator coordinator,
