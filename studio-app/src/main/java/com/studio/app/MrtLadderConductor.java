@@ -98,6 +98,15 @@ public final class MrtLadderConductor implements AutoCloseable {
         }
     }
 
+    public GlideEngine glideEngine() {
+        return glideEngine;
+    }
+
+    /** Aligns {@link GlideEngine}'s active preset/step without dispatching a prompt to Hello A2A. */
+    public void markActivePresetWithoutDispatch(String presetId) {
+        glideEngine.markActivePreset(presetId);
+    }
+
     /**
      * Resolves and triggers the section's paired rung on the active {@link PresetLadder}.
      * Returns the 0-based rung index dispatched, or {@code -1} when unbound or no ladder loaded.
@@ -109,7 +118,25 @@ public final class MrtLadderConductor implements AutoCloseable {
         PresetLadder ladder = glideEngine.ladder();
         int idx = resolveRungIndex(ladder, section.recommendedRung(), section.recommendedEnergy());
         if (idx >= 0) {
-            glideEngine.jumpToRung(idx);
+            glideEngine.jumpToRung(idx, "conductor");
+        }
+        return idx;
+    }
+
+    /**
+     * Explicit single-decision rung push at the end of a profile restore when the profile
+     * has no saved preset or text prompt (Q2.2 invariant 2). Clears any stale active preset
+     * first so restoring a saved section never initiates a multi-second stepping-stone walk.
+     */
+    public int applySectionRungForRestore(JamSectionSummary section) {
+        if (section == null) {
+            return -1;
+        }
+        PresetLadder ladder = glideEngine.ladder();
+        int idx = resolveRungIndex(ladder, section.recommendedRung(), section.recommendedEnergy());
+        if (idx >= 0) {
+            glideEngine.markActivePreset("");
+            glideEngine.jumpToRung(idx, "restore");
         }
         return idx;
     }

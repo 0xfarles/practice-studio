@@ -399,6 +399,7 @@ public final class StudioApp {
                 realLoopsRepo,
                 realLoopsTab::cachedTracks,
                 mrtConsole,
+                ladderConductor,
                 roulettePanel,
                 bus,
                 sessionGate,

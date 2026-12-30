@@ -614,25 +614,38 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
      * installs Section 0 as active, emits initial conductor/chord events, and optionally starts playback.
      */
     public void loadTrack(RealLoopTrack track, boolean autoPlay) throws IOException {
-        Objects.requireNonNull(track, "track");
-        List<LoadedSectionAudio> decoded = new ArrayList<>(track.sections().size());
-        for (RealLoopSection sec : track.sections()) {
-            decoded.add(RealLoopAudioDecoder.loadSectionBuffers(sec));
-        }
-        loadPreDecodedTrack(track, decoded, autoPlay);
+        loadTrack(track, autoPlay, 0);
     }
 
-    /** Installs already-decoded section buffers (used internally and by unit tests). */
+    /** Decodes and loads {@code track} directly at {@code initialSectionIndex} with a single section event. */
+    public void loadTrack(RealLoopTrack track, boolean autoPlay, int initialSectionIndex) throws IOException {
+        Objects.requireNonNull(track, "track");
+        List<LoadedSectionAudio> decoded = RealLoopAudioDecoder.decodeTrack(track);
+        loadPreDecodedTrack(track, decoded, autoPlay, initialSectionIndex);
+    }
+
+    /** Installs already-decoded section buffers at Section 0 (used internally and by unit tests). */
     public void loadPreDecodedTrack(
             RealLoopTrack track,
             List<LoadedSectionAudio> decodedSections,
             boolean autoPlay
+    ) throws IOException {
+        loadPreDecodedTrack(track, decodedSections, autoPlay, 0);
+    }
+
+    /** Installs already-decoded section buffers directly at {@code initialSectionIndex} (one SectionChangedEvent). */
+    public void loadPreDecodedTrack(
+            RealLoopTrack track,
+            List<LoadedSectionAudio> decodedSections,
+            boolean autoPlay,
+            int initialSectionIndex
     ) throws IOException {
         Objects.requireNonNull(track, "track");
         Objects.requireNonNull(decodedSections, "decodedSections");
         if (decodedSections.isEmpty()) {
             throw new IllegalArgumentException("Track has no decoded sections");
         }
+        int startIdx = Math.clamp(initialSectionIndex, 0, decodedSections.size() - 1);
 
         pauseSinkLocked(true);
 
@@ -662,7 +675,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 this.stretching = false;
                 this.tempoStatusNote = "";
 
-                this.activeSectionIndex = 0;
+                this.activeSectionIndex = startIdx;
                 this.queuedSectionIndex = null;
                 this.queuedPreSwellFired = false;
                 this.sectionFramePos = 0;
@@ -670,25 +683,25 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 this.xfadePos = 0;
                 this.epochs.clear();
 
-                LoadedSectionAudio first = activeSections[0];
+                LoadedSectionAudio initial = activeSections[startIdx];
                 this.stemMixMode = track.defaultStemMix().resolveAvailable(
-                        first.guitarPcm() != null && !first.section().singleBed(),
-                        first.otherPcm() != null);
-                this.curGuitarGain = targetGuitarGainLocked(first);
-                this.curOtherGain = targetOtherGainLocked(first);
+                        initial.guitarPcm() != null && !initial.section().singleBed(),
+                        initial.otherPcm() != null);
+                this.curGuitarGain = targetGuitarGainLocked(initial);
+                this.curOtherGain = targetOtherGainLocked(initial);
                 this.curMasterGain = dbToLinear(this.gainDb);
 
                 this.lastTrackKey = track.id() + ":" + track.sections().size();
-                this.lastPublishedSection = 0;
+                this.lastPublishedSection = startIdx;
                 this.lastPublishedChordIndex = 0;
                 this.lastPublishedBar = 0;
                 this.lastPublishedBlanked = audiation.isBlanked();
 
-                JamSectionSummary firstSum = track.toSectionSummary(first.section());
+                JamSectionSummary initialSum = track.toSectionSummary(initial.section());
                 arrEv = new StudioEvent.ArrangementLoadedEvent(
-                        track.title(), track.allSectionSummaries(), 0, now);
-                secEv = new StudioEvent.SectionChangedEvent(-1, 0, firstSum, true, false, now);
-                chordEv = buildChordEventLocked(0, 0, lastPublishedBlanked, now);
+                        track.title(), track.allSectionSummaries(), startIdx, now);
+                secEv = new StudioEvent.SectionChangedEvent(-1, startIdx, initialSum, true, false, now);
+                chordEv = buildChordEventLocked(startIdx, 0, lastPublishedBlanked, now);
                 engEv = buildEngineChangedEventLocked(now);
                 tempoEv = buildTempoEventLocked(now);
                 transEv = buildTransportEventLocked(autoPlay, "Ready (" + track.stemSummary() + ")", now);

@@ -99,9 +99,13 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
      * and suppressing ChordPulse bus events so only Real Loops drives the Performance stage.
      */
     public void loadRealLoopTrack(RealLoopTrack track, boolean autoPlay) throws IOException {
+        loadRealLoopTrack(track, autoPlay, 0);
+    }
+
+    public void loadRealLoopTrack(RealLoopTrack track, boolean autoPlay, int initialSectionIndex) throws IOException {
         Objects.requireNonNull(track, "track");
         List<LoadedSectionAudio> decoded = RealLoopAudioDecoder.decodeTrack(track);
-        loadPreDecodedRealLoopTrack(track, decoded, autoPlay);
+        loadPreDecodedRealLoopTrack(track, decoded, autoPlay, initialSectionIndex);
     }
 
     /**
@@ -113,6 +117,16 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
             List<LoadedSectionAudio> decodedSections,
             boolean autoPlay
     ) throws IOException {
+        loadPreDecodedRealLoopTrack(track, decodedSections, autoPlay, 0);
+    }
+
+    /** Installs already-decoded section buffers directly at {@code initialSectionIndex} (one section event). */
+    public void loadPreDecodedRealLoopTrack(
+            RealLoopTrack track,
+            List<LoadedSectionAudio> decodedSections,
+            boolean autoPlay,
+            int initialSectionIndex
+    ) throws IOException {
         Objects.requireNonNull(track, "track");
         Objects.requireNonNull(decodedSections, "decodedSections");
         synchronized (switchLock) {
@@ -123,7 +137,7 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
             }
             realLooper.setEventsSuppressed(false);
         }
-        realLooper.loadPreDecodedTrack(track, decodedSections, autoPlay);
+        realLooper.loadPreDecodedTrack(track, decodedSections, autoPlay, initialSectionIndex);
     }
 
     /** Switches control cleanly back to ChordPulse, stopping any active Real Loops audio. */
@@ -159,8 +173,17 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
     // --------------------------------------------------- ChordPulse Loaders
 
     public void loadArrangement(String title, List<JamSection> sections, boolean autoPlay) {
+        loadArrangement(title, sections, autoPlay, 0);
+    }
+
+    public void loadArrangement(
+            String title,
+            List<JamSection> sections,
+            boolean autoPlay,
+            int initialSectionIndex
+    ) {
         prepareForChordPulseLoad();
-        chordPulse.loadArrangement(title, sections, autoPlay);
+        chordPulse.loadArrangement(title, sections, autoPlay, initialSectionIndex);
     }
 
     public void loadCpSession(CpSession session, boolean autoPlay) {
@@ -264,6 +287,16 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
 
     public List<JamSectionSummary> arrangementSummaries() {
         return isRealLoopsActive() ? realLooper.arrangementSummaries() : chordPulse.arrangementSummaries();
+    }
+
+    /** Returns the currently active section summary for whichever engine is active, or {@code null} if none. */
+    public JamSectionSummary activeSectionSummary() {
+        List<JamSectionSummary> summaries = arrangementSummaries();
+        int idx = isRealLoopsActive() ? realLooper.activeSectionIndex() : chordPulse.activeSectionIndex();
+        if (idx >= 0 && idx < summaries.size()) {
+            return summaries.get(idx);
+        }
+        return null;
     }
 
     public String arrangementTitle() {

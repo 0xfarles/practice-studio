@@ -396,13 +396,27 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
 
     /** Loads a multi-section arrangement (1..N sections), activating Section 0 immediately. */
     public void loadArrangement(String title, List<JamSection> sections, boolean autoPlay) {
+        loadArrangement(title, sections, autoPlay, 0);
+    }
+
+    /**
+     * Loads a multi-section arrangement (1..N sections), activating {@code initialSectionIndex}
+     * directly with a single {@link StudioEvent.SectionChangedEvent}.
+     */
+    public void loadArrangement(
+            String title,
+            List<JamSection> sections,
+            boolean autoPlay,
+            int initialSectionIndex
+    ) {
         Objects.requireNonNull(sections, "sections");
         if (sections.isEmpty()) {
             throw new IllegalArgumentException("Arrangement must contain at least 1 section");
         }
         long now = nanoClock.getAsLong();
         List<JamSection> copy = List.copyOf(sections);
-        JamSection first = copy.get(0);
+        int startIdx = Math.clamp(initialSectionIndex, 0, copy.size() - 1);
+        JamSection initial = copy.get(startIdx);
         byte[] effectiveCps;
         StudioEvent.ArrangementLoadedEvent arrEvent;
         StudioEvent.SectionChangedEvent secEvent;
@@ -411,29 +425,29 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
         synchronized (stateLock) {
             this.arrangementTitle = title == null ? "" : title.strip();
             this.arrangement = copy;
-            this.activeSectionIndex = 0;
+            this.activeSectionIndex = startIdx;
             this.queuedSectionIndex = null;
             this.queuedPreSwellFired = false;
             this.switchInFlight = false;
             this.lastPosTicks = 0.0;
-            this.activeStyleId = first.styleId();
+            this.activeStyleId = initial.styleId();
             chordEvent = installFormLocked(
-                    first.label(),
-                    first.playedForm(),
-                    first.loopTicks(loopWholePages),
-                    first.bpm(),
-                    first.moneyNoteSemitone(),
+                    initial.label(),
+                    initial.playedForm(),
+                    initial.loopTicks(loopWholePages),
+                    initial.bpm(),
+                    initial.moneyNoteSemitone(),
                     HarmonicSource.CHORDPULSE_LLM,
                     now
             );
-            effectiveCps = effectiveCpsBytesLocked(first.cpsBytes());
+            effectiveCps = effectiveCpsBytesLocked(initial.cpsBytes());
             arrEvent = new StudioEvent.ArrangementLoadedEvent(
                     this.arrangementTitle,
                     copy.stream().map(JamSection::toSummary).toList(),
-                    0,
+                    startIdx,
                     now
             );
-            secEvent = new StudioEvent.SectionChangedEvent(-1, 0, first.toSummary(), true, false, now);
+            secEvent = new StudioEvent.SectionChangedEvent(-1, startIdx, initial.toSummary(), true, false, now);
         }
 
         publishIfActive(arrEvent);
@@ -441,7 +455,7 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
         if (chordEvent != null) {
             publishIfActive(chordEvent);
         }
-        submitLoad(effectiveCps, first.sanitizedTitle(), autoPlay);
+        submitLoad(effectiveCps, initial.sanitizedTitle(), autoPlay);
     }
 
     /** Loads an AI-generated {@link CpSession} into ChordPulse as a 1-section arrangement. */

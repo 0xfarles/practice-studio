@@ -72,8 +72,8 @@ class StudioProfileManagerTest {
         StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_root"));
         StudioProfileManager mgr = new StudioProfileManager(
                 isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
-                realLoopsRepo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.roulettePanel(),
-                rt.bus(), rt.sessionGate(), true);
+                realLoopsRepo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.ladderConductor(),
+                rt.roulettePanel(), rt.bus(), rt.sessionGate(), true);
 
         AtomicInteger roulettePromptPushes = new AtomicInteger();
         rt.bus().subscribe(StudioEvent.PromptSelectedEvent.class, DeliveryMode.SYNC,
@@ -125,10 +125,18 @@ class StudioProfileManagerTest {
             // 5. Clear pins & change Roulette filter, then Load Named Profile A on EDT
             rt.voicingService().clearAllPins();
             SwingUtilities.invokeAndWait(() -> rt.roulettePanel().setNearBpmFilter(false, 6));
+            // Poll once so MrtConsolePanel knows FakeMrtApi is connected before restore
+            rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status);
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
             int pushesBeforeLoad = roulettePromptPushes.get();
+            int mrtCallsBeforeLoad = mrtApi.recordedCalls().size();
 
             StudioProfileSnapshot reloadedFromDisk = isolatedStore.loadById(savedA.profileId()).orElseThrow();
             SwingUtilities.invokeAndWait(() -> mgr.loadProfile(reloadedFromDisk, false));
+            flushEdt();
+            rt.mrtDriver().awaitIdle();
             flushEdt();
 
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets());
@@ -136,6 +144,14 @@ class StudioProfileManagerTest {
             assertEquals(12, rt.roulettePanel().nearBpmTolerance());
             assertEquals(pushesBeforeLoad, roulettePromptPushes.get(),
                     "Loading a Profile must restore Roulette filters without triggering a duplicate A2A prompt push");
+
+            // Finding 9 (B5): assert directly on FakeMrtApi's call log -> exactly ONE preset/prompt push
+            List<String> newCalls = mrtApi.recordedCalls().subList(mrtCallsBeforeLoad, mrtApi.recordedCalls().size());
+            List<String> promptPushes = newCalls.stream()
+                    .filter(c -> c.startsWith("preset:") || c.startsWith("prompt:"))
+                    .toList();
+            assertEquals(1, promptPushes.size(),
+                    "Profile restore must issue exactly 1 preset/prompt push to MRT API, got calls: " + newCalls);
         } finally {
             mgr.close();
             SwingUtilities.invokeAndWait(() -> {
@@ -448,6 +464,255 @@ class StudioProfileManagerTest {
             coord.close();
             injectableBus.close();
         }
+    }
+
+    /**
+     * Test 1 (Q2.2, B3): Restore sends exactly one prompt decision both when connected and when offline
+     * during load and connected afterwards, and syncs GlideEngine activePresetId without extra dispatch.
+     */
+    @Test
+    void restoreSendsExactlyOnePromptBothConnectedAndOfflineAndFallsBackToSingleSectionRung() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_b3");
+        createMultiSectionTrack(loopsDir.resolve("multi"), "multi", "Multi Section Jam", 112.0);
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_b3.json"));
+        repo.scanTracks();
+
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                StudioSettings.defaults(), new FakeChordPulseApi(), mrtApi, new FakeMusicCoCaBridge(),
+                new LlmClientHandle(new DemoJamArchitectLlm()), null, null,
+                ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_b3.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets_b3"),
+                repo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            // Prime connected status in MrtConsolePanel
+            rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status);
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            // Capture a baseline snapshot, then build a profile with an explicit saved preset ("pocket_gain_quiet")
+            // while saved section index 2 recommends "peak" -> saved preset MUST win with exactly 1 push!
+            var baseMrt = rt.mrtConsole().captureSnapshot();
+            var mrtWithPreset = new com.mrt3.control.model.MrtConsoleSnapshot(
+                    baseMrt.schemaVersion(), baseMrt.modelName(), baseMrt.ladderId(),
+                    "pocket_gain_quiet", "", baseMrt.pinRoles(), baseMrt.promptGlide(),
+                    baseMrt.knobGlideFromId(), baseMrt.knobGlideToId(), baseMrt.knobGlide(),
+                    baseMrt.knobs(), baseMrt.roles(), baseMrt.knobGlideExpanded(), baseMrt.advancedKnobsExpanded());
+            var profileWithPreset = new StudioProfileSnapshot(
+                    StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                    "saved-preset", "Saved Preset Wins", System.currentTimeMillis(),
+                    com.studio.events.ChordViewProfileSnapshot.defaults(),
+                    new StudioProfileSnapshot.HarmonicProfileState(
+                            "REAL_LOOPER", "multi", "Multi Section Jam", 2,
+                            "guitar_plus_keys", 112.0, "locked", 0.0, -12.0, false,
+                            null, 0, 120, true, 0.72, false, false),
+                    mrtWithPreset, null);
+
+            // Case 1A: Connected during loadProfile
+            int before1 = mrtApi.recordedCalls().size();
+            SwingUtilities.invokeAndWait(() -> rt.profileManager().loadProfile(profileWithPreset, false));
+            flushEdt();
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            List<String> calls1 = mrtApi.recordedCalls().subList(before1, mrtApi.recordedCalls().size());
+            List<String> pushes1 = calls1.stream()
+                    .filter(c -> c.startsWith("preset:") || c.startsWith("prompt:"))
+                    .toList();
+            assertEquals(1, pushes1.size(), "Connected restore must issue exactly 1 prompt push, got " + calls1);
+            assertTrue(pushes1.get(0).startsWith("preset:pocket_gain_quiet"),
+                    "Saved preset must win over section rung, got " + pushes1);
+            assertEquals("pocket_gain_quiet", rt.glideEngine().snapshot().activePresetId(),
+                    "GlideEngine must mark saved preset active without dispatching");
+
+            // Case 1B: Offline during loadProfile, then connected afterwards
+            mrtApi.setConnected(false);
+            rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status);
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            // Put a different preset in GlideEngine first so we verify sync
+            rt.glideEngine().markActivePreset("pocket_gain_peak");
+            int before2 = mrtApi.recordedCalls().size();
+            SwingUtilities.invokeAndWait(() -> rt.profileManager().loadProfile(profileWithPreset, false));
+            flushEdt();
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            // While offline, zero presets applied yet; now reconnect and poll status
+            mrtApi.setConnected(true);
+            rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status);
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            List<String> calls2 = mrtApi.recordedCalls().subList(before2, mrtApi.recordedCalls().size());
+            List<String> pushes2 = calls2.stream()
+                    .filter(c -> c.startsWith("preset:") || c.startsWith("prompt:"))
+                    .toList();
+            assertEquals(1, pushes2.size(),
+                    "Offline->connected restore must issue exactly 1 prompt push, got " + calls2);
+            assertTrue(pushes2.get(0).startsWith("preset:pocket_gain_quiet"));
+            assertEquals("pocket_gain_quiet", rt.glideEngine().snapshot().activePresetId());
+
+            // Case 1C: Profile with NO saved preset/text prompt -> falls back to 1 explicit applySectionRung (section 2 = peak)
+            var mrtNoPrompt = new com.mrt3.control.model.MrtConsoleSnapshot(
+                    baseMrt.schemaVersion(), baseMrt.modelName(), baseMrt.ladderId(),
+                    "", "", baseMrt.pinRoles(), baseMrt.promptGlide(),
+                    baseMrt.knobGlideFromId(), baseMrt.knobGlideToId(), baseMrt.knobGlide(),
+                    baseMrt.knobs(), baseMrt.roles(), baseMrt.knobGlideExpanded(), baseMrt.advancedKnobsExpanded());
+            var profileNoPrompt = new StudioProfileSnapshot(
+                    StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                    "no-prompt", "Section Rung Fallback", System.currentTimeMillis(),
+                    com.studio.events.ChordViewProfileSnapshot.defaults(),
+                    new StudioProfileSnapshot.HarmonicProfileState(
+                            "REAL_LOOPER", "multi", "Multi Section Jam", 2,
+                            "guitar_plus_keys", 112.0, "locked", 0.0, -12.0, false,
+                            null, 0, 120, true, 0.72, false, false),
+                    mrtNoPrompt, null);
+
+            int before3 = mrtApi.recordedCalls().size();
+            SwingUtilities.invokeAndWait(() -> rt.profileManager().loadProfile(profileNoPrompt, false));
+            flushEdt();
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            List<String> calls3 = mrtApi.recordedCalls().subList(before3, mrtApi.recordedCalls().size());
+            List<String> pushes3 = calls3.stream()
+                    .filter(c -> c.startsWith("preset:") || c.startsWith("prompt:"))
+                    .toList();
+            assertEquals(1, pushes3.size(),
+                    "Profile without saved prompt must issue exactly 1 applySectionRung push, got " + calls3);
+            assertTrue(pushes3.get(0).startsWith("preset:pocket_gain_peak"),
+                    "Fallback push must target saved section 2's peak rung, got " + pushes3);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
+    /**
+     * Test 2 (Q2.2 invariants 2 & 3, B3 & B4): Restoring a profile at saved section index > 0
+     * publishes exactly ONE SectionChangedEvent (-1 -> savedIndex) and does NOT start a stone walk.
+     */
+    @Test
+    void restoreAtSavedSectionGreaterThanZeroEmitsOneSectionEventAndStartsNoStoneWalk() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_b4");
+        createMultiSectionTrack(loopsDir.resolve("multi"), "multi", "Multi Section Jam", 112.0);
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_b4.json"));
+        repo.scanTracks();
+
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                StudioSettings.defaults(), new FakeChordPulseApi(), mrtApi, new FakeMusicCoCaBridge(),
+                new LlmClientHandle(new DemoJamArchitectLlm()), null, null,
+                ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_b4.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets_b4"),
+                repo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+
+        List<StudioEvent.SectionChangedEvent> sectionEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+        rt.bus().subscribe(StudioEvent.SectionChangedEvent.class, DeliveryMode.SYNC, sectionEvents::add);
+        try {
+            rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status);
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            // Put GlideEngine on rung 0 with smoothTransitions + useGlideStones ON (the exact condition for a 6s stone walk!)
+            rt.glideEngine().setConfig(com.mrt3.control.glide.GlideConfig.DEFAULT
+                    .withSmoothTransitions(true).withUseGlideStones(true));
+            rt.glideEngine().markActivePreset("pocket_gain_quiet");
+
+            var baseMrt = rt.mrtConsole().captureSnapshot();
+            var mrtNoPrompt = new com.mrt3.control.model.MrtConsoleSnapshot(
+                    baseMrt.schemaVersion(), baseMrt.modelName(), baseMrt.ladderId(),
+                    "", "", baseMrt.pinRoles(),
+                    com.mrt3.control.glide.GlideConfig.DEFAULT.withSmoothTransitions(true).withUseGlideStones(true),
+                    baseMrt.knobGlideFromId(), baseMrt.knobGlideToId(), baseMrt.knobGlide(),
+                    baseMrt.knobs(), baseMrt.roles(), baseMrt.knobGlideExpanded(), baseMrt.advancedKnobsExpanded());
+            var profileSec2 = new StudioProfileSnapshot(
+                    StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                    "sec2", "Section 2 Restore", System.currentTimeMillis(),
+                    com.studio.events.ChordViewProfileSnapshot.defaults(),
+                    new StudioProfileSnapshot.HarmonicProfileState(
+                            "REAL_LOOPER", "multi", "Multi Section Jam", 2,
+                            "guitar_plus_keys", 112.0, "locked", 0.0, -12.0, false,
+                            null, 0, 120, true, 0.72, false, false),
+                    mrtNoPrompt, null);
+
+            sectionEvents.clear();
+            SwingUtilities.invokeAndWait(() -> rt.profileManager().loadProfile(profileSec2, false));
+            flushEdt();
+            rt.mrtDriver().awaitIdle();
+            flushEdt();
+
+            // B4: Exactly ONE SectionChangedEvent directly into section 2 (not 0 then 2)
+            assertEquals(1, sectionEvents.size(),
+                    "Restore at section 2 must emit exactly 1 SectionChangedEvent, got " + sectionEvents);
+            assertEquals(-1, sectionEvents.get(0).previousSectionIndex());
+            assertEquals(2, sectionEvents.get(0).activeSectionIndex());
+            assertEquals(2, rt.coordinator().realLooper().activeSectionIndex());
+
+            // Test 2: No stepping-stone walk started on restore!
+            assertFalse(rt.glideEngine().snapshot().transitioning(),
+                    "Restoring saved section > 0 must NOT start a stepping-stone walk");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
+    private static void createMultiSectionTrack(Path dir, String id, String title, double bpm) throws IOException {
+        Files.createDirectories(dir);
+        writeStereo48kWav(dir.resolve("g.wav"), 4096);
+        writeStereo48kWav(dir.resolve("o.wav"), 4096);
+        Files.writeString(dir.resolve("track.json"), String.format("""
+                {
+                  "schemaVersion": 1,
+                  "id": "%s",
+                  "title": "%s",
+                  "source": "Test",
+                  "key": "A",
+                  "mode": "Aeolian",
+                  "bpm": %.1f,
+                  "beatsPerBar": 4,
+                  "tags": ["groove"],
+                  "defaultStemMix": "guitar_plus_keys",
+                  "sections": [
+                    {
+                      "id": "A", "name": "Quiet Intro", "bars": 2, "recommendedRung": "quiet", "recommendedEnergy": 0.20,
+                      "stems": {"guitar": "g.wav", "other": "o.wav"},
+                      "chords": [{"bar": 0, "beat": 0, "beats": 8, "symbol": "Am"}]
+                    },
+                    {
+                      "id": "B", "name": "Groove", "bars": 2, "recommendedRung": "groove", "recommendedEnergy": 0.50,
+                      "stems": {"guitar": "g.wav", "other": "o.wav"},
+                      "chords": [{"bar": 0, "beat": 0, "beats": 8, "symbol": "G"}]
+                    },
+                    {
+                      "id": "C", "name": "Peak Hose", "bars": 2, "recommendedRung": "peak", "recommendedEnergy": 0.95,
+                      "stems": {"guitar": "g.wav", "other": "o.wav"},
+                      "chords": [{"bar": 0, "beat": 0, "beats": 8, "symbol": "F"}]
+                    }
+                  ]
+                }
+                """, id, title, bpm));
     }
 
     private static void flushEdt() throws Exception {

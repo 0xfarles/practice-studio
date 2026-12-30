@@ -19,12 +19,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.mrt3.control.model.MrtConsoleSnapshot;
+import com.mrt3.control.preset.PresetStore;
 import com.mrt3.control.ui.MrtConsolePanel;
+import com.studio.app.MrtLadderConductor;
 import com.studio.app.RealLoopsTempoConductor;
 import com.studio.app.chords.ChordVoicingService;
 import com.studio.app.profile.StudioProfileSnapshot.HarmonicProfileState;
 import com.studio.events.ChordViewProfileSnapshot;
 import com.studio.events.DeliveryMode;
+import com.studio.events.JamSectionSummary;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
 import com.studio.events.StudioSessionGate;
@@ -57,6 +60,7 @@ public final class StudioProfileManager implements AutoCloseable {
     private final RealLoopLibraryRepository realLoopsRepo;
     private final Supplier<List<RealLoopTrack>> cachedTracksSupplier;
     private final MrtConsolePanel mrtConsole;
+    private final MrtLadderConductor ladderConductor;
     private final PromptRoulettePanel roulettePanel;
     private final StudioEventBus bus;
     private final StudioSessionGate sessionGate;
@@ -128,6 +132,24 @@ public final class StudioProfileManager implements AutoCloseable {
             StudioSessionGate sessionGate,
             boolean autoSaveEnabled
     ) {
+        this(store, voicingService, coordinator, tempoConductor, realLoopsRepo, cachedTracksSupplier,
+                mrtConsole, null, roulettePanel, bus, sessionGate, autoSaveEnabled);
+    }
+
+    public StudioProfileManager(
+            StudioProfileStore store,
+            ChordVoicingService voicingService,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            Supplier<List<RealLoopTrack>> cachedTracksSupplier,
+            MrtConsolePanel mrtConsole,
+            MrtLadderConductor ladderConductor,
+            PromptRoulettePanel roulettePanel,
+            StudioEventBus bus,
+            StudioSessionGate sessionGate,
+            boolean autoSaveEnabled
+    ) {
         this.store = Objects.requireNonNull(store, "store");
         this.voicingService = Objects.requireNonNull(voicingService, "voicingService");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
@@ -135,6 +157,7 @@ public final class StudioProfileManager implements AutoCloseable {
         this.realLoopsRepo = realLoopsRepo;
         this.cachedTracksSupplier = cachedTracksSupplier;
         this.mrtConsole = mrtConsole;
+        this.ladderConductor = ladderConductor;
         this.roulettePanel = roulettePanel;
         this.bus = bus;
         this.sessionGate = Objects.requireNonNull(sessionGate, "sessionGate");
@@ -455,7 +478,9 @@ public final class StudioProfileManager implements AutoCloseable {
                             notes.append("Real Loop audio unavailable (").append(decodeError.getMessage()).append("). ");
                         } else {
                             try {
-                                coordinator.loadPreDecodedRealLoopTrack(matchedRealLoop, preDecodedSections, false);
+                                int initialSection = Math.max(0, h.activeSectionIndex());
+                                coordinator.loadPreDecodedRealLoopTrack(
+                                        matchedRealLoop, preDecodedSections, false, initialSection);
                                 loadedScopeKey = "realloop:" + matchedRealLoop.id();
                                 coordinator.setRealLoopsStemMix(StemMixMode.fromKey(h.realLoopStemMix()));
                                 coordinator.setRealLoopsGainDb(h.realLoopGainDb());
@@ -466,10 +491,6 @@ public final class StudioProfileManager implements AutoCloseable {
                                 }
                                 if (h.realLoopTargetBpm() > 0.0) {
                                     coordinator.setRealLoopsTargetBpm(h.realLoopTargetBpm());
-                                }
-                                if (h.activeSectionIndex() > 0
-                                        && h.activeSectionIndex() < matchedRealLoop.sections().size()) {
-                                    coordinator.switchSectionNow(h.activeSectionIndex());
                                 }
                             } catch (IOException ex) {
                                 LOG.warn("Could not load Real Loop '{}' from profile: {}",
@@ -486,11 +507,9 @@ public final class StudioProfileManager implements AutoCloseable {
                         JamArrangementCodec.CompiledArrangement compiled = JamArrangementCodec.compile(
                                 h.chordPulseArrangement(), h.chordPulseStyleId(), coordinator.styleCatalog());
                         coordinator.setGhostAnchorEnabled(h.ghostAnchorEnabled());
-                        coordinator.loadArrangement(compiled.title(), compiled.sections(), false);
+                        int initialSection = Math.max(0, h.activeSectionIndex());
+                        coordinator.loadArrangement(compiled.title(), compiled.sections(), false, initialSection);
                         loadedScopeKey = SESSION_SCOPE_KEY;
-                        if (h.activeSectionIndex() > 0 && h.activeSectionIndex() < compiled.sections().size()) {
-                            coordinator.switchSectionNow(h.activeSectionIndex());
-                        }
                     } catch (RuntimeException ex) {
                         LOG.warn("Could not restore ChordPulse arrangement from profile: {}", ex.getMessage());
                         notes.append("Could not compile saved ChordPulse arrangement. ");
@@ -498,9 +517,31 @@ public final class StudioProfileManager implements AutoCloseable {
                 }
             }
 
-            // 3. MRT3 Live Console (never overwrites I/O Offset)
-            if (mrtConsole != null && snap.mrtConsole() != null) {
-                mrtConsole.restoreSnapshot(snap.mrtConsole(), switchMrtModel);
+            // 3. MRT3 Live Console & single prompt decision per restore (Q2.2 invariant 2)
+            MrtConsoleSnapshot mrtSnap = snap.mrtConsole();
+            String savedPresetId = (mrtSnap != null && mrtSnap.presetId() != null
+                    && !mrtSnap.presetId().isBlank() && !PresetStore.isGlideStone(mrtSnap.presetId()))
+                    ? mrtSnap.presetId().trim()
+                    : "";
+            String savedTextPrompt = (mrtSnap != null && mrtSnap.textPrompt() != null
+                    && !mrtSnap.textPrompt().isBlank())
+                    ? mrtSnap.textPrompt().trim()
+                    : "";
+            boolean hasProfilePrompt = !savedPresetId.isEmpty() || !savedTextPrompt.isEmpty();
+
+            if (mrtConsole != null && mrtSnap != null) {
+                mrtConsole.restoreSnapshot(mrtSnap, switchMrtModel);
+            }
+            if (ladderConductor != null) {
+                if (hasProfilePrompt) {
+                    // Console restore is the only push; align GlideEngine without dispatching or cancelling pendingRestore
+                    ladderConductor.markActivePresetWithoutDispatch(savedPresetId);
+                } else {
+                    JamSectionSummary activeSection = coordinator.activeSectionSummary();
+                    if (activeSection != null) {
+                        ladderConductor.applySectionRungForRestore(activeSection);
+                    }
+                }
             }
 
             // 4. Prompt Roulette DB & filters (including Near BPM)
