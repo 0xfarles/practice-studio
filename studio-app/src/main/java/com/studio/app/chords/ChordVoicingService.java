@@ -95,6 +95,7 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     private final Map<String, List<VoicingOption>> solveCache = new ConcurrentHashMap<>();
+    private final Map<String, List<EmbellishmentHint>> embellishCache = new ConcurrentHashMap<>();
     private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
     private final ExecutorService preSolver = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "studio-voicing-solver");
@@ -104,6 +105,7 @@ public final class ChordVoicingService implements AutoCloseable {
     });
 
     private volatile ChordViewProfileSnapshot snapshot = ChordViewProfileSnapshot.defaults();
+    private volatile HarmonicKeyContext activeKeyContext = HarmonicKeyContext.NONE;
     private volatile boolean closed;
 
     public ChordVoicingService() {
@@ -134,6 +136,45 @@ public final class ChordVoicingService implements AutoCloseable {
         fireChanged();
     }
 
+    public HarmonicKeyContext activeKeyContext() {
+        return activeKeyContext;
+    }
+
+    public void setHarmonicKeyContext(HarmonicKeyContext context) {
+        HarmonicKeyContext next = context == null ? HarmonicKeyContext.NONE : context;
+        if (!Objects.equals(this.activeKeyContext, next)) {
+            this.activeKeyContext = next;
+            this.embellishCache.clear();
+            fireChanged();
+        }
+    }
+
+    public boolean showEmbellishments() {
+        return snapshot.embellishmentsEnabled();
+    }
+
+    public void setShowEmbellishments(boolean show) {
+        ChordViewProfileSnapshot cur = this.snapshot;
+        if (cur.embellishmentsEnabled() != show) {
+            this.snapshot = cur.withGlobals(
+                    cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
+                    cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
+                    cur.conveyorCount(), show);
+            fireChanged();
+        }
+    }
+
+    /** Returns cached playable hammer-on / pull-off / blues-grace embellishments for this voicing. */
+    public List<EmbellishmentHint> embellishmentsFor(VoicingOption option, ChordIdentity id, int maxHints) {
+        if (option == null || id == null || maxHints <= 0 || !snapshot.embellishmentsEnabled()) {
+            return List.of();
+        }
+        HarmonicKeyContext ctx = activeKeyContext;
+        String key = ctx.cacheKey() + "|" + id.canonicalKey() + "|" + option.fretSignature() + "|" + maxHints;
+        return embellishCache.computeIfAbsent(key,
+                k -> VoicingEmbellishmentSolver.solve(option, id, ctx, maxHints));
+    }
+
     public void setGlobals(
             String defaultViewMode,
             String defaultStringSet,
@@ -143,9 +184,23 @@ public final class ChordVoicingService implements AutoCloseable {
             boolean optionsStripExpanded,
             int conveyorCount
     ) {
+        setGlobals(defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, snapshot.embellishmentsEnabled());
+    }
+
+    public void setGlobals(
+            String defaultViewMode,
+            String defaultStringSet,
+            boolean includeSusOptions,
+            String dotLabels,
+            boolean autoVoiceLead,
+            boolean optionsStripExpanded,
+            int conveyorCount,
+            boolean showEmbellishments
+    ) {
         this.snapshot = snapshot.withGlobals(
                 defaultViewMode, defaultStringSet, includeSusOptions,
-                dotLabels, autoVoiceLead, optionsStripExpanded, conveyorCount);
+                dotLabels, autoVoiceLead, optionsStripExpanded, conveyorCount, showEmbellishments);
         fireChanged();
     }
 
@@ -154,7 +209,8 @@ public final class ChordVoicingService implements AutoCloseable {
         if (cur.optionsStripExpanded() != expanded) {
             this.snapshot = cur.withGlobals(
                     cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
-                    cur.dotLabels(), cur.autoVoiceLead(), expanded, cur.conveyorCount());
+                    cur.dotLabels(), cur.autoVoiceLead(), expanded, cur.conveyorCount(),
+                    cur.embellishmentsEnabled());
             fireChanged();
         }
     }

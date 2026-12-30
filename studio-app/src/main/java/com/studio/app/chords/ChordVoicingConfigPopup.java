@@ -226,12 +226,15 @@ public final class ChordVoicingConfigPopup extends JDialog {
         overrides.add(showHiddenCheck);
 
         // Row 3: Legend
-        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 9, 0));
         legend.setOpaque(false);
         legend.add(colorKey("● Root", ThemeSupport.ACCENT_TEAL));
-        legend.add(colorKey("● 3rd / 7th Guide", ThemeSupport.ACCENT_AMBER));
-        legend.add(colorKey("● Sus2 / Sus4 / Ext", ThemeSupport.ACCENT_VIOLET));
-        legend.add(mutedLabel("Click any box to ★ Pin to top conveyor · Click ✕ corner to hide"));
+        legend.add(colorKey("● 3rd/7th", ThemeSupport.ACCENT_AMBER));
+        legend.add(colorKey("● Sus/Ext", ThemeSupport.ACCENT_VIOLET));
+        legend.add(colorKey("◆ H/P Fill", StudioChordBoxPainter.EMBELLISH_SKY));
+        legend.add(colorKey("◆ ★ Money", StudioChordBoxPainter.EMBELLISH_MONEY));
+        legend.add(colorKey("◇ b3→3 Blues", StudioChordBoxPainter.EMBELLISH_BLUES));
+        legend.add(mutedLabel("Click box to ★ Pin · ✕ hides"));
 
         header.add(top, BorderLayout.NORTH);
         header.add(overrides, BorderLayout.CENTER);
@@ -413,7 +416,10 @@ public final class ChordVoicingConfigPopup extends JDialog {
             this.hidden = hidden;
             setPreferredSize(new Dimension(118, 140));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setToolTipText(option.detailNote() + "  [" + option.fretSignature() + "]");
+            List<EmbellishmentHint> tileHints = service.embellishmentsFor(option, identity, 3);
+            String hp = ChordVoicingsTabPanel.formatEmbellishmentCues(tileHints);
+            setToolTipText(option.detailNote() + "  [" + option.fretSignature() + "]"
+                    + (hp.isEmpty() ? "" : "  |  H/P: " + hp));
 
             addMouseListener(new MouseAdapter() {
                 @Override
@@ -482,8 +488,9 @@ public final class ChordVoicingConfigPopup extends JDialog {
                 g2.setFont(getFont().deriveFont(Font.BOLD, 10f));
                 g2.drawString(hidden ? "+" : "×", w - 13, 13);
 
-                // Chord box
-                StudioChordBoxPainter.paint(g2, 4, 18, w - 8, h - 38, option, labelMode, hidden);
+                // Chord box (up to 3 playable H/P fills in enlarged popup tile)
+                List<EmbellishmentHint> tileHints = service.embellishmentsFor(option, identity, 3);
+                StudioChordBoxPainter.paint(g2, 4, 18, w - 8, h - 38, option, labelMode, hidden, tileHints);
 
                 // Fret string caption
                 g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));

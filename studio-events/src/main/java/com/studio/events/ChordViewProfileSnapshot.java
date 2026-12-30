@@ -22,7 +22,8 @@ public record ChordViewProfileSnapshot(
         boolean autoVoiceLead,
         boolean optionsStripExpanded,
         int conveyorCount,
-        Map<String, ChordVoicingConfig> perChord
+        Map<String, ChordVoicingConfig> perChord,
+        Boolean showEmbellishments
 ) {
     public static final String MODE_SMART_SMALL = "smart_small";
     public static final String MODE_CORE_TRIADS = "core_triads";
@@ -58,6 +59,27 @@ public record ChordViewProfileSnapshot(
             }
             perChord = Collections.unmodifiableMap(clean);
         }
+        // Boxed Boolean defaults cleanly to true when deserializing legacy profiles without this field
+        showEmbellishments = showEmbellishments == null ? Boolean.TRUE : showEmbellishments;
+    }
+
+    /** Backwards-compatible 8-arg constructor defaulting {@code showEmbellishments} to {@code true}. */
+    public ChordViewProfileSnapshot(
+            String defaultViewMode,
+            String defaultStringSet,
+            boolean includeSusOptions,
+            String dotLabels,
+            boolean autoVoiceLead,
+            boolean optionsStripExpanded,
+            int conveyorCount,
+            Map<String, ChordVoicingConfig> perChord
+    ) {
+        this(defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, perChord, Boolean.TRUE);
+    }
+
+    public boolean embellishmentsEnabled() {
+        return showEmbellishments == null || showEmbellishments;
     }
 
     public static ChordViewProfileSnapshot defaults() {
@@ -69,7 +91,8 @@ public record ChordViewProfileSnapshot(
                 true,
                 true,
                 DEFAULT_CONVEYOR_COUNT,
-                Map.of()
+                Map.of(),
+                Boolean.TRUE
         );
     }
 
@@ -103,7 +126,7 @@ public record ChordViewProfileSnapshot(
         }
         return new ChordViewProfileSnapshot(
                 defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
-                autoVoiceLead, optionsStripExpanded, conveyorCount, next
+                autoVoiceLead, optionsStripExpanded, conveyorCount, next, showEmbellishments
         );
     }
 
@@ -116,8 +139,22 @@ public record ChordViewProfileSnapshot(
             boolean expanded,
             int count
     ) {
+        return withGlobals(viewMode, stringSet, includeSus, labels, voiceLead, expanded, count,
+                embellishmentsEnabled());
+    }
+
+    public ChordViewProfileSnapshot withGlobals(
+            String viewMode,
+            String stringSet,
+            boolean includeSus,
+            String labels,
+            boolean voiceLead,
+            boolean expanded,
+            int count,
+            boolean showEmbellishments
+    ) {
         return new ChordViewProfileSnapshot(
-                viewMode, stringSet, includeSus, labels, voiceLead, expanded, count, perChord
+                viewMode, stringSet, includeSus, labels, voiceLead, expanded, count, perChord, showEmbellishments
         );
     }
 }

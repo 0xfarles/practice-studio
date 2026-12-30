@@ -132,7 +132,7 @@ public final class StudioProfileManager implements AutoCloseable {
                 voicingService.loadSnapshot(new ChordViewProfileSnapshot(
                         cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
                         cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
-                        cur.conveyorCount(), loadedTrackSnap.perChord()));
+                        cur.conveyorCount(), loadedTrackSnap.perChord(), cur.showEmbellishments()));
             } else {
                 voicingService.clearPerChordConfigsPreservingGlobals();
             }

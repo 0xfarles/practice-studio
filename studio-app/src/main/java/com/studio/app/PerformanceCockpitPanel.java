@@ -229,11 +229,24 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                 bus.subscribe(StudioEvent.TransportStateEvent.class, DeliveryMode.EDT_COALESCED,
                         this::onTransportState),
                 bus.subscribe(StudioEvent.ArrangementLoadedEvent.class, DeliveryMode.EDT_ORDERED,
-                        sectionStrip::onArrangementLoaded),
+                        ev -> {
+                            sectionStrip.onArrangementLoaded(ev);
+                            if (ev.sections() != null && !ev.sections().isEmpty()) {
+                                int idx = Math.max(0, Math.min(ev.activeSectionIndex(), ev.sections().size() - 1));
+                                var sec = ev.sections().get(idx);
+                                lowerStageDeck.chordsTab().onSectionContextChanged(sec.keyLabel(), sec.modeLabel(), null);
+                            }
+                        }),
                 bus.subscribe(StudioEvent.SectionQueuedEvent.class, DeliveryMode.EDT_ORDERED,
                         sectionStrip::onSectionQueued),
                 bus.subscribe(StudioEvent.SectionChangedEvent.class, DeliveryMode.EDT_ORDERED,
-                        sectionStrip::onSectionChanged),
+                        ev -> {
+                            sectionStrip.onSectionChanged(ev);
+                            if (ev.activeSection() != null) {
+                                lowerStageDeck.chordsTab().onSectionContextChanged(
+                                        ev.activeSection().keyLabel(), ev.activeSection().modeLabel(), null);
+                            }
+                        }),
                 bus.subscribe(StudioEvent.GhostAnchorChangedEvent.class, DeliveryMode.EDT_ORDERED,
                         ev -> syncGhostAnchorUi(ev.enabled())),
                 bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.EDT_ORDERED,

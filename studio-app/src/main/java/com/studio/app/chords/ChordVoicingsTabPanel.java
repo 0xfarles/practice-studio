@@ -93,6 +93,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     private final JComboBox<ModeOption> viewModeCombo = new JComboBox<>(VIEW_MODES);
     private final JComboBox<ModeOption> stringSetCombo = new JComboBox<>(STRING_SETS);
     private final JCheckBox includeSusCheck = new JCheckBox("+Sus", true);
+    private final JCheckBox showEmbellishmentsCheck = new JCheckBox("H/P", true);
     private final JComboBox<ModeOption> labelsCombo = new JComboBox<>(LABEL_MODES);
     private final JCheckBox voiceLeadCheck = new JCheckBox("Lead", true);
     private final JToggleButton toggleOptionsBtn = new JToggleButton("▾ Opts", true);
@@ -171,6 +172,19 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         service.setOptionsStripExpanded(expanded);
     }
 
+    public boolean isShowEmbellishments() {
+        return service.showEmbellishments();
+    }
+
+    public void setShowEmbellishments(boolean show) {
+        service.setShowEmbellishments(show);
+    }
+
+    /** Updates live section key/mode context for diatonic embellishment filtering &amp; Money Note tagging. */
+    public void onSectionContextChanged(String keyLabel, String modeLabel, Integer moneyNoteSemitone) {
+        service.setHarmonicKeyContext(HarmonicKeyContext.parse(keyLabel, modeLabel, moneyNoteSemitone));
+    }
+
     /** Called on EDT whenever the active harmonic progression chord changes. */
     public void onChordChanged(StudioEvent.ChordChangedEvent ev, List<ActiveChord> allFormChords) {
         if (ev == null) {
@@ -179,6 +193,13 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         List<ActiveChord> nextForm = (allFormChords != null && !allFormChords.isEmpty())
                 ? List.copyOf(allFormChords)
                 : (ev.current() != null ? List.of(ev.current()) : List.of());
+
+        if (ev.current() != null && ev.current().moneyNoteSemitone() != null) {
+            HarmonicKeyContext cur = service.activeKeyContext();
+            if (!cur.hasKeyAndMode() && !Objects.equals(cur.moneyNoteSemitone(), ev.current().moneyNoteSemitone())) {
+                service.setHarmonicKeyContext(new HarmonicKeyContext(null, null, ev.current().moneyNoteSemitone()));
+            }
+        }
 
         boolean formChanged = !nextForm.equals(this.formChords);
         boolean indexAdvanced = !formChanged && this.activeChordIndex >= 0
@@ -265,6 +286,12 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         includeSusCheck.setFont(includeSusCheck.getFont().deriveFont(Font.BOLD, 11f));
         includeSusCheck.setToolTipText("Include Sus2 / Sus4 / 7sus4 color voicings alongside triads");
 
+        showEmbellishmentsCheck.setOpaque(false);
+        showEmbellishmentsCheck.setFocusable(false);
+        showEmbellishmentsCheck.setForeground(StudioChordBoxPainter.EMBELLISH_SKY);
+        showEmbellishmentsCheck.setFont(showEmbellishmentsCheck.getFont().deriveFont(Font.BOLD, 11f));
+        showEmbellishmentsCheck.setToolTipText("Show playable hammer-on / pull-off embellishment diamonds (◆ Sky = diatonic fill, ◆ Rose = ★ Money Note, ◇ Coral = blues b3→3)");
+
         labelsCombo.setPreferredSize(new Dimension(96, 24));
         labelsCombo.setFocusable(false);
         labelsCombo.setToolTipText("Inside-dot labels: Intervals (R·3·5·7), Note names, or clean Dots");
@@ -279,6 +306,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         left.add(viewModeCombo);
         left.add(stringSetCombo);
         left.add(includeSusCheck);
+        left.add(showEmbellishmentsCheck);
         left.add(labelsCombo);
         left.add(voiceLeadCheck);
 
@@ -332,12 +360,14 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     l == null ? cur.dotLabels() : l.key(),
                     voiceLeadCheck.isSelected(),
                     toggleOptionsBtn.isSelected(),
-                    cur.conveyorCount()
+                    cur.conveyorCount(),
+                    showEmbellishmentsCheck.isSelected()
             );
         };
         viewModeCombo.addActionListener(e -> pushGlobals.run());
         stringSetCombo.addActionListener(e -> pushGlobals.run());
         includeSusCheck.addActionListener(e -> pushGlobals.run());
+        showEmbellishmentsCheck.addActionListener(e -> pushGlobals.run());
         labelsCombo.addActionListener(e -> pushGlobals.run());
         voiceLeadCheck.addActionListener(e -> pushGlobals.run());
         toggleOptionsBtn.addActionListener(e -> {
@@ -360,6 +390,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             selectMode(viewModeCombo, snap.defaultViewMode());
             selectMode(stringSetCombo, snap.defaultStringSet());
             includeSusCheck.setSelected(snap.includeSusOptions());
+            showEmbellishmentsCheck.setSelected(snap.embellishmentsEnabled());
             selectMode(labelsCombo, snap.dotLabels());
             voiceLeadCheck.setSelected(snap.autoVoiceLead());
             toggleOptionsBtn.setSelected(snap.optionsStripExpanded());
@@ -455,6 +486,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     int idx = hitTest(e.getPoint());
                     if (idx != hoveredIdx) {
                         hoveredIdx = idx;
+                        updateConveyorTooltip(idx);
                         repaint();
                     }
                 }
@@ -463,6 +495,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 public void mouseExited(MouseEvent e) {
                     if (hoveredIdx != -1) {
                         hoveredIdx = -1;
+                        updateConveyorTooltip(-1);
                         repaint();
                     }
                 }
@@ -477,6 +510,23 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             };
             addMouseListener(mouse);
             addMouseMotionListener(mouse);
+        }
+
+        private void updateConveyorTooltip(int idx) {
+            if (idx < 0 || idx >= currentCards.size() || audiationBlanked) {
+                setToolTipText("Top progression conveyor (NOW + upcoming pinned/voice-led chords). Click any card to configure.");
+                return;
+            }
+            ConveyorCard c = currentCards.get(idx);
+            VoicingOption v = c.voicing();
+            if (v == null) {
+                setToolTipText(c.identity().displaySymbol() + " — click to configure");
+                return;
+            }
+            List<EmbellishmentHint> hints = service.embellishmentsFor(v, c.identity(), 2);
+            String hp = formatEmbellishmentCues(hints);
+            setToolTipText(c.identity().displaySymbol() + " · " + v.badge() + " [" + v.fretSignature() + "]"
+                    + (hp.isEmpty() ? "" : "  |  H/P: " + hp) + "  (click to configure)");
         }
 
         private int hitTest(Point p) {
@@ -646,7 +696,8 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 int boxH = Math.max(40, r.height - (boxTop - r.y) - captionH - 4);
                 int boxW = Math.min(r.width - 14, Math.max(66, (int) Math.round(boxH * 1.12)));
                 int boxX = r.x + (r.width - boxW) / 2;
-                StudioChordBoxPainter.paint(g2, boxX, boxTop, boxW, boxH, v, labelMode, dimmed);
+                List<EmbellishmentHint> hints = service.embellishmentsFor(v, card.identity(), 2);
+                StudioChordBoxPainter.paint(g2, boxX, boxTop, boxW, boxH, v, labelMode, dimmed, hints);
 
                 // Bottom fret notation caption
                 g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
@@ -693,6 +744,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     int idx = indexAt(e.getX());
                     if (idx != hoveredIdx) {
                         hoveredIdx = idx;
+                        updateOptionTooltip(idx);
                         repaint();
                     }
                 }
@@ -701,6 +753,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 public void mouseExited(MouseEvent e) {
                     if (hoveredIdx != -1) {
                         hoveredIdx = -1;
+                        updateOptionTooltip(-1);
                         repaint();
                     }
                 }
@@ -722,6 +775,19 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             };
             addMouseListener(mouse);
             addMouseMotionListener(mouse);
+        }
+
+        private void updateOptionTooltip(int idx) {
+            if (idx < 0 || idx >= currentOptions.size() || currentNowIdentity == null) {
+                setToolTipText("Left-click any voicing to ★ Pin it to the top conveyor · Right-click to open full per-chord popup");
+                return;
+            }
+            VoicingOption opt = currentOptions.get(idx);
+            List<EmbellishmentHint> hints = service.embellishmentsFor(opt, currentNowIdentity, 2);
+            String hp = formatEmbellishmentCues(hints);
+            setToolTipText(opt.badge() + " [" + opt.fretSignature() + "]"
+                    + (hp.isEmpty() ? "" : "  |  H/P: " + hp)
+                    + "  (click to ★ Pin · right-click popup)");
         }
 
         void syncPreferredSize() {
@@ -786,7 +852,8 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     g2.drawString(fit, x + 5, y + 13);
 
                     // Box
-                    StudioChordBoxPainter.paint(g2, x + 6, y + 16, TILE_W - 12, TILE_H - 31, opt, labelMode, false);
+                    List<EmbellishmentHint> hints = service.embellishmentsFor(opt, currentNowIdentity, 2);
+                    StudioChordBoxPainter.paint(g2, x + 6, y + 16, TILE_W - 12, TILE_H - 31, opt, labelMode, false, hints);
 
                     // Caption
                     g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
@@ -799,5 +866,19 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 g2.dispose();
             }
         }
+    }
+
+    static String formatEmbellishmentCues(List<EmbellishmentHint> hints) {
+        if (hints == null || hints.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < hints.size(); i++) {
+            if (i > 0) {
+                sb.append(" · ");
+            }
+            sb.append(hints.get(i).compactCue());
+        }
+        return sb.toString();
     }
 }

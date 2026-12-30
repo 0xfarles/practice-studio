@@ -165,8 +165,19 @@ class StudioEventBusTest {
                 ChordViewProfileSnapshot chordSnap = ChordViewProfileSnapshot.defaults()
                         .withChordConfig("EM7", emaj7Cfg);
                 assertEquals(1, chordSnap.pinnedChordCount());
+                assertTrue(chordSnap.embellishmentsEnabled());
                 assertEquals("x-x-x-4-4-4", chordSnap.configFor("EM7").pinnedFrets());
                 assertEquals(List.of("0-2-1-1-0-0"), chordSnap.configFor("EM7").hiddenFrets());
+
+                // Verify legacy JSON missing showEmbellishments defaults cleanly to true
+                com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
+                ChordViewProfileSnapshot legacyChordSnap = om.readValue(
+                        "{\"defaultViewMode\":\"smart_small\",\"defaultStringSet\":\"all\",\"includeSusOptions\":true,"
+                                + "\"dotLabels\":\"intervals\",\"autoVoiceLead\":true,\"optionsStripExpanded\":true,"
+                                + "\"conveyorCount\":4,\"perChord\":{}}",
+                        ChordViewProfileSnapshot.class);
+                assertTrue(legacyChordSnap.embellishmentsEnabled(),
+                        "Legacy profile JSON without showEmbellishments must default cleanly to true");
             } finally {
                 java.nio.file.Files.deleteIfExists(tmp);
             }

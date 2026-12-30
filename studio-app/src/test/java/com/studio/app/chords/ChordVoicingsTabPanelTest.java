@@ -34,6 +34,7 @@ class ChordVoicingsTabPanelTest {
             ChordVoicingsTabPanel tab = holder[0];
             try {
                 SwingUtilities.invokeAndWait(() -> {
+                    tab.onSectionContextChanged("B", "Major", null);
                     tab.onChordChanged(new StudioEvent.ChordChangedEvent(
                             "Groove in B", emaj7, gsm, 0, 4, 115, 4,
                             HarmonicSource.REAL_STEM_LOOPER, false, 1L), form);
@@ -46,6 +47,16 @@ class ChordVoicingsTabPanelTest {
                     assertEquals("G#m", tab.visibleConveyorCards().get(1).identity().displaySymbol());
                     assertFalse(tab.visibleCurrentOptions().isEmpty());
                     assertTrue(tab.isOptionsStripExpanded());
+                    assertTrue(tab.isShowEmbellishments());
+
+                    // Toggling H/P off suppresses embellishments & persists in snapshot
+                    var nowCard = tab.visibleConveyorCards().get(0);
+                    assertFalse(svc.embellishmentsFor(nowCard.voicing(), nowCard.identity(), 2).isEmpty());
+                    tab.setShowEmbellishments(false);
+                    assertFalse(svc.captureSnapshot().embellishmentsEnabled());
+                    assertTrue(svc.embellishmentsFor(nowCard.voicing(), nowCard.identity(), 2).isEmpty());
+                    tab.setShowEmbellishments(true);
+                    assertTrue(svc.captureSnapshot().embellishmentsEnabled());
 
                     // Advance progression to G#m -> conveyor shifts right-to-left (G#m is now slot 0!)
                     tab.onChordChanged(new StudioEvent.ChordChangedEvent(
