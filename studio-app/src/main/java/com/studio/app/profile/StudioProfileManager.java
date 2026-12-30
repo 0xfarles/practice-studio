@@ -37,6 +37,8 @@ import com.studio.roulette.PromptRoulettePanel;
  */
 public final class StudioProfileManager implements AutoCloseable {
 
+    static final String SESSION_SCOPE_KEY = "session";
+
     private static final Logger LOG = LoggerFactory.getLogger(StudioProfileManager.class);
 
     private final StudioProfileStore store;
@@ -57,7 +59,8 @@ public final class StudioProfileManager implements AutoCloseable {
 
     private volatile String activeProfileId = "";
     private volatile String activeProfileName = "Session";
-    private volatile String activeTrackScopeKey = "";
+    private volatile String activeTrackScopeKey = SESSION_SCOPE_KEY;
+    private volatile boolean pendingAutoSave;
     private volatile boolean restoring;
     private volatile boolean closed;
 
@@ -82,6 +85,8 @@ public final class StudioProfileManager implements AutoCloseable {
         this.bus = bus;
         this.autoSaveEnabled = autoSaveEnabled;
 
+        this.activeTrackScopeKey = deriveCurrentScopeKey();
+
         this.autoSaveTimer = new Timer(1200, e -> saveLastSessionQuietly());
         this.autoSaveTimer.setRepeats(false);
 
@@ -98,37 +103,43 @@ public final class StudioProfileManager implements AutoCloseable {
     }
 
     /**
-     * Scopes auto-saved chord pins per Real Loop track ID so pinning {@code Am} at fret 12
-     * on Track A never bleeds into Track B, while returning to Track A restores its pins automatically.
+     * Scopes auto-saved chord pins per Real Loop track ID (and {@link #SESSION_SCOPE_KEY}
+     * for non-Real-Loops ChordPulse / Jam Deck sessions) so pinning {@code Am} at fret 12
+     * on Track A never bleeds into Track B or ChordPulse, while returning restores its pins.
      * Skipped while a named Profile is actively loading ({@code restoring == true}).
      */
     private void onHarmonicEngineChanged(StudioEvent.HarmonicEngineChangedEvent ev) {
-        if (closed || restoring || ev == null || !ev.isRealLoopsActive()) {
+        if (closed || restoring || ev == null) {
             return;
         }
-        RealLoopTrack loaded = coordinator.realLooper().loadedTrack();
-        if (loaded == null || loaded.id().isBlank()) {
-            return;
+        String nextKey;
+        if (ev.isRealLoopsActive()) {
+            RealLoopTrack loaded = coordinator.realLooper().loadedTrack();
+            if (loaded == null || loaded.id().isBlank()) {
+                return;
+            }
+            nextKey = "realloop:" + loaded.id();
+        } else {
+            nextKey = SESSION_SCOPE_KEY;
         }
-        String nextKey = "realloop:" + loaded.id();
         String prevKey = this.activeTrackScopeKey;
         if (nextKey.equals(prevKey)) {
             return;
         }
-        // Save outgoing track's pins before swapping scope
+        // Save outgoing scope's pins before swapping scope
         if (!prevKey.isBlank()) {
             saveTrackChordViewQuietly(prevKey, voicingService.captureSnapshot());
         }
         this.activeTrackScopeKey = nextKey;
 
-        // Restore saved per-track chord pins for the incoming track, or clear stale pins cleanly
+        // Restore saved per-scope chord pins for the incoming scope, or clear stale pins cleanly
         restoring = true;
         try {
             Optional<ChordViewProfileSnapshot> savedForTrack = store.loadTrackChordView(nextKey);
             if (savedForTrack.isPresent()) {
                 ChordViewProfileSnapshot cur = voicingService.captureSnapshot();
                 ChordViewProfileSnapshot loadedTrackSnap = savedForTrack.get();
-                // Keep user's current global toolbar toggles while restoring this track's pinned chords
+                // Keep user's current global toolbar toggles while restoring this scope's pinned chords
                 voicingService.loadSnapshot(cur.withPerChord(loadedTrackSnap.perChord()));
             } else {
                 voicingService.clearPerChordConfigsPreservingGlobals();
@@ -137,6 +148,16 @@ public final class StudioProfileManager implements AutoCloseable {
             restoring = false;
         }
         fireProfileChanged();
+    }
+
+    private String deriveCurrentScopeKey() {
+        if (coordinator.isRealLoopsActive()) {
+            RealLoopTrack loaded = coordinator.realLooper().loadedTrack();
+            if (loaded != null && !loaded.id().isBlank()) {
+                return "realloop:" + loaded.id();
+            }
+        }
+        return SESSION_SCOPE_KEY;
     }
 
     public StudioProfileStore store() {
@@ -149,6 +170,10 @@ public final class StudioProfileManager implements AutoCloseable {
 
     public String activeProfileId() {
         return activeProfileId;
+    }
+
+    String activeTrackScopeKey() {
+        return activeTrackScopeKey;
     }
 
     public void addProfileChangeListener(Runnable listener) {
@@ -239,8 +264,12 @@ public final class StudioProfileManager implements AutoCloseable {
         if (snap == null) {
             return "No profile selected.";
         }
+        // R8: Flush any pending debounced pin edit on the outgoing scope before loading the profile
+        flushPendingAutoSaveBeforeLoad();
+
         restoring = true;
         StringBuilder notes = new StringBuilder();
+        String loadedScopeKey = null;
         try {
             // 1. Chord View & Pinned Triad/Shell/Sus Voicings FIRST!
             voicingService.loadSnapshot(snap.chordView());
@@ -260,6 +289,7 @@ public final class StudioProfileManager implements AutoCloseable {
                     if (matched != null) {
                         try {
                             coordinator.loadRealLoopTrack(matched, false);
+                            loadedScopeKey = "realloop:" + matched.id();
                             coordinator.setRealLoopsStemMix(StemMixMode.fromKey(h.realLoopStemMix()));
                             coordinator.setRealLoopsGainDb(h.realLoopGainDb());
                             coordinator.setRealLoopsMonitorGainDb(h.realLoopMonitorGainDb());
@@ -287,6 +317,7 @@ public final class StudioProfileManager implements AutoCloseable {
                                 h.chordPulseArrangement(), h.chordPulseStyleId(), coordinator.styleCatalog());
                         coordinator.setGhostAnchorEnabled(h.ghostAnchorEnabled());
                         coordinator.loadArrangement(compiled.title(), compiled.sections(), false);
+                        loadedScopeKey = SESSION_SCOPE_KEY;
                         if (h.activeSectionIndex() > 0 && h.activeSectionIndex() < compiled.sections().size()) {
                             coordinator.switchSectionNow(h.activeSectionIndex());
                         }
@@ -314,14 +345,14 @@ public final class StudioProfileManager implements AutoCloseable {
 
             this.activeProfileId = snap.profileId();
             this.activeProfileName = snap.name();
-            if (h != null && "REAL_LOOPER".equalsIgnoreCase(h.activeEngine()) && !h.realLoopTrackId().isBlank()) {
-                this.activeTrackScopeKey = "realloop:" + h.realLoopTrackId();
-                saveTrackChordViewQuietly(this.activeTrackScopeKey, snap.chordView());
-            } else {
-                this.activeTrackScopeKey = "";
+            // R7: Set scope and write per-track pin file ("profile wins") ONLY when the track/arrangement load succeeded
+            if (loadedScopeKey != null) {
+                this.activeTrackScopeKey = loadedScopeKey;
+                saveTrackChordViewQuietly(loadedScopeKey, snap.chordView());
             }
-            if (autoSaveEnabled) {
-                saveLastSessionQuietly();
+            // R10: Persist last-profile.json immediately so a crash after profile load retains the association
+            if (autoSaveEnabled && !closed) {
+                saveLastProfileFileQuietly();
             }
             fireProfileChanged();
             return notes.isEmpty()
@@ -380,17 +411,35 @@ public final class StudioProfileManager implements AutoCloseable {
         if (!autoSaveEnabled || restoring || closed) {
             return;
         }
+        pendingAutoSave = true;
         SwingUtilities.invokeLater(() -> {
-            if (!closed && !restoring) {
+            if (!closed && !restoring && pendingAutoSave) {
                 autoSaveTimer.restart();
             }
         });
+    }
+
+    private void flushPendingAutoSaveBeforeLoad() {
+        if (closed) {
+            return;
+        }
+        boolean hadPending = pendingAutoSave || autoSaveTimer.isRunning();
+        pendingAutoSave = false;
+        autoSaveTimer.stop();
+        if (hadPending) {
+            String scope = this.activeTrackScopeKey;
+            if (!scope.isBlank()) {
+                saveTrackChordViewQuietly(scope, voicingService.captureSnapshot());
+            }
+        }
     }
 
     private void saveLastSessionQuietly() {
         if (restoring || closed) {
             return;
         }
+        pendingAutoSave = false;
+        autoSaveTimer.stop();
         String scope = this.activeTrackScopeKey;
         if (!scope.isBlank()) {
             saveTrackChordViewQuietly(scope, voicingService.captureSnapshot());
@@ -398,6 +447,10 @@ public final class StudioProfileManager implements AutoCloseable {
         if (!autoSaveEnabled) {
             return;
         }
+        saveLastProfileFileQuietly();
+    }
+
+    private void saveLastProfileFileQuietly() {
         try {
             store.saveLastSession(captureCurrent(activeProfileName));
         } catch (IOException e) {

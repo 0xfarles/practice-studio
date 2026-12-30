@@ -143,6 +143,199 @@ class StudioProfileManagerTest {
         }
     }
 
+    /** Test 5 (R5): Pins made before any Real Loops load survive loading a Real Loops track and come back. */
+    @Test
+    void pinsMadeBeforeAnyRealLoopsLoadSurviveTrackLoadAndReturn() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_r5");
+        createTrack(loopsDir.resolve("track_a"), "track_a", "Track A in Am", 115.0, "Am", "G");
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_r5.json"));
+        RealLoopTrack trackA = repo.scanTracks().get(0);
+
+        StudioApp.StudioRuntime rt = assembleIsolatedRuntime(repo);
+        rt.profileManager().close();
+        StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_r5"));
+        StudioProfileManager mgr = new StudioProfileManager(
+                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+        try {
+            ActiveChord am = com.studio.harmonic.realloops.RealLoopChordParser.parseChord("Am", null, 0, 0, 4);
+            var amId = ChordVoicingService.resolveIdentity(am);
+            VoicingOption highAm = rt.voicingService().optionsForChord(amId, false).stream()
+                    .filter(o -> o.centerFret() >= 9.0)
+                    .findFirst().orElseThrow();
+
+            // Pin Am BEFORE any Real Loops track is loaded (ChordPulse / initial session mode)
+            rt.voicingService().pinOption(amId, highAm);
+            assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets());
+
+            // Load Real Loops Track A -> Track A starts clean (no leaked pin)
+            rt.coordinator().loadRealLoopTrack(trackA, false);
+            assertFalse(rt.voicingService().configFor(amId).hasPin());
+
+            // Switch back to ChordPulse -> the pre-Real-Loops pin MUST come back!
+            rt.coordinator().activateChordPulse();
+            assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets(),
+                    "Pins made before any Real Loops load must survive and return when leaving Real Loops");
+        } finally {
+            closeRuntime(mgr, rt);
+        }
+    }
+
+    /** Test 6 (R6): Real Loops -> ChordPulse: a pin made in ChordPulse mode does not pollute the Real Loops track file. */
+    @Test
+    void realLoopsToChordPulsePinDoesNotPolluteRealLoopsTrackFile() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_r6");
+        createTrack(loopsDir.resolve("track_a"), "track_a", "Track A in Am", 115.0, "Am", "G");
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_r6.json"));
+        RealLoopTrack trackA = repo.scanTracks().get(0);
+
+        StudioApp.StudioRuntime rt = assembleIsolatedRuntime(repo);
+        rt.profileManager().close();
+        StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_r6"));
+        StudioProfileManager mgr = new StudioProfileManager(
+                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+        try {
+            rt.coordinator().loadRealLoopTrack(trackA, false);
+            ActiveChord am = rt.coordinator().activeChords().get(0);
+            var amId = ChordVoicingService.resolveIdentity(am);
+            List<VoicingOption> opts = rt.voicingService().optionsForChord(amId, false);
+            VoicingOption trackAPin = opts.stream().filter(o -> o.centerFret() >= 9.0).findFirst().orElseThrow();
+            VoicingOption cpPin = opts.stream().filter(o -> o.centerFret() <= 5.0).findFirst().orElseThrow();
+
+            rt.voicingService().pinOption(amId, trackAPin);
+            mgr.saveLastSessionNow();
+            assertEquals(trackAPin.fretSignature(),
+                    isolatedStore.loadTrackChordView("realloop:track_a").orElseThrow()
+                            .configFor(amId.canonicalKey()).pinnedFrets());
+
+            // Switch Real Loops -> ChordPulse and pin a different voicing
+            rt.coordinator().activateChordPulse();
+            rt.voicingService().pinOption(amId, cpPin);
+            mgr.saveLastSessionNow();
+
+            // Track A's file MUST still hold trackAPin, NEVER cpPin!
+            assertEquals(trackAPin.fretSignature(),
+                    isolatedStore.loadTrackChordView("realloop:track_a").orElseThrow()
+                            .configFor(amId.canonicalKey()).pinnedFrets(),
+                    "ChordPulse pin edits must not overwrite the previous Real Loops track's pin file");
+        } finally {
+            closeRuntime(mgr, rt);
+        }
+    }
+
+    /** Test 7 (R7, R8, R10): Missing track leaves scope & pin file untouched; flush preserves recent edits; loadProfile updates last-profile.json. */
+    @Test
+    void missingTrackProfileLeavesScopeAndPinFileUntouchedAndFlushesRecentEditsAndUpdatesLastSession() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_r7");
+        createTrack(loopsDir.resolve("track_a"), "track_a", "Track A in Am", 115.0, "Am", "G");
+        createTrack(loopsDir.resolve("track_b"), "track_b", "Track B in Am", 122.0, "Am", "F");
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_r7.json"));
+        List<RealLoopTrack> tracks = repo.scanTracks();
+        RealLoopTrack trackA = tracks.stream().filter(t -> t.id().equals("track_a")).findFirst().orElseThrow();
+        RealLoopTrack trackB = tracks.stream().filter(t -> t.id().equals("track_b")).findFirst().orElseThrow();
+
+        StudioApp.StudioRuntime rt = assembleIsolatedRuntime(repo);
+        rt.profileManager().close();
+        StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_r7"));
+        StudioProfileManager mgr = new StudioProfileManager(
+                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+        try {
+            ActiveChord am = com.studio.harmonic.realloops.RealLoopChordParser.parseChord("Am", null, 0, 0, 4);
+            var amId = ChordVoicingService.resolveIdentity(am);
+            List<VoicingOption> opts = rt.voicingService().optionsForChord(amId, false);
+            VoicingOption highAm = opts.stream().filter(o -> o.centerFret() >= 9.0).findFirst().orElseThrow();
+            VoicingOption lowAm = opts.stream().filter(o -> o.centerFret() <= 5.0).findFirst().orElseThrow();
+
+            // Pre-populate a pin file for a track that is now missing on disk
+            var existingMissingPins = com.studio.events.ChordViewProfileSnapshot.defaults()
+                    .withChordConfig(amId.canonicalKey(),
+                            com.studio.events.ChordVoicingConfig.empty().withPin(lowAm.fretSignature(), lowAm.badge(), false));
+            isolatedStore.saveTrackChordView("realloop:ghost_track", existingMissingPins);
+
+            // Load Track A, make a pin edit (R8: < 1.2s ago, timer still pending)
+            rt.coordinator().loadRealLoopTrack(trackA, false);
+            rt.voicingService().pinOption(amId, highAm);
+
+            // Build a named profile pointing to Track B (so we can verify R8 flush + R10 last-profile write)
+            var profileB = new StudioProfileSnapshot(
+                    StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                    "profile-b", "Profile B", System.currentTimeMillis(),
+                    com.studio.events.ChordViewProfileSnapshot.defaults().withChordConfig(
+                            amId.canonicalKey(),
+                            com.studio.events.ChordVoicingConfig.empty().withPin(lowAm.fretSignature(), lowAm.badge(), false)),
+                    new StudioProfileSnapshot.HarmonicProfileState(
+                            "REAL_LOOPER", "track_b", "Track B in Am", 0,
+                            "guitar_plus_keys", 122.0, "locked", 0.0, -12.0, false,
+                            null, 0, 120, true, 0.72, false, false),
+                    null, null);
+
+            // Load Profile B right away before the 1.2s autosave timer fires:
+            // R8: Track A's pending pin edit MUST have been flushed before loading Profile B!
+            // R10: last-profile.json MUST be updated immediately by loadProfile!
+            mgr.loadProfile(profileB, false);
+            assertEquals(highAm.fretSignature(),
+                    isolatedStore.loadTrackChordView("realloop:track_a").orElseThrow()
+                            .configFor(amId.canonicalKey()).pinnedFrets(),
+                    "R8: pending autosave on outgoing Track A must flush before profile load");
+            assertEquals("Profile B",
+                    isolatedStore.loadLastSession().orElseThrow().name(),
+                    "R10: loadProfile must persist last-profile.json instead of skipping behind restoring flag");
+
+            // Now load a profile whose Real Loop track is missing ("ghost_track"):
+            var missingProfile = new StudioProfileSnapshot(
+                    StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                    "ghost-profile", "Ghost Profile", System.currentTimeMillis(),
+                    com.studio.events.ChordViewProfileSnapshot.defaults().withChordConfig(
+                            amId.canonicalKey(),
+                            com.studio.events.ChordVoicingConfig.empty().withPin(highAm.fretSignature(), highAm.badge(), false)),
+                    new StudioProfileSnapshot.HarmonicProfileState(
+                            "REAL_LOOPER", "ghost_track", "Missing Track", 0,
+                            "guitar_plus_keys", 115.0, "locked", 0.0, -12.0, false,
+                            null, 0, 120, true, 0.72, false, false),
+                    null, null);
+            String msg = mgr.loadProfile(missingProfile, false);
+            assertTrue(msg.contains("not found"));
+
+            // R7: ghost_track's pin file on disk MUST remain untouched (still lowAm, not overwritten with highAm)
+            assertEquals(lowAm.fretSignature(),
+                    isolatedStore.loadTrackChordView("realloop:ghost_track").orElseThrow()
+                            .configFor(amId.canonicalKey()).pinnedFrets(),
+                    "R7: missing track's pin file must not be overwritten");
+            // And scope must still be Track B (not claimed as ghost_track)
+            assertEquals("realloop:track_b", mgr.activeTrackScopeKey(),
+                    "R7: scope key must remain unchanged when profile track is missing");
+        } finally {
+            closeRuntime(mgr, rt);
+        }
+    }
+
+    private StudioApp.StudioRuntime assembleIsolatedRuntime(RealLoopLibraryRepository repo) throws Exception {
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                StudioSettings.defaults(), new FakeChordPulseApi(), new FakeMrtApi(), new FakeMusicCoCaBridge(),
+                new LlmClientHandle(new DemoJamArchitectLlm()), null, null,
+                ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_" + System.nanoTime() + ".json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets"),
+                repo, "SIM", true, true, null));
+        return holder[0];
+    }
+
+    private static void closeRuntime(StudioProfileManager mgr, StudioApp.StudioRuntime rt) throws Exception {
+        mgr.close();
+        SwingUtilities.invokeAndWait(() -> {
+            rt.performancePanel().close();
+            rt.roulettePanel().close();
+            rt.realLoopsTab().close();
+        });
+        rt.shutdownAll().run();
+    }
+
     private static void createTrack(Path dir, String id, String title, double bpm, String c1, String c2)
             throws IOException {
         Files.createDirectories(dir);
