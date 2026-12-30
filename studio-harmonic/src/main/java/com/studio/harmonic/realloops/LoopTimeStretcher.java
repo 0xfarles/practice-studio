@@ -26,6 +26,23 @@ public interface LoopTimeStretcher {
      */
     float[] stretchStereo48k(float[] paddedStereoPcm, int paddedFrames, double timeRatio) throws IOException;
 
+    /**
+     * Stretches an interleaved 48 kHz multi-channel float buffer (2 ch single stem or 4 ch joint
+     * {@code guitar L/R + other L/R}) in a single backend call so all channels share one time map.
+     */
+    default float[] stretchInterleaved48k(
+            float[] paddedInterleavedPcm,
+            int paddedFrames,
+            int channels,
+            double timeRatio
+    ) throws IOException {
+        if (channels == RealLoopAudioDecoder.CHANNELS) {
+            return stretchStereo48k(paddedInterleavedPcm, paddedFrames, timeRatio);
+        }
+        throw new UnsupportedOperationException(
+                "Backend '" + backendName() + "' does not support " + channels + "-channel stretching");
+    }
+
     /** Short backend badge shown in the Real Loops transport strip (e.g. {@code "R3"}, {@code "atempo"}). */
     String backendName();
 

@@ -13,8 +13,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Automatic zero-temp-file {@link LoopTimeStretcher} fallback streaming 48 kHz stereo
- * {@code f32le} PCM through {@code ffmpeg}'s {@code atempo} filter via stdin/stdout pipes.
+ * Automatic zero-temp-file {@link LoopTimeStretcher} fallback streaming 48 kHz multi-channel
+ * {@code f32le} PCM (2 ch single stem or 4 ch joint {@code guitar + other}) through
+ * {@code ffmpeg}'s {@code atempo} filter via stdin/stdout pipes.
  */
 public final class FfmpegAtempoStretcher implements LoopTimeStretcher {
 
@@ -40,8 +41,21 @@ public final class FfmpegAtempoStretcher implements LoopTimeStretcher {
 
     @Override
     public float[] stretchStereo48k(float[] paddedStereoPcm, int paddedFrames, double timeRatio) throws IOException {
+        return stretchInterleaved48k(paddedStereoPcm, paddedFrames, RealLoopAudioDecoder.CHANNELS, timeRatio);
+    }
+
+    @Override
+    public float[] stretchInterleaved48k(
+            float[] paddedInterleavedPcm,
+            int paddedFrames,
+            int channels,
+            double timeRatio
+    ) throws IOException {
         if (!isAvailable()) {
             throw new IOException("ffmpeg executable not found");
+        }
+        if (channels <= 0) {
+            throw new IllegalArgumentException("channels must be > 0: " + channels);
         }
         // ffmpeg atempo is tempo multiplier: >1.0 speeds up (shorter), <1.0 slows down (longer)
         double atempo = Math.clamp(1.0 / timeRatio, 0.5, 2.0);
@@ -51,13 +65,13 @@ public final class FfmpegAtempoStretcher implements LoopTimeStretcher {
                 "-v", "error",
                 "-f", "f32le",
                 "-ar", String.valueOf(RealLoopAudioDecoder.SAMPLE_RATE),
-                "-ac", String.valueOf(RealLoopAudioDecoder.CHANNELS),
+                "-ac", String.valueOf(channels),
                 "-i", "pipe:0",
                 "-filter:a", String.format(Locale.ROOT, "atempo=%.8f", atempo),
                 "-f", "f32le",
                 "-acodec", "pcm_f32le",
                 "-ar", String.valueOf(RealLoopAudioDecoder.SAMPLE_RATE),
-                "-ac", String.valueOf(RealLoopAudioDecoder.CHANNELS),
+                "-ac", String.valueOf(channels),
                 "pipe:1"
         );
 
@@ -74,7 +88,7 @@ public final class FfmpegAtempoStretcher implements LoopTimeStretcher {
         errDrain.start();
 
         // Feed raw f32le stdin concurrently so large buffers never deadlock OS pipe buffers
-        int sampleCount = paddedFrames * RealLoopAudioDecoder.CHANNELS;
+        int sampleCount = paddedFrames * channels;
         IOException[] writeErr = new IOException[1];
         Thread stdinFeeder = new Thread(() -> {
             try (OutputStream os = proc.getOutputStream()) {
@@ -85,7 +99,7 @@ public final class FfmpegAtempoStretcher implements LoopTimeStretcher {
                     bb.clear();
                     int n = Math.min(chunk.length / 4, sampleCount - idx);
                     for (int i = 0; i < n; i++) {
-                        bb.putFloat(paddedStereoPcm[idx + i]);
+                        bb.putFloat(paddedInterleavedPcm[idx + i]);
                     }
                     os.write(chunk, 0, n * 4);
                     idx += n;
@@ -122,11 +136,11 @@ public final class FfmpegAtempoStretcher implements LoopTimeStretcher {
             throw writeErr[0];
         }
         int outFloats = rawOut.length / 4;
-        int outFrames = outFloats / RealLoopAudioDecoder.CHANNELS;
+        int outFrames = outFloats / channels;
         if (outFrames <= 0) {
             throw new IOException("ffmpeg atempo returned 0 frames");
         }
-        float[] out = new float[outFrames * RealLoopAudioDecoder.CHANNELS];
+        float[] out = new float[outFrames * channels];
         ByteBuffer.wrap(rawOut, 0, out.length * 4)
                 .order(ByteOrder.LITTLE_ENDIAN)
                 .asFloatBuffer()

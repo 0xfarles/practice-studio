@@ -798,24 +798,43 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         boolean hasError = ev.statusNote().startsWith("Stretch error");
         boolean frozen = ev.statusNote().toLowerCase().contains("frozen");
         String backend = ev.stretcherBackend().isBlank() ? "off" : ev.stretcherBackend();
-        String text;
+        boolean atempoFallback = isAtempoFallbackBackend(backend);
+        String text = formatTempoStatusText(ev);
+        boolean activeStretch = !ev.stretching() && Math.abs(ev.activeBpm() - ev.nativeBpm()) >= 0.05;
+        styleStatusPill(ev.stretching() || hasError || frozen || atempoFallback, activeStretch && !atempoFallback, text);
+        tempoStatusPill.setToolTipText(String.format(
+                "Stretcher: %s%s | Native: %.1f BPM | Active: %.1f BPM | Target: %.1f BPM%s",
+                backend, atempoFallback ? " (fallback)" : "",
+                ev.nativeBpm(), ev.activeBpm(), ev.targetBpm(),
+                ev.statusNote().isBlank() ? "" : " | " + ev.statusNote()));
+    }
+
+    static boolean isAtempoFallbackBackend(String backend) {
+        return backend != null && backend.toLowerCase(java.util.Locale.ROOT).contains("atempo");
+    }
+
+    static String formatTempoStatusText(StudioEvent.LoopTempoStateEvent ev) {
+        boolean hasError = ev.statusNote().startsWith("Stretch error");
+        boolean frozen = ev.statusNote().toLowerCase(java.util.Locale.ROOT).contains("frozen");
+        String backend = ev.stretcherBackend().isBlank() ? "off" : ev.stretcherBackend();
+        boolean atempoFallback = isAtempoFallbackBackend(backend);
+        String displayBackend = atempoFallback ? "ffmpeg atempo (fallback)" : backend;
         if (ev.stretching()) {
-            text = String.format("Stretching %.1f BPM…", ev.targetBpm());
+            return atempoFallback
+                    ? String.format("%s · Stretching %.1f BPM…", displayBackend, ev.targetBpm())
+                    : String.format("Stretching %.1f BPM…", ev.targetBpm());
         } else if (hasError || frozen) {
-            text = ev.statusNote();
+            return atempoFallback
+                    ? displayBackend + " · " + ev.statusNote()
+                    : ev.statusNote();
         } else if (!ev.statusNote().isBlank()) {
-            text = backend + " · " + ev.statusNote();
+            return displayBackend + " · " + ev.statusNote();
         } else if (Math.abs(ev.activeBpm() - ev.nativeBpm()) < 0.05) {
-            text = String.format("%s · Native %.0f", backend, ev.nativeBpm());
+            return String.format("%s · Native %.0f", displayBackend, ev.nativeBpm());
         } else {
             double pct = ((ev.activeBpm() - ev.nativeBpm()) / Math.max(1.0, ev.nativeBpm())) * 100.0;
-            text = String.format("%s · %.1f (%+.1f%%)", backend, ev.activeBpm(), pct);
+            return String.format("%s · %.1f (%+.1f%%)", displayBackend, ev.activeBpm(), pct);
         }
-        styleStatusPill(ev.stretching() || hasError || frozen, !ev.stretching() && Math.abs(ev.activeBpm() - ev.nativeBpm()) >= 0.05, text);
-        tempoStatusPill.setToolTipText(String.format(
-                "Stretcher: %s | Native: %.1f BPM | Active: %.1f BPM | Target: %.1f BPM%s",
-                backend, ev.nativeBpm(), ev.activeBpm(), ev.targetBpm(),
-                ev.statusNote().isBlank() ? "" : " | " + ev.statusNote()));
     }
 
     private void syncBpmSpinnerBoundsAndValue(double nativeBpm, double targetBpm) {

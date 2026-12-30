@@ -7,17 +7,18 @@ import com.studio.harmonic.realloops.RealLoopAudioDecoder.LoadedSectionAudio;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopSection;
 
 /**
- * Mandatory <b>Padded-Wrap Stretching</b> wrapper guaranteeing zero wrap-seam clicks and
- * exact {@code guitar}/{@code other} sample-count parity across arbitrary live BPM shifts:
+ * Mandatory <b>Padded-Wrap Stretching</b> wrapper guaranteeing zero wrap-seam clicks, shared
+ * inter-stem time map, and exact {@code guitar}/{@code other} sample-count parity across live BPM shifts:
  * <ol>
  *   <li>Clamps {@code targetBpm} safely within {@code ±15%} of {@code nativeBpm} (0.5 BPM steps).</li>
- *   <li>Tiles {@code [last 1.0 s | full loop | first 1.0 s]} so phase-vocoder analysis windows
- *       never see hard edge silence at frame {@code 0} or {@code N-1}.</li>
- *   <li>Stretches both {@code guitar} and {@code other} stems with identical parameters.</li>
+ *   <li>Builds a single padded periodic buffer ({@code [last 1.0 s | full loop | first 1.0 s]}) —
+ *       4 channels ({@code guitar L/R, other L/R}) when both stems exist, 2 channels otherwise —
+ *       so both stems receive the exact same time map in one backend invocation.</li>
  *   <li>Slices the exact interior {@code targetFrames = round(bars * beatsPerBar * 60.0 / targetBpm * 48000)}.</li>
- *   <li>Applies a {@code 20 ms} ({@code 960}-frame) equal-power tail-wrap crossfade from the
- *       trailing stretched pad back onto frame {@code 0..959} so the loop seam is sample-continuous.</li>
- *   <li>Strictly asserts exact {@code guitar}/{@code other} frame-count parity.</li>
+ *   <li>Aligns the {@code 20 ms} ({@code 960}-frame) wrap fade-out operand by cross-correlation over
+ *       {@code ±480} frames ({@code ±10 ms}) on the mono sum of all channels, using linear weights when
+ *       best correlation {@code >= 0.5} and equal-power weights otherwise.</li>
+ *   <li>Strictly asserts exact target length and {@code guitar}/{@code other} sample-count parity.</li>
  * </ol>
  */
 public final class PaddedWrapStretcher {
@@ -27,6 +28,8 @@ public final class PaddedWrapStretcher {
     public static final double BPM_QUANT_STEP = 0.5;
     public static final int MAX_PAD_FRAMES = RealLoopAudioDecoder.SAMPLE_RATE; // 1.0 s at 48 kHz
     public static final int TAIL_XFADE_FRAMES = 960; // 20 ms at 48 kHz
+    public static final int MAX_SEAM_LAG_FRAMES = 480; // ±10 ms cross-correlation search window
+    public static final double SEAM_LINEAR_CORR_THRESHOLD = 0.5;
 
     private PaddedWrapStretcher() {
     }
@@ -71,7 +74,8 @@ public final class PaddedWrapStretcher {
     }
 
     /**
-     * Stretches a loaded section cleanly via symmetric padded wrap and asserts exact stem parity.
+     * Stretches a loaded section cleanly via symmetric padded wrap (4-channel joint stretch when
+     * both stems are present) and asserts exact stem length and parity.
      * Short-circuits with zero DSP when {@code |targetBpm - nativeBpm| < 0.05}.
      */
     public static LoadedSectionAudio stretchSection(
@@ -95,14 +99,36 @@ public final class PaddedWrapStretcher {
         double timeRatio = Math.clamp(targetFrames / (double) nativeFrames, 0.70, 1.40);
         int padFrames = Math.min(MAX_PAD_FRAMES, nativeFrames);
 
-        float[] guitarOut = nativeAudio.guitarPcm() != null
-                ? stretchSingleStem(nativeAudio.guitarPcm(), nativeFrames, padFrames, targetFrames, timeRatio, backend)
-                : null;
-        float[] otherOut = nativeAudio.otherPcm() != null
-                ? stretchSingleStem(nativeAudio.otherPcm(), nativeFrames, padFrames, targetFrames, timeRatio, backend)
-                : null;
+        float[] guitarIn = nativeAudio.guitarPcm();
+        float[] otherIn = nativeAudio.otherPcm();
+        float[] guitarOut;
+        float[] otherOut;
 
-        // Non-negotiable invariant: exact guitar / other sample-count parity
+        if (guitarIn != null && otherIn != null) {
+            // Joint 4-channel padded stretch: [guitar L, guitar R, other L, other R] in one call
+            int paddedFrames = nativeFrames + 2 * padFrames;
+            float[] padded4 = buildPadded4Ch(guitarIn, otherIn, nativeFrames, padFrames, paddedFrames);
+            float[] out4 = stretchAndAlignSeam(padded4, paddedFrames, 4, padFrames, targetFrames, timeRatio, backend);
+
+            guitarOut = new float[targetFrames * RealLoopAudioDecoder.CHANNELS];
+            otherOut = new float[targetFrames * RealLoopAudioDecoder.CHANNELS];
+            for (int f = 0; f < targetFrames; f++) {
+                int src = f * 4;
+                int dst = f * 2;
+                guitarOut[dst] = out4[src];
+                guitarOut[dst + 1] = out4[src + 1];
+                otherOut[dst] = out4[src + 2];
+                otherOut[dst + 1] = out4[src + 3];
+            }
+        } else if (guitarIn != null) {
+            guitarOut = stretchSingleStem(guitarIn, nativeFrames, padFrames, targetFrames, timeRatio, backend);
+            otherOut = null;
+        } else {
+            guitarOut = null;
+            otherOut = stretchSingleStem(otherIn, nativeFrames, padFrames, targetFrames, timeRatio, backend);
+        }
+
+        // Non-negotiable invariant: exact target length and guitar / other sample-count parity
         if (guitarOut != null && guitarOut.length != targetFrames * RealLoopAudioDecoder.CHANNELS) {
             throw new IOException("Stretched guitar frame mismatch: expected "
                     + targetFrames + ", got " + (guitarOut.length / RealLoopAudioDecoder.CHANNELS));
@@ -129,43 +155,154 @@ public final class PaddedWrapStretcher {
         int ch = RealLoopAudioDecoder.CHANNELS;
         int paddedFrames = nativeFrames + 2 * padFrames;
         float[] padded = new float[paddedFrames * ch];
-
-        // 1. Head pad: last padFrames of loop
         System.arraycopy(nativePcm, (nativeFrames - padFrames) * ch, padded, 0, padFrames * ch);
-        // 2. Full loop body
         System.arraycopy(nativePcm, 0, padded, padFrames * ch, nativeFrames * ch);
-        // 3. Tail pad: first padFrames of loop
         System.arraycopy(nativePcm, 0, padded, (padFrames + nativeFrames) * ch, padFrames * ch);
+        return stretchAndAlignSeam(padded, paddedFrames, ch, padFrames, targetFrames, timeRatio, backend);
+    }
 
-        // 4. Stretch padded stereo buffer
-        float[] stretched = backend.stretchStereo48k(padded, paddedFrames, timeRatio);
-        if (stretched == null || stretched.length < ch) {
+    private static float[] buildPadded4Ch(
+            float[] guitarStereo,
+            float[] otherStereo,
+            int nativeFrames,
+            int padFrames,
+            int paddedFrames
+    ) {
+        float[] padded = new float[paddedFrames * 4];
+        for (int p = 0; p < paddedFrames; p++) {
+            int s = Math.floorMod(p - padFrames, nativeFrames);
+            int sOff = s * 2;
+            int dOff = p * 4;
+            padded[dOff] = guitarStereo[sOff];
+            padded[dOff + 1] = guitarStereo[sOff + 1];
+            padded[dOff + 2] = otherStereo[sOff];
+            padded[dOff + 3] = otherStereo[sOff + 1];
+        }
+        return padded;
+    }
+
+    private static float[] stretchAndAlignSeam(
+            float[] padded,
+            int paddedFrames,
+            int channels,
+            int padFrames,
+            int targetFrames,
+            double timeRatio,
+            LoopTimeStretcher backend
+    ) throws IOException {
+        float[] stretched = backend.stretchInterleaved48k(padded, paddedFrames, channels, timeRatio);
+        if (stretched == null || stretched.length < channels) {
             throw new IOException("Time-stretcher returned empty audio (" + backend.backendName() + ")");
         }
-        int stretchedFrames = stretched.length / ch;
+        int stretchedFrames = stretched.length / channels;
 
-        // 5. Extract exact interior slice [startFrame .. startFrame + targetFrames)
+        // Extract exact interior slice [startFrame .. startFrame + targetFrames)
         int idealStart = (int) Math.round(padFrames * timeRatio);
         int maxStart = Math.max(0, stretchedFrames - targetFrames);
         int startFrame = Math.clamp(idealStart, 0, maxStart);
 
-        float[] out = new float[targetFrames * ch];
+        float[] out = new float[targetFrames * channels];
         int copyFrames = Math.min(targetFrames, Math.max(0, stretchedFrames - startFrame));
-        System.arraycopy(stretched, startFrame * ch, out, 0, copyFrames * ch);
+        System.arraycopy(stretched, startFrame * channels, out, 0, copyFrames * channels);
 
-        // 6. Apply 20 ms (960-frame) equal-power tail-wrap crossfade using trailing stretched pad
-        int trailingAvailable = Math.max(0, stretchedFrames - (startFrame + targetFrames));
+        // Cross-correlation aligned 20 ms (960-frame) wrap crossfade over ±480 frames on mono sum
+        int tailBase = startFrame + targetFrames;
+        int trailingAvailable = Math.max(0, stretchedFrames - tailBase);
         int xfade = Math.min(TAIL_XFADE_FRAMES, Math.min(targetFrames / 4, trailingAvailable));
-        for (int i = 0; i < xfade; i++) {
-            double u = (i + 0.5) / (double) xfade;
-            float fadeOut = (float) Math.cos(u * (Math.PI * 0.5));
-            float fadeIn = (float) Math.sin(u * (Math.PI * 0.5));
-            int outIdx = i * ch;
-            int tailIdx = (startFrame + targetFrames + i) * ch;
-            out[outIdx] = stretched[tailIdx] * fadeOut + out[outIdx] * fadeIn;
-            out[outIdx + 1] = stretched[tailIdx + 1] * fadeOut + out[outIdx + 1] * fadeIn;
+        if (xfade > 0) {
+            applyAlignedWrapCrossfade(stretched, stretchedFrames, out, channels, tailBase, xfade);
         }
         return out;
+    }
+
+    /**
+     * Searches lags {@code -480..+480} frames around {@code tailBase} on the mono sum of all
+     * channels to maximize normalized correlation with {@code out[0..xfade)}. Uses linear weights
+     * {@code (1 - u, u)} when {@code bestCorr >= 0.5} (coherent operands) and equal-power
+     * {@code (cos, sin)} weights otherwise.
+     */
+    static void applyAlignedWrapCrossfade(
+            float[] stretched,
+            int stretchedFrames,
+            float[] out,
+            int channels,
+            int tailBase,
+            int xfade
+    ) {
+        int minLag = Math.max(-MAX_SEAM_LAG_FRAMES, -tailBase);
+        int maxLag = Math.min(MAX_SEAM_LAG_FRAMES, stretchedFrames - (tailBase + xfade));
+
+        float[] refMono = new float[xfade];
+        double refEnergy = 0.0;
+        for (int i = 0; i < xfade; i++) {
+            float sum = 0.0f;
+            int base = i * channels;
+            for (int c = 0; c < channels; c++) {
+                sum += out[base + c];
+            }
+            refMono[i] = sum;
+            refEnergy += (double) sum * sum;
+        }
+
+        int bestLag = 0;
+        double bestCorr = 0.0;
+
+        if (refEnergy > 1e-12 && minLag <= maxLag) {
+            int candStartFrame = tailBase + minLag;
+            int candSpan = (maxLag - minLag) + xfade;
+            float[] candMono = new float[candSpan];
+            for (int j = 0; j < candSpan; j++) {
+                float sum = 0.0f;
+                int base = (candStartFrame + j) * channels;
+                for (int c = 0; c < channels; c++) {
+                    sum += stretched[base + c];
+                }
+                candMono[j] = sum;
+            }
+
+            // Sliding prefix-sum of squared candidate energy for O(1) denominator per lag
+            double[] candSqPrefix = new double[candSpan + 1];
+            for (int j = 0; j < candSpan; j++) {
+                double v = candMono[j];
+                candSqPrefix[j + 1] = candSqPrefix[j] + v * v;
+            }
+
+            bestCorr = Double.NEGATIVE_INFINITY;
+            for (int lag = minLag; lag <= maxLag; lag++) {
+                int off = lag - minLag;
+                double candEnergy = candSqPrefix[off + xfade] - candSqPrefix[off];
+                double r;
+                if (candEnergy <= 1e-12) {
+                    r = 0.0;
+                } else {
+                    double dot = 0.0;
+                    for (int i = 0; i < xfade; i++) {
+                        dot += (double) refMono[i] * candMono[off + i];
+                    }
+                    r = dot / Math.sqrt(refEnergy * candEnergy);
+                }
+                if (r > bestCorr + 1e-7 || (Math.abs(r - bestCorr) <= 1e-7 && Math.abs(lag) < Math.abs(bestLag))) {
+                    bestCorr = r;
+                    bestLag = lag;
+                }
+            }
+            if (!Double.isFinite(bestCorr)) {
+                bestCorr = 0.0;
+                bestLag = 0;
+            }
+        }
+
+        boolean useLinear = bestCorr >= SEAM_LINEAR_CORR_THRESHOLD;
+        for (int i = 0; i < xfade; i++) {
+            double u = (i + 0.5) / (double) xfade;
+            float fadeOut = useLinear ? (float) (1.0 - u) : (float) Math.cos(u * (Math.PI * 0.5));
+            float fadeIn = useLinear ? (float) u : (float) Math.sin(u * (Math.PI * 0.5));
+            int outBase = i * channels;
+            int tailIdx = (tailBase + bestLag + i) * channels;
+            for (int c = 0; c < channels; c++) {
+                out[outBase + c] = stretched[tailIdx + c] * fadeOut + out[outBase + c] * fadeIn;
+            }
+        }
     }
 
     private static double roundToHalf(double v) {

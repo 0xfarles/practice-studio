@@ -773,15 +773,7 @@ class WavSectionLooperEngineTest {
         LoadedSectionAudio audio = new LoadedSectionAudio(
                 track.sections().get(0), nativeFrames, constantStereo(nativeFrames, 0.4f), constantStereo(nativeFrames, 0.2f));
 
-        LoopTimeStretcher fastFakeStretcher = new LoopTimeStretcher() {
-            private final FakeLoopTimeStretcher delegate = new FakeLoopTimeStretcher();
-            @Override public String backendName() { return "FastFake"; }
-            @Override public boolean isAvailable() { return true; }
-            @Override public float[] stretchStereo48k(float[] stereoInterleaved, int inputFrames, double timeRatio)
-                    throws IOException {
-                return delegate.stretchStereo48k(stereoInterleaved, inputFrames, timeRatio);
-            }
-        };
+        LoopTimeStretcher fastFakeStretcher = new FakeLoopTimeStretcher();
 
         AtomicLong clock = new AtomicLong(1_000_000L);
         FakePcmAudioSink sink = new FakePcmAudioSink(clock::get, false, List.of("System Default", "BlackHole 2ch"));

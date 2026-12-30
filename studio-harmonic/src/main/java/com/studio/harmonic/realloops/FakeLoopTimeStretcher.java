@@ -28,6 +28,16 @@ public final class FakeLoopTimeStretcher implements LoopTimeStretcher {
 
     @Override
     public float[] stretchStereo48k(float[] paddedStereoPcm, int paddedFrames, double timeRatio) {
+        return stretchInterleaved48k(paddedStereoPcm, paddedFrames, RealLoopAudioDecoder.CHANNELS, timeRatio);
+    }
+
+    @Override
+    public float[] stretchInterleaved48k(
+            float[] paddedInterleavedPcm,
+            int paddedFrames,
+            int channels,
+            double timeRatio
+    ) {
         if (simulatedDelayMs > 0L) {
             try {
                 Thread.sleep(simulatedDelayMs);
@@ -36,17 +46,20 @@ public final class FakeLoopTimeStretcher implements LoopTimeStretcher {
             }
         }
         int outFrames = Math.max(1, (int) Math.round(paddedFrames * timeRatio));
-        float[] out = new float[outFrames * 2];
+        float[] out = new float[outFrames * channels];
         double step = (paddedFrames - 1.0) / Math.max(1.0, outFrames - 1.0);
         for (int f = 0; f < outFrames; f++) {
             double src = f * step;
             int i0 = Math.min(paddedFrames - 1, (int) Math.floor(src));
             int i1 = Math.min(paddedFrames - 1, i0 + 1);
             float frac = (float) (src - i0);
-            int p0 = i0 * 2;
-            int p1 = i1 * 2;
-            out[f * 2] = paddedStereoPcm[p0] * (1.0f - frac) + paddedStereoPcm[p1] * frac;
-            out[f * 2 + 1] = paddedStereoPcm[p0 + 1] * (1.0f - frac) + paddedStereoPcm[p1 + 1] * frac;
+            int p0 = i0 * channels;
+            int p1 = i1 * channels;
+            int dst = f * channels;
+            for (int c = 0; c < channels; c++) {
+                out[dst + c] = paddedInterleavedPcm[p0 + c] * (1.0f - frac)
+                        + paddedInterleavedPcm[p1 + c] * frac;
+            }
         }
         return out;
     }
