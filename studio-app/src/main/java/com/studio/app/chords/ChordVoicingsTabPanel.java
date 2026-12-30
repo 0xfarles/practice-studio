@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -11,6 +12,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -391,17 +393,11 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     }
 
     private JPanel buildToolbar() {
-        JPanel bar = new JPanel(new BorderLayout(4, 0));
-        bar.setOpaque(false);
-
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        left.setOpaque(false);
-
         viewModeCombo.setPreferredSize(new Dimension(108, 24));
         viewModeCombo.setFocusable(false);
         viewModeCombo.setToolTipText("Voicing filter: Smart Small shows actual-7th Shells & Upper 3-5-7 Triads for 7th chords");
 
-        stringSetCombo.setPreferredSize(new Dimension(94, 24));
+        stringSetCombo.setPreferredSize(new Dimension(86, 24));
         stringSetCombo.setFocusable(false);
         stringSetCombo.setToolTipText("Filter triads to a specific 3-string set (G-B-e, D-G-B, A-D-G, E-A-D)");
 
@@ -417,7 +413,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         showEmbellishmentsCheck.setFont(showEmbellishmentsCheck.getFont().deriveFont(Font.BOLD, 11f));
         showEmbellishmentsCheck.setToolTipText("Show playable hammer-on / pull-off embellishment diamonds (◆ Sky = diatonic fill, ◆ Rose = ★ Money Note, ◇ Coral = blues b3→3)");
 
-        labelsCombo.setPreferredSize(new Dimension(96, 24));
+        labelsCombo.setPreferredSize(new Dimension(88, 24));
         labelsCombo.setFocusable(false);
         labelsCombo.setToolTipText("Inside-dot labels: Intervals (R·3·5·7), Note names, or clean Dots");
 
@@ -426,17 +422,6 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         voiceLeadCheck.setForeground(ThemeSupport.TEXT_MUTED);
         voiceLeadCheck.setFont(voiceLeadCheck.getFont().deriveFont(Font.PLAIN, 11f));
         voiceLeadCheck.setToolTipText("Auto voice-lead unpinned chords to the nearest fret position from the prior chord");
-
-        left.add(mutedLabel("View:"));
-        left.add(viewModeCombo);
-        left.add(stringSetCombo);
-        left.add(includeSusCheck);
-        left.add(showEmbellishmentsCheck);
-        left.add(labelsCombo);
-        left.add(voiceLeadCheck);
-
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-        right.setOpaque(false);
 
         toggleOptionsBtn.setFocusable(false);
         toggleOptionsBtn.setFont(toggleOptionsBtn.getFont().deriveFont(Font.BOLD, 11f));
@@ -450,13 +435,185 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         configureNowBtn.setFont(configureNowBtn.getFont().deriveFont(Font.BOLD, 11f));
         configureNowBtn.setToolTipText("Open configurable per-chord voicing popup for the active chord");
 
-        right.add(toggleOptionsBtn);
-        right.add(clearPinsBtn);
-        right.add(configureNowBtn);
+        List<Component> leftItems = List.of(
+                mutedLabel("View:"),
+                viewModeCombo,
+                stringSetCombo,
+                includeSusCheck,
+                showEmbellishmentsCheck,
+                labelsCombo,
+                voiceLeadCheck);
+        List<Component> rightItems = List.of(
+                toggleOptionsBtn,
+                clearPinsBtn,
+                configureNowBtn);
 
-        bar.add(left, BorderLayout.WEST);
-        bar.add(right, BorderLayout.EAST);
-        return bar;
+        return new ResponsiveToolbarPanel(leftItems, rightItems, 4, 3);
+    }
+
+    /**
+     * Single-row left/right toolbar at full cockpit width that cleanly wraps into two non-overlapping
+     * rows whenever the host panel narrows (e.g. when the collapsible AI Jam Architect drawer opens).
+     */
+    private static final class ResponsiveToolbarPanel extends JPanel {
+        private final List<Component> leftItems;
+        private final List<Component> rightItems;
+        private final int hgap;
+        private final int vgap;
+
+        ResponsiveToolbarPanel(List<Component> leftItems, List<Component> rightItems, int hgap, int vgap) {
+            super(null);
+            this.leftItems = List.copyOf(leftItems);
+            this.rightItems = List.copyOf(rightItems);
+            this.hgap = hgap;
+            this.vgap = vgap;
+            setOpaque(false);
+            for (Component c : this.leftItems) {
+                add(c);
+            }
+            for (Component c : this.rightItems) {
+                add(c);
+            }
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Container parent = getParent();
+            int availW = 0;
+            if (parent != null && parent.getWidth() > 0) {
+                Insets pi = parent.getInsets();
+                availW = Math.max(1, parent.getWidth() - pi.left - pi.right);
+            } else if (getWidth() > 0) {
+                availW = getWidth();
+            }
+            return layoutItems(availW, false);
+        }
+
+        @Override
+        public void doLayout() {
+            layoutItems(getWidth(), true);
+        }
+
+        private Dimension layoutItems(int containerW, boolean applyBounds) {
+            Insets in = getInsets();
+            int innerW = Math.max(0, containerW - in.left - in.right);
+
+            int leftW = rowWidth(leftItems);
+            int rightW = rowWidth(rightItems);
+            int singleRowW = leftW + (leftW > 0 && rightW > 0 ? hgap * 2 : 0) + rightW;
+            int singleRowH = Math.max(rowHeight(leftItems), rowHeight(rightItems));
+
+            if (innerW <= 0 || innerW >= singleRowW) {
+                if (applyBounds) {
+                    int x = in.left;
+                    for (Component c : leftItems) {
+                        if (!c.isVisible()) {
+                            continue;
+                        }
+                        Dimension d = c.getPreferredSize();
+                        c.setBounds(x, in.top + (singleRowH - d.height) / 2, d.width, d.height);
+                        x += d.width + hgap;
+                    }
+                    int rx = in.left + Math.max(innerW, singleRowW) - rightW;
+                    for (Component c : rightItems) {
+                        if (!c.isVisible()) {
+                            continue;
+                        }
+                        Dimension d = c.getPreferredSize();
+                        c.setBounds(rx, in.top + (singleRowH - d.height) / 2, d.width, d.height);
+                        rx += d.width + hgap;
+                    }
+                }
+                return new Dimension(singleRowW + in.left + in.right, singleRowH + in.top + in.bottom);
+            }
+
+            // Narrow width: wrap leftItems flush-left, then place rightItems flush-right on a clean row below.
+            int y = in.top;
+            y = placeWrappedRows(leftItems, in.left, innerW, y, false, applyBounds);
+            if (!leftItems.isEmpty() && !rightItems.isEmpty()) {
+                y += vgap;
+            }
+            y = placeWrappedRows(rightItems, in.left, innerW, y, true, applyBounds);
+            return new Dimension(Math.max(1, containerW), y + in.bottom);
+        }
+
+        private int placeWrappedRows(
+                List<Component> items, int startX, int maxW, int startY, boolean alignRight, boolean applyBounds) {
+            List<List<Component>> rows = new ArrayList<>();
+            List<Integer> rowWidths = new ArrayList<>();
+            List<Integer> rowHeights = new ArrayList<>();
+
+            List<Component> curRow = new ArrayList<>();
+            int curW = 0;
+            int curH = 0;
+            for (Component c : items) {
+                if (!c.isVisible()) {
+                    continue;
+                }
+                Dimension d = c.getPreferredSize();
+                int nextW = curRow.isEmpty() ? d.width : curW + hgap + d.width;
+                if (!curRow.isEmpty() && nextW > maxW) {
+                    rows.add(curRow);
+                    rowWidths.add(curW);
+                    rowHeights.add(curH);
+                    curRow = new ArrayList<>();
+                    curW = d.width;
+                    curH = d.height;
+                } else {
+                    curW = nextW;
+                    curH = Math.max(curH, d.height);
+                }
+                curRow.add(c);
+            }
+            if (!curRow.isEmpty()) {
+                rows.add(curRow);
+                rowWidths.add(curW);
+                rowHeights.add(curH);
+            }
+
+            int y = startY;
+            for (int r = 0; r < rows.size(); r++) {
+                if (r > 0) {
+                    y += vgap;
+                }
+                List<Component> row = rows.get(r);
+                int rw = rowWidths.get(r);
+                int rh = rowHeights.get(r);
+                if (applyBounds) {
+                    int x = alignRight ? startX + Math.max(0, maxW - rw) : startX;
+                    for (Component c : row) {
+                        Dimension d = c.getPreferredSize();
+                        c.setBounds(x, y + (rh - d.height) / 2, d.width, d.height);
+                        x += d.width + hgap;
+                    }
+                }
+                y += rh;
+            }
+            return y;
+        }
+
+        private int rowWidth(List<Component> items) {
+            int total = 0;
+            int count = 0;
+            for (Component c : items) {
+                if (!c.isVisible()) {
+                    continue;
+                }
+                total += c.getPreferredSize().width;
+                count++;
+            }
+            return count > 1 ? total + hgap * (count - 1) : total;
+        }
+
+        private static int rowHeight(List<Component> items) {
+            int h = 0;
+            for (Component c : items) {
+                if (c.isVisible()) {
+                    h = Math.max(h, c.getPreferredSize().height);
+                }
+            }
+            return h;
+        }
     }
 
     private JPanel buildOptionsWrapper() {

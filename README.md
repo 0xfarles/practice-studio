@@ -1,40 +1,225 @@
-# Personal Guitar Practice Studio (v2)
+<p align="center">
+  <img src="docs/images/hero_practice_studio.png" alt="Personal Guitar Practice Studio v2 — fretboard and live multi-stem AI jam band waves" width="100%" />
+</p>
 
-Unified, personal **Java 25+ Swing / FlatLaf 3.6** desktop guitar practice cockpit consolidating:
+<h1 align="center">Personal Guitar Practice Studio (v2)</h1>
 
-- **MRT3 Live Console** (`com.mrt3:{mrt-core,mrt-ui}:0.1.0-SNAPSHOT` + single-owner `MrtBridgeServer` on `127.0.0.1:62422`)
-- **Goose 10s Prompt Roulette** (direct `sqlite-jdbc` WAL access to `mrt3-goose/data/prompt_index.sqlite`, native 48 kHz stereo WAV auditioning, and a managed Python MusicCoCa sidecar on `127.0.0.1:8766`)
-- **ChordPulse + Jam Deck Unified Harmonic Bus** (`com.javabot:javabot-cp` on `127.0.0.1:8765` + `com.jamdeck:{jam-core,jam-ui}` with 1-click `.cps` compilation and `nanoTime`-driven 60 Hz playhead sync)
+<p align="center">
+  <strong>A live desktop guitar cockpit that replaces static backing tracks with a reacting local AI jam band on Apple Silicon.</strong>
+</p>
 
-## Modules (Phase 1 Active Reactor)
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-25%2B-f5b041?style=flat-square&logo=openjdk&logoColor=white" alt="Java 25+" />
+  <img src="https://img.shields.io/badge/UI-FlatLaf%203.6%20Studio%20Dark-2dd4bf?style=flat-square" alt="FlatLaf 3.6 Studio Dark" />
+  <img src="https://img.shields.io/badge/Audio-48%20kHz%20Stereo%20Dual--Bus-a78bfa?style=flat-square" alt="48 kHz Stereo Dual-Bus" />
+  <img src="https://img.shields.io/badge/Inference-Apple%20Silicon%20MLX%20(~30%20ms)-2dd4bf?style=flat-square" alt="Apple Silicon MLX" />
+  <a href="https://github.com/0xfarles/mrt3-goose"><img src="https://img.shields.io/badge/Companion-0xfarles%2Fmrt3--goose-38bdf8?style=flat-square&logo=github" alt="Companion repo mrt3-goose" /></a>
+</p>
 
-| Module | Responsibility |
+---
+
+## Why This Exists
+
+**Static backing tracks never listen.** Pull back into a whispered single-note phrase, dig into a choppy funk rhythm, or push up the neck into an overdriven Type-II peak — a YouTube backing track just keeps chugging along at one fixed energy forever.
+
+**Personal Guitar Practice Studio (v2)** turns a solo home rig into a responsive bandstand. Instead of playing *over* a frozen MP3, you play *with* a live **Magenta RealTime 3 (Hello A2A)** rhythm section fine-tuned on real jam-band soundboards ([`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose)) running locally at **`~30 ms / 40 ms` per frame** on Apple Silicon — anchored by demixed studio harmony, live chord voicings & diatonic fretboard embellishments, real-time tempo elasticity, and one-click session snapshots.
+
+<p align="center">
+  <img src="docs/images/cockpit_realloops_chords.png" alt="Personal Guitar Practice Studio v2 Performance Cockpit in Real Loops mode with live Chords Conveyor, Diatonic H/P Embellishments, Dual-Bus routing, and MRT3 Live Console" width="100%" />
+</p>
+<p align="center">
+  <em>Performance Cockpit in <strong>Real Loops</strong> mode: pulsing amber Beat-1 section queue with <code>Pre-Swell</code>, live Dual-Bus <code>A2A Send</code> + <code>Monitor (-12 dB)</code> + <code>Type-II Wander</code> BPM, progression-following <strong>Chords Conveyor</strong> with diatonic H/P embellishment diamonds, and the <strong>MRT3 Live Console</strong> with Dynamic Prompt Ladder &amp; LFO Type-II Glide.</em>
+</p>
+
+---
+
+## The Core Invention — How the Live Rig Works
+
+Instead of jamming over a frozen MP3, **Practice Studio** combines your live guitar with a **demixed studio harmony bed** (`guitar` + `keys`, drums and bass stripped cleanly) and feeds both directly into a locally running **Magenta RealTime 3** engine fitted with custom **jam-band LoRA fine-tunes** ([`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose)) — reacting in real time (`~30 ms / 40 ms` per frame on Apple Silicon) with a full **bass, drums, and keys** rhythm section.
+
+<p align="center">
+  <img src="docs/images/concept_architecture.png" alt="Practice Studio core architecture: Live Guitar and Demixed Backing Bed feeding Magenta RT3 with a docked Fine-Tune module, outputting a reacting Live AI Band" width="100%" />
+</p>
+
+- **Live Guitar + Demixed Backing Bed → Zero-Feedback Bus:** Your electric guitar (DI / Fractal FM9) and Real Loops' 48 kHz `guitar` + `keys` stems merge into **Hello A2A** at steady level, while your room monitor fader stays tucked low (`-12 dB`) or silent (**`Ghost Mute`** `Alt+G`) so you hear *only* your playing and the reacting AI band.
+- **Magenta RT3 + Docked Jam-Band Fine-Tune:** Custom 8-bit MLX LoRA adapters steer Magenta RealTime 3 toward tight, dynamic jam-band pocket and Type-II improvisation — shaped live by **Prompt Roulette** (`Near BPM` + 768-d MusicCoCa SLERP morphing) and the **MRT3 Live Console** (`Dual-LFO Glide`, `Groove Lock`, and `Pre-Swell`).
+- **Live AI Band Output:** Reacting **bass, drums, and keys** dynamically follow your phrasing, intensity, chord changes, and tempo elasticity — all orchestrated inside one unified desktop studio.
+
+---
+
+## Feature Tour
+
+### 1. Real Loops — Demixed Studio Harmony, Live AI Rhythm Section
+
+Instead of MIDI cheese, **Real Loops** plays verified 48 kHz stereo `guitar` + `keys` stems (`drums` and `bass` removed upstream) locked to exact bar boundaries so the AI band locks onto authentic harmonic voicings and pocket feel.
+
+<p align="center">
+  <img src="docs/images/realloops_browser.png" alt="Real Loops Library Browser showing 93 verified demixed 48 kHz studio tracks with Key, Mode, BPM, Section, and Stem filtering" width="100%" />
+</p>
+
+- **Dual-Bus 48 kHz PCM Routing:** `A2A Send` feeds a steady signal into Hello A2A (e.g., `BlackHole 2ch`) while an independent `Monitor` bus (with prefill, crossfaded resyncs, and click-free fade-out flushes) lets you tuck the harmony blanket down to `-12 dB` or engage **`Ghost Mute` (`Alt+G`)** so you hear *only* your guitar and the live AI band.
+- **Beat-1 Section Choreography:** Queue sections (`1`–`8`, `[` / `]`) to switch sample-accurately on the next downbeat — optionally triggering **`Pre-Swell`** on the MRT3 Prompt Ladder so the band builds naturally into the chorus or jam section.
+- **Live `±15%` Pitch-Preserved BPM Stretch:** Joint 4-channel (`guitar` + `keys`) background-thread stretching via **Rubber Band R3** (with `ffmpeg atempo` fallback) and cross-correlation wrap alignment so loop seams stay phase-locked and click-free.
+- **4 Live Tempo Modes:** `Locked` (manual/spinner), **`Type-II Wander`** (organic phrase-quantized `±1–2` BPM drift every 4–8 bars, auto-freezing under `Groove Lock`), **`Follow Peak`** (couples tempo `-5%` to `+6%` with MRT3 ladder energy), and **`Match Prompt`** (octave-aware sync to Prompt Roulette).
+
+---
+
+### 2. Live Chords Conveyor, Actual-7th Voicings & Diatonic Embellishments
+
+Built directly into the lower-left stage of the Performance Cockpit (visible in the hero screenshot above), the **Chords** tab tracks Real Loops, ChordPulse, and Jam Deck progressions at 60 Hz with zero EDT stutter:
+
+| Voicing / Layer | What It Surfaces | Live Behavior |
+| --- | --- | --- |
+| **Shells (`R–3–7`)** | Compact 3-note guide-tone grips (`E–D–G`, `A–D–G`) preserving the real 7th | Teal root, Amber 3rd & 7th guide tones |
+| **Upper Triads (`3–5–7`)** | Rootless 3-string upper structures (e.g., `G#m` over `Emaj7`, `C#dim` over `A7`) | Lets MRT3's bass own the root while your guitar sings upper harmony |
+| **Core Triads (`R–3–5`)** | Closed inversions across all 4 string sets (`G–B–e`, `D–G–B`, `A–D–G`, `E–A–D`) | Highlights bass-matching inversions on slash chords |
+| **`+Sus` & Full Grips** | `Sus2`, `Sus4`, `7sus4`, `add11`, and extended full grips | Toggleable `+Sus` color filter + per-chord mode/string-set/fret-zone overrides |
+| **Diatonic `H/P` Diamonds** | 4-layer Hendrix / Dorian hammer-on/pull-off & blues grace-note embellishments | Chord-first, key/mode-second classification (`HarmonicNoteClassifier`) eliminates out-of-mode clashes |
+
+- **Right-to-Left Progression Conveyor:** Shows `NOW`, `NEXT` (with live beat countdown), `+2`, and `+3` — gliding smoothly on Beat 1 and auto voice-leading unpinned chords into your current neck pocket.
+- **1-Click `★ Pinning` & Hover-Freeze Strip:** Click any shape in the collapsible `Options` strip (which freezes on hover so a chord change never moves a box under your cursor) to `★ Pin` it to the conveyor with undo support, or right-click any card to open the non-modal **Per-Chord Config Popup** (hide awkward grips or validate custom fret entries like `x-x-x-4-5-4`).
+- **Audiation (`4+4`) Mode:** Alternates visible and blanked chord bars so you build ear-first anticipation.
+
+---
+
+### 3. Prompt Roulette (`Near BPM` + Live SLERP) & MRT3 Live Console
+
+Steer the AI band's sonic texture in real time — from dry tight funk pockets to expansive Type-II bliss peaks — without touching a browser window.
+
+<p align="center">
+  <img src="docs/images/prompt_roulette_tab.png" alt="Prompt Roulette Tab browsing 4,352 10-second accompaniment pockets with Near BPM filter, Keys Active filter, waveform energy map, and 1-click Send to Hello A2A" width="100%" />
+</p>
+
+- **SQLite Pocket Bank & `Near BPM` Sync:** Browse thousands of curated 10-second demixed accompaniment windows directly via `sqlite-jdbc` WAL across band banks (Goose / Spafford), filter by Vibe, Year, `Keys Active`, and **`Near BPM`** (auto-tracking the active Real Loops or ChordPulse tempo), audition natively in 48 kHz stereo with optional **`Keys Boost`**, and compile a **3-Rung Gain Ladder** in one click.
+- **Live 768-d MusicCoCa SLERP Morphing:** Hit **`✦ Random -> A2A`** (respecting your active `Near BPM` & table filters) or `Send to Hello A2A` to smoothly interpolate between 768-dimensional style embeddings via the managed MusicCoCa sidecar instead of jolting the band into a jarring jump-cut.
+- **MRT3 Live Console:** Single-owner `MrtBridgeServer` (`:62422`) with **Dynamic Prompt Ladder**, **Dual Polymetric LFOs** (Prompt Ladder + Creativity/Knob Glide with **`Smooth switch`** transitions), **6 Realtime Knob Profiles**, **`Groove Lock` (`L`)**, **`Blind A/B` (`B`)**, and 20-second manual-priority deference so automation never fights your hands.
+
+---
+
+### 4. AI Jam Architect & Full Studio Profile Snapshots (`⌘S` / `⌘O`)
+
+Need a custom harmonic arc on the fly, or want to recall an entire rig setup in one click?
+
+<p align="center">
+  <img src="docs/images/cockpit_ai_architect.png" alt="Performance Cockpit with collapsible AI Jam Architect drawer compiling a 4-section E Dorian to Bb Bliss Type-II progression into ChordPulse Ghost Anchor" width="100%" />
+</p>
+
+- **AI Jam Architect (`⌘\`):** Describe a multi-section jam arc in plain English (*"4-section E Dorian -> Bb Major Type-II jam paired with our active ladder"*) and compile it directly into the Section Strip & ChordPulse **Ghost Anchor**.
+- **Full Studio Profile Snapshots (`⌘S` / `⌘O`):** Atomically save and restore your entire session (`~/.practice-studio/profiles/*.profile.json`, plus automatic `~/.practice-studio/last-profile.json` persistence and per-track chord pin scoping):
+  - Every `★ Pinned` chord voicing, per-chord filter override, and hidden shape
+  - Active Harmonic Engine state (Real Loops track, section, BPM, BPM mode, stem mix, monitor gain/mute — or ChordPulse multi-section arrangement & Ghost Anchor)
+  - `MrtConsoleSnapshot` (ladder, preset, roles, knobs, and both LFOs — **strictly preserving hardware `I/O Offset`**)
+  - Prompt Roulette database & active filters (including `Near BPM` & Year)
+
+---
+
+## Architecture & 4-Module Design
+
+Every module enforces strict layering: pure-Java domain/event contracts at the base, headless harmonic & roulette engines in the middle, and the FlatDarkLaf cockpit on top — coordinated through an async `StudioSessionGate` so profile restores and mode switches stay glitch-free and off the Swing EDT.
+
+```mermaid
+graph TD
+    subgraph Studio["practice-studio Reactor"]
+        APP["studio-app\nFlatDarkLaf Cockpit, Chords Conveyor,\nAI Architect, Studio Profiles"]
+        HARM["studio-harmonic\nReal Loops 48 kHz Dual-Bus, R3 Stretch,\nChordPulse Bridge, Audiation"]
+        ROUL["studio-roulette\nSQLite WAL Pocket Bank, Near BPM,\nMusicCoCa Sidecar Client"]
+        EVT["studio-events\nPure Java (Zero Swing): ActiveChord,\nStudioEventBus, StudioSessionGate"]
+    end
+
+    subgraph Upstreams["Companion Libraries (~/.m2)"]
+        MRT["com.mrt3:{mrt-core,mrt-ui}\nMrtBridgeServer, GlideEngine, MrtConsolePanel"]
+        JAM["com.jamdeck:{jam-core,jam-ui}\nTriadSolver, ProgressionCorpus"]
+        JBOT["com.javabot:{javabot-cp,javabot-jamhunter}\nChordPulse HTTP, VoicingSolver, LLM Client"]
+    end
+
+    APP --> HARM
+    APP --> ROUL
+    APP --> EVT
+    HARM --> EVT
+    ROUL --> EVT
+    APP --> MRT
+    APP --> JAM
+    HARM --> JBOT
+    APP --> JBOT
+```
+
+| Module / Port | Responsibility |
 | --- | --- |
-| `studio-events` | Pure Java (zero Swing) canonical `ActiveChord`, sealed `StudioEvent`, typed `StudioEventBus`, and `StudioSettings` |
-| `studio-roulette` | Direct SQLite WAL sampler/dismissals, native 48 kHz WAV auditioning, port-8766 MusicCoCa sidecar client, `PromptRoulettePanel` |
-| `studio-harmonic` | `HarmonicBridgeService`, `JamDeckToCpsAdapter`, `AudiationController`, classpath hygiene guard (zero JCEF/Tesseract) |
-| `studio-app` | FlatLaf studio-dark `StudioFrame` (`Performance`, `Prompt Roulette`, `Jam Deck`), `HarmonicHeroPanel`, collapsible `AiProgressionDrawer`, single-owner `MrtBridgeServer` |
+| `studio-events` | Pure Java (zero Swing/AWT): canonical `ActiveChord`, sealed `StudioEvent` hierarchy, typed `StudioEventBus`, `StudioSessionGate`, `ChordViewProfileSnapshot`, `StudioSettings` |
+| `studio-harmonic` | `StudioHarmonicCoordinator`, `WavSectionLooperEngine` (48 kHz Dual-Bus + `MonitorBusPumper` + joint 4-ch `LoopStretchManager`), `HarmonicBridgeService`, `JamDeckToCpsAdapter`, `AudiationController` |
+| `studio-roulette` | `PromptIndexRepository` (SQLite WAL + `Near BPM`), 48 kHz WAV auditioning with `Keys Boost`, `HttpMusicCoCaSidecar` client, `PromptRoulettePanel` |
+| `studio-app` | `StudioFrame`, `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard` slot), `ChordVoicingService`, `StudioProfileManager`, `AiProgressionDrawer` |
+| **Port `62422`** | Single-owner `MrtBridgeServer` connecting Practice Studio and **Hello A2A** |
+| **Port `8766`** | Managed Python MusicCoCa encoder & 768-d SLERP sidecar (`prompt_roulette.py serve`) |
+| **Port `8765`** | Optional **ChordPulse** `cpapi.dll` HTTP bridge for synthetic multi-section arrangements |
 
-*(Phase 2 `studio-fretboard`, Phase 3 `studio-coach`, and Phase 4 deferred `studio-fm9` join sequentially.)*
+---
 
-## Local Port Allocation
+## Keyboard Shortcuts
 
-- **`8765`** — ChordPulse `cpapi.dll` HTTP API
-- **`62422`** — Single-owner `MrtBridgeServer` for Hello A2A
-- **`8766`** — Managed Python MusicCoCa encoder sidecar (`scripts/prompt_roulette.py serve`)
+<details>
+<summary><strong>Click to expand live performance &amp; console shortcuts</strong></summary>
 
-## Quickstart
+### Performance Cockpit & Navigation
+
+| Shortcut | Action |
+| --- | --- |
+| `1` – `8` | Queue section 1–8 for Beat-1 switch (fires `Pre-Swell` if enabled) |
+| `Shift + 1` – `8` | Immediate cut to section 1–8 |
+| `[` / `]` | Queue previous / next section |
+| `Alt + G` | Toggle **Ghost Mute** (Real Loops monitor mute while A2A Send stays hot) or **Ghost Anchor** (ChordPulse) |
+| `⌘S` / `⌘O` | Save / Load full **Studio Profile Snapshot** |
+| `⌘1` – `⌘4` | Switch tabs (`Performance`, `Prompt Roulette`, `Real Loops`, `Jam Deck`) |
+| `⌘\` | Toggle collapsible **AI Jam Architect** drawer (`⌘Enter` inside drawer builds sections) |
+| `⌘,` | Open AI & Studio settings |
+| `Esc` | Release hovered Options strip freeze or close per-chord voicing popup |
+
+### MRT3 Live Console (when console pane is focused)
+
+| Shortcut | Action |
+| --- | --- |
+| `Space` | Play / Stop Hello A2A |
+| `1` – `4` | Jump directly to Dynamic Prompt Ladder rung 1–4 |
+| `[` / `]` | Nudge glide step backward / forward |
+| `G` | Start / Hold LFO Type-II Glide |
+| `L` | Toggle **Groove Lock** (freezes LFO glide and Real Loops `Type-II Wander`) |
+| `R` | Select random Hello A2A preset (`Smooth switch`) |
+| `B` | Toggle Blind A/B test & reveal |
+
+</details>
+
+---
+
+## Quickstart & Offline Simulator
+
+### Prerequisites
+- **Java 25+** and **Maven 3.9+** (`brew install maven`)
+- **Optional (recommended for Real Loops live BPM stretch):** `brew install rubberband` (`rubberband-r3` pitch-preserved stretching; falls back cleanly to `ffmpeg` if absent)
+- **Companion model & audio pipeline:** [`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose) (provides `com.mrt3:{mrt-core,mrt-ui}`, fine-tuned MLX checkpoints, Real Loops bundles, and Prompt Roulette SQLite banks)
+
+### Build, Test & Launch
 
 ```sh
-# 1. Refresh upstream ~/.m2 snapshots (only needed after editing mrt3-goose, jam-deck, or javabot)
-/Users/farles/git/practice-studio/scripts/install-upstreams.sh
+# 1. Install local upstream snapshots into ~/.m2 (after updating mrt3-goose / jam-deck / javabot)
+./scripts/install-upstreams.sh
 
-# 2. Run all unit & integration tests offline
-cd /Users/farles/git/practice-studio && mvn clean test
+# 2. Run the full offline unit, concurrency & smoke test suite (no hardware required)
+mvn clean test
 
-# 3. Launch offline simulator mode (no ChordPulse or Hello A2A needed)
-/Users/farles/git/practice-studio/scripts/run-fake.sh
+# 3. Launch Offline Simulator mode (fake Hello A2A, ChordPulse, audio sinks, & LLM — zero hardware needed)
+./scripts/run-fake.sh
 
-# 4. Launch live studio (starts MrtBridgeServer on :62422; open Hello A2A & ChordPulse after)
-/Users/farles/git/practice-studio/scripts/run-studio.sh
+# 4. Launch Live Studio (starts single-owner MrtBridgeServer on :62422; open Hello A2A after)
+./scripts/run-studio.sh
 ```
+
+> **Tip — Instant Visual Smoke Renders:** `StudioApp` ships with a built-in 2× HiDPI offscreen renderer (`--fake-all --realloop --screenshot out.png`, `--tab realloops`, `--tab roulette`, `--drawer`) for headless UI verification without launching external audio gear.
+
+---
+
+## Roadmap Snapshot
+
+- **Phase 2 — Minimalist Dynamic Fretboard (`studio-fretboard`):** Drop-in Phase 2 tab inside `LowerStageDeckPanel` featuring live guide-tone / money-note fretboard visualization + **Fishman TriplePlay** MIDI tracking and a floating neck viewport.
+- **MIDI Footswitch & Expression Pedal Control:** Bind floor controllers (e.g., Fractal FM9 / MIDI expression) directly to `ConductorTriggerTarget` (`queueSection`, `toggleGhostAnchor`, `Pre-Swell`, and continuous `TriggerEvent.energy` sweeps).
+- **Per-Section Audio Prompt Push:** Optional automatic feeding of 10-second guitar-free section accompaniment prompts into Hello A2A SLERP on Real Loops section transitions.
+- **AI Architect Thread History:** Persistent multi-turn jam-arc session history inside the collapsible `AI Jam Architect` drawer.

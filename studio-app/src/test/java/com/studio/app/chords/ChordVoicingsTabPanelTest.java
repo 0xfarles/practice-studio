@@ -193,6 +193,41 @@ class ChordVoicingsTabPanelTest {
         }
     }
 
+    @Test
+    void toolbarWrapsWithoutOverlapWhenPanelNarrowsForAiDrawer() throws Exception {
+        try (ChordVoicingService svc = new ChordVoicingService()) {
+            ChordVoicingsTabPanel[] holder = new ChordVoicingsTabPanel[1];
+            SwingUtilities.invokeAndWait(() -> holder[0] = new ChordVoicingsTabPanel(svc));
+            ChordVoicingsTabPanel tab = holder[0];
+            try {
+                for (int width : new int[] { 780, 510, 420 }) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        tab.setSize(width, 330);
+                        tab.validate();
+                        tab.doLayout();
+                        Container toolbar = (Container) tab.getComponent(0);
+                        toolbar.doLayout();
+                        Component[] items = toolbar.getComponents();
+                        assertTrue(items.length >= 10, "Expected filter and action toolbar controls");
+                        for (int i = 0; i < items.length; i++) {
+                            var a = items[i].getBounds();
+                            assertTrue(a.width > 0 && a.height > 0,
+                                    "Control " + i + " must have non-zero bounds at width=" + width);
+                            for (int j = i + 1; j < items.length; j++) {
+                                var b = items[j].getBounds();
+                                assertFalse(a.intersects(b),
+                                        "Toolbar controls " + i + " " + a + " and " + j + " " + b
+                                                + " overlap at width=" + width);
+                            }
+                        }
+                    });
+                }
+            } finally {
+                SwingUtilities.invokeAndWait(tab::close);
+            }
+        }
+    }
+
     private static Component findOptionsStripCanvas(Container root) {
         for (Component c : root.getComponents()) {
             if (c instanceof JScrollPane sp && sp.getViewport() != null) {
