@@ -337,7 +337,18 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         if (tick.bpm() > 0) {
             this.activeBpm = tick.bpm();
         }
-        conveyorCanvas.repaint();
+        if (slideStartNanos > 0L) {
+            long elapsed = System.nanoTime() - slideStartNanos;
+            if (elapsed >= 0L && elapsed < Math.max(1L, slideDurationNanos)) {
+                conveyorCanvas.repaint();
+                return;
+            }
+            slideStartNanos = 0L;
+            conveyorCanvas.invalidateBeatPaintKey();
+            conveyorCanvas.repaint();
+            return;
+        }
+        conveyorCanvas.onSteadyBeatTick(playing, activeChordIndex, beatsUntilChange, beatFraction, audiationBlanked);
     }
 
     /** Called on EDT when Audiation Lock toggles visibility. */
@@ -662,8 +673,118 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     // --------------------------------------------------- Top Row: Right-to-Left Conveyor
 
     private final class ConveyorCanvas extends JPanel {
+        private static final Font FONT_MONO_10 = new Font(Font.MONOSPACED, Font.PLAIN, 10);
+
         private final List<Rectangle> cardRects = new ArrayList<>();
         private int hoveredIdx = -1;
+
+        // Cached derived fonts (Finding 8 / Q3.1)
+        private Font cachedBaseFont;
+        private Font fontAudiation16;
+        private Font fontWaiting13;
+        private Font fontArrow12;
+        private Font fontTag105;
+        private Font fontSymNow15;
+        private Font fontSymOther135;
+        private Font fontBadge10;
+
+        // Paint-key & small dirty rectangles for steady beat ticks
+        private boolean hasLastBeatKey;
+        private boolean lastPlaying;
+        private int lastChordIdx;
+        private boolean lastAudiation;
+        private int lastTenths = -1;
+        private int lastPulseBucket;
+        private int lastUrgencyBucket = -1;
+        private Rectangle nowPulseDotRect;
+        private Rectangle nextCountdownRect;
+        private Rectangle nextUrgencyBarRect;
+
+        void invalidateBeatPaintKey() {
+            hasLastBeatKey = false;
+        }
+
+        void onSteadyBeatTick(
+                boolean isPlaying,
+                int chordIdx,
+                double beatsRemaining,
+                double beatFrac,
+                boolean isAudiation
+        ) {
+            int tenths = (isPlaying && beatsRemaining > 0.0) ? (int) Math.round(beatsRemaining * 10.0) : -1;
+            int pulseBucket = isPlaying ? (int) Math.floor(Math.clamp(beatFrac, 0.0, 0.9999) * 8.0) : 0;
+            int urgencyBucket = (isPlaying && beatsRemaining > 0.0 && beatsRemaining <= 2.0)
+                    ? (int) Math.round(beatsRemaining * 10.0)
+                    : -1;
+
+            if (hasLastBeatKey
+                    && isPlaying == lastPlaying
+                    && chordIdx == lastChordIdx
+                    && isAudiation == lastAudiation
+                    && tenths == lastTenths
+                    && pulseBucket == lastPulseBucket
+                    && urgencyBucket == lastUrgencyBucket) {
+                return;
+            }
+            boolean playingChanged = !hasLastBeatKey || isPlaying != lastPlaying;
+            boolean chordOrAudiationChanged = !hasLastBeatKey
+                    || chordIdx != lastChordIdx
+                    || isAudiation != lastAudiation;
+            boolean tenthsChanged = playingChanged || tenths != lastTenths;
+            boolean pulseChanged = playingChanged || pulseBucket != lastPulseBucket;
+            boolean urgencyChanged = playingChanged || urgencyBucket != lastUrgencyBucket;
+
+            hasLastBeatKey = true;
+            lastPlaying = isPlaying;
+            lastChordIdx = chordIdx;
+            lastAudiation = isAudiation;
+            lastTenths = tenths;
+            lastPulseBucket = pulseBucket;
+            lastUrgencyBucket = urgencyBucket;
+
+            if (currentCards.isEmpty() || isAudiation) {
+                if (chordOrAudiationChanged) {
+                    repaint();
+                }
+                return;
+            }
+            if (chordOrAudiationChanged) {
+                repaint();
+                return;
+            }
+
+            Rectangle dirty = null;
+            if (pulseChanged && nowPulseDotRect != null) {
+                dirty = new Rectangle(nowPulseDotRect);
+            }
+            if (tenthsChanged && nextCountdownRect != null) {
+                dirty = (dirty == null) ? new Rectangle(nextCountdownRect) : dirty.union(nextCountdownRect);
+            }
+            if (urgencyChanged && nextUrgencyBarRect != null) {
+                dirty = (dirty == null) ? new Rectangle(nextUrgencyBarRect) : dirty.union(nextUrgencyBarRect);
+            }
+            if (dirty != null) {
+                repaint(dirty);
+            } else {
+                repaint();
+            }
+        }
+
+        private void ensureCachedFonts() {
+            Font base = getFont();
+            if (base != null && base.equals(cachedBaseFont)) {
+                return;
+            }
+            cachedBaseFont = base;
+            Font ref = base != null ? base : FONT_MONO_10;
+            fontAudiation16 = ref.deriveFont(Font.BOLD, 16f);
+            fontWaiting13 = ref.deriveFont(Font.ITALIC, 13f);
+            fontArrow12 = ref.deriveFont(Font.BOLD, 12f);
+            fontTag105 = ref.deriveFont(Font.BOLD, 10.5f);
+            fontSymNow15 = ref.deriveFont(Font.BOLD, 15f);
+            fontSymOther135 = ref.deriveFont(Font.BOLD, 13.5f);
+            fontBadge10 = ref.deriveFont(Font.BOLD, 10f);
+        }
 
         ConveyorCanvas() {
             setOpaque(true);
@@ -735,6 +856,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
+            ensureCachedFonts();
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -746,10 +868,13 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 g2.fillRect(0, 0, w, h);
 
                 if (audiationBlanked) {
+                    nowPulseDotRect = null;
+                    nextCountdownRect = null;
+                    nextUrgencyBarRect = null;
                     g2.setColor(ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 26));
                     g2.fillRoundRect(14, 14, w - 28, h - 28, 10, 10);
                     g2.setColor(ThemeSupport.ACCENT_AMBER);
-                    g2.setFont(getFont().deriveFont(Font.BOLD, 16f));
+                    g2.setFont(fontAudiation16);
                     String msg = "AUDIATION LOCK — CHORD FINGERINGS HIDDEN";
                     FontMetrics fm = g2.getFontMetrics();
                     g2.drawString(msg, (w - fm.stringWidth(msg)) / 2, h / 2 + 5);
@@ -758,8 +883,11 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 }
 
                 if (currentCards.isEmpty()) {
+                    nowPulseDotRect = null;
+                    nextCountdownRect = null;
+                    nextUrgencyBarRect = null;
                     g2.setColor(ThemeSupport.TEXT_MUTED);
-                    g2.setFont(getFont().deriveFont(Font.ITALIC, 13f));
+                    g2.setFont(fontWaiting13);
                     String msg = "Waiting for progression — load a Real Loop, ChordPulse jam, or Jam Deck vamp";
                     FontMetrics fm = g2.getFontMetrics();
                     g2.drawString(msg, (w - fm.stringWidth(msg)) / 2, h / 2 + 4);
@@ -791,6 +919,9 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 int cardH = Math.max(88, h - padY * 2);
                 String labelMode = service.captureSnapshot().dotLabels();
 
+                nowPulseDotRect = null;
+                nextCountdownRect = null;
+                nextUrgencyBarRect = null;
                 cardRects.clear();
                 double curX = padX + slideOffsetPx;
                 for (int i = 0; i < count; i++) {
@@ -807,7 +938,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                         int ax = x + cardW + arrowGap / 2;
                         int ay = padY + cardH / 2;
                         g2.setColor(ThemeSupport.withAlpha(ThemeSupport.TEXT_MUTED, 130));
-                        g2.setFont(getFont().deriveFont(Font.BOLD, 12f));
+                        g2.setFont(fontArrow12);
                         g2.drawString("◀", ax - 4, ay + 4);
                     }
                     curX += cardW + arrowGap;
@@ -858,17 +989,18 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     slotTag = "NEXT";
                 }
                 tagColor = ThemeSupport.ACCENT_AMBER;
+                nextCountdownRect = new Rectangle(r.x + 2, r.y + 2, Math.max(24, r.width - 4), 20);
             } else {
                 slotTag = "+" + slot;
                 tagColor = ThemeSupport.TEXT_MUTED;
             }
 
-            g2.setFont(getFont().deriveFont(Font.BOLD, 10.5f));
+            g2.setFont(fontTag105);
             g2.setColor(tagColor);
             g2.drawString(slotTag, r.x + 8, headY);
             int tagW = g2.getFontMetrics().stringWidth(slotTag);
 
-            g2.setFont(getFont().deriveFont(Font.BOLD, isNow ? 15f : 13.5f));
+            g2.setFont(isNow ? fontSymNow15 : fontSymOther135);
             g2.setColor(dimmed ? ThemeSupport.TEXT_MUTED : ThemeSupport.TEXT_PRIMARY);
             String sym = ChordVoicingConfigPopup.fitText(
                     card.identity().displaySymbol(), g2.getFontMetrics(), Math.max(24, r.width - tagW - 22));
@@ -878,7 +1010,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             VoicingOption v = card.voicing();
             int subY = headY + 14;
             if (v != null) {
-                g2.setFont(getFont().deriveFont(Font.BOLD, 10f));
+                g2.setFont(fontBadge10);
                 String badge = (card.pinned() ? "★ " : "") + v.badge();
                 g2.setColor(card.pinned() ? ThemeSupport.ACCENT_TEAL
                         : (dimmed ? ThemeSupport.TEXT_MUTED : ChordVoicingConfigPopup.badgeColor(v.category())));
@@ -895,11 +1027,19 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 StudioChordBoxPainter.paint(g2, boxX, boxTop, boxW, boxH, v, labelMode, dimmed, hints);
 
                 // Bottom fret notation caption
-                g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
+                g2.setFont(FONT_MONO_10);
                 g2.setColor(ThemeSupport.TEXT_MUTED);
                 FontMetrics cfm = g2.getFontMetrics();
                 String frets = v.fretSignature();
                 g2.drawString(frets, r.x + (r.width - cfm.stringWidth(frets)) / 2, r.y + r.height - 6);
+            }
+
+            // Record targeted dirty rectangles for beat-tick animations
+            if (isNow) {
+                nowPulseDotRect = new Rectangle(r.x + r.width - 18, r.y + 4, 15, 15);
+            }
+            if (isNext) {
+                nextUrgencyBarRect = new Rectangle(r.x + 4, r.y + r.height - 6, Math.max(12, r.width - 8), 6);
             }
 
             // Subtle countdown urgency pulse along bottom edge of NEXT card during final 2 beats
@@ -924,8 +1064,11 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         private static final int TILE_H = 108;
         private static final int GAP = 7;
         private static final int PAD = 6;
+        private static final Font FONT_MONO_9 = new Font(Font.MONOSPACED, Font.PLAIN, 9);
 
         private int hoveredIdx = -1;
+        private Font cachedBaseFont;
+        private Font fontBadge95;
 
         OptionsStripCanvas() {
             setOpaque(true);
@@ -1072,7 +1215,12 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
 
                     // Top badge
                     String badge = pinned ? "★ " + opt.badge() : opt.badge();
-                    g2.setFont(getFont().deriveFont(Font.BOLD, 9.5f));
+                    Font base = getFont();
+                    if (base != null && !base.equals(cachedBaseFont)) {
+                        cachedBaseFont = base;
+                        fontBadge95 = base.deriveFont(Font.BOLD, 9.5f);
+                    }
+                    g2.setFont(fontBadge95 != null ? fontBadge95 : FONT_MONO_9);
                     g2.setColor(pinned ? ThemeSupport.ACCENT_TEAL
                             : ChordVoicingConfigPopup.badgeColor(opt.category()));
                     String fit = ChordVoicingConfigPopup.fitText(badge, g2.getFontMetrics(), TILE_W - 10);
@@ -1083,7 +1231,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     StudioChordBoxPainter.paint(g2, x + 6, y + 16, TILE_W - 12, TILE_H - 31, opt, labelMode, false, hints);
 
                     // Caption
-                    g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
+                    g2.setFont(FONT_MONO_9);
                     g2.setColor(ThemeSupport.TEXT_MUTED);
                     FontMetrics cfm = g2.getFontMetrics();
                     String frets = opt.fretSignature();
