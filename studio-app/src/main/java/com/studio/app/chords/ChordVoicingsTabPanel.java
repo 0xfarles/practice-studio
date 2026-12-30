@@ -15,21 +15,27 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.chords.ChordVoicingService.ChordIdentity;
@@ -53,7 +59,16 @@ import com.studio.events.StudioEvent;
  */
 public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable {
 
-    private static final long SLIDE_ANIM_NANOS = 160_000_000L; // 160 ms ease-out shift on Beat 1
+    static final long SLIDE_ANIM_NANOS = 160_000_000L; // max 160 ms ease-out shift on Beat 1
+    static final double MIN_STRIP_FOLLOW_SEC = 1.0;
+    private static final int HOLD_RELEASE_DELAY_MS = 350;
+    private static final int UNDO_BANNER_DURATION_MS = 4500;
+
+    private record HeldStrip(ActiveChord chord, ChordIdentity identity, List<VoicingOption> options) {
+    }
+
+    private record UndoPinState(ChordIdentity identity, ChordVoicingConfig previousConfig) {
+    }
 
     private record ModeOption(String key, String label) {
         @Override
@@ -103,8 +118,13 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     private final ConveyorCanvas conveyorCanvas = new ConveyorCanvas();
     private final JPanel optionsWrapper = new JPanel(new BorderLayout(0, 2));
     private final JLabel optionsHeaderLabel = new JLabel("OPTIONS — click any voicing to ★ Pin to conveyor");
+    private final JPanel undoPinPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+    private final JLabel undoPinLabel = new JLabel();
+    private final JButton undoPinBtn = new JButton("Undo");
     private final OptionsStripCanvas optionsCanvas = new OptionsStripCanvas();
     private final JScrollPane optionsScroll;
+    private final Timer holdReleaseTimer;
+    private final Timer undoBannerTimer;
 
     private List<ActiveChord> formChords = List.of();
     private int activeChordIndex = -1;
@@ -112,11 +132,18 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     private double beatsUntilChange = -1.0;
     private double beatFraction;
     private boolean playing;
+    private int activeBpm = 120;
     private long slideStartNanos;
+    private long slideDurationNanos = SLIDE_ANIM_NANOS;
 
     private List<ConveyorCard> currentCards = List.of();
     private List<VoicingOption> currentOptions = List.of();
     private ChordIdentity currentNowIdentity;
+    private ActiveChord displayedStripChord;
+    private ChordIdentity displayedStripIdentity;
+    private List<VoicingOption> displayedStripOptions = List.of();
+    private HeldStrip heldStrip;
+    private UndoPinState lastPinUndo;
     private ChordVoicingConfigPopup openPopup;
     private boolean syncingUi;
 
@@ -134,18 +161,95 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         optionsScroll.getHorizontalScrollBar().setUnitIncrement(24);
         optionsScroll.setPreferredSize(new Dimension(540, 114));
 
+        this.holdReleaseTimer = new Timer(HOLD_RELEASE_DELAY_MS, e -> releaseHeldStripNow());
+        this.holdReleaseTimer.setRepeats(false);
+
+        this.undoBannerTimer = new Timer(UNDO_BANNER_DURATION_MS, e -> hideUndoPinBanner());
+        this.undoBannerTimer.setRepeats(false);
+
         add(buildToolbar(), BorderLayout.NORTH);
         add(conveyorCanvas, BorderLayout.CENTER);
         add(buildOptionsWrapper(), BorderLayout.SOUTH);
+
+        getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "releaseHeldStrip");
+        getActionMap().put("releaseHeldStrip", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                releaseHeldStripNow();
+            }
+        });
 
         syncToolbarFromSnapshot();
         wireControls();
 
         this.serviceListener = () -> SwingUtilities.invokeLater(() -> {
             syncToolbarFromSnapshot();
-            recomputeView();
+            recomputeView(false, false);
         });
         this.service.addChangeListener(serviceListener);
+    }
+
+    static long computeSlideDurationNanos(double durationBeats, int bpm) {
+        if (bpm <= 0 || durationBeats <= 0.0) {
+            return SLIDE_ANIM_NANOS;
+        }
+        double chordSec = (durationBeats * 60.0) / bpm;
+        long scaled = Math.round(chordSec * 0.20 * 1_000_000_000.0);
+        return Math.max(1L, Math.min(SLIDE_ANIM_NANOS, scaled));
+    }
+
+    static boolean isTooShortToFollow(ActiveChord chord, int bpm) {
+        if (chord == null || bpm <= 0 || chord.durationBeats() <= 0.0) {
+            return false;
+        }
+        double chordSec = (chord.durationBeats() * 60.0) / bpm;
+        return chordSec < MIN_STRIP_FOLLOW_SEC;
+    }
+
+    ChordIdentity visibleOptionsIdentity() {
+        return displayedStripIdentity;
+    }
+
+    boolean isOptionsStripHeld() {
+        return heldStrip != null;
+    }
+
+    boolean isUndoPinBannerVisible() {
+        return undoPinPanel.isVisible();
+    }
+
+    String undoPinBannerText() {
+        return undoPinLabel.getText();
+    }
+
+    void triggerUndoLastPin() {
+        UndoPinState undo = lastPinUndo;
+        hideUndoPinBanner();
+        if (undo != null) {
+            service.restoreChordConfig(undo.identity(), undo.previousConfig());
+        }
+    }
+
+    void releaseHeldStripNow() {
+        holdReleaseTimer.stop();
+        if (heldStrip != null) {
+            heldStrip = null;
+            recomputeView(false, false);
+        }
+    }
+
+    private void showUndoPinBanner(ChordIdentity identity, ChordVoicingConfig previousConfig) {
+        this.lastPinUndo = new UndoPinState(identity, previousConfig);
+        undoPinLabel.setText("Pinned ★ for " + identity.displaySymbol() + " —");
+        undoPinPanel.setVisible(true);
+        undoBannerTimer.restart();
+    }
+
+    private void hideUndoPinBanner() {
+        undoBannerTimer.stop();
+        this.lastPinUndo = null;
+        undoPinPanel.setVisible(false);
     }
 
     public ChordVoicingService service() {
@@ -201,6 +305,9 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             }
         }
 
+        if (ev.bpm() > 0) {
+            this.activeBpm = ev.bpm();
+        }
         boolean formChanged = !nextForm.equals(this.formChords);
         boolean indexAdvanced = !formChanged && this.activeChordIndex >= 0
                 && ev.chordIndex() != this.activeChordIndex && playing;
@@ -209,15 +316,17 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         this.activeChordIndex = ev.chordIndex();
         this.audiationBlanked = ev.audiationBlanked();
         if (indexAdvanced) {
+            double durBeats = ev.current() != null ? ev.current().durationBeats() : 0.0;
+            this.slideDurationNanos = computeSlideDurationNanos(durBeats, this.activeBpm);
             this.slideStartNanos = System.nanoTime();
         }
         if (formChanged && !nextForm.isEmpty()) {
             service.preSolveAsync(nextForm);
         }
-        recomputeView();
+        recomputeView(formChanged, false);
     }
 
-    /** Called on EDT at 60 Hz for beat countdown &amp; smooth 160 ms right-to-left slide. */
+    /** Called on EDT at 60 Hz for beat countdown &amp; smooth right-to-left nudge. */
     public void onBeatTick(StudioEvent.BeatTickEvent tick) {
         if (tick == null) {
             return;
@@ -225,6 +334,9 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         this.beatsUntilChange = tick.beatsUntilChordChange();
         this.beatFraction = tick.beatFraction();
         this.playing = tick.playing();
+        if (tick.bpm() > 0) {
+            this.activeBpm = tick.bpm();
+        }
         conveyorCanvas.repaint();
     }
 
@@ -235,7 +347,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         }
         if (this.audiationBlanked != ev.blanked()) {
             this.audiationBlanked = ev.blanked();
-            recomputeView();
+            recomputeView(false, false);
         }
     }
 
@@ -247,8 +359,10 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         int idx = Math.floorMod(chordIndex, allFormChords.size());
         this.formChords = List.copyOf(allFormChords);
         this.activeChordIndex = idx;
+        this.heldStrip = null;
+        this.holdReleaseTimer.stop();
         service.preSolveAsync(this.formChords);
-        recomputeView();
+        recomputeView(false, true);
     }
 
     /** Opens (or replaces) the non-modal per-chord configuration popup locked to {@code chord}. */
@@ -337,9 +451,26 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     private JPanel buildOptionsWrapper() {
         optionsWrapper.setOpaque(false);
         optionsWrapper.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
+
+        JPanel headerRow = new JPanel(new BorderLayout(8, 0));
+        headerRow.setOpaque(false);
         optionsHeaderLabel.setForeground(ThemeSupport.TEXT_MUTED);
         optionsHeaderLabel.setFont(optionsHeaderLabel.getFont().deriveFont(Font.BOLD, 10.5f));
-        optionsWrapper.add(optionsHeaderLabel, BorderLayout.NORTH);
+        headerRow.add(optionsHeaderLabel, BorderLayout.CENTER);
+
+        undoPinPanel.setOpaque(false);
+        undoPinLabel.setForeground(ThemeSupport.ACCENT_TEAL);
+        undoPinLabel.setFont(undoPinLabel.getFont().deriveFont(Font.BOLD, 10.5f));
+        undoPinBtn.setFocusable(false);
+        undoPinBtn.setMargin(new java.awt.Insets(1, 6, 1, 6));
+        undoPinBtn.setFont(undoPinBtn.getFont().deriveFont(Font.BOLD, 10f));
+        undoPinBtn.addActionListener(e -> triggerUndoLastPin());
+        undoPinPanel.add(undoPinLabel);
+        undoPinPanel.add(undoPinBtn);
+        undoPinPanel.setVisible(false);
+        headerRow.add(undoPinPanel, BorderLayout.EAST);
+
+        optionsWrapper.add(headerRow, BorderLayout.NORTH);
         optionsWrapper.add(optionsScroll, BorderLayout.CENTER);
         return optionsWrapper;
     }
@@ -404,27 +535,60 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         }
     }
 
-    private void recomputeView() {
+    private void recomputeView(boolean formChanged, boolean forceStripUpdate) {
+        boolean stripContentChanged = false;
         if (formChords.isEmpty() || activeChordIndex < 0) {
             currentCards = List.of();
             currentOptions = List.of();
             currentNowIdentity = null;
+            displayedStripChord = null;
+            displayedStripIdentity = null;
+            displayedStripOptions = List.of();
+            heldStrip = null;
+            holdReleaseTimer.stop();
             configureNowBtn.setText("⚙ Chords");
             configureNowBtn.setEnabled(false);
             optionsHeaderLabel.setText("Load a Real Loop, ChordPulse arrangement, or Jam Deck vamp to view triad & shell voicings");
+            stripContentChanged = true;
         } else {
             currentCards = service.resolveConveyorSequence(formChords, activeChordIndex);
             ConveyorCard nowCard = currentCards.get(0);
             currentNowIdentity = nowCard.identity();
-            currentOptions = service.optionsForChord(currentNowIdentity, false);
             configureNowBtn.setText("⚙ " + currentNowIdentity.displaySymbol());
             configureNowBtn.setEnabled(true);
 
-            ChordVoicingConfig cfg = service.configFor(currentNowIdentity);
-            String pinStatus = cfg.hasPin() ? "★ Pinned " + cfg.pinnedFrets() : "Auto voice-led";
-            optionsHeaderLabel.setText(String.format(
-                    "OPTIONS FOR %s  (%d shapes · %s)  —  click any box to ★ Pin to conveyor · right-click for popup",
-                    currentNowIdentity.displaySymbol(), currentOptions.size(), pinStatus));
+            if (heldStrip != null) {
+                List<VoicingOption> refreshedHeld = service.optionsForChord(heldStrip.identity(), false);
+                if (!refreshedHeld.equals(heldStrip.options())) {
+                    heldStrip = new HeldStrip(heldStrip.chord(), heldStrip.identity(), refreshedHeld);
+                    stripContentChanged = true;
+                }
+                displayedStripChord = heldStrip.chord();
+                displayedStripIdentity = heldStrip.identity();
+                displayedStripOptions = heldStrip.options();
+                currentOptions = displayedStripOptions;
+                updateOptionsHeader();
+            } else {
+                boolean followNow = forceStripUpdate
+                        || formChanged
+                        || displayedStripIdentity == null
+                        || !playing
+                        || !isTooShortToFollow(nowCard.chord(), activeBpm);
+                if (followNow) {
+                    if (!Objects.equals(displayedStripIdentity, currentNowIdentity)) {
+                        stripContentChanged = true;
+                    }
+                    displayedStripChord = nowCard.chord();
+                    displayedStripIdentity = currentNowIdentity;
+                }
+                List<VoicingOption> nextOpts = service.optionsForChord(displayedStripIdentity, false);
+                if (!nextOpts.equals(displayedStripOptions)) {
+                    displayedStripOptions = nextOpts;
+                    stripContentChanged = true;
+                }
+                currentOptions = displayedStripOptions;
+                updateOptionsHeader();
+            }
         }
 
         boolean showOpts = service.captureSnapshot().optionsStripExpanded() && !audiationBlanked;
@@ -432,9 +596,37 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             optionsWrapper.setVisible(showOpts);
             revalidate();
         }
-        optionsCanvas.syncPreferredSize();
+        if (stripContentChanged) {
+            optionsCanvas.syncPreferredSize();
+        }
         conveyorCanvas.repaint();
         optionsCanvas.repaint();
+    }
+
+    private void updateOptionsHeader() {
+        if (heldStrip != null) {
+            ChordVoicingConfig cfg = service.configFor(heldStrip.identity());
+            String pinStatus = cfg.hasPin() ? "★ Pinned " + cfg.pinnedFrets() : "Auto voice-led";
+            optionsHeaderLabel.setText(String.format(
+                    "Options for %s — held while pointer is here  (%d shapes · %s · Esc to release)",
+                    heldStrip.identity().displaySymbol(), heldStrip.options().size(), pinStatus));
+            return;
+        }
+        if (displayedStripIdentity == null) {
+            return;
+        }
+        ChordVoicingConfig cfg = service.configFor(displayedStripIdentity);
+        String pinStatus = cfg.hasPin() ? "★ Pinned " + cfg.pinnedFrets() : "Auto voice-led";
+        if (currentNowIdentity != null && !Objects.equals(displayedStripIdentity, currentNowIdentity)) {
+            optionsHeaderLabel.setText(String.format(
+                    "OPTIONS FOR %s  (holding across brief %s · %d shapes · %s)",
+                    displayedStripIdentity.displaySymbol(), currentNowIdentity.displaySymbol(),
+                    displayedStripOptions.size(), pinStatus));
+        } else {
+            optionsHeaderLabel.setText(String.format(
+                    "OPTIONS FOR %s  (%d shapes · %s)  —  click any box to ★ Pin to conveyor · right-click for popup",
+                    displayedStripIdentity.displaySymbol(), displayedStripOptions.size(), pinStatus));
+        }
     }
 
     private static void selectMode(JComboBox<ModeOption> box, String key) {
@@ -459,6 +651,8 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
 
     @Override
     public void close() {
+        holdReleaseTimer.stop();
+        undoBannerTimer.stop();
         service.removeChangeListener(serviceListener);
         if (openPopup != null && openPopup.isDisplayable()) {
             openPopup.dispose();
@@ -573,12 +767,13 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     return;
                 }
 
-                // Subtle 160 ms ease-out right-to-left glide on Beat 1 chord transition
+                // Subtle scaled ease-out right-to-left nudge on Beat 1 chord transition
                 double slideOffsetPx = 0.0;
                 if (slideStartNanos > 0L) {
                     long elapsed = System.nanoTime() - slideStartNanos;
-                    if (elapsed >= 0L && elapsed < SLIDE_ANIM_NANOS) {
-                        double t = 1.0 - (elapsed / (double) SLIDE_ANIM_NANOS);
+                    long dur = Math.max(1L, slideDurationNanos);
+                    if (elapsed >= 0L && elapsed < dur) {
+                        double t = 1.0 - (elapsed / (double) dur);
                         double eased = t * t * t; // cubic ease-out
                         slideOffsetPx = eased * 32.0;
                     } else {
@@ -740,6 +935,18 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
 
             MouseAdapter mouse = new MouseAdapter() {
                 @Override
+                public void mouseEntered(MouseEvent e) {
+                    holdReleaseTimer.stop();
+                    if (heldStrip == null && displayedStripIdentity != null && displayedStripChord != null) {
+                        heldStrip = new HeldStrip(
+                                displayedStripChord,
+                                displayedStripIdentity,
+                                List.copyOf(displayedStripOptions));
+                        updateOptionsHeader();
+                    }
+                }
+
+                @Override
                 public void mouseMoved(MouseEvent e) {
                     int idx = indexAt(e.getX());
                     if (idx != hoveredIdx) {
@@ -756,20 +963,26 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                         updateOptionTooltip(-1);
                         repaint();
                     }
+                    if (heldStrip != null) {
+                        holdReleaseTimer.restart();
+                    }
                 }
 
                 @Override
                 public void mousePressed(MouseEvent e) {
-                    if (currentNowIdentity == null || currentCards.isEmpty()) {
+                    HeldStrip target = activeStripTarget();
+                    if (target == null) {
                         return;
                     }
                     if (SwingUtilities.isRightMouseButton(e)) {
-                        openConfigPopupFor(currentCards.get(0).chord(), OptionsStripCanvas.this);
+                        openConfigPopupFor(target.chord(), OptionsStripCanvas.this);
                         return;
                     }
                     int idx = indexAt(e.getX());
-                    if (idx >= 0 && idx < currentOptions.size()) {
-                        service.pinOption(currentNowIdentity, currentOptions.get(idx));
+                    if (idx >= 0 && idx < target.options().size()) {
+                        ChordVoicingConfig prevCfg = service.configFor(target.identity());
+                        service.pinOption(target.identity(), target.options().get(idx));
+                        showUndoPinBanner(target.identity(), prevCfg);
                     }
                 }
             };
@@ -777,13 +990,24 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             addMouseMotionListener(mouse);
         }
 
+        private HeldStrip activeStripTarget() {
+            if (heldStrip != null) {
+                return heldStrip;
+            }
+            if (displayedStripIdentity == null || displayedStripChord == null) {
+                return null;
+            }
+            return new HeldStrip(displayedStripChord, displayedStripIdentity, displayedStripOptions);
+        }
+
         private void updateOptionTooltip(int idx) {
-            if (idx < 0 || idx >= currentOptions.size() || currentNowIdentity == null) {
+            HeldStrip target = activeStripTarget();
+            if (target == null || idx < 0 || idx >= target.options().size()) {
                 setToolTipText("Left-click any voicing to ★ Pin it to the top conveyor · Right-click to open full per-chord popup");
                 return;
             }
-            VoicingOption opt = currentOptions.get(idx);
-            List<EmbellishmentHint> hints = service.embellishmentsFor(opt, currentNowIdentity, 2);
+            VoicingOption opt = target.options().get(idx);
+            List<EmbellishmentHint> hints = service.embellishmentsFor(opt, target.identity(), 2);
             String hp = formatEmbellishmentCues(hints);
             setToolTipText(opt.badge() + " [" + opt.fretSignature() + "]"
                     + (hp.isEmpty() ? "" : "  |  H/P: " + hp)
@@ -791,7 +1015,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
         }
 
         void syncPreferredSize() {
-            int count = Math.max(1, currentOptions.size());
+            int count = Math.max(1, displayedStripOptions.size());
             int prefW = PAD * 2 + count * TILE_W + Math.max(0, count - 1) * GAP;
             setPreferredSize(new Dimension(prefW, TILE_H + PAD * 2));
             revalidate();
@@ -804,7 +1028,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             int cell = TILE_W + GAP;
             int idx = (px - PAD) / cell;
             int offset = (px - PAD) % cell;
-            if (idx >= 0 && idx < currentOptions.size() && offset <= TILE_W) {
+            if (idx >= 0 && idx < displayedStripOptions.size() && offset <= TILE_W) {
                 return idx;
             }
             return -1;
@@ -821,14 +1045,17 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                 g2.setColor(ThemeSupport.BG_APP);
                 g2.fillRect(0, 0, getWidth(), getHeight());
 
-                if (currentOptions.isEmpty() || currentNowIdentity == null) {
+                HeldStrip target = activeStripTarget();
+                if (target == null || target.options().isEmpty()) {
                     return;
                 }
-                ChordVoicingConfig cfg = service.configFor(currentNowIdentity);
+                ChordIdentity stripId = target.identity();
+                List<VoicingOption> opts = target.options();
+                ChordVoicingConfig cfg = service.configFor(stripId);
                 String labelMode = service.captureSnapshot().dotLabels();
 
-                for (int i = 0; i < currentOptions.size(); i++) {
-                    VoicingOption opt = currentOptions.get(i);
+                for (int i = 0; i < opts.size(); i++) {
+                    VoicingOption opt = opts.get(i);
                     int x = PAD + i * (TILE_W + GAP);
                     int y = PAD;
                     boolean pinned = cfg.hasPin() && cfg.pinnedFrets().equals(opt.fretSignature());
@@ -852,7 +1079,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
                     g2.drawString(fit, x + 5, y + 13);
 
                     // Box
-                    List<EmbellishmentHint> hints = service.embellishmentsFor(opt, currentNowIdentity, 2);
+                    List<EmbellishmentHint> hints = service.embellishmentsFor(opt, stripId, 2);
                     StudioChordBoxPainter.paint(g2, x + 6, y + 16, TILE_W - 12, TILE_H - 31, opt, labelMode, false, hints);
 
                     // Caption

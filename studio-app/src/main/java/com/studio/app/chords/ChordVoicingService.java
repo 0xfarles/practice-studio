@@ -297,6 +297,17 @@ public final class ChordVoicingService implements AutoCloseable {
         fireChanged();
     }
 
+    /** Restores a previous per-chord voicing config (used for 1-click pin undo). */
+    public void restoreChordConfig(ChordIdentity id, ChordVoicingConfig previousConfig) {
+        if (id == null) {
+            return;
+        }
+        String key = id.canonicalKey();
+        ChordVoicingConfig resolved = previousConfig == null ? ChordVoicingConfig.empty() : previousConfig;
+        snapshot.updateAndGet(cur -> cur.withChordConfig(key, resolved));
+        fireChanged();
+    }
+
     /** Clears all per-chord pins while keeping global view settings intact. */
     public void clearAllPins() {
         boolean[] changed = {false};
