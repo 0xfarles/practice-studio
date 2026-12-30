@@ -79,6 +79,55 @@ class PromptRoulettePanelTest {
         }
     }
 
+    /** Test 13 (R9): year filter is restored when applyFilterState switches to a different database. */
+    @Test
+    void applyFilterStateRestoresYearFilterWhenSwitchingDatabase() throws Exception {
+        Path gooseDb = createDb(tempDir.resolve("prompt_index_r9.sqlite"), List.of(
+                new TrackRow("g1", 2023, "2023-09-16", "Detroit", "Hungersite"),
+                new TrackRow("g2", 2024, "2024-06-21", "Red Rocks", "Arcadia")
+        ));
+        Path spaffordDb = createDb(tempDir.resolve("prompt_index_spafford_r9.sqlite"), List.of(
+                new TrackRow("s1", 2025, "2025-11-14", "Denver", "Leave the Light On"),
+                new TrackRow("s2", 2026, "2026-02-07", "Phoenix", "The Reprise")
+        ));
+
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        musicCoCa.setIndexDbPath(gooseDb);
+        PromptIndexRepository repo = new PromptIndexRepository(gooseDb);
+
+        PromptRoulettePanel[] holder = new PromptRoulettePanel[1];
+        SwingUtilities.invokeAndWait(() ->
+                holder[0] = new PromptRoulettePanel(repo, musicCoCa, bus, List.of(gooseDb, spaffordDb)));
+        PromptRoulettePanel panel = holder[0];
+        try {
+            waitUntil(() -> readOnEdt(panel::yearFilterItems).equals(List.of("All Years", "2023", "2024")));
+
+            // Apply a profile filter state targeting Spafford DB + year "2026"
+            PromptRoulettePanel.RouletteFilterState savedState = new PromptRoulettePanel.RouletteFilterState(
+                    "prompt_index_spafford_r9.sqlite",
+                    "Accomp Only",
+                    "All Vibes",
+                    "2026",
+                    false,
+                    false,
+                    10,
+                    ""
+            );
+            SwingUtilities.invokeAndWait(() -> panel.applyFilterState(savedState));
+
+            waitUntil(() -> readOnEdt(panel::yearFilterItems).equals(List.of("All Years", "2025", "2026")));
+            assertEquals("2026", readOnEdt(panel::selectedYearFilter),
+                    "Year filter '2026' must be restored after switching DB and repopulating yearBox");
+            waitUntil(() -> readOnEdt(panel::tableRowCount) == 1);
+            assertEquals("s2", readOnEdt(panel::visibleTableWindows).get(0).trackId(),
+                    "Browse table must be filtered to the restored year '2026'");
+        } finally {
+            SwingUtilities.invokeAndWait(panel::close);
+            bus.close();
+        }
+    }
+
     @Test
     void sendRandomFromTableDispatchesFilteredPocketAndAvoidsRepeatingCurrentRow() throws Exception {
         Path db = createDb(tempDir.resolve("prompt_index_spafford.sqlite"), List.of(

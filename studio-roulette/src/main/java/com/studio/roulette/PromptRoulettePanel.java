@@ -113,6 +113,7 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
     private boolean tableLoadedOnce;
     private boolean busy;
     private boolean syncingFilters;
+    private String pendingRestoredYear;
     private boolean suppressingTableSelection;
     private volatile boolean closed;
     private final Timer auditionUiTimer;
@@ -405,6 +406,7 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
             PathItem item = (PathItem) dbPicker.getSelectedItem();
             Path current = repo.dbPath() == null ? null : repo.dbPath().toAbsolutePath().normalize();
             if (item != null && !item.path().equals(current)) {
+                pendingRestoredYear = null;
                 repo.setDbPath(item.path());
                 musicCoCa.setIndexDbPath(item.path());
                 syncingFilters = true;
@@ -430,6 +432,7 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         });
         yearBox.addActionListener(e -> {
             if (!syncingFilters && !closed) {
+                pendingRestoredYear = null;
                 reloadSummaryAndBrowse(false);
             }
         });
@@ -487,7 +490,9 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         String source = (String) sourceBox.getSelectedItem();
         String vibe = (String) vibeBox.getSelectedItem();
         Integer year = null;
-        String yearSel = (String) yearBox.getSelectedItem();
+        String yearSel = pendingRestoredYear != null
+                ? pendingRestoredYear
+                : (String) yearBox.getSelectedItem();
         if (yearSel != null && yearSel.matches("\\d{4}")) {
             year = Integer.valueOf(yearSel);
         }
@@ -922,11 +927,14 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
     public RouletteFilterState captureFilterState() {
         Path p = repo.dbPath();
         String dbName = p == null ? "" : p.getFileName().toString();
+        String effectiveYear = pendingRestoredYear != null
+                ? pendingRestoredYear
+                : String.valueOf(yearBox.getSelectedItem());
         return new RouletteFilterState(
                 dbName,
                 String.valueOf(sourceBox.getSelectedItem()),
                 String.valueOf(vibeBox.getSelectedItem()),
-                String.valueOf(yearBox.getSelectedItem()),
+                effectiveYear,
                 keysOnlyCheck.isSelected(),
                 nearBpmCheck.isSelected(),
                 nearBpmTolerance(),
@@ -946,6 +954,7 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         }
         syncingFilters = true;
         try {
+            pendingRestoredYear = null;
             if (state.dbFileName() != null && !state.dbFileName().isBlank()) {
                 for (int i = 0; i < dbPicker.getItemCount(); i++) {
                     PathItem item = dbPicker.getItemAt(i);
@@ -967,7 +976,11 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
                 vibeBox.setSelectedItem(state.vibe());
             }
             if (state.year() != null && !state.year().isBlank()) {
-                yearBox.setSelectedItem(state.year());
+                String wantedYear = state.year().strip();
+                yearBox.setSelectedItem(wantedYear);
+                if (!"All Years".equals(wantedYear) && !wantedYear.equals(yearBox.getSelectedItem())) {
+                    pendingRestoredYear = wantedYear;
+                }
             }
             keysOnlyCheck.setSelected(state.keysOnly());
             nearBpmCheck.setSelected(state.nearBpmEnabled());
@@ -1026,6 +1039,9 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
     private void updateSummaryUi(PromptIndexSummary sum) {
         summaryLabel.setText(String.format("%,d tracks · %,d songs · %,d active windows",
                 sum.totalTracks(), sum.uniqueSongs(), sum.activeWindows()));
+        String wantedYear = pendingRestoredYear;
+        pendingRestoredYear = null;
+        boolean needFallbackReload = false;
         syncingFilters = true;
         try {
             List<String> desired = new ArrayList<>();
@@ -1039,14 +1055,33 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
                 for (String item : desired) {
                     yearBox.addItem(item);
                 }
-                if (prev != null && desired.contains(prev)) {
+                if (wantedYear != null && desired.contains(wantedYear)) {
+                    yearBox.setSelectedItem(wantedYear);
+                } else if (wantedYear != null) {
+                    if (yearBox.getItemCount() > 0) {
+                        yearBox.setSelectedIndex(0);
+                    }
+                    needFallbackReload = true;
+                } else if (prev != null && desired.contains(prev)) {
                     yearBox.setSelectedItem(prev);
                 } else if (yearBox.getItemCount() > 0) {
                     yearBox.setSelectedIndex(0);
                 }
+            } else if (wantedYear != null) {
+                if (desired.contains(wantedYear)) {
+                    yearBox.setSelectedItem(wantedYear);
+                } else {
+                    if (yearBox.getItemCount() > 0) {
+                        yearBox.setSelectedIndex(0);
+                    }
+                    needFallbackReload = true;
+                }
             }
         } finally {
             syncingFilters = false;
+        }
+        if (needFallbackReload && !closed) {
+            reloadSummaryAndBrowse(false);
         }
     }
 
