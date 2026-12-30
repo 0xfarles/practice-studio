@@ -135,4 +135,73 @@ class MrtLadderConductorTest {
             bus.close();
         }
     }
+
+    /** B7 (Review 2): Manual roulette / console-preset takeovers younger than 20s outrank automatic section pushes. */
+    @Test
+    void manualRouletteAndConsolePresetTakeoversOutrankAutomaticSectionPushes() {
+        FakeMrtApi fakeApi = new FakeMrtApi();
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+        MrtDriver driver = new MrtDriver(fakeApi, Runnable::run);
+        GlideEngine glide = new GlideEngine(
+                driver, () -> Set.of(MrtRole.BASS, MrtRole.DRUMS, MrtRole.OTHER), Runnable::run);
+        glide.setConfig(GlideConfig.DEFAULT.withSmoothTransitions(false));
+        glide.setLadder(spafford4RungLadder());
+
+        double[] clockSec = { 100.0 };
+        try (MrtLadderConductor conductor = new MrtLadderConductor(glide, driver, bus, null, () -> clockSec[0])) {
+            JamSectionSummary peakSection = new JamSectionSummary(
+                    "bliss_peak", "Bliss Peak", "Hose!", "Bb", "Major", 4, 106, "peak", 0.95, "Bbmaj7 · Eb · F");
+
+            // 1. Simulate a live roulette takeover on the bridge at t=100.0s, then poll status
+            fakeApi.selectPreset("roulette_live", null, true, "roulette", null);
+            driver.submit(com.mrt3.control.api.MrtApi::status);
+            driver.awaitIdle();
+            int callsBefore = fakeApi.recordedCalls().size();
+
+            // At t=119.5s (19.5s < 20s): automatic Beat-1 section change MUST skip
+            clockSec[0] = 119.5;
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 2, peakSection, false, false, 10L));
+            driver.awaitIdle();
+            assertEquals(callsBefore, fakeApi.recordedCalls().size(),
+                    "Automatic section push must be skipped while bridge prompt_owner is 'roulette' (< 20s)");
+
+            // At t=120.1s (20.1s >= 20s): manual hold expired -> automatic Beat-1 section push resumes!
+            clockSec[0] = 120.1;
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 2, peakSection, false, false, 11L));
+            driver.awaitIdle();
+            assertEquals(callsBefore + 1, fakeApi.recordedCalls().size(),
+                    "Automatic section push must resume once 20s manual priority window expires");
+            assertTrue(fakeApi.recordedCalls().get(callsBefore).startsWith("preset:sp_peak_04"));
+
+            // 2. console-preset takeover at t=130.0s -> automatic pre-swell skips while < 20s
+            clockSec[0] = 130.0;
+            fakeApi.selectPreset("sp_clav_01", null, true, "console-preset", null);
+            driver.submit(com.mrt3.control.api.MrtApi::status);
+            driver.awaitIdle();
+            int callsBefore2 = fakeApi.recordedCalls().size();
+
+            clockSec[0] = 135.0;
+            bus.publish(new StudioEvent.SectionQueuedEvent(0, 2, peakSection, 4.0, true, 12L));
+            driver.awaitIdle();
+            assertEquals(callsBefore2, fakeApi.recordedCalls().size(),
+                    "Automatic pre-swell must be skipped while bridge prompt_owner is 'console-preset' (< 20s)");
+
+            // 3. Non-manual takeover (e.g. 'restore') does NOT block automatic section pushes
+            clockSec[0] = 136.0;
+            fakeApi.selectPreset("sp_funk_02", null, true, "restore", null);
+            driver.submit(com.mrt3.control.api.MrtApi::status);
+            driver.awaitIdle();
+            int callsBefore3 = fakeApi.recordedCalls().size();
+
+            clockSec[0] = 137.0;
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 2, peakSection, false, false, 13L));
+            driver.awaitIdle();
+            assertEquals(callsBefore3 + 1, fakeApi.recordedCalls().size(),
+                    "Non-manual prompt_owner ('restore') must not block automatic section pushes");
+        } finally {
+            glide.close();
+            driver.close();
+            bus.close();
+        }
+    }
 }

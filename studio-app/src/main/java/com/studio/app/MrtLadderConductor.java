@@ -2,6 +2,8 @@ package com.studio.app;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -42,17 +44,27 @@ public final class MrtLadderConductor implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(MrtLadderConductor.class);
 
+    /** Hold window during which manual roulette / console-preset takeovers outrank automatic section pushes. */
+    public static final double MANUAL_TAKEOVER_HOLD_SEC = GlideEngine.MANUAL_HOLD_SEC;
+
     private final GlideEngine glideEngine;
     private final MrtDriver mrtDriver;
     private final StudioSessionGate sessionGate;
+    private final DoubleSupplier clockSeconds;
+    private final Consumer<MrtReply> mrtReplyListener;
     private final List<AutoCloseable> subscriptions;
+
+    private final Object takeoverLock = new Object();
+    private long observedPromptEpoch = -1L;
+    private String observedPromptOwner = "";
+    private double observedTakeoverSec = Double.NEGATIVE_INFINITY;
 
     public MrtLadderConductor(
             GlideEngine glideEngine,
             MrtDriver mrtDriver,
             StudioEventBus bus
     ) {
-        this(glideEngine, mrtDriver, bus, null);
+        this(glideEngine, mrtDriver, bus, null, MrtLadderConductor::defaultClockSeconds);
     }
 
     public MrtLadderConductor(
@@ -61,10 +73,27 @@ public final class MrtLadderConductor implements AutoCloseable {
             StudioEventBus bus,
             StudioSessionGate sessionGate
     ) {
+        this(glideEngine, mrtDriver, bus, sessionGate, MrtLadderConductor::defaultClockSeconds);
+    }
+
+    MrtLadderConductor(
+            GlideEngine glideEngine,
+            MrtDriver mrtDriver,
+            StudioEventBus bus,
+            StudioSessionGate sessionGate,
+            DoubleSupplier clockSeconds
+    ) {
         this.glideEngine = Objects.requireNonNull(glideEngine, "glideEngine");
         this.mrtDriver = mrtDriver;
         this.sessionGate = sessionGate;
+        this.clockSeconds = clockSeconds == null ? MrtLadderConductor::defaultClockSeconds : clockSeconds;
         Objects.requireNonNull(bus, "bus");
+
+        this.mrtReplyListener = this::observeBridgeReply;
+        if (this.mrtDriver != null) {
+            this.mrtDriver.addStateListener(this.mrtReplyListener);
+            observeBridgeReply(this.mrtDriver.latestReply());
+        }
 
         this.subscriptions = List.of(
                 bus.subscribe(StudioEvent.SectionQueuedEvent.class, DeliveryMode.EDT_ORDERED, this::onSectionQueued),
@@ -72,11 +101,60 @@ public final class MrtLadderConductor implements AutoCloseable {
         );
     }
 
+    private static double defaultClockSeconds() {
+        return System.nanoTime() / 1_000_000_000.0;
+    }
+
+    private void observeBridgeReply(MrtReply reply) {
+        if (reply == null || !reply.reachable()) {
+            return;
+        }
+        long epoch = reply.promptEpoch();
+        String owner = reply.promptOwner() == null ? "" : reply.promptOwner().trim();
+        if (epoch <= 0L && owner.isEmpty()) {
+            return;
+        }
+        synchronized (takeoverLock) {
+            if (epoch != observedPromptEpoch || !owner.equals(observedPromptOwner)) {
+                observedPromptEpoch = epoch;
+                observedPromptOwner = owner;
+                observedTakeoverSec = clockSeconds.getAsDouble();
+            }
+        }
+    }
+
+    /**
+     * Returns {@code true} when a manual prompt takeover ({@code roulette} or
+     * {@code console-preset}) is currently active on the bridge and younger than
+     * {@link #MANUAL_TAKEOVER_HOLD_SEC} (20 s).
+     */
+    boolean isManualTakeoverHolding() {
+        if (mrtDriver != null) {
+            observeBridgeReply(mrtDriver.latestReply());
+        }
+        synchronized (takeoverLock) {
+            if (!isManualPromptOwner(observedPromptOwner)) {
+                return false;
+            }
+            double ageSec = clockSeconds.getAsDouble() - observedTakeoverSec;
+            return ageSec >= 0.0 && ageSec < MANUAL_TAKEOVER_HOLD_SEC;
+        }
+    }
+
+    private static boolean isManualPromptOwner(String owner) {
+        return "roulette".equalsIgnoreCase(owner) || "console-preset".equalsIgnoreCase(owner);
+    }
+
     private void onSectionQueued(StudioEvent.SectionQueuedEvent ev) {
         if (sessionGate != null && sessionGate.restoring()) {
             return;
         }
         if (!ev.preSwellEnabled() || ev.queuedSection() == null) {
+            return;
+        }
+        if (isManualTakeoverHolding()) {
+            LOG.info("Skipping pre-swell for '{}' — manual '{}' takeover active (< {}s)",
+                    ev.queuedSection().label(), observedPromptOwner, (int) MANUAL_TAKEOVER_HOLD_SEC);
             return;
         }
         int idx = applySectionRung(ev.queuedSection());
@@ -90,6 +168,11 @@ public final class MrtLadderConductor implements AutoCloseable {
             return;
         }
         if (ev.preSwellAlreadyFired() || ev.activeSection() == null) {
+            return;
+        }
+        if (isManualTakeoverHolding()) {
+            LOG.info("Skipping Beat-1 ladder switch for '{}' — manual '{}' takeover active (< {}s)",
+                    ev.activeSection().label(), observedPromptOwner, (int) MANUAL_TAKEOVER_HOLD_SEC);
             return;
         }
         int idx = applySectionRung(ev.activeSection());
@@ -337,6 +420,9 @@ public final class MrtLadderConductor implements AutoCloseable {
 
     @Override
     public void close() {
+        if (mrtDriver != null) {
+            mrtDriver.removeStateListener(mrtReplyListener);
+        }
         for (AutoCloseable sub : subscriptions) {
             try {
                 sub.close();

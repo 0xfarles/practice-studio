@@ -381,7 +381,11 @@ public final class StudioApp {
                 fakeAudioMode ? null : StudioApp::persistRouletteNearBpmSettings
         );
         mrtConsole.setRandomPromptAction(
-                roulettePanel::sendRandomFromTableToA2a,
+                () -> {
+                    // Review 2 Finding 4 (B6): stop ladder LFO, pending restore & dip before roulette send
+                    mrtConsole.beginExternalPromptTakeover();
+                    roulettePanel.sendRandomFromTableToA2a();
+                },
                 "Pick a random 10s pocket from Prompt Roulette's currently filtered table (respects Near BPM) and send live to Hello A2A (R)");
 
         AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });

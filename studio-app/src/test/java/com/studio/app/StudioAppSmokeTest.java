@@ -216,6 +216,42 @@ class StudioAppSmokeTest {
         }
     }
 
+    /** B6 (Review 2 Finding 4): Random action wrapper calls beginExternalPromptTakeover() before roulette send. */
+    @Test
+    void randomActionWrapperStopsGlideEngineBeforeRouletteSend() throws Exception {
+        StudioSettings settings = StudioSettings.defaults();
+        FakeChordPulseApi cpApi = new FakeChordPulseApi();
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                tempDir.resolve("empty_loops"), List.of(), tempDir.resolve("rl_favs_b6.json"));
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                settings, cpApi, mrtApi, musicCoCa, new LlmClientHandle(new DemoJamArchitectLlm()),
+                null, null, ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_b6.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets_b6"),
+                realLoopsRepo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            rt.glideEngine().start();
+            assertTrue(rt.glideEngine().snapshot().running(), "Precondition: GlideEngine LFO is running");
+
+            SwingUtilities.invokeAndWait(() -> rt.mrtConsole().selectRandomPreset());
+
+            assertFalse(rt.glideEngine().snapshot().running(),
+                    "Pressing Random (R) must call beginExternalPromptTakeover() and stop GlideEngine");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
     private static void writeStereo48kWav(Path file, int frames, float val) throws IOException {
         int dataBytes = frames * 4;
         ByteBuffer hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
