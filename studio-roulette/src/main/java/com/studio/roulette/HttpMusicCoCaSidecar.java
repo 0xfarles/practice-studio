@@ -15,6 +15,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
@@ -40,6 +43,7 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
     private static final Logger LOG = LoggerFactory.getLogger(HttpMusicCoCaSidecar.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
     public static final int DEFAULT_PORT = 8766;
+    static final Duration CANCEL_MORPH_TIMEOUT = Duration.ofSeconds(3);
 
     @FunctionalInterface
     interface ProcessStarter {
@@ -54,10 +58,18 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
     private final boolean autoLaunch;
     private final HttpClient http;
     private final ProcessStarter processStarter;
+    private final Duration cancelMorphTimeout;
+    private final Object processLock = new Object();
+    private final ExecutorService lifecycleWorker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "musiccoca-sidecar-lifecycle");
+        t.setDaemon(true);
+        return t;
+    });
 
-    private Path indexDbPath;
-    private Path launchedDbPath;
-    private Process managedProcess;
+    private volatile Path indexDbPath;
+    private volatile Path launchedDbPath;
+    private volatile Process managedProcess;
+    private volatile boolean closed;
 
     /** Connects to an already-running or externally managed server (ideal for tests). */
     public HttpMusicCoCaSidecar(String baseUrl) {
@@ -69,6 +81,7 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
         this.port = DEFAULT_PORT;
         this.autoLaunch = false;
         this.processStarter = HttpMusicCoCaSidecar::defaultStartProcess;
+        this.cancelMorphTimeout = CANCEL_MORPH_TIMEOUT;
         this.http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(3))
@@ -83,7 +96,8 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
             int port,
             String mrtBridgeUrl
     ) {
-        this(mrt3RepoDir, indexDbPath, presetsDir, port, mrtBridgeUrl, HttpMusicCoCaSidecar::defaultStartProcess);
+        this(mrt3RepoDir, indexDbPath, presetsDir, port, mrtBridgeUrl,
+                HttpMusicCoCaSidecar::defaultStartProcess, CANCEL_MORPH_TIMEOUT);
     }
 
     /** Package-private test constructor allowing custom {@link ProcessStarter} injection. */
@@ -94,6 +108,19 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
             int port,
             String mrtBridgeUrl,
             ProcessStarter processStarter
+    ) {
+        this(mrt3RepoDir, indexDbPath, presetsDir, port, mrtBridgeUrl, processStarter, CANCEL_MORPH_TIMEOUT);
+    }
+
+    /** Package-private test constructor allowing custom {@link ProcessStarter} and cancel timeout. */
+    HttpMusicCoCaSidecar(
+            Path mrt3RepoDir,
+            Path indexDbPath,
+            Path presetsDir,
+            int port,
+            String mrtBridgeUrl,
+            ProcessStarter processStarter,
+            Duration cancelMorphTimeout
     ) {
         if (port == 8765) {
             throw new IllegalArgumentException("Port 8765 is reserved for ChordPulse cpapi; use 8766 or another port.");
@@ -106,6 +133,7 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
         this.bridgeUrl = mrtBridgeUrl;
         this.autoLaunch = true;
         this.processStarter = Objects.requireNonNull(processStarter, "processStarter");
+        this.cancelMorphTimeout = cancelMorphTimeout != null ? cancelMorphTimeout : CANCEL_MORPH_TIMEOUT;
         this.http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(3))
@@ -113,19 +141,32 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
     }
 
     @Override
-    public synchronized void setIndexDbPath(Path dbPath) {
+    public void setIndexDbPath(Path dbPath) {
         Path normalized = normalize(dbPath);
         this.indexDbPath = normalized;
-        if (autoLaunch && managedProcess != null && managedProcess.isAlive()
-                && !Objects.equals(launchedDbPath, normalized)) {
-            LOG.info("Prompt index DB changed ({} -> {}); restarting MusicCoCa sidecar on next request.",
-                    launchedDbPath, normalized);
-            stopManagedProcessLocked();
+        Process cur = this.managedProcess;
+        Path curDb = this.launchedDbPath;
+        if (autoLaunch && !closed && cur != null && cur.isAlive()
+                && !Objects.equals(curDb, normalized)) {
+            LOG.info("Prompt index DB changed ({} -> {}); restarting MusicCoCa sidecar asynchronously.",
+                    curDb, normalized);
+            try {
+                lifecycleWorker.execute(() -> {
+                    synchronized (processLock) {
+                        if (!closed && managedProcess != null && managedProcess.isAlive()
+                                && !Objects.equals(launchedDbPath, indexDbPath)) {
+                            stopManagedProcessLocked("db-switch");
+                        }
+                    }
+                });
+            } catch (RejectedExecutionException ignored) {
+                // Already closing
+            }
         }
     }
 
     @Override
-    public synchronized Path indexDbPath() {
+    public Path indexDbPath() {
         return indexDbPath;
     }
 
@@ -238,65 +279,67 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
         return resp.body();
     }
 
-    private synchronized String ensureRunning() {
-        if (autoLaunch && managedProcess != null && managedProcess.isAlive()
-                && !Objects.equals(launchedDbPath, indexDbPath)) {
-            stopManagedProcessLocked();
-        }
-        if (isReachable()) {
-            return null;
-        }
-        if (!autoLaunch) {
-            return "MusicCoCa sidecar not reachable at " + baseUrl;
-        }
-        if (mrt3RepoDir == null || !Files.isDirectory(mrt3RepoDir)) {
-            return "mrt3-goose repo directory not found: " + mrt3RepoDir;
-        }
-        if (managedProcess == null || !managedProcess.isAlive()) {
-            Path targetDb = indexDbPath;
-            List<String> cmd = buildLaunchCommand(targetDb);
-            try {
-                LOG.info("Starting MusicCoCa sidecar on port {} with index {} ...", port, targetDb);
-                managedProcess = processStarter.start(cmd, mrt3RepoDir);
-                launchedDbPath = targetDb;
-                // Drain output asynchronously so subprocess stdout buffer never fills
-                Process p = managedProcess;
-                Thread drain = new Thread(() -> {
-                    try (var reader = p.inputReader()) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            LOG.debug("[musiccoca:{}] {}", port, line);
-                        }
-                    } catch (IOException ignored) {
-                    }
-                }, "musiccoca-sidecar-log");
-                drain.setDaemon(true);
-                drain.start();
-            } catch (IOException e) {
-                launchedDbPath = null;
-                return "Failed to start MusicCoCa sidecar: " + e.getMessage();
+    private String ensureRunning() {
+        synchronized (processLock) {
+            if (autoLaunch && managedProcess != null && managedProcess.isAlive()
+                    && !Objects.equals(launchedDbPath, indexDbPath)) {
+                stopManagedProcessLocked("db-switch");
             }
-        }
-
-        long deadline = System.currentTimeMillis() + 15_000L;
-        while (System.currentTimeMillis() < deadline) {
             if (isReachable()) {
                 return null;
             }
-            if (managedProcess != null && !managedProcess.isAlive()) {
-                int exit = managedProcess.exitValue();
-                managedProcess = null;
-                launchedDbPath = null;
-                return "MusicCoCa sidecar exited early (code " + exit + ")";
+            if (!autoLaunch) {
+                return "MusicCoCa sidecar not reachable at " + baseUrl;
             }
-            try {
-                Thread.sleep(250L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return "Interrupted waiting for MusicCoCa sidecar";
+            if (mrt3RepoDir == null || !Files.isDirectory(mrt3RepoDir)) {
+                return "mrt3-goose repo directory not found: " + mrt3RepoDir;
             }
+            if (managedProcess == null || !managedProcess.isAlive()) {
+                Path targetDb = indexDbPath;
+                List<String> cmd = buildLaunchCommand(targetDb);
+                try {
+                    LOG.info("Starting MusicCoCa sidecar on port {} with index {} ...", port, targetDb);
+                    managedProcess = processStarter.start(cmd, mrt3RepoDir);
+                    launchedDbPath = targetDb;
+                    // Drain output asynchronously so subprocess stdout buffer never fills
+                    Process p = managedProcess;
+                    Thread drain = new Thread(() -> {
+                        try (var reader = p.inputReader()) {
+                            String line;
+                            while ((line = reader.readLine()) != null) {
+                                LOG.debug("[musiccoca:{}] {}", port, line);
+                            }
+                        } catch (IOException ignored) {
+                        }
+                    }, "musiccoca-sidecar-log");
+                    drain.setDaemon(true);
+                    drain.start();
+                } catch (IOException e) {
+                    launchedDbPath = null;
+                    return "Failed to start MusicCoCa sidecar: " + e.getMessage();
+                }
+            }
+
+            long deadline = System.currentTimeMillis() + 15_000L;
+            while (System.currentTimeMillis() < deadline) {
+                if (isReachable()) {
+                    return null;
+                }
+                if (managedProcess != null && !managedProcess.isAlive()) {
+                    int exit = managedProcess.exitValue();
+                    managedProcess = null;
+                    launchedDbPath = null;
+                    return "MusicCoCa sidecar exited early (code " + exit + ")";
+                }
+                try {
+                    Thread.sleep(250L);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return "Interrupted waiting for MusicCoCa sidecar";
+                }
+            }
+            return "Timed out waiting for MusicCoCa sidecar on " + baseUrl;
         }
-        return "Timed out waiting for MusicCoCa sidecar on " + baseUrl;
     }
 
     private List<String> buildLaunchCommand(Path targetDb) {
@@ -337,8 +380,12 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
         return pb.start();
     }
 
-    private void stopManagedProcessLocked() {
+    private void stopManagedProcessLocked(String reason) {
         Process p = managedProcess;
+        if (p != null && p.isAlive()) {
+            // Review 2 R12: finish any active SLERP morph within a 3 s bound before terminating the sidecar
+            cancelMorphFinishBounded(reason);
+        }
         managedProcess = null;
         launchedDbPath = null;
         if (p != null && p.isAlive()) {
@@ -353,6 +400,20 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
                 Thread.currentThread().interrupt();
                 p.destroyForcibly();
             }
+        }
+    }
+
+    private void cancelMorphFinishBounded(String reason) {
+        try {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("mode", "finish");
+            body.put("reason", reason == null ? "sidecar-stop" : reason);
+            postJson("/api/cancel_morph", body, cancelMorphTimeout);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            LOG.debug("cancel_morph(finish) interrupted on port {}: {}", port, e.getMessage());
+        } catch (Exception e) {
+            LOG.debug("cancel_morph(finish) before sidecar stop skipped on port {}: {}", port, e.getMessage());
         }
     }
 
@@ -372,7 +433,12 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
     }
 
     @Override
-    public synchronized void close() {
-        stopManagedProcessLocked();
+    public void close() {
+        closed = true;
+        lifecycleWorker.shutdown();
+        synchronized (processLock) {
+            stopManagedProcessLocked("shutdown");
+        }
+        lifecycleWorker.shutdownNow();
     }
 }
