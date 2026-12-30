@@ -167,6 +167,51 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
         return eventsSuppressed;
     }
 
+    /**
+     * Exports the currently loaded ChordPulse arrangement (AI Architect or Jam Deck vamp)
+     * as a portable {@link JamArrangementSpec} for Studio Profile Snapshots, or {@code null} if empty.
+     */
+    public JamArrangementSpec exportArrangementSpec() {
+        synchronized (stateLock) {
+            if (arrangement.isEmpty()) {
+                return null;
+            }
+            JamArrangementSpec spec = new JamArrangementSpec();
+            spec.title = arrangementTitle.isBlank() ? activeTitle : arrangementTitle;
+            spec.bpm = activeBpm;
+            spec.styleId = activeStyleId;
+            List<JamArrangementSpec.JamSectionSpec> secs = new ArrayList<>(arrangement.size());
+            for (JamSection s : arrangement) {
+                JamArrangementSpec.JamSectionSpec sec = new JamArrangementSpec.JamSectionSpec();
+                sec.id = s.id().isBlank() ? "section_" + (secs.size() + 1) : s.id();
+                sec.label = s.label();
+                sec.vibeNote = s.vibeNote();
+                sec.key = s.keyLabel().isBlank() ? "C" : s.keyLabel();
+                sec.mode = s.modeLabel().isBlank() ? "major" : s.modeLabel();
+                sec.bpm = s.bpm();
+                sec.recommendedRung = s.recommendedRung();
+                sec.recommendedEnergy = s.recommendedEnergy();
+                List<JamArrangementSpec.ChordBeatSpec> chordSpecs = new ArrayList<>();
+                for (PlayedChord pc : s.playedForm().chords()) {
+                    int beats = Math.max(1, (int) Math.round(pc.lenTicks() / (double) PlayedForm.TICKS_PER_BEAT));
+                    JamArrangementSpec.ChordBeatSpec cb = new JamArrangementSpec.ChordBeatSpec();
+                    cb.symbol = pc.symbol();
+                    cb.beats = beats;
+                    chordSpecs.add(cb);
+                }
+                if (!chordSpecs.isEmpty()) {
+                    sec.chords = chordSpecs;
+                    secs.add(sec);
+                }
+            }
+            if (secs.isEmpty()) {
+                return null;
+            }
+            spec.sections = secs;
+            return spec;
+        }
+    }
+
     /** Re-publishes ChordPulse's current arrangement, chord, Ghost Anchor, and transport state. */
     public void reemitCurrentState() {
         long now = nanoClock.getAsLong();

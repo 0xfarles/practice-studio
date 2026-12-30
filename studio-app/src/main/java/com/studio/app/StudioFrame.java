@@ -17,6 +17,7 @@ import com.javabot.ai.LlmClientHandle;
 import com.javabot.ui.WindowBoundsStore;
 import com.javabot.ui.WindowPlacement;
 import com.javabot.workbench.settings.AppSettingsStore;
+import com.studio.app.profile.StudioProfileManager;
 import com.studio.events.StudioEventBus;
 import com.studio.events.StudioSettings;
 import com.studio.harmonic.StudioHarmonicCoordinator;
@@ -55,6 +56,7 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
             JamDeckBridgeTab jamDeckTab,
             StudioHarmonicCoordinator coordinator,
             RealLoopsTempoConductor tempoConductor,
+            StudioProfileManager profileManager,
             RealLoopLibraryRepository realLoopsRepo,
             LlmClientHandle llmHandle,
             AppSettingsStore settingsStore,
@@ -82,7 +84,8 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         });
 
         this.menuBar = new StudioMenuBar(
-                tabs, performancePanel, coordinator, tempoConductor, realLoopsRepo, realLoopsTab::rescanAsync,
+                tabs, performancePanel, coordinator, tempoConductor, profileManager,
+                realLoopsRepo, realLoopsTab::rescanAsync,
                 llmHandle, settingsStore, bus, this::dispose);
         setJMenuBar(menuBar);
         installDesktopPreferencesHandler();

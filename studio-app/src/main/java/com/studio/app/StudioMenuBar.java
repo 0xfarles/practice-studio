@@ -25,6 +25,8 @@ import com.javabot.ai.LlmClientHandle;
 import com.javabot.workbench.settings.AppSettingsStore;
 import com.javabot.workbench.settings.SettingsDialog;
 import com.mrt3.control.ui.ThemeSupport;
+import com.studio.app.profile.StudioProfileDialog;
+import com.studio.app.profile.StudioProfileManager;
 import com.studio.events.DeliveryMode;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
@@ -50,13 +52,16 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
     private final AppSettingsStore settingsStore;
     private final StudioHarmonicCoordinator coordinator;
     private final RealLoopsTempoConductor tempoConductor;
+    private final StudioProfileManager profileManager;
     private final RealLoopLibraryRepository realLoopsRepo;
     private final Runnable onRealLoopsRescan;
     private final JCheckBoxMenuItem ghostAnchorItem;
     private final JCheckBoxMenuItem preSwellItem;
     private final JCheckBoxMenuItem aiDrawerItem;
+    private final JButton profileBtn;
     private final JButton aiStatusBtn;
     private final Runnable handleListener;
+    private final Runnable profileListener;
     private final List<AutoCloseable> subscriptions;
 
     public StudioMenuBar(
@@ -70,7 +75,7 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
             StudioEventBus bus,
             Runnable onQuit
     ) {
-        this(tabs, performancePanel, coordinator, null, realLoopsRepo, onRealLoopsRescan,
+        this(tabs, performancePanel, coordinator, null, null, realLoopsRepo, onRealLoopsRescan,
                 llmHandle, settingsStore, bus, onQuit);
     }
 
@@ -79,6 +84,7 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
             PerformanceCockpitPanel performancePanel,
             StudioHarmonicCoordinator coordinator,
             RealLoopsTempoConductor tempoConductor,
+            StudioProfileManager profileManager,
             RealLoopLibraryRepository realLoopsRepo,
             Runnable onRealLoopsRescan,
             LlmClientHandle llmHandle,
@@ -90,6 +96,7 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         this.settingsStore = settingsStore;
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.tempoConductor = tempoConductor;
+        this.profileManager = profileManager;
         this.realLoopsRepo = realLoopsRepo;
         this.onRealLoopsRescan = onRealLoopsRescan;
 
@@ -98,6 +105,20 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         // ----------------------------------------------------------- Studio
         JMenu studioMenu = new JMenu("Studio");
         studioMenu.setMnemonic(KeyEvent.VK_S);
+
+        JMenuItem saveProfileItem = new JMenuItem("Save Studio Profile...");
+        saveProfileItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, menuMask));
+        saveProfileItem.setEnabled(profileManager != null);
+        saveProfileItem.addActionListener(e -> openSaveProfile());
+        studioMenu.add(saveProfileItem);
+
+        JMenuItem loadProfileItem = new JMenuItem("Load Studio Profile...");
+        loadProfileItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, menuMask));
+        loadProfileItem.setEnabled(profileManager != null);
+        loadProfileItem.addActionListener(e -> openLoadProfile());
+        studioMenu.add(loadProfileItem);
+
+        studioMenu.addSeparator();
 
         JMenuItem aiSettingsItem = new JMenuItem("AI Provider, API Key & Model...");
         aiSettingsItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, menuMask));
@@ -208,7 +229,16 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         cancelQueueItem.addActionListener(e -> coordinator.cancelQueuedSection());
         conductorMenu.add(cancelQueueItem);
 
-        // ------------------------------------- Right-aligned AI status chip
+        // ------------------------------------- Right-aligned Profile + AI chips
+        this.profileBtn = new JButton();
+        profileBtn.setFocusable(false);
+        profileBtn.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
+        profileBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        profileBtn.setToolTipText(
+                "Load or manage Studio Profiles (pinned chord voicings + Real Loops/ChordPulse + MRT3 + Roulette)");
+        profileBtn.setVisible(profileManager != null);
+        profileBtn.addActionListener(e -> openLoadProfile());
+
         this.aiStatusBtn = new JButton();
         aiStatusBtn.setFocusable(false);
         aiStatusBtn.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
@@ -222,12 +252,20 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         add(viewMenu);
         add(conductorMenu);
         add(Box.createHorizontalGlue());
+        add(profileBtn);
+        add(Box.createHorizontalStrut(6));
         add(aiStatusBtn);
         add(Box.createHorizontalStrut(8));
 
         this.handleListener = () -> SwingUtilities.invokeLater(this::refreshAiStatus);
         this.llmHandle.addChangeListener(handleListener);
         refreshAiStatus();
+
+        this.profileListener = () -> SwingUtilities.invokeLater(this::refreshProfileStatus);
+        if (this.profileManager != null) {
+            this.profileManager.addProfileChangeListener(profileListener);
+        }
+        refreshProfileStatus();
 
         this.subscriptions = bus == null ? List.of() : List.of(
                 bus.subscribe(StudioEvent.GhostAnchorChangedEvent.class, DeliveryMode.EDT_ORDERED,
@@ -276,6 +314,45 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         preSwellItem.setSelected(coordinator.isPreSwellOnQueue());
     }
 
+    public void openSaveProfile() {
+        if (profileManager == null) {
+            return;
+        }
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        StudioProfileDialog.openSaveDialog(owner, profileManager, coordinator.arrangementTitle());
+        refreshProfileStatus();
+    }
+
+    public void openLoadProfile() {
+        if (profileManager == null) {
+            return;
+        }
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        StudioProfileDialog.openLoadDialog(owner, profileManager);
+        refreshProfileStatus();
+    }
+
+    public String profileButtonText() {
+        return profileBtn.getText();
+    }
+
+    private void refreshProfileStatus() {
+        if (profileManager == null) {
+            profileBtn.setVisible(false);
+            return;
+        }
+        profileBtn.setVisible(true);
+        String name = profileManager.activeProfileName();
+        int pins = profileManager.captureCurrent(name).chordView().pinnedChordCount();
+        String pinTag = pins > 0 ? " · ★" + pins : "";
+        profileBtn.setText("Profile: " + name + pinTag + " ▾");
+        profileBtn.setBackground(ThemeSupport.BG_ELEVATED);
+        profileBtn.setForeground(ThemeSupport.TEXT_PRIMARY);
+        profileBtn.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1, true),
+                BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+    }
+
     public String aiStatusText() {
         return aiStatusBtn.getText();
     }
@@ -311,6 +388,9 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
     @Override
     public void close() {
         llmHandle.removeChangeListener(handleListener);
+        if (profileManager != null) {
+            profileManager.removeProfileChangeListener(profileListener);
+        }
         for (AutoCloseable sub : subscriptions) {
             try {
                 sub.close();

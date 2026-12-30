@@ -37,6 +37,9 @@ import com.javabot.eventlog.EventStore;
 import com.javabot.workbench.settings.AppSettingsStore;
 import com.mrt3.control.ui.MrtConsolePanel;
 import com.mrt3.control.ui.ThemeSupport;
+import com.studio.app.chords.ChordVoicingService;
+import com.studio.app.chords.ChordVoicingsTabPanel;
+import com.studio.events.ActiveChord;
 import com.studio.events.DeliveryMode;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
@@ -63,7 +66,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
     private final SectionStripPanel sectionStrip;
     private final HarmonicHeroPanel heroPanel = new HarmonicHeroPanel();
     private final AiProgressionDrawer aiDrawer;
-    private final JPanel fretboardSlot = new JPanel(new BorderLayout());
+    private final LowerStageDeckPanel lowerStageDeck;
     private final JSplitPane stageSplit;
 
     // Unified transport controls (Row 1)
@@ -119,6 +122,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             MrtConsolePanel mrtConsole,
             MrtLadderConductor ladderConductor,
             RealLoopsTempoConductor tempoConductor,
+            ChordVoicingService voicingService,
             Runnable onPersistAudioSettings,
             LlmClientHandle llmHandle,
             AppSettingsStore settingsStore,
@@ -133,6 +137,8 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         this.bus = bus;
         this.sectionStrip = new SectionStripPanel(
                 coordinator, ladderConductor, coordinator.isPreSwellOnQueue());
+        ChordVoicingService effectiveVoicings = voicingService != null ? voicingService : new ChordVoicingService();
+        this.lowerStageDeck = new LowerStageDeckPanel(new ChordVoicingsTabPanel(effectiveVoicings));
         this.aiDrawer = new AiProgressionDrawer(
                 llmHandle,
                 settingsStore,
@@ -147,18 +153,29 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
         populateStyles();
         populateAudioDevices();
-        buildFretboardPlaceholder();
 
-        // Left performance column: Section Strip -> Harmonic Hero -> Phase 2 Fretboard Slot
-        JPanel heroAndFretboard = new JPanel(new BorderLayout(0, 8));
-        heroAndFretboard.setOpaque(false);
-        heroAndFretboard.add(heroPanel, BorderLayout.NORTH);
-        heroAndFretboard.add(fretboardSlot, BorderLayout.CENTER);
+        heroPanel.setOnChordPillClicked((idx, rightClick) -> {
+            List<ActiveChord> form = coordinator.activeChords();
+            if (idx < 0 || idx >= form.size()) {
+                return;
+            }
+            if (rightClick) {
+                lowerStageDeck.chordsTab().openConfigPopupFor(form.get(idx), heroPanel);
+            } else {
+                lowerStageDeck.chordsTab().inspectChordAt(idx, form);
+            }
+        });
+
+        // Left performance column: Section Strip -> Harmonic Hero -> Lower Tabbed Practice Deck (Chords / Fretboard)
+        JPanel heroAndDeck = new JPanel(new BorderLayout(0, 8));
+        heroAndDeck.setOpaque(false);
+        heroAndDeck.add(heroPanel, BorderLayout.NORTH);
+        heroAndDeck.add(lowerStageDeck, BorderLayout.CENTER);
 
         JPanel leftColumn = new JPanel(new BorderLayout(0, 8));
         leftColumn.setOpaque(false);
         leftColumn.add(sectionStrip, BorderLayout.NORTH);
-        leftColumn.add(heroAndFretboard, BorderLayout.CENTER);
+        leftColumn.add(heroAndDeck, BorderLayout.CENTER);
 
         // Main center split: Performance Stage (left) | Compact MRT3 Live Console (right)
         mrtConsole.setPreferredSize(new Dimension(485, 620));
@@ -196,12 +213,19 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
         this.subscriptions = List.of(
                 bus.subscribe(StudioEvent.ChordChangedEvent.class, DeliveryMode.EDT_ORDERED,
-                        ev -> heroPanel.onChordChanged(ev, coordinator.activeChords())),
+                        ev -> {
+                            List<ActiveChord> form = coordinator.activeChords();
+                            heroPanel.onChordChanged(ev, form);
+                            lowerStageDeck.chordsTab().onChordChanged(ev, form);
+                        }),
                 bus.subscribe(StudioEvent.BeatTickEvent.class, DeliveryMode.EDT_COALESCED,
                         tick -> {
                             heroPanel.onBeatTick(tick);
                             sectionStrip.onBeatTick(tick);
+                            lowerStageDeck.chordsTab().onBeatTick(tick);
                         }),
+                bus.subscribe(StudioEvent.AudiationVisibilityEvent.class, DeliveryMode.EDT_ORDERED,
+                        ev -> lowerStageDeck.chordsTab().onAudiationChanged(ev)),
                 bus.subscribe(StudioEvent.TransportStateEvent.class, DeliveryMode.EDT_COALESCED,
                         this::onTransportState),
                 bus.subscribe(StudioEvent.ArrangementLoadedEvent.class, DeliveryMode.EDT_ORDERED,
@@ -287,24 +311,17 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         return (RealLoopsBpmMode) bpmModeCombo.getSelectedItem();
     }
 
-    /** Phase 2 mount point for {@code DynamicFretboardCanvas}. */
-    public void mountFretboardComponent(Component comp) {
-        fretboardSlot.removeAll();
-        fretboardSlot.add(comp, BorderLayout.CENTER);
-        fretboardSlot.revalidate();
-        fretboardSlot.repaint();
+    public LowerStageDeckPanel lowerStageDeck() {
+        return lowerStageDeck;
     }
 
-    private void buildFretboardPlaceholder() {
-        fretboardSlot.setBackground(ThemeSupport.BG_CARD);
-        fretboardSlot.setBorder(ThemeSupport.cardBorder());
-        JLabel note = new JLabel(
-                "Phase 2 Slot — Minimalist Dynamic Fretboard & Fishman Floating Viewport",
-                JLabel.CENTER);
-        note.setForeground(ThemeSupport.TEXT_MUTED);
-        note.setFont(note.getFont().deriveFont(Font.ITALIC, 13f));
-        fretboardSlot.setPreferredSize(new Dimension(540, 220));
-        fretboardSlot.add(note, BorderLayout.CENTER);
+    public ChordVoicingsTabPanel chordsTab() {
+        return lowerStageDeck.chordsTab();
+    }
+
+    /** Phase 2 mount point for {@code DynamicFretboardCanvas}. */
+    public void mountFretboardComponent(Component comp) {
+        lowerStageDeck.mountFretboardComponent(comp);
     }
 
     private JPanel buildTransportBar() {
@@ -1093,6 +1110,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             } catch (Exception ignored) {
             }
         }
+        lowerStageDeck.close();
         aiDrawer.close();
     }
 }

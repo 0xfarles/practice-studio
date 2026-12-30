@@ -147,6 +147,10 @@ class StudioAppSmokeTest {
                 assertTrue(rt.performancePanel().isRealLoopsCardVisible());
                 assertTrue(rt.performancePanel().isRealLoopsSubStripVisible(),
                         "Real Loops Audio/Monitor sub-strip must show in Real Loops mode");
+                assertEquals(2, rt.performancePanel().lowerStageDeck().tabCount(),
+                        "Lower stage deck must expose Chords + Fretboard tabs");
+                assertFalse(rt.performancePanel().chordsTab().visibleConveyorCards().isEmpty(),
+                        "Chords tab conveyor must populate live voicings for Real Loops");
                 assertEquals(2, rt.performancePanel().sectionStrip().pillCount());
                 assertEquals("Emaj7", rt.performancePanel().heroPanel().displayedSymbol());
             });

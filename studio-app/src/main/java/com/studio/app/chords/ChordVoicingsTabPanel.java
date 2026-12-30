@@ -1,0 +1,803 @@
+package com.studio.app.chords;
+
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.Window;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
+
+import com.mrt3.control.ui.ThemeSupport;
+import com.studio.app.chords.ChordVoicingService.ChordIdentity;
+import com.studio.app.chords.ChordVoicingService.ConveyorCard;
+import com.studio.events.ActiveChord;
+import com.studio.events.ChordViewProfileSnapshot;
+import com.studio.events.ChordVoicingConfig;
+import com.studio.events.StudioEvent;
+
+/**
+ * Tab A ({@code Chords}) inside {@link com.studio.app.LowerStageDeckPanel}:
+ * <ul>
+ *   <li><b>Top Row — Right-to-Left Progression Conveyor:</b> shows {@code NOW} plus the next 2–3
+ *       upcoming chords with each chord's single {@code ★ Pinned} (or auto voice-led) voicing,
+ *       gliding smoothly right-to-left on Beat 1 with a beat countdown on {@code NEXT}.</li>
+ *   <li><b>Bottom Row — Collapsible Current-Chord Options Strip:</b> horizontal scrollable row
+ *       showing all playable {@code Shell (R-3-7)}, {@code Upper 3-5-7 Triad}, {@code Core Triad},
+ *       {@code Sus2/Sus4}, and {@code Full} options for the active chord; 1-click pins straight
+ *       to the top conveyor row &amp; active profile.</li>
+ * </ul>
+ */
+public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable {
+
+    private static final long SLIDE_ANIM_NANOS = 160_000_000L; // 160 ms ease-out shift on Beat 1
+
+    private record ModeOption(String key, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private static final ModeOption[] VIEW_MODES = {
+            new ModeOption(ChordViewProfileSnapshot.MODE_SMART_SMALL, "Smart Small"),
+            new ModeOption(ChordViewProfileSnapshot.MODE_CORE_TRIADS, "Core Triads"),
+            new ModeOption(ChordViewProfileSnapshot.MODE_UPPER_TRIADS, "Upper 3-5-7"),
+            new ModeOption(ChordViewProfileSnapshot.MODE_SHELLS, "Shells R-3-7"),
+            new ModeOption(ChordViewProfileSnapshot.MODE_SUS, "Sus2 / Sus4"),
+            new ModeOption(ChordViewProfileSnapshot.MODE_FULL, "Full Grips"),
+            new ModeOption(ChordViewProfileSnapshot.MODE_ALL, "All")
+    };
+
+    private static final ModeOption[] STRING_SETS = {
+            new ModeOption("all", "All Sets"),
+            new ModeOption("top_3", "G-B-e"),
+            new ModeOption("mid_3", "D-G-B"),
+            new ModeOption("low_mid_3", "A-D-G"),
+            new ModeOption("bottom_3", "E-A-D"),
+            new ModeOption("shells", "Shells")
+    };
+
+    private static final ModeOption[] LABEL_MODES = {
+            new ModeOption(ChordViewProfileSnapshot.LABELS_INTERVALS, "Intervals"),
+            new ModeOption(ChordViewProfileSnapshot.LABELS_NOTES, "Notes"),
+            new ModeOption(ChordViewProfileSnapshot.LABELS_DOTS, "Dots")
+    };
+
+    private final ChordVoicingService service;
+    private final Runnable serviceListener;
+
+    private final JComboBox<ModeOption> viewModeCombo = new JComboBox<>(VIEW_MODES);
+    private final JComboBox<ModeOption> stringSetCombo = new JComboBox<>(STRING_SETS);
+    private final JCheckBox includeSusCheck = new JCheckBox("+Sus", true);
+    private final JComboBox<ModeOption> labelsCombo = new JComboBox<>(LABEL_MODES);
+    private final JCheckBox voiceLeadCheck = new JCheckBox("Lead", true);
+    private final JToggleButton toggleOptionsBtn = new JToggleButton("▾ Opts", true);
+    private final JButton clearPinsBtn = new JButton("Clear Pins");
+    private final JButton configureNowBtn = new JButton("⚙ Chords");
+
+    private final ConveyorCanvas conveyorCanvas = new ConveyorCanvas();
+    private final JPanel optionsWrapper = new JPanel(new BorderLayout(0, 2));
+    private final JLabel optionsHeaderLabel = new JLabel("OPTIONS — click any voicing to ★ Pin to conveyor");
+    private final OptionsStripCanvas optionsCanvas = new OptionsStripCanvas();
+    private final JScrollPane optionsScroll;
+
+    private List<ActiveChord> formChords = List.of();
+    private int activeChordIndex = -1;
+    private boolean audiationBlanked;
+    private double beatsUntilChange = -1.0;
+    private double beatFraction;
+    private boolean playing;
+    private long slideStartNanos;
+
+    private List<ConveyorCard> currentCards = List.of();
+    private List<VoicingOption> currentOptions = List.of();
+    private ChordIdentity currentNowIdentity;
+    private ChordVoicingConfigPopup openPopup;
+    private boolean syncingUi;
+
+    public ChordVoicingsTabPanel(ChordVoicingService service) {
+        super(new BorderLayout(0, 4));
+        this.service = Objects.requireNonNull(service, "service");
+
+        setBackground(ThemeSupport.BG_CARD);
+        setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+
+        this.optionsScroll = new JScrollPane(optionsCanvas,
+                JScrollPane.VERTICAL_SCROLLBAR_NEVER,
+                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        optionsScroll.setBorder(BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1, true));
+        optionsScroll.getHorizontalScrollBar().setUnitIncrement(24);
+        optionsScroll.setPreferredSize(new Dimension(540, 114));
+
+        add(buildToolbar(), BorderLayout.NORTH);
+        add(conveyorCanvas, BorderLayout.CENTER);
+        add(buildOptionsWrapper(), BorderLayout.SOUTH);
+
+        syncToolbarFromSnapshot();
+        wireControls();
+
+        this.serviceListener = () -> SwingUtilities.invokeLater(() -> {
+            syncToolbarFromSnapshot();
+            recomputeView();
+        });
+        this.service.addChangeListener(serviceListener);
+    }
+
+    public ChordVoicingService service() {
+        return service;
+    }
+
+    public List<ConveyorCard> visibleConveyorCards() {
+        return currentCards;
+    }
+
+    public List<VoicingOption> visibleCurrentOptions() {
+        return currentOptions;
+    }
+
+    public boolean isOptionsStripExpanded() {
+        return optionsWrapper.isVisible();
+    }
+
+    public boolean isAudiationBlanked() {
+        return audiationBlanked;
+    }
+
+    public void setOptionsStripExpanded(boolean expanded) {
+        service.setOptionsStripExpanded(expanded);
+    }
+
+    /** Called on EDT whenever the active harmonic progression chord changes. */
+    public void onChordChanged(StudioEvent.ChordChangedEvent ev, List<ActiveChord> allFormChords) {
+        if (ev == null) {
+            return;
+        }
+        List<ActiveChord> nextForm = (allFormChords != null && !allFormChords.isEmpty())
+                ? List.copyOf(allFormChords)
+                : (ev.current() != null ? List.of(ev.current()) : List.of());
+
+        boolean formChanged = !nextForm.equals(this.formChords);
+        boolean indexAdvanced = !formChanged && this.activeChordIndex >= 0
+                && ev.chordIndex() != this.activeChordIndex && playing;
+
+        this.formChords = nextForm;
+        this.activeChordIndex = ev.chordIndex();
+        this.audiationBlanked = ev.audiationBlanked();
+        if (indexAdvanced) {
+            this.slideStartNanos = System.nanoTime();
+        }
+        if (formChanged && !nextForm.isEmpty()) {
+            service.preSolveAsync(nextForm);
+        }
+        recomputeView();
+    }
+
+    /** Called on EDT at 60 Hz for beat countdown &amp; smooth 160 ms right-to-left slide. */
+    public void onBeatTick(StudioEvent.BeatTickEvent tick) {
+        if (tick == null) {
+            return;
+        }
+        this.beatsUntilChange = tick.beatsUntilChordChange();
+        this.beatFraction = tick.beatFraction();
+        this.playing = tick.playing();
+        conveyorCanvas.repaint();
+    }
+
+    /** Called on EDT when Audiation Lock toggles visibility. */
+    public void onAudiationChanged(StudioEvent.AudiationVisibilityEvent ev) {
+        if (ev == null) {
+            return;
+        }
+        if (this.audiationBlanked != ev.blanked()) {
+            this.audiationBlanked = ev.blanked();
+            recomputeView();
+        }
+    }
+
+    /** Lets clicking a chord pill in {@code HarmonicHeroPanel} while paused inspect its options. */
+    public void inspectChordAt(int chordIndex, List<ActiveChord> allFormChords) {
+        if (allFormChords == null || allFormChords.isEmpty()) {
+            return;
+        }
+        int idx = Math.floorMod(chordIndex, allFormChords.size());
+        this.formChords = List.copyOf(allFormChords);
+        this.activeChordIndex = idx;
+        service.preSolveAsync(this.formChords);
+        recomputeView();
+    }
+
+    /** Opens (or replaces) the non-modal per-chord configuration popup locked to {@code chord}. */
+    public ChordVoicingConfigPopup openConfigPopupFor(ActiveChord chord, Component anchor) {
+        if (chord == null) {
+            return null;
+        }
+        if (openPopup != null && openPopup.isDisplayable()) {
+            openPopup.dispose();
+        }
+        Window owner = SwingUtilities.getWindowAncestor(this);
+        openPopup = new ChordVoicingConfigPopup(owner, service, chord, anchor != null ? anchor : this);
+        openPopup.setVisible(true);
+        return openPopup;
+    }
+
+    private JPanel buildToolbar() {
+        JPanel bar = new JPanel(new BorderLayout(4, 0));
+        bar.setOpaque(false);
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        left.setOpaque(false);
+
+        viewModeCombo.setPreferredSize(new Dimension(108, 24));
+        viewModeCombo.setFocusable(false);
+        viewModeCombo.setToolTipText("Voicing filter: Smart Small shows actual-7th Shells & Upper 3-5-7 Triads for 7th chords");
+
+        stringSetCombo.setPreferredSize(new Dimension(94, 24));
+        stringSetCombo.setFocusable(false);
+        stringSetCombo.setToolTipText("Filter triads to a specific 3-string set (G-B-e, D-G-B, A-D-G, E-A-D)");
+
+        includeSusCheck.setOpaque(false);
+        includeSusCheck.setFocusable(false);
+        includeSusCheck.setForeground(ThemeSupport.ACCENT_VIOLET);
+        includeSusCheck.setFont(includeSusCheck.getFont().deriveFont(Font.BOLD, 11f));
+        includeSusCheck.setToolTipText("Include Sus2 / Sus4 / 7sus4 color voicings alongside triads");
+
+        labelsCombo.setPreferredSize(new Dimension(96, 24));
+        labelsCombo.setFocusable(false);
+        labelsCombo.setToolTipText("Inside-dot labels: Intervals (R·3·5·7), Note names, or clean Dots");
+
+        voiceLeadCheck.setOpaque(false);
+        voiceLeadCheck.setFocusable(false);
+        voiceLeadCheck.setForeground(ThemeSupport.TEXT_MUTED);
+        voiceLeadCheck.setFont(voiceLeadCheck.getFont().deriveFont(Font.PLAIN, 11f));
+        voiceLeadCheck.setToolTipText("Auto voice-lead unpinned chords to the nearest fret position from the prior chord");
+
+        left.add(mutedLabel("View:"));
+        left.add(viewModeCombo);
+        left.add(stringSetCombo);
+        left.add(includeSusCheck);
+        left.add(labelsCombo);
+        left.add(voiceLeadCheck);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        right.setOpaque(false);
+
+        toggleOptionsBtn.setFocusable(false);
+        toggleOptionsBtn.setFont(toggleOptionsBtn.getFont().deriveFont(Font.BOLD, 11f));
+        toggleOptionsBtn.setToolTipText("Collapse/expand bottom options strip (collapse for larger conveyor chord boxes)");
+
+        clearPinsBtn.setFocusable(false);
+        clearPinsBtn.setFont(clearPinsBtn.getFont().deriveFont(Font.PLAIN, 11f));
+        clearPinsBtn.setToolTipText("Clear all ★ pinned chord voicings for the current track / profile");
+
+        configureNowBtn.setFocusable(false);
+        configureNowBtn.setFont(configureNowBtn.getFont().deriveFont(Font.BOLD, 11f));
+        configureNowBtn.setToolTipText("Open configurable per-chord voicing popup for the active chord");
+
+        right.add(toggleOptionsBtn);
+        right.add(clearPinsBtn);
+        right.add(configureNowBtn);
+
+        bar.add(left, BorderLayout.WEST);
+        bar.add(right, BorderLayout.EAST);
+        return bar;
+    }
+
+    private JPanel buildOptionsWrapper() {
+        optionsWrapper.setOpaque(false);
+        optionsWrapper.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
+        optionsHeaderLabel.setForeground(ThemeSupport.TEXT_MUTED);
+        optionsHeaderLabel.setFont(optionsHeaderLabel.getFont().deriveFont(Font.BOLD, 10.5f));
+        optionsWrapper.add(optionsHeaderLabel, BorderLayout.NORTH);
+        optionsWrapper.add(optionsScroll, BorderLayout.CENTER);
+        return optionsWrapper;
+    }
+
+    private void wireControls() {
+        Runnable pushGlobals = () -> {
+            if (syncingUi) {
+                return;
+            }
+            ModeOption m = (ModeOption) viewModeCombo.getSelectedItem();
+            ModeOption s = (ModeOption) stringSetCombo.getSelectedItem();
+            ModeOption l = (ModeOption) labelsCombo.getSelectedItem();
+            ChordViewProfileSnapshot cur = service.captureSnapshot();
+            service.setGlobals(
+                    m == null ? cur.defaultViewMode() : m.key(),
+                    s == null ? cur.defaultStringSet() : s.key(),
+                    includeSusCheck.isSelected(),
+                    l == null ? cur.dotLabels() : l.key(),
+                    voiceLeadCheck.isSelected(),
+                    toggleOptionsBtn.isSelected(),
+                    cur.conveyorCount()
+            );
+        };
+        viewModeCombo.addActionListener(e -> pushGlobals.run());
+        stringSetCombo.addActionListener(e -> pushGlobals.run());
+        includeSusCheck.addActionListener(e -> pushGlobals.run());
+        labelsCombo.addActionListener(e -> pushGlobals.run());
+        voiceLeadCheck.addActionListener(e -> pushGlobals.run());
+        toggleOptionsBtn.addActionListener(e -> {
+            if (!syncingUi) {
+                service.setOptionsStripExpanded(toggleOptionsBtn.isSelected());
+            }
+        });
+        clearPinsBtn.addActionListener(e -> service.clearAllPins());
+        configureNowBtn.addActionListener(e -> {
+            if (!currentCards.isEmpty()) {
+                openConfigPopupFor(currentCards.get(0).chord(), configureNowBtn);
+            }
+        });
+    }
+
+    private void syncToolbarFromSnapshot() {
+        syncingUi = true;
+        try {
+            ChordViewProfileSnapshot snap = service.captureSnapshot();
+            selectMode(viewModeCombo, snap.defaultViewMode());
+            selectMode(stringSetCombo, snap.defaultStringSet());
+            includeSusCheck.setSelected(snap.includeSusOptions());
+            selectMode(labelsCombo, snap.dotLabels());
+            voiceLeadCheck.setSelected(snap.autoVoiceLead());
+            toggleOptionsBtn.setSelected(snap.optionsStripExpanded());
+            toggleOptionsBtn.setText(snap.optionsStripExpanded() ? "▾ Opts" : "▸ Opts");
+            int pins = snap.pinnedChordCount();
+            clearPinsBtn.setEnabled(pins > 0);
+            clearPinsBtn.setText(pins > 0 ? "Clear ★" + pins : "Clear Pins");
+            optionsWrapper.setVisible(snap.optionsStripExpanded() && !audiationBlanked);
+        } finally {
+            syncingUi = false;
+        }
+    }
+
+    private void recomputeView() {
+        if (formChords.isEmpty() || activeChordIndex < 0) {
+            currentCards = List.of();
+            currentOptions = List.of();
+            currentNowIdentity = null;
+            configureNowBtn.setText("⚙ Chords");
+            configureNowBtn.setEnabled(false);
+            optionsHeaderLabel.setText("Load a Real Loop, ChordPulse arrangement, or Jam Deck vamp to view triad & shell voicings");
+        } else {
+            currentCards = service.resolveConveyorSequence(formChords, activeChordIndex);
+            ConveyorCard nowCard = currentCards.get(0);
+            currentNowIdentity = nowCard.identity();
+            currentOptions = service.optionsForChord(currentNowIdentity, false);
+            configureNowBtn.setText("⚙ " + currentNowIdentity.displaySymbol());
+            configureNowBtn.setEnabled(true);
+
+            ChordVoicingConfig cfg = service.configFor(currentNowIdentity);
+            String pinStatus = cfg.hasPin() ? "★ Pinned " + cfg.pinnedFrets() : "Auto voice-led";
+            optionsHeaderLabel.setText(String.format(
+                    "OPTIONS FOR %s  (%d shapes · %s)  —  click any box to ★ Pin to conveyor · right-click for popup",
+                    currentNowIdentity.displaySymbol(), currentOptions.size(), pinStatus));
+        }
+
+        boolean showOpts = service.captureSnapshot().optionsStripExpanded() && !audiationBlanked;
+        if (optionsWrapper.isVisible() != showOpts) {
+            optionsWrapper.setVisible(showOpts);
+            revalidate();
+        }
+        optionsCanvas.syncPreferredSize();
+        conveyorCanvas.repaint();
+        optionsCanvas.repaint();
+    }
+
+    private static void selectMode(JComboBox<ModeOption> box, String key) {
+        if (key == null) {
+            return;
+        }
+        for (int i = 0; i < box.getItemCount(); i++) {
+            ModeOption m = box.getItemAt(i);
+            if (m != null && m.key().equalsIgnoreCase(key)) {
+                box.setSelectedIndex(i);
+                return;
+            }
+        }
+    }
+
+    private static JLabel mutedLabel(String text) {
+        JLabel l = new JLabel(text);
+        l.setForeground(ThemeSupport.TEXT_MUTED);
+        l.setFont(l.getFont().deriveFont(Font.PLAIN, 11f));
+        return l;
+    }
+
+    @Override
+    public void close() {
+        service.removeChangeListener(serviceListener);
+        if (openPopup != null && openPopup.isDisplayable()) {
+            openPopup.dispose();
+        }
+    }
+
+    // --------------------------------------------------- Top Row: Right-to-Left Conveyor
+
+    private final class ConveyorCanvas extends JPanel {
+        private final List<Rectangle> cardRects = new ArrayList<>();
+        private int hoveredIdx = -1;
+
+        ConveyorCanvas() {
+            setOpaque(true);
+            setBackground(ThemeSupport.BG_APP);
+            setMinimumSize(new Dimension(420, 128));
+            setPreferredSize(new Dimension(540, 152));
+            setBorder(BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1, true));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setToolTipText("Top progression conveyor (NOW + upcoming pinned/voice-led chords). Click any card to configure that chord.");
+
+            MouseAdapter mouse = new MouseAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    int idx = hitTest(e.getPoint());
+                    if (idx != hoveredIdx) {
+                        hoveredIdx = idx;
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    if (hoveredIdx != -1) {
+                        hoveredIdx = -1;
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    int idx = hitTest(e.getPoint());
+                    if (idx >= 0 && idx < currentCards.size() && !audiationBlanked) {
+                        openConfigPopupFor(currentCards.get(idx).chord(), ConveyorCanvas.this);
+                    }
+                }
+            };
+            addMouseListener(mouse);
+            addMouseMotionListener(mouse);
+        }
+
+        private int hitTest(Point p) {
+            for (int i = 0; i < cardRects.size(); i++) {
+                if (cardRects.get(i).contains(p)) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+                int w = getWidth();
+                int h = getHeight();
+                g2.setColor(ThemeSupport.BG_APP);
+                g2.fillRect(0, 0, w, h);
+
+                if (audiationBlanked) {
+                    g2.setColor(ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 26));
+                    g2.fillRoundRect(14, 14, w - 28, h - 28, 10, 10);
+                    g2.setColor(ThemeSupport.ACCENT_AMBER);
+                    g2.setFont(getFont().deriveFont(Font.BOLD, 16f));
+                    String msg = "AUDIATION LOCK — CHORD FINGERINGS HIDDEN";
+                    FontMetrics fm = g2.getFontMetrics();
+                    g2.drawString(msg, (w - fm.stringWidth(msg)) / 2, h / 2 + 5);
+                    cardRects.clear();
+                    return;
+                }
+
+                if (currentCards.isEmpty()) {
+                    g2.setColor(ThemeSupport.TEXT_MUTED);
+                    g2.setFont(getFont().deriveFont(Font.ITALIC, 13f));
+                    String msg = "Waiting for progression — load a Real Loop, ChordPulse jam, or Jam Deck vamp";
+                    FontMetrics fm = g2.getFontMetrics();
+                    g2.drawString(msg, (w - fm.stringWidth(msg)) / 2, h / 2 + 4);
+                    cardRects.clear();
+                    return;
+                }
+
+                // Subtle 160 ms ease-out right-to-left glide on Beat 1 chord transition
+                double slideOffsetPx = 0.0;
+                if (slideStartNanos > 0L) {
+                    long elapsed = System.nanoTime() - slideStartNanos;
+                    if (elapsed >= 0L && elapsed < SLIDE_ANIM_NANOS) {
+                        double t = 1.0 - (elapsed / (double) SLIDE_ANIM_NANOS);
+                        double eased = t * t * t; // cubic ease-out
+                        slideOffsetPx = eased * 32.0;
+                    } else {
+                        slideStartNanos = 0L;
+                    }
+                }
+
+                int count = currentCards.size();
+                int padX = 10;
+                int padY = 8;
+                int arrowGap = 18;
+                int availW = Math.max(120, w - padX * 2 - Math.max(0, count - 1) * arrowGap);
+                // NOW card gets slightly more width (~1.18x) so it dominates cleanly on the left
+                double totalUnits = count == 1 ? 1.0 : 1.18 + (count - 1);
+                int cardH = Math.max(88, h - padY * 2);
+                String labelMode = service.captureSnapshot().dotLabels();
+
+                cardRects.clear();
+                double curX = padX + slideOffsetPx;
+                for (int i = 0; i < count; i++) {
+                    double units = (i == 0 && count > 1) ? 1.18 : 1.0;
+                    int cardW = (int) Math.round((availW * units) / totalUnits);
+                    int x = (int) Math.round(curX);
+                    Rectangle rect = new Rectangle(x, padY, cardW, cardH);
+                    cardRects.add(rect);
+
+                    paintConveyorCard(g2, rect, currentCards.get(i), i, i == hoveredIdx, labelMode);
+
+                    if (i + 1 < count) {
+                        // Subtle right-to-left chevron indicating incoming progression flow
+                        int ax = x + cardW + arrowGap / 2;
+                        int ay = padY + cardH / 2;
+                        g2.setColor(ThemeSupport.withAlpha(ThemeSupport.TEXT_MUTED, 130));
+                        g2.setFont(getFont().deriveFont(Font.BOLD, 12f));
+                        g2.drawString("◀", ax - 4, ay + 4);
+                    }
+                    curX += cardW + arrowGap;
+                }
+            } finally {
+                g2.dispose();
+            }
+        }
+
+        private void paintConveyorCard(
+                Graphics2D g2,
+                Rectangle r,
+                ConveyorCard card,
+                int slot,
+                boolean hovered,
+                String labelMode
+        ) {
+            boolean isNow = (slot == 0);
+            boolean isNext = (slot == 1);
+            boolean dimmed = slot >= 2;
+
+            Color bg = isNow
+                    ? ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, hovered ? 36 : 24)
+                    : (hovered ? ThemeSupport.BG_ELEVATED : ThemeSupport.BG_CARD);
+            g2.setColor(bg);
+            g2.fillRoundRect(r.x, r.y, r.width, r.height, 9, 9);
+
+            Color border = isNow
+                    ? ThemeSupport.ACCENT_TEAL
+                    : (hovered ? ThemeSupport.ACCENT_BLUE
+                            : (isNext ? ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 130)
+                                    : ThemeSupport.BORDER_SUBTLE));
+            g2.setColor(border);
+            g2.setStroke(new BasicStroke(isNow ? 1.8f : 1.0f));
+            g2.drawRoundRect(r.x, r.y, r.width, r.height, 9, 9);
+
+            // Header row: slot badge + chord symbol
+            int headY = r.y + 16;
+            String slotTag;
+            Color tagColor;
+            if (isNow) {
+                slotTag = "● NOW";
+                tagColor = ThemeSupport.ACCENT_TEAL;
+            } else if (isNext) {
+                if (playing && beatsUntilChange > 0.0) {
+                    slotTag = String.format("NEXT %.1fb", beatsUntilChange);
+                } else {
+                    slotTag = "NEXT";
+                }
+                tagColor = ThemeSupport.ACCENT_AMBER;
+            } else {
+                slotTag = "+" + slot;
+                tagColor = ThemeSupport.TEXT_MUTED;
+            }
+
+            g2.setFont(getFont().deriveFont(Font.BOLD, 10.5f));
+            g2.setColor(tagColor);
+            g2.drawString(slotTag, r.x + 8, headY);
+            int tagW = g2.getFontMetrics().stringWidth(slotTag);
+
+            g2.setFont(getFont().deriveFont(Font.BOLD, isNow ? 15f : 13.5f));
+            g2.setColor(dimmed ? ThemeSupport.TEXT_MUTED : ThemeSupport.TEXT_PRIMARY);
+            String sym = ChordVoicingConfigPopup.fitText(
+                    card.identity().displaySymbol(), g2.getFontMetrics(), Math.max(24, r.width - tagW - 22));
+            g2.drawString(sym, r.x + 14 + tagW, headY);
+
+            // Voicing badge line (★ pinned vs auto voice-led)
+            VoicingOption v = card.voicing();
+            int subY = headY + 14;
+            if (v != null) {
+                g2.setFont(getFont().deriveFont(Font.BOLD, 10f));
+                String badge = (card.pinned() ? "★ " : "") + v.badge();
+                g2.setColor(card.pinned() ? ThemeSupport.ACCENT_TEAL
+                        : (dimmed ? ThemeSupport.TEXT_MUTED : ChordVoicingConfigPopup.badgeColor(v.category())));
+                String fitBadge = ChordVoicingConfigPopup.fitText(badge, g2.getFontMetrics(), r.width - 14);
+                g2.drawString(fitBadge, r.x + 8, subY);
+
+                // Vertical chord box centered horizontally inside card
+                int boxTop = subY + 4;
+                int captionH = 17;
+                int boxH = Math.max(40, r.height - (boxTop - r.y) - captionH - 4);
+                int boxW = Math.min(r.width - 14, Math.max(66, (int) Math.round(boxH * 1.12)));
+                int boxX = r.x + (r.width - boxW) / 2;
+                StudioChordBoxPainter.paint(g2, boxX, boxTop, boxW, boxH, v, labelMode, dimmed);
+
+                // Bottom fret notation caption
+                g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
+                g2.setColor(ThemeSupport.TEXT_MUTED);
+                FontMetrics cfm = g2.getFontMetrics();
+                String frets = v.fretSignature();
+                g2.drawString(frets, r.x + (r.width - cfm.stringWidth(frets)) / 2, r.y + r.height - 6);
+            }
+
+            // Subtle countdown urgency pulse along bottom edge of NEXT card during final 2 beats
+            if (isNext && playing && beatsUntilChange > 0.0 && beatsUntilChange <= 2.0) {
+                double frac = 1.0 - Math.clamp(beatsUntilChange / 2.0, 0.0, 1.0);
+                int barW = (int) Math.round((r.width - 12) * frac);
+                g2.setColor(ThemeSupport.ACCENT_AMBER);
+                g2.fillRoundRect(r.x + 6, r.y + r.height - 3, barW, 2, 2, 2);
+            } else if (isNow && playing) {
+                // Live beat pulse dot on top-right of NOW card
+                int alpha = (int) Math.round(230 - 150 * Math.clamp(beatFraction, 0.0, 1.0));
+                g2.setColor(ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, alpha));
+                g2.fillOval(r.x + r.width - 14, r.y + 8, 7, 7);
+            }
+        }
+    }
+
+    // --------------------------------------------------- Bottom Row: Current Chord Options Strip
+
+    private final class OptionsStripCanvas extends JPanel {
+        private static final int TILE_W = 104;
+        private static final int TILE_H = 108;
+        private static final int GAP = 7;
+        private static final int PAD = 6;
+
+        private int hoveredIdx = -1;
+
+        OptionsStripCanvas() {
+            setOpaque(true);
+            setBackground(ThemeSupport.BG_APP);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setToolTipText("Left-click any voicing to ★ Pin it to the top conveyor · Right-click to open full per-chord popup");
+
+            MouseAdapter mouse = new MouseAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    int idx = indexAt(e.getX());
+                    if (idx != hoveredIdx) {
+                        hoveredIdx = idx;
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    if (hoveredIdx != -1) {
+                        hoveredIdx = -1;
+                        repaint();
+                    }
+                }
+
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (currentNowIdentity == null || currentCards.isEmpty()) {
+                        return;
+                    }
+                    if (SwingUtilities.isRightMouseButton(e)) {
+                        openConfigPopupFor(currentCards.get(0).chord(), OptionsStripCanvas.this);
+                        return;
+                    }
+                    int idx = indexAt(e.getX());
+                    if (idx >= 0 && idx < currentOptions.size()) {
+                        service.pinOption(currentNowIdentity, currentOptions.get(idx));
+                    }
+                }
+            };
+            addMouseListener(mouse);
+            addMouseMotionListener(mouse);
+        }
+
+        void syncPreferredSize() {
+            int count = Math.max(1, currentOptions.size());
+            int prefW = PAD * 2 + count * TILE_W + Math.max(0, count - 1) * GAP;
+            setPreferredSize(new Dimension(prefW, TILE_H + PAD * 2));
+            revalidate();
+        }
+
+        private int indexAt(int px) {
+            if (px < PAD) {
+                return -1;
+            }
+            int cell = TILE_W + GAP;
+            int idx = (px - PAD) / cell;
+            int offset = (px - PAD) % cell;
+            if (idx >= 0 && idx < currentOptions.size() && offset <= TILE_W) {
+                return idx;
+            }
+            return -1;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+                g2.setColor(ThemeSupport.BG_APP);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+
+                if (currentOptions.isEmpty() || currentNowIdentity == null) {
+                    return;
+                }
+                ChordVoicingConfig cfg = service.configFor(currentNowIdentity);
+                String labelMode = service.captureSnapshot().dotLabels();
+
+                for (int i = 0; i < currentOptions.size(); i++) {
+                    VoicingOption opt = currentOptions.get(i);
+                    int x = PAD + i * (TILE_W + GAP);
+                    int y = PAD;
+                    boolean pinned = cfg.hasPin() && cfg.pinnedFrets().equals(opt.fretSignature());
+                    boolean hovered = (i == hoveredIdx);
+
+                    g2.setColor(pinned
+                            ? ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, 36)
+                            : (hovered ? ThemeSupport.BG_ELEVATED : ThemeSupport.BG_CARD));
+                    g2.fillRoundRect(x, y, TILE_W, TILE_H, 7, 7);
+                    g2.setColor(pinned ? ThemeSupport.ACCENT_TEAL
+                            : (hovered ? ThemeSupport.ACCENT_BLUE : ThemeSupport.BORDER_SUBTLE));
+                    g2.setStroke(new BasicStroke(pinned ? 1.6f : 1.0f));
+                    g2.drawRoundRect(x, y, TILE_W, TILE_H, 7, 7);
+
+                    // Top badge
+                    String badge = pinned ? "★ " + opt.badge() : opt.badge();
+                    g2.setFont(getFont().deriveFont(Font.BOLD, 9.5f));
+                    g2.setColor(pinned ? ThemeSupport.ACCENT_TEAL
+                            : ChordVoicingConfigPopup.badgeColor(opt.category()));
+                    String fit = ChordVoicingConfigPopup.fitText(badge, g2.getFontMetrics(), TILE_W - 10);
+                    g2.drawString(fit, x + 5, y + 13);
+
+                    // Box
+                    StudioChordBoxPainter.paint(g2, x + 6, y + 16, TILE_W - 12, TILE_H - 31, opt, labelMode, false);
+
+                    // Caption
+                    g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
+                    g2.setColor(ThemeSupport.TEXT_MUTED);
+                    FontMetrics cfm = g2.getFontMetrics();
+                    String frets = opt.fretSignature();
+                    g2.drawString(frets, x + (TILE_W - cfm.stringWidth(frets)) / 2, y + TILE_H - 4);
+                }
+            } finally {
+                g2.dispose();
+            }
+        }
+    }
+}

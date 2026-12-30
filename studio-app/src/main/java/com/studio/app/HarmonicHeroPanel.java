@@ -3,19 +3,26 @@ package com.studio.app;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.events.ActiveChord;
@@ -127,17 +134,55 @@ public final class HarmonicHeroPanel extends JPanel {
         return canvas.displayedSymbol();
     }
 
+    /** Registers a callback invoked when the user clicks a chord pill in the bottom progression strip. */
+    public void setOnChordPillClicked(BiConsumer<Integer, Boolean> onChordPillClicked) {
+        canvas.setOnChordPillClicked(onChordPillClicked);
+    }
+
     private static final class HeroCanvas extends JPanel {
         private StudioEvent.ChordChangedEvent chordEvent;
         private StudioEvent.BeatTickEvent beatTick;
         private List<ActiveChord> formChords = List.of();
+        private final List<Rectangle> pillRects = new ArrayList<>();
+        private BiConsumer<Integer, Boolean> onChordPillClicked;
 
         HeroCanvas() {
             setOpaque(true);
             setBackground(ThemeSupport.BG_APP);
-            setPreferredSize(new Dimension(540, 235));
-            setMinimumSize(new Dimension(420, 210));
+            setPreferredSize(new Dimension(540, 192));
+            setMinimumSize(new Dimension(420, 182));
             setBorder(BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1, true));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (onChordPillClicked == null) {
+                        return;
+                    }
+                    for (int i = 0; i < pillRects.size(); i++) {
+                        if (pillRects.get(i).contains(e.getPoint())) {
+                            onChordPillClicked.accept(i, SwingUtilities.isRightMouseButton(e));
+                            return;
+                        }
+                    }
+                }
+            });
+            addMouseMotionListener(new MouseAdapter() {
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    boolean hit = false;
+                    for (Rectangle r : pillRects) {
+                        if (r.contains(e.getPoint())) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                    setCursor(Cursor.getPredefinedCursor(hit ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                }
+            });
+        }
+
+        void setOnChordPillClicked(BiConsumer<Integer, Boolean> handler) {
+            this.onChordPillClicked = handler;
         }
 
         void updateChord(StudioEvent.ChordChangedEvent ev, List<ActiveChord> allChords) {
@@ -187,7 +232,7 @@ public final class HarmonicHeroPanel extends JPanel {
             boolean playing = beatTick != null && beatTick.playing();
 
             // 1. Beat dots & bar badge at top
-            int dotY = 24;
+            int dotY = 20;
             int dotStartX = 24;
             for (int b = 0; b < beatsPerBar; b++) {
                 boolean activeBeat = playing && b == beatInBar;
@@ -207,25 +252,31 @@ public final class HarmonicHeroPanel extends JPanel {
                     (beatTick != null && beatTick.approximate()) ? " (approx — tap Sync)" : "");
             g2.drawString(barText, dotStartX + beatsPerBar * 24 + 14, dotY + 4);
 
+            int stripH = 28;
+            int stripY = h - stripH - 8;
+            int contentTop = 36;
+            int contentBot = Math.max(contentTop + 86, stripY - 8);
+            int contentH = contentBot - contentTop;
+
             // 2. Hero Current Chord OR Audiation Lock Blind Card
             if (blanked) {
                 g2.setColor(ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 28));
-                g2.fillRoundRect(24, 48, w - 48, 108, 12, 12);
+                g2.fillRoundRect(24, contentTop, w - 48, contentH, 12, 12);
                 g2.setColor(ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 170));
                 g2.setStroke(new BasicStroke(1.5f));
-                g2.drawRoundRect(24, 48, w - 48, 108, 12, 12);
+                g2.drawRoundRect(24, contentTop, w - 48, contentH, 12, 12);
 
                 g2.setColor(ThemeSupport.ACCENT_AMBER);
-                g2.setFont(getFont().deriveFont(Font.BOLD, 28f));
+                g2.setFont(getFont().deriveFont(Font.BOLD, 26f));
                 String lockText = "AUDIATION LOCK — USE YOUR EARS";
                 FontMetrics fm = g2.getFontMetrics();
-                g2.drawString(lockText, (w - fm.stringWidth(lockText)) / 2, 104);
+                g2.drawString(lockText, (w - fm.stringWidth(lockText)) / 2, contentTop + contentH / 2 - 2);
 
                 g2.setColor(ThemeSupport.TEXT_MUTED);
                 g2.setFont(getFont().deriveFont(Font.PLAIN, 13f));
                 String hint = "Chart hidden on bar cycle — hold Peek or toggle Audiation off to reveal";
                 FontMetrics fm2 = g2.getFontMetrics();
-                g2.drawString(hint, (w - fm2.stringWidth(hint)) / 2, 132);
+                g2.drawString(hint, (w - fm2.stringWidth(hint)) / 2, contentTop + contentH / 2 + 24);
             } else {
                 ActiveChord curr = chordEvent.current();
                 ActiveChord next = chordEvent.next();
@@ -233,12 +284,13 @@ public final class HarmonicHeroPanel extends JPanel {
                 int nextBoxW = Math.min(185, Math.max(145, w / 3));
                 int mainW = Math.max(210, w - nextBoxW - 60);
 
-                // Main active chord symbol
+                // Main active chord symbol (scales cleanly with Hero height)
+                float chordFontSize = contentH < 112 ? 54f : 62f;
                 g2.setColor(ThemeSupport.TEXT_PRIMARY);
-                g2.setFont(getFont().deriveFont(Font.BOLD, 62f));
-                g2.drawString(curr.symbol(), 28, 114);
+                g2.setFont(getFont().deriveFont(Font.BOLD, chordFontSize));
+                g2.drawString(curr.symbol(), 28, contentTop + Math.round(chordFontSize * 0.96f));
 
-                // Chord tones & Guide tones pills
+                // Chord tones & Guide tones anchored cleanly above progression strip
                 String tones = curr.chordTonePitchClasses().stream()
                         .map(ActiveChord::pitchName)
                         .collect(Collectors.joining(" · "));
@@ -251,14 +303,14 @@ public final class HarmonicHeroPanel extends JPanel {
 
                 g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 13));
                 g2.setColor(ThemeSupport.ACCENT_TEAL);
-                g2.drawString("Chord Tones: " + tones, 30, 142);
+                g2.drawString("Chord Tones: " + tones, 30, contentBot - 22);
                 g2.setColor(ThemeSupport.ACCENT_AMBER);
-                g2.drawString("Guide Tones: " + guides + money, 30, 160);
+                g2.drawString("Guide Tones: " + guides + money, 30, contentBot - 4);
 
                 // Next chord preview box
                 int nx = 30 + mainW + 14;
-                int ny = 48;
-                int nh = 112;
+                int ny = contentTop;
+                int nh = contentH;
                 g2.setColor(ThemeSupport.BG_CARD);
                 g2.fillRoundRect(nx, ny, nextBoxW, nh, 10, 10);
                 g2.setColor(ThemeSupport.BORDER_SUBTLE);
@@ -266,38 +318,37 @@ public final class HarmonicHeroPanel extends JPanel {
 
                 g2.setFont(getFont().deriveFont(Font.BOLD, 11f));
                 g2.setColor(ThemeSupport.TEXT_MUTED);
-                g2.drawString("UP NEXT", nx + 14, ny + 22);
+                g2.drawString("UP NEXT", nx + 14, ny + 20);
 
                 g2.setFont(getFont().deriveFont(Font.BOLD, 34f));
                 g2.setColor(ThemeSupport.ACCENT_BLUE);
                 String nextSym = next != null ? next.symbol() : "—";
-                g2.drawString(nextSym, nx + 14, ny + 68);
+                g2.drawString(nextSym, nx + 14, ny + Math.min(64, nh - 34));
 
                 // Countdown urgency bar during final 2 beats before change
                 if (beatTick != null && beatTick.playing() && beatTick.beatsUntilChordChange() <= 2.0) {
                     double frac = 1.0 - Math.max(0.0, Math.min(2.0, beatTick.beatsUntilChordChange())) / 2.0;
                     int barW = nextBoxW - 28;
                     g2.setColor(ThemeSupport.BG_ELEVATED);
-                    g2.fillRoundRect(nx + 14, ny + 86, barW, 10, 5, 5);
+                    g2.fillRoundRect(nx + 14, ny + nh - 20, barW, 10, 5, 5);
                     g2.setColor(ThemeSupport.ACCENT_AMBER);
-                    g2.fillRoundRect(nx + 14, ny + 86, (int) Math.round(barW * frac), 10, 5, 5);
+                    g2.fillRoundRect(nx + 14, ny + nh - 20, (int) Math.round(barW * frac), 10, 5, 5);
                 } else {
                     g2.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
                     g2.setColor(ThemeSupport.TEXT_MUTED);
                     String sub = next != null ? "Guide -> " + next.guideTonePitchClasses().stream()
                             .map(ActiveChord::pitchName).collect(Collectors.joining(", ")) : "Loop";
-                    g2.drawString(sub, nx + 14, ny + 94);
+                    g2.drawString(sub, nx + 14, ny + nh - 12);
                 }
             }
 
             // 3. Compact Progression Strip along the bottom
-            paintProgressionStrip(g2, w, h, blanked);
+            paintProgressionStrip(g2, w, h, stripY, stripH, blanked);
             g2.dispose();
         }
 
-        private void paintProgressionStrip(Graphics2D g2, int w, int h, boolean blanked) {
-            int stripY = h - 46;
-            int stripH = 34;
+        private void paintProgressionStrip(Graphics2D g2, int w, int h, int stripY, int stripH, boolean blanked) {
+            pillRects.clear();
             int padX = 24;
             int availW = w - padX * 2;
             if (formChords.isEmpty() || availW <= 40) {
@@ -311,6 +362,7 @@ public final class HarmonicHeroPanel extends JPanel {
 
             for (int i = 0; i < count; i++) {
                 int x = padX + i * (cellW + gap);
+                pillRects.add(new Rectangle(x, stripY, cellW, stripH));
                 boolean active = chordEvent != null && i == chordEvent.chordIndex();
                 g2.setColor(active
                         ? ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, 55)

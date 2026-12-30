@@ -905,6 +905,86 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         });
     }
 
+    /** Portable snapshot of active Prompt Roulette DB &amp; filters for Studio Profiles. */
+    public record RouletteFilterState(
+            String dbFileName,
+            String sourceMode,
+            String vibe,
+            String year,
+            boolean keysOnly,
+            boolean nearBpmEnabled,
+            int nearBpmTolerance,
+            String searchQuery
+    ) {
+    }
+
+    /** Captures current Prompt Roulette DB selection and filter controls (call on EDT). */
+    public RouletteFilterState captureFilterState() {
+        Path p = repo.dbPath();
+        String dbName = p == null ? "" : p.getFileName().toString();
+        return new RouletteFilterState(
+                dbName,
+                String.valueOf(sourceBox.getSelectedItem()),
+                String.valueOf(vibeBox.getSelectedItem()),
+                String.valueOf(yearBox.getSelectedItem()),
+                keysOnlyCheck.isSelected(),
+                nearBpmCheck.isSelected(),
+                nearBpmTolerance(),
+                searchField.getText() == null ? "" : searchField.getText()
+        );
+    }
+
+    /**
+     * Restores Prompt Roulette DB selection and filter controls from a Studio Profile (call on EDT).
+     *
+     * <p><b>No-Race Contract:</b> strictly updates DB &amp; table filters without dispatching any live
+     * prompt to Hello A2A, so it never races with {@code MrtConsolePanel.restoreSnapshot(...)}.
+     */
+    public void applyFilterState(RouletteFilterState state) {
+        if (state == null || closed) {
+            return;
+        }
+        syncingFilters = true;
+        try {
+            if (state.dbFileName() != null && !state.dbFileName().isBlank()) {
+                for (int i = 0; i < dbPicker.getItemCount(); i++) {
+                    PathItem item = dbPicker.getItemAt(i);
+                    if (item != null && item.path().getFileName().toString().equals(state.dbFileName())) {
+                        dbPicker.setSelectedIndex(i);
+                        Path cur = repo.dbPath() == null ? null : repo.dbPath().toAbsolutePath().normalize();
+                        if (!item.path().equals(cur)) {
+                            repo.setDbPath(item.path());
+                            musicCoCa.setIndexDbPath(item.path());
+                        }
+                        break;
+                    }
+                }
+            }
+            if (state.sourceMode() != null && !state.sourceMode().isBlank()) {
+                sourceBox.setSelectedItem(state.sourceMode());
+            }
+            if (state.vibe() != null && !state.vibe().isBlank()) {
+                vibeBox.setSelectedItem(state.vibe());
+            }
+            if (state.year() != null && !state.year().isBlank()) {
+                yearBox.setSelectedItem(state.year());
+            }
+            keysOnlyCheck.setSelected(state.keysOnly());
+            nearBpmCheck.setSelected(state.nearBpmEnabled());
+            int tol = Math.clamp(
+                    state.nearBpmTolerance() > 0 ? state.nearBpmTolerance()
+                            : StudioSettings.DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
+                    StudioSettings.MIN_ROULETTE_NEAR_BPM_TOLERANCE,
+                    StudioSettings.MAX_ROULETTE_NEAR_BPM_TOLERANCE);
+            nearBpmTolSpinner.setValue(tol);
+            searchField.setText(state.searchQuery() == null ? "" : state.searchQuery());
+            refreshNearBpmLabel();
+        } finally {
+            syncingFilters = false;
+        }
+        reloadSummaryAndBrowse(false);
+    }
+
     /** Selects a database by path (adding it to the picker if not already listed). */
     public void selectDatabase(Path dbPath) {
         if (dbPath == null) {

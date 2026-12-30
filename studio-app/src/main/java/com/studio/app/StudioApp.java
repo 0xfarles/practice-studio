@@ -37,6 +37,11 @@ import com.mrt3.control.glide.GlideEngine;
 import com.mrt3.control.preset.PresetStore;
 import com.mrt3.control.ui.MrtConsolePanel;
 import com.mrt3.control.ui.ThemeSupport;
+import com.studio.app.chords.ChordVoicingService;
+import com.studio.app.chords.VoicingOption;
+import com.studio.app.profile.StudioProfileManager;
+import com.studio.app.profile.StudioProfileStore;
+import com.studio.events.ActiveChord;
 import com.studio.events.StudioEventBus;
 import com.studio.events.StudioSettings;
 import com.studio.harmonic.AudiationController;
@@ -220,6 +225,8 @@ public final class StudioApp {
             HarmonicBridgeService harmonicService,
             WavSectionLooperEngine realLooper,
             RealLoopsTempoConductor tempoConductor,
+            ChordVoicingService voicingService,
+            StudioProfileManager profileManager,
             RealLoopLibraryRepository realLoopsRepo,
             MrtDriver mrtDriver,
             GlideEngine glideEngine,
@@ -237,7 +244,8 @@ public final class StudioApp {
         public StudioFrame buildFrame(String title) {
             StudioFrame frame = new StudioFrame(
                     title, performancePanel, roulettePanel, realLoopsTab, jamDeckTab,
-                    coordinator, tempoConductor, realLoopsRepo, llmHandle, settingsStore, bus, shutdownAll);
+                    coordinator, tempoConductor, profileManager, realLoopsRepo, llmHandle,
+                    settingsStore, bus, shutdownAll);
             switchToPerfHook.set(frame::selectPerformanceTab);
             return frame;
         }
@@ -351,9 +359,11 @@ public final class StudioApp {
                 ? null
                 : () -> persistRealLoopsAudioSettings(coordinator);
 
+        ChordVoicingService voicingService = new ChordVoicingService();
+
         PerformanceCockpitPanel perfPanel = new PerformanceCockpitPanel(
-                coordinator, mrtConsole, ladderConductor, tempoConductor, persistAudioSettings,
-                effectiveHandle, settingsStore, jamEventStore, bus);
+                coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService,
+                persistAudioSettings, effectiveHandle, settingsStore, jamEventStore, bus);
 
         PromptIndexRepository repo = new PromptIndexRepository(dbPath);
         PromptRoulettePanel roulettePanel = new PromptRoulettePanel(
@@ -370,6 +380,24 @@ public final class StudioApp {
                 roulettePanel::sendRandomFromTableToA2a,
                 "Pick a random 10s pocket from Prompt Roulette's currently filtered table (respects Near BPM) and send live to Hello A2A (R)");
 
+        Path profileRoot = fakeAudioMode
+                ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
+                : StudioSettings.defaultDataDir();
+        StudioProfileManager profileManager = new StudioProfileManager(
+                new StudioProfileStore(profileRoot),
+                voicingService,
+                coordinator,
+                tempoConductor,
+                realLoopsRepo,
+                mrtConsole,
+                roulettePanel,
+                bus,
+                !fakeAudioMode
+        );
+        if (!fakeAudioMode) {
+            profileManager.restoreLastSessionAtStartup(false);
+        }
+
         AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
         RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
                 realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode);
@@ -379,6 +407,8 @@ public final class StudioApp {
                 jamDeckPanel, coordinator, mrtDriver, () -> switchToPerf.get().run());
 
         Runnable shutdownAll = () -> {
+            profileManager.close();
+            voicingService.close();
             tempoConductor.close();
             ladderConductor.close();
             mrtConsole.close();
@@ -400,8 +430,8 @@ public final class StudioApp {
         };
 
         return new StudioRuntime(
-                bus, coordinator, harmonicService, realLooper, tempoConductor, realLoopsRepo,
-                mrtDriver, glideEngine, ladderConductor, effectiveHandle, settingsStore,
+                bus, coordinator, harmonicService, realLooper, tempoConductor, voicingService, profileManager,
+                realLoopsRepo, mrtDriver, glideEngine, ladderConductor, effectiveHandle, settingsStore,
                 mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, switchToPerf, shutdownAll);
     }
 
@@ -504,8 +534,8 @@ public final class StudioApp {
                 }
 
                 StudioMenuBar menuBar = new StudioMenuBar(
-                        tabs, rt.performancePanel(), rt.coordinator(), rt.tempoConductor(), realLoopsRepo,
-                        rt.realLoopsTab()::rescanAsync, rt.llmHandle(), settingsStore, rt.bus(), null);
+                        tabs, rt.performancePanel(), rt.coordinator(), rt.tempoConductor(), rt.profileManager(),
+                        realLoopsRepo, rt.realLoopsTab()::rescanAsync, rt.llmHandle(), settingsStore, rt.bus(), null);
                 menuHolder[0] = menuBar;
 
                 JPanel root = new JPanel(new BorderLayout());
@@ -527,6 +557,15 @@ public final class StudioApp {
                         rt.coordinator().setRealLoopsMonitorGainDb(-12.0);
                         rt.tempoConductor().setMode(RealLoopsBpmMode.TYPE_II_WANDER);
                         rt.coordinator().setRealLoopsTargetBpm(first.bpm() + 6.0);
+                        // Pin a representative triad on chord 0 so the ★ pinned badge & Profile chip shine in screenshots
+                        List<ActiveChord> loadedChords = rt.coordinator().activeChords();
+                        if (!loadedChords.isEmpty()) {
+                            var id = ChordVoicingService.resolveIdentity(loadedChords.get(0));
+                            List<VoicingOption> opts = rt.voicingService().optionsForChord(id, false);
+                            if (!opts.isEmpty()) {
+                                rt.voicingService().pinOption(id, opts.get(0));
+                            }
+                        }
                     }
                 } else if (!"realloops".equalsIgnoreCase(tabArg)) {
                     JamArrangementSpec spec = JamArrangementCodec.parse(DemoJamArchitectLlm.demoArrangementJson());

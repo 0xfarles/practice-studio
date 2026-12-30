@@ -1,0 +1,462 @@
+package com.studio.app.profile;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import com.mrt3.control.model.MrtConsoleSnapshot;
+import com.mrt3.control.ui.MrtConsolePanel;
+import com.studio.app.RealLoopsTempoConductor;
+import com.studio.app.chords.ChordVoicingService;
+import com.studio.app.profile.StudioProfileSnapshot.HarmonicProfileState;
+import com.studio.events.ChordViewProfileSnapshot;
+import com.studio.events.DeliveryMode;
+import com.studio.events.StudioEvent;
+import com.studio.events.StudioEventBus;
+import com.studio.harmonic.JamArrangementCodec;
+import com.studio.harmonic.JamArrangementSpec;
+import com.studio.harmonic.StudioHarmonicCoordinator;
+import com.studio.harmonic.realloops.RealLoopLibraryRepository;
+import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
+import com.studio.harmonic.realloops.RealLoopsBpmMode;
+import com.studio.harmonic.realloops.StemMixMode;
+import com.studio.roulette.PromptRoulettePanel;
+
+/**
+ * Orchestrates capturing, saving, loading, and auto-persisting full
+ * {@link StudioProfileSnapshot}s across the Chords View, Harmonic Coordinator,
+ * MRT3 Live Console, and Prompt Roulette.
+ */
+public final class StudioProfileManager implements AutoCloseable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(StudioProfileManager.class);
+
+    private final StudioProfileStore store;
+    private final ChordVoicingService voicingService;
+    private final StudioHarmonicCoordinator coordinator;
+    private final RealLoopsTempoConductor tempoConductor;
+    private final RealLoopLibraryRepository realLoopsRepo;
+    private final MrtConsolePanel mrtConsole;
+    private final PromptRoulettePanel roulettePanel;
+    private final StudioEventBus bus;
+    private final boolean autoSaveEnabled;
+
+    private final List<Runnable> profileListeners = new CopyOnWriteArrayList<>();
+    private final Runnable voicingChangeListener;
+    private final Runnable mrtChangeListener;
+    private final AutoCloseable engineChangeSub;
+    private final Timer autoSaveTimer;
+
+    private volatile String activeProfileId = "";
+    private volatile String activeProfileName = "Session";
+    private volatile String activeTrackScopeKey = "";
+    private volatile boolean restoring;
+    private volatile boolean closed;
+
+    public StudioProfileManager(
+            StudioProfileStore store,
+            ChordVoicingService voicingService,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            MrtConsolePanel mrtConsole,
+            PromptRoulettePanel roulettePanel,
+            StudioEventBus bus,
+            boolean autoSaveEnabled
+    ) {
+        this.store = Objects.requireNonNull(store, "store");
+        this.voicingService = Objects.requireNonNull(voicingService, "voicingService");
+        this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+        this.tempoConductor = tempoConductor;
+        this.realLoopsRepo = realLoopsRepo;
+        this.mrtConsole = mrtConsole;
+        this.roulettePanel = roulettePanel;
+        this.bus = bus;
+        this.autoSaveEnabled = autoSaveEnabled;
+
+        this.autoSaveTimer = new Timer(1200, e -> saveLastSessionQuietly());
+        this.autoSaveTimer.setRepeats(false);
+
+        this.voicingChangeListener = this::scheduleAutoSave;
+        this.mrtChangeListener = this::scheduleAutoSave;
+        this.voicingService.addChangeListener(voicingChangeListener);
+        if (this.mrtConsole != null) {
+            this.mrtConsole.addSettingsChangeListener(mrtChangeListener);
+        }
+        this.engineChangeSub = this.bus != null
+                ? this.bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.SYNC,
+                        this::onHarmonicEngineChanged)
+                : null;
+    }
+
+    /**
+     * Scopes auto-saved chord pins per Real Loop track ID so pinning {@code Am} at fret 12
+     * on Track A never bleeds into Track B, while returning to Track A restores its pins automatically.
+     * Skipped while a named Profile is actively loading ({@code restoring == true}).
+     */
+    private void onHarmonicEngineChanged(StudioEvent.HarmonicEngineChangedEvent ev) {
+        if (closed || restoring || ev == null || !ev.isRealLoopsActive()) {
+            return;
+        }
+        RealLoopTrack loaded = coordinator.realLooper().loadedTrack();
+        if (loaded == null || loaded.id().isBlank()) {
+            return;
+        }
+        String nextKey = "realloop:" + loaded.id();
+        String prevKey = this.activeTrackScopeKey;
+        if (nextKey.equals(prevKey)) {
+            return;
+        }
+        // Save outgoing track's pins before swapping scope
+        if (!prevKey.isBlank()) {
+            saveTrackChordViewQuietly(prevKey, voicingService.captureSnapshot());
+        }
+        this.activeTrackScopeKey = nextKey;
+
+        // Restore saved per-track chord pins for the incoming track, or clear stale pins cleanly
+        restoring = true;
+        try {
+            Optional<ChordViewProfileSnapshot> savedForTrack = store.loadTrackChordView(nextKey);
+            if (savedForTrack.isPresent()) {
+                ChordViewProfileSnapshot cur = voicingService.captureSnapshot();
+                ChordViewProfileSnapshot loadedTrackSnap = savedForTrack.get();
+                // Keep user's current global toolbar toggles while restoring this track's pinned chords
+                voicingService.loadSnapshot(new ChordViewProfileSnapshot(
+                        cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
+                        cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
+                        cur.conveyorCount(), loadedTrackSnap.perChord()));
+            } else {
+                voicingService.clearPerChordConfigsPreservingGlobals();
+            }
+        } finally {
+            restoring = false;
+        }
+        fireProfileChanged();
+    }
+
+    public StudioProfileStore store() {
+        return store;
+    }
+
+    public String activeProfileName() {
+        return activeProfileName;
+    }
+
+    public String activeProfileId() {
+        return activeProfileId;
+    }
+
+    public void addProfileChangeListener(Runnable listener) {
+        if (listener != null) {
+            profileListeners.add(listener);
+        }
+    }
+
+    public void removeProfileChangeListener(Runnable listener) {
+        profileListeners.remove(listener);
+    }
+
+    /** Captures a complete immutable snapshot of the live Studio state. */
+    public StudioProfileSnapshot captureCurrent(String name) {
+        String effectiveName = (name == null || name.isBlank()) ? activeProfileName : name.strip();
+        String slug = StudioProfileStore.slugify(effectiveName);
+
+        ChordViewProfileSnapshot chordSnap = voicingService.captureSnapshot();
+
+        boolean realActive = coordinator.isRealLoopsActive();
+        RealLoopTrack loadedLoop = coordinator.realLooper().loadedTrack();
+        String loopId = loadedLoop == null ? "" : loadedLoop.id();
+        String loopTitle = loadedLoop == null ? "" : loadedLoop.title();
+        int activeSec = realActive
+                ? Math.max(0, coordinator.realLooper().activeSectionIndex())
+                : Math.max(0, coordinator.chordPulse().activeSectionIndex());
+        String bpmMode = tempoConductor != null ? tempoConductor.mode().wireKey() : RealLoopsBpmMode.LOCKED.wireKey();
+        JamArrangementSpec cpSpec = coordinator.chordPulse().exportArrangementSpec();
+
+        HarmonicProfileState harmonic = new HarmonicProfileState(
+                realActive ? "REAL_LOOPER" : "CHORDPULSE",
+                loopId,
+                loopTitle,
+                activeSec,
+                coordinator.realLooper().stemMixMode().wireKey(),
+                coordinator.realLoopsTargetBpm(),
+                bpmMode,
+                coordinator.realLooper().gainDb(),
+                coordinator.realLooper().monitorGainDb(),
+                coordinator.realLooper().isMonitorMuted(),
+                cpSpec,
+                coordinator.currentStyleId(),
+                coordinator.chordPulse().currentBpm(),
+                coordinator.isGhostAnchorEnabled(),
+                coordinator.chordPulse().ghostAnchorChordsLevel(),
+                coordinator.isPreSwellOnQueue(),
+                coordinator.audiation().isEnabled()
+        );
+
+        MrtConsoleSnapshot mrtSnap = mrtConsole != null ? mrtConsole.captureSnapshot() : null;
+        PromptRoulettePanel.RouletteFilterState rouletteState =
+                roulettePanel != null ? roulettePanel.captureFilterState() : null;
+
+        return new StudioProfileSnapshot(
+                StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                slug,
+                effectiveName,
+                System.currentTimeMillis(),
+                chordSnap,
+                harmonic,
+                mrtSnap,
+                rouletteState
+        );
+    }
+
+    /** Captures and saves a named Profile (also updating {@code last-profile.json}). */
+    public StudioProfileSnapshot saveNamedProfile(String name) throws IOException {
+        StudioProfileSnapshot saved = store.saveNamed(captureCurrent(name));
+        this.activeProfileId = saved.profileId();
+        this.activeProfileName = saved.name();
+        if (autoSaveEnabled) {
+            store.saveLastSession(saved);
+        }
+        fireProfileChanged();
+        return saved;
+    }
+
+    /**
+     * Loads a saved {@link StudioProfileSnapshot} in deterministic order:
+     * <ol>
+     *   <li>Chord View pins &amp; per-chord overrides FIRST (so every chord loads already pinned!)</li>
+     *   <li>Harmonic Engine (Real Loops track or ChordPulse arrangement — paused cleanly)</li>
+     *   <li>MRT3 Live Console (optional model switch; never touches {@code I/O Offset})</li>
+     *   <li>Prompt Roulette DB &amp; filters</li>
+     * </ol>
+     */
+    public String loadProfile(StudioProfileSnapshot snap, boolean switchMrtModel) {
+        if (snap == null) {
+            return "No profile selected.";
+        }
+        restoring = true;
+        StringBuilder notes = new StringBuilder();
+        try {
+            // 1. Chord View & Pinned Triad/Shell/Sus Voicings FIRST!
+            voicingService.loadSnapshot(snap.chordView());
+
+            // 2. Harmonic Engine (paused cleanly so audio never blares unexpectedly)
+            HarmonicProfileState h = snap.harmonic();
+            if (h != null) {
+                coordinator.setPreSwellOnQueue(h.preSwellOnQueue());
+                coordinator.audiation().configure(h.audiationEnabled(), 4, 4);
+                if (bus != null) {
+                    bus.publish(coordinator.audiation().snapshot(System.nanoTime()));
+                }
+                coordinator.chordPulse().setGhostAnchorChordsLevel(h.ghostAnchorChordsLevel());
+
+                if ("REAL_LOOPER".equalsIgnoreCase(h.activeEngine()) && !h.realLoopTrackId().isBlank()) {
+                    RealLoopTrack matched = findRealLoopTrack(h.realLoopTrackId());
+                    if (matched != null) {
+                        try {
+                            coordinator.loadRealLoopTrack(matched, false);
+                            coordinator.setRealLoopsStemMix(StemMixMode.fromKey(h.realLoopStemMix()));
+                            coordinator.setRealLoopsGainDb(h.realLoopGainDb());
+                            coordinator.setRealLoopsMonitorGainDb(h.realLoopMonitorGainDb());
+                            coordinator.setRealLoopsMonitorMuted(h.realLoopMonitorMuted());
+                            if (tempoConductor != null) {
+                                tempoConductor.setMode(RealLoopsBpmMode.fromKey(h.realLoopBpmMode()));
+                            }
+                            if (h.realLoopTargetBpm() > 0.0) {
+                                coordinator.setRealLoopsTargetBpm(h.realLoopTargetBpm());
+                            }
+                            if (h.activeSectionIndex() > 0 && h.activeSectionIndex() < matched.sections().size()) {
+                                coordinator.switchSectionNow(h.activeSectionIndex());
+                            }
+                        } catch (IOException ex) {
+                            LOG.warn("Could not load Real Loop '{}' from profile: {}", h.realLoopTrackId(), ex.getMessage());
+                            notes.append("Real Loop audio unavailable (").append(ex.getMessage()).append("). ");
+                        }
+                    } else {
+                        notes.append("Real Loop track '").append(h.realLoopTrackId()).append("' not found. ");
+                    }
+                } else if (h.chordPulseArrangement() != null && h.chordPulseArrangement().sections != null
+                        && !h.chordPulseArrangement().sections.isEmpty()) {
+                    try {
+                        JamArrangementCodec.CompiledArrangement compiled = JamArrangementCodec.compile(
+                                h.chordPulseArrangement(), h.chordPulseStyleId(), coordinator.styleCatalog());
+                        coordinator.setGhostAnchorEnabled(h.ghostAnchorEnabled());
+                        coordinator.loadArrangement(compiled.title(), compiled.sections(), false);
+                        if (h.activeSectionIndex() > 0 && h.activeSectionIndex() < compiled.sections().size()) {
+                            coordinator.switchSectionNow(h.activeSectionIndex());
+                        }
+                    } catch (RuntimeException ex) {
+                        LOG.warn("Could not restore ChordPulse arrangement from profile: {}", ex.getMessage());
+                        notes.append("Could not compile saved ChordPulse arrangement. ");
+                    }
+                }
+            }
+
+            // 3. MRT3 Live Console (never overwrites I/O Offset)
+            if (mrtConsole != null && snap.mrtConsole() != null) {
+                mrtConsole.restoreSnapshot(snap.mrtConsole(), switchMrtModel);
+            }
+
+            // 4. Prompt Roulette DB & filters (including Near BPM)
+            if (roulettePanel != null && snap.roulette() != null) {
+                Runnable applyRoulette = () -> roulettePanel.applyFilterState(snap.roulette());
+                if (SwingUtilities.isEventDispatchThread()) {
+                    applyRoulette.run();
+                } else {
+                    SwingUtilities.invokeLater(applyRoulette);
+                }
+            }
+
+            this.activeProfileId = snap.profileId();
+            this.activeProfileName = snap.name();
+            if (h != null && "REAL_LOOPER".equalsIgnoreCase(h.activeEngine()) && !h.realLoopTrackId().isBlank()) {
+                this.activeTrackScopeKey = "realloop:" + h.realLoopTrackId();
+                saveTrackChordViewQuietly(this.activeTrackScopeKey, snap.chordView());
+            } else {
+                this.activeTrackScopeKey = "";
+            }
+            if (autoSaveEnabled) {
+                saveLastSessionQuietly();
+            }
+            fireProfileChanged();
+            return notes.isEmpty()
+                    ? "Loaded profile '" + snap.name() + "' (" + snap.chordView().pinnedChordCount() + " pinned chords)."
+                    : notes.toString().strip();
+        } finally {
+            restoring = false;
+        }
+    }
+
+    /** Restores last saved chord pins &amp; profile preferences quietly at app launch. */
+    public Optional<StudioProfileSnapshot> restoreLastSessionAtStartup(boolean restoreHarmonicAndMrt) {
+        Optional<StudioProfileSnapshot> opt = store.loadLastSession();
+        if (opt.isEmpty()) {
+            return opt;
+        }
+        StudioProfileSnapshot snap = opt.get();
+        if (restoreHarmonicAndMrt) {
+            loadProfile(snap, false);
+        } else {
+            // Even when starting fresh on harmonic engine, restore chord pins & view prefs cleanly
+            restoring = true;
+            try {
+                voicingService.loadSnapshot(snap.chordView());
+                this.activeProfileId = snap.profileId();
+                this.activeProfileName = snap.name();
+            } finally {
+                restoring = false;
+            }
+            fireProfileChanged();
+        }
+        return opt;
+    }
+
+    public List<StudioProfileSnapshot> listProfiles() {
+        return store.listProfiles();
+    }
+
+    public boolean deleteProfile(String profileId) throws IOException {
+        boolean deleted = store.deleteProfile(profileId);
+        if (deleted && profileId != null && profileId.equals(activeProfileId)) {
+            activeProfileId = "";
+            activeProfileName = "Session";
+            fireProfileChanged();
+        }
+        return deleted;
+    }
+
+    public void saveLastSessionNow() {
+        if (autoSaveEnabled && !closed) {
+            saveLastSessionQuietly();
+        }
+    }
+
+    private void scheduleAutoSave() {
+        if (!autoSaveEnabled || restoring || closed) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            if (!closed && !restoring) {
+                autoSaveTimer.restart();
+            }
+        });
+    }
+
+    private void saveLastSessionQuietly() {
+        if (restoring || closed) {
+            return;
+        }
+        String scope = this.activeTrackScopeKey;
+        if (!scope.isBlank()) {
+            saveTrackChordViewQuietly(scope, voicingService.captureSnapshot());
+        }
+        if (!autoSaveEnabled) {
+            return;
+        }
+        try {
+            store.saveLastSession(captureCurrent(activeProfileName));
+        } catch (IOException e) {
+            LOG.debug("Auto-save last-profile skipped: {}", e.getMessage());
+        }
+    }
+
+    private void saveTrackChordViewQuietly(String scopeKey, ChordViewProfileSnapshot snap) {
+        if (scopeKey == null || scopeKey.isBlank() || snap == null) {
+            return;
+        }
+        try {
+            store.saveTrackChordView(scopeKey, snap);
+        } catch (IOException e) {
+            LOG.debug("Could not persist per-track chord pins for {}: {}", scopeKey, e.getMessage());
+        }
+    }
+
+    private RealLoopTrack findRealLoopTrack(String trackId) {
+        if (realLoopsRepo == null || trackId == null || trackId.isBlank()) {
+            return null;
+        }
+        for (RealLoopTrack t : realLoopsRepo.scanTracks()) {
+            if (trackId.equals(t.id())) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    private void fireProfileChanged() {
+        for (Runnable r : profileListeners) {
+            try {
+                r.run();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        saveLastSessionNow();
+        closed = true;
+        autoSaveTimer.stop();
+        voicingService.removeChangeListener(voicingChangeListener);
+        if (mrtConsole != null) {
+            mrtConsole.removeSettingsChangeListener(mrtChangeListener);
+        }
+        if (engineChangeSub != null) {
+            try {
+                engineChangeSub.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+}

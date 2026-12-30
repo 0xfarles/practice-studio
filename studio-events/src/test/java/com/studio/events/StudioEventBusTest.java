@@ -156,6 +156,17 @@ class StudioEventBusTest {
                 StudioSettings reloaded = StudioSettings.loadOrDefault(tmp);
                 assertTrue(reloaded.rouletteNearBpmEnabled());
                 assertEquals(8, reloaded.rouletteNearBpmTolerance());
+
+                // Verify ChordViewProfileSnapshot & ChordVoicingConfig pure-Java round-trip
+                ChordVoicingConfig emaj7Cfg = ChordVoicingConfig.empty()
+                        .withPin("x-x-x-4-4-4", "Upper G#m · G-B-e", false)
+                        .withOverrides("smart_small", "top_3", "0-4", Boolean.TRUE)
+                        .withHiddenToggled("0-2-1-1-0-0");
+                ChordViewProfileSnapshot chordSnap = ChordViewProfileSnapshot.defaults()
+                        .withChordConfig("EM7", emaj7Cfg);
+                assertEquals(1, chordSnap.pinnedChordCount());
+                assertEquals("x-x-x-4-4-4", chordSnap.configFor("EM7").pinnedFrets());
+                assertEquals(List.of("0-2-1-1-0-0"), chordSnap.configFor("EM7").hiddenFrets());
             } finally {
                 java.nio.file.Files.deleteIfExists(tmp);
             }
