@@ -1,0 +1,670 @@
+package com.studio.app;
+
+import java.awt.BorderLayout;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.imageio.ImageIO;
+import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+
+import com.jamdeck.core.corpus.FavoritesStore;
+import com.jamdeck.core.corpus.ProgressionCorpus;
+import com.jamdeck.ui.JamDeckPanel;
+import com.javabot.ai.LlmClient;
+import com.javabot.ai.LlmClientHandle;
+import com.javabot.cp.api.ChordPulseApi;
+import com.javabot.cp.api.FakeChordPulseApi;
+import com.javabot.cp.api.HttpChordPulseApi;
+import com.javabot.eventlog.EventStore;
+import com.javabot.workbench.settings.AppSettings;
+import com.javabot.workbench.settings.AppSettingsStore;
+import com.javabot.workbench.settings.LlmClients;
+import com.mrt3.control.api.FakeMrtApi;
+import com.mrt3.control.api.HttpMrtApi;
+import com.mrt3.control.api.MrtApi;
+import com.mrt3.control.api.MrtDriver;
+import com.mrt3.control.bridge.MrtBridgeServer;
+import com.mrt3.control.glide.GlideEngine;
+import com.mrt3.control.preset.PresetStore;
+import com.mrt3.control.ui.MrtConsolePanel;
+import com.mrt3.control.ui.ThemeSupport;
+import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSettings;
+import com.studio.harmonic.AudiationController;
+import com.studio.harmonic.HarmonicBridgeService;
+import com.studio.harmonic.JamArrangementCodec;
+import com.studio.harmonic.JamArrangementSpec;
+import com.studio.harmonic.StudioHarmonicCoordinator;
+import com.studio.harmonic.realloops.FakeLoopTimeStretcher;
+import com.studio.harmonic.realloops.FakePcmAudioSink;
+import com.studio.harmonic.realloops.JavaSoundPcmSink;
+import com.studio.harmonic.realloops.LoopStretchManager;
+import com.studio.harmonic.realloops.LoopTimeStretcher;
+import com.studio.harmonic.realloops.MonitorBusPumper;
+import com.studio.harmonic.realloops.PcmAudioSink;
+import com.studio.harmonic.realloops.RealLoopLibraryRepository;
+import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
+import com.studio.harmonic.realloops.RealLoopsBpmMode;
+import com.studio.harmonic.realloops.StemMixMode;
+import com.studio.harmonic.realloops.WavSectionLooperEngine;
+import com.studio.roulette.FakeMusicCoCaBridge;
+import com.studio.roulette.HttpMusicCoCaSidecar;
+import com.studio.roulette.MusicCoCaBridge;
+import com.studio.roulette.PromptIndexRepository;
+import com.studio.roulette.PromptRoulettePanel;
+
+/**
+ * Main launcher for Personal Guitar Practice Studio (v2).
+ *
+ * <p>CLI flags:
+ * <ul>
+ *   <li>{@code --fake-all} — offline simulation of ChordPulse, MRT3, MusicCoCa sidecar, Real Loops audio, &amp; LLM</li>
+ *   <li>{@code --fake-cp} — simulate ChordPulse API only</li>
+ *   <li>{@code --fake-mrt} — simulate MRT3 &amp; MusicCoCa sidecar only</li>
+ *   <li>{@code --no-bridge} — skip starting embedded {@link MrtBridgeServer} on :62422</li>
+ *   <li>{@code --db <path>} — override {@code prompt_index.sqlite} path</li>
+ *   <li>{@code --screenshot <path.png>} — render a 2× HiDPI FlatDarkLaf screenshot and exit</li>
+ *   <li>{@code --tab <performance|roulette|realloops|jamdeck>} — initial tab for {@code --screenshot}</li>
+ *   <li>{@code --drawer} — open the AI Jam Architect drawer in {@code --screenshot}</li>
+ *   <li>{@code --realloop} — load the first discovered Real Loop track in Performance {@code --screenshot}</li>
+ * </ul>
+ */
+public final class StudioApp {
+
+    private StudioApp() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        List<String> flags = splitArgs(args);
+        boolean fakeAll = flags.contains("--fake-all");
+        boolean fakeCp = fakeAll || flags.contains("--fake-cp");
+        boolean fakeMrt = fakeAll || flags.contains("--fake-mrt");
+        boolean noBridge = flags.contains("--no-bridge");
+        boolean openDrawer = flags.contains("--drawer");
+        boolean showcaseRealLoop = flags.contains("--realloop");
+        String dbOverride = flagValue(flags, "--db");
+        String screenshotPath = flagValue(flags, "--screenshot");
+        String tabArg = flagValue(flags, "--tab");
+
+        StudioSettings settings = StudioSettings.loadOrDefault(StudioSettings.defaultSettingsFile());
+
+        // Single-owner MrtBridgeServer on :62422 (started BEFORE UI so Hello A2A connects immediately)
+        MrtBridgeServer bridge = null;
+        String bridgeNote = "";
+        MrtApi mrtApi;
+        if (fakeMrt) {
+            mrtApi = new FakeMrtApi();
+            bridgeNote = "SIMULATOR";
+            System.out.println("--fake-mrt active: offline MRT3 simulator running.");
+        } else {
+            mrtApi = new HttpMrtApi("http://127.0.0.1:" + settings.mrtBridgePort());
+            if (!noBridge) {
+                try {
+                    Path uiDir = MrtBridgeServer.findHelloA2aUi(settings.helloA2aAppPath());
+                    if (uiDir == null) {
+                        bridgeNote = "Hello A2A.app not found";
+                    } else {
+                        bridge = new MrtBridgeServer(uiDir, settings.mrtBridgePort(), true, true);
+                        bridge.start();
+                        System.out.println("MrtBridgeServer listening on " + bridge.baseUrl()
+                                + " (single-owner bridge for Studio v2 + Hello A2A).");
+                    }
+                } catch (IOException e) {
+                    bridgeNote = "Using existing bridge :" + settings.mrtBridgePort();
+                    System.out.println(bridgeNote + " (" + e.getMessage() + ")");
+                }
+            }
+        }
+
+        ChordPulseApi cpApi = fakeCp
+                ? new FakeChordPulseApi()
+                : new HttpChordPulseApi(settings.chordPulseUrl());
+        if (fakeCp) {
+            System.out.println("--fake-cp active: offline ChordPulse simulator running.");
+        }
+
+        Path dbPath = dbOverride != null && !dbOverride.isBlank()
+                ? Path.of(dbOverride)
+                : Path.of(settings.promptIndexDbPath());
+        Path mrt3Repo = Path.of(settings.mrt3RepoDir());
+        Path presetsDir = Path.of(settings.a2aPresetsDir());
+
+        MusicCoCaBridge musicCoCa = fakeMrt
+                ? new FakeMusicCoCaBridge()
+                : new HttpMusicCoCaSidecar(
+                        mrt3Repo,
+                        dbPath,
+                        presetsDir,
+                        settings.musicCoCaSidecarPort(),
+                        "http://127.0.0.1:" + settings.mrtBridgePort()
+                );
+        musicCoCa.setIndexDbPath(dbPath);
+
+        Path javabotRoot = Path.of(System.getProperty("user.home"), ".javabot");
+        AppSettingsStore settingsStore = AppSettingsStore.at(javabotRoot);
+        LlmClient initialLlm;
+        if (fakeAll) {
+            initialLlm = new DemoJamArchitectLlm();
+        } else {
+            LlmClient loaded = null;
+            try {
+                AppSettings shared = settingsStore.load();
+                loaded = LlmClients.fromSettings(shared);
+            } catch (Exception ignored) {
+            }
+            initialLlm = loaded;
+        }
+        LlmClientHandle llmHandle = new LlmClientHandle(initialLlm);
+
+        EventStore jamEventStore = screenshotPath != null
+                ? null
+                : openEventStoreQuietly(StudioSettings.defaultDataDir().resolve("jam-architect"));
+
+        ProgressionCorpus corpus = loadJamDeckCorpus(settings.jamDeckCorpusPath(), fakeAll);
+        FavoritesStore favorites = new FavoritesStore();
+        List<Path> candidateDbs = discoverPromptDatabases(mrt3Repo, dbPath);
+
+        Path realLoopsPrimary = settings.realLoopsDir().isBlank()
+                ? mrt3Repo.resolve("data/real_loops")
+                : Path.of(settings.realLoopsDir());
+        Path elevatedPocFallback = mrt3Repo.resolve("data/eval/elevated_poc");
+        Path realLoopsFavs = StudioSettings.defaultDataDir().resolve("real-loops-favorites.json");
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                realLoopsPrimary, List.of(elevatedPocFallback), realLoopsFavs);
+
+        boolean fakeAudio = fakeAll || screenshotPath != null;
+
+        MrtBridgeServer finalBridge = bridge;
+        String finalBridgeNote = bridgeNote;
+
+        if (screenshotPath != null) {
+            renderScreenshot(
+                    settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, null,
+                    corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
+                    finalBridgeNote, fakeMrt, fakeAudio, tabArg, openDrawer, showcaseRealLoop,
+                    Path.of(screenshotPath));
+            if (finalBridge != null) {
+                finalBridge.close();
+            }
+            return;
+        }
+
+        SwingUtilities.invokeLater(() -> {
+            ThemeSupport.installStandaloneTheme();
+            StudioRuntime runtime = assembleCockpit(
+                    settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, jamEventStore,
+                    corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
+                    finalBridgeNote, fakeMrt, fakeAudio, finalBridge);
+            String title = fakeAll
+                    ? "Personal Guitar Practice Studio (v2) [SIMULATOR]"
+                    : "Personal Guitar Practice Studio (v2)";
+            StudioFrame frame = runtime.buildFrame(title);
+            runtime.startBackgroundPolling();
+            frame.setVisible(true);
+        });
+    }
+
+    /** Holds wired Studio v2 services &amp; panels (reused by live launcher, screenshots, and smoke tests). */
+    public record StudioRuntime(
+            StudioEventBus bus,
+            StudioHarmonicCoordinator coordinator,
+            HarmonicBridgeService harmonicService,
+            WavSectionLooperEngine realLooper,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            MrtDriver mrtDriver,
+            GlideEngine glideEngine,
+            MrtLadderConductor ladderConductor,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            MrtConsolePanel mrtConsole,
+            PerformanceCockpitPanel performancePanel,
+            PromptRoulettePanel roulettePanel,
+            RealLoopsTabPanel realLoopsTab,
+            JamDeckBridgeTab jamDeckTab,
+            AtomicReference<Runnable> switchToPerfHook,
+            Runnable shutdownAll
+    ) {
+        public StudioFrame buildFrame(String title) {
+            StudioFrame frame = new StudioFrame(
+                    title, performancePanel, roulettePanel, realLoopsTab, jamDeckTab,
+                    coordinator, tempoConductor, realLoopsRepo, llmHandle, settingsStore, bus, shutdownAll);
+            switchToPerfHook.set(frame::selectPerformanceTab);
+            return frame;
+        }
+
+        public void startBackgroundPolling() {
+            coordinator.startChordPulsePolling(1000L);
+            mrtDriver.startPolling(350L);
+        }
+    }
+
+    public static StudioRuntime assembleCockpit(
+            StudioSettings settings,
+            ChordPulseApi cpApi,
+            MrtApi mrtApi,
+            MusicCoCaBridge musicCoCa,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            ProgressionCorpus corpus,
+            FavoritesStore favorites,
+            Path dbPath,
+            List<Path> candidateDbs,
+            Path presetsDir,
+            RealLoopLibraryRepository realLoopsRepo,
+            String bridgeNote,
+            boolean demoLadders,
+            boolean fakeAudioMode,
+            MrtBridgeServer ownedBridge
+    ) {
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        AudiationController sharedAudiation = new AudiationController();
+
+        HarmonicBridgeService harmonicService = new HarmonicBridgeService(
+                cpApi,
+                bus,
+                SwingUtilities::invokeLater,
+                System::nanoTime,
+                sharedAudiation,
+                settings.playheadOffsetMillis(),
+                settings.playheadLoopsWholePage(),
+                settings.minimizeChordPulseOnConnect(),
+                settings.sectionSwitchLeadMillis(),
+                settings.ghostAnchorDefaultOn(),
+                settings.ghostAnchorChordsLevel(),
+                settings.preSwellLadderOnQueue()
+        );
+
+        PcmAudioSink pcmSink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
+        PcmAudioSink monitorSink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
+        MonitorBusPumper monitorBus = new MonitorBusPumper(
+                monitorSink,
+                settings.realLoopsAudioDevice(),
+                settings.realLoopsMonitorDevice(),
+                settings.realLoopsMonitorGainDb(),
+                settings.realLoopsMonitorMuted()
+        );
+        LoopTimeStretcher stretcher = fakeAudioMode
+                ? new FakeLoopTimeStretcher()
+                : LoopTimeStretcher.autoDetect();
+        LoopStretchManager stretchManager = new LoopStretchManager(stretcher);
+
+        WavSectionLooperEngine realLooper = new WavSectionLooperEngine(
+                pcmSink,
+                monitorBus,
+                stretchManager,
+                bus,
+                System::nanoTime,
+                sharedAudiation,
+                settings.realLoopsAudioDevice(),
+                StemMixMode.fromKey(settings.realLoopsDefaultStemMix()),
+                settings.realLoopsGainDb(),
+                settings.preSwellLadderOnQueue()
+        );
+
+        StudioHarmonicCoordinator coordinator = new StudioHarmonicCoordinator(
+                harmonicService, realLooper, sharedAudiation, bus, System::nanoTime);
+
+        MrtDriver mrtDriver = new MrtDriver(mrtApi, SwingUtilities::invokeLater);
+        PresetStore presetStore = new PresetStore(presetsDir);
+        AtomicReference<MrtConsolePanel> consoleRef = new AtomicReference<>();
+        GlideEngine glideEngine = new GlideEngine(
+                mrtDriver,
+                () -> {
+                    MrtConsolePanel p = consoleRef.get();
+                    return p == null ? null : p.activeRoles();
+                },
+                SwingUtilities::invokeLater
+        );
+
+        MrtConsolePanel mrtConsole = new MrtConsolePanel(
+                mrtDriver,
+                presetStore,
+                glideEngine,
+                MrtConsolePanel.LayoutMode.COMPACT,
+                bridgeNote,
+                demoLadders
+        );
+        consoleRef.set(mrtConsole);
+
+        MrtLadderConductor ladderConductor = new MrtLadderConductor(glideEngine, mrtDriver, bus);
+        RealLoopsTempoConductor tempoConductor = new RealLoopsTempoConductor(
+                coordinator,
+                glideEngine,
+                mrtConsole::isGrooveLockActive,
+                bus,
+                settings.realLoopsWanderCorridorPct()
+        );
+        LlmClientHandle effectiveHandle = llmHandle != null ? llmHandle : new LlmClientHandle(null);
+
+        Runnable persistAudioSettings = fakeAudioMode
+                ? null
+                : () -> persistRealLoopsAudioSettings(coordinator);
+
+        PerformanceCockpitPanel perfPanel = new PerformanceCockpitPanel(
+                coordinator, mrtConsole, ladderConductor, tempoConductor, persistAudioSettings,
+                effectiveHandle, settingsStore, jamEventStore, bus);
+
+        PromptIndexRepository repo = new PromptIndexRepository(dbPath);
+        PromptRoulettePanel roulettePanel =
+                new PromptRoulettePanel(repo, musicCoCa, bus, candidateDbs);
+
+        AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
+        RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
+                realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode);
+
+        JamDeckPanel jamDeckPanel = new JamDeckPanel(corpus, favorites, new Random());
+        JamDeckBridgeTab jamDeckTab = new JamDeckBridgeTab(
+                jamDeckPanel, coordinator, mrtDriver, () -> switchToPerf.get().run());
+
+        Runnable shutdownAll = () -> {
+            tempoConductor.close();
+            ladderConductor.close();
+            mrtConsole.close();
+            glideEngine.close();
+            mrtDriver.close();
+            coordinator.close();
+            musicCoCa.close();
+            if (jamEventStore != null) {
+                try {
+                    jamEventStore.close();
+                } catch (IOException ignored) {
+                }
+            }
+            effectiveHandle.close();
+            if (ownedBridge != null) {
+                ownedBridge.close();
+            }
+            bus.close();
+        };
+
+        return new StudioRuntime(
+                bus, coordinator, harmonicService, realLooper, tempoConductor, realLoopsRepo,
+                mrtDriver, glideEngine, ladderConductor, effectiveHandle, settingsStore,
+                mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, switchToPerf, shutdownAll);
+    }
+
+    private static void persistRealLoopsAudioSettings(StudioHarmonicCoordinator coordinator) {
+        Path file = StudioSettings.defaultSettingsFile();
+        StudioSettings cur = StudioSettings.loadOrDefault(file);
+        String a2aDev = coordinator.realLooper().audioDevice();
+        String saveA2a = (a2aDev == null || PcmAudioSink.SYSTEM_DEFAULT_DEVICE.equals(a2aDev)) ? "" : a2aDev;
+        String monDev = coordinator.realLooper().monitorDevice();
+        String saveMon = (monDev == null || MonitorBusPumper.OFF_DEVICE.equalsIgnoreCase(monDev)) ? "" : monDev;
+        StudioSettings updated = new StudioSettings(
+                cur.chordPulseUrl(),
+                cur.mrtBridgePort(),
+                cur.musicCoCaSidecarPort(),
+                cur.mrt3RepoDir(),
+                cur.promptIndexDbPath(),
+                cur.a2aPresetsDir(),
+                cur.helloA2aAppPath(),
+                cur.jamDeckCorpusPath(),
+                cur.playheadOffsetMillis(),
+                cur.playheadLoopsWholePage(),
+                cur.minimizeChordPulseOnConnect(),
+                cur.sectionSwitchLeadMillis(),
+                cur.ghostAnchorDefaultOn(),
+                cur.ghostAnchorChordsLevel(),
+                cur.preSwellLadderOnQueue(),
+                cur.realLoopsDir(),
+                saveA2a,
+                coordinator.realLooper().stemMixMode().wireKey(),
+                coordinator.realLooper().gainDb(),
+                saveMon,
+                coordinator.realLooper().monitorGainDb(),
+                coordinator.realLooper().isMonitorMuted(),
+                cur.realLoopsWanderCorridorPct()
+        );
+        try {
+            updated.save(file);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static void renderScreenshot(
+            StudioSettings settings,
+            ChordPulseApi cpApi,
+            MrtApi mrtApi,
+            MusicCoCaBridge musicCoCa,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            ProgressionCorpus corpus,
+            FavoritesStore favorites,
+            Path dbPath,
+            List<Path> candidateDbs,
+            Path presetsDir,
+            RealLoopLibraryRepository realLoopsRepo,
+            String bridgeNote,
+            boolean demoLadders,
+            boolean fakeAudioMode,
+            String tabArg,
+            boolean openDrawer,
+            boolean showcaseRealLoop,
+            Path outputPath
+    ) throws Exception {
+        StudioRuntime[] rtHolder = new StudioRuntime[1];
+        JPanel[] rootHolder = new JPanel[1];
+        StudioMenuBar[] menuHolder = new StudioMenuBar[1];
+        Exception[] err = new Exception[1];
+
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                ThemeSupport.installStandaloneTheme();
+                StudioRuntime rt = assembleCockpit(
+                        settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, jamEventStore,
+                        corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
+                        bridgeNote, demoLadders, fakeAudioMode, null);
+                rtHolder[0] = rt;
+
+                JTabbedPane tabs = new JTabbedPane();
+                tabs.addTab("Performance", rt.performancePanel());
+                tabs.addTab("Prompt Roulette", rt.roulettePanel());
+                tabs.addTab("Real Loops", rt.realLoopsTab());
+                tabs.addTab("Jam Deck", rt.jamDeckTab());
+                if ("roulette".equalsIgnoreCase(tabArg)) {
+                    tabs.setSelectedIndex(1);
+                } else if ("realloops".equalsIgnoreCase(tabArg)) {
+                    tabs.setSelectedIndex(2);
+                } else if ("jamdeck".equalsIgnoreCase(tabArg)) {
+                    tabs.setSelectedIndex(3);
+                }
+
+                StudioMenuBar menuBar = new StudioMenuBar(
+                        tabs, rt.performancePanel(), rt.coordinator(), rt.tempoConductor(), realLoopsRepo,
+                        rt.realLoopsTab()::rescanAsync, rt.llmHandle(), settingsStore, rt.bus(), null);
+                menuHolder[0] = menuBar;
+
+                JPanel root = new JPanel(new BorderLayout());
+                root.add(menuBar, BorderLayout.NORTH);
+                root.add(tabs, BorderLayout.CENTER);
+                rootHolder[0] = root;
+
+                rt.mrtDriver().submit(MrtApi::status);
+
+                if ("jamdeck".equalsIgnoreCase(tabArg)) {
+                    rt.jamDeckTab().pushCurrentVampToChordPulse(true);
+                } else if (showcaseRealLoop) {
+                    List<RealLoopTrack> tracks = realLoopsRepo.scanTracks();
+                    if (!tracks.isEmpty()) {
+                        RealLoopTrack first = tracks.get(0);
+                        rt.coordinator().loadRealLoopTrack(first, true);
+                        rt.coordinator().setRealLoopsAudioDevice("BlackHole 2ch");
+                        rt.coordinator().setRealLoopsMonitorDevice("MacBook Pro Speakers");
+                        rt.coordinator().setRealLoopsMonitorGainDb(-12.0);
+                        rt.tempoConductor().setMode(RealLoopsBpmMode.TYPE_II_WANDER);
+                        rt.coordinator().setRealLoopsTargetBpm(first.bpm() + 6.0);
+                    }
+                } else if (!"realloops".equalsIgnoreCase(tabArg)) {
+                    JamArrangementSpec spec = JamArrangementCodec.parse(DemoJamArchitectLlm.demoArrangementJson());
+                    JamArrangementCodec.CompiledArrangement arr = JamArrangementCodec.compile(
+                            spec, rt.coordinator().currentStyleId(), rt.coordinator().styleCatalog());
+                    rt.coordinator().setGhostAnchorEnabled(true);
+                    rt.coordinator().loadArrangement(arr.title(), arr.sections(), true);
+
+                    if (openDrawer) {
+                        rt.performancePanel().setAiDrawerVisible(true);
+                        rt.performancePanel().aiDrawer().seedDemoTranscript(
+                                "Design a 4-section E Dorian -> Bb Major Type-II jam paired with our active ladder",
+                                "Here's a 4-section arc at 106 BPM optimized for Ghost Anchor + Pre-Swell:\n"
+                                        + "1. Dark Groove (Em7 -> A7) [groove]\n"
+                                        + "2. Tension Build (Gm7/D lift) [build]\n"
+                                        + "3. Bliss Peak (Tritone -> Bbmaj7) [peak]\n"
+                                        + "4. Space Reset (Em7 -> D) [quiet]",
+                                "[Loaded -> Section Strip & ChordPulse]\nE Dorian -> Bb Bliss Type-II Arc (4 sections)"
+                        );
+                    }
+                }
+            } catch (Exception e) {
+                err[0] = e;
+            }
+        });
+        if (err[0] != null) {
+            throw err[0];
+        }
+
+        // Phase B: settle off-EDT and queue Section 2 so pulsing amber QUEUED pill shows
+        StudioRuntime rt = rtHolder[0];
+        rt.coordinator().awaitChordPulseIdle();
+        rt.mrtDriver().awaitIdle();
+        Thread.sleep(450L);
+        if (!"jamdeck".equalsIgnoreCase(tabArg) && !"roulette".equalsIgnoreCase(tabArg)
+                && !"realloops".equalsIgnoreCase(tabArg)) {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.coordinator().pollPlayheadTick();
+                rt.coordinator().queueSection(1);
+            });
+            rt.mrtDriver().awaitIdle();
+        }
+        Thread.sleep(300L);
+        SwingUtilities.invokeAndWait(() -> rt.coordinator().pollPlayheadTick());
+        Thread.sleep(100L);
+
+        // Phase C: layout, paint 2x HiDPI PNG, and cleanly tear down on EDT
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                JPanel root = rootHolder[0];
+                int width = 1400;
+                int height = 840;
+                root.setSize(width, height);
+                layoutTree(root);
+                rt.performancePanel().rebalanceStageSplit();
+                layoutTree(root);
+
+                int scale = 2;
+                BufferedImage img = new BufferedImage(width * scale, height * scale, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D g2 = img.createGraphics();
+                g2.scale(scale, scale);
+                root.paint(g2);
+                g2.dispose();
+
+                Path parent = outputPath.getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                ImageIO.write(img, "png", outputPath.toFile());
+            } catch (Exception e) {
+                err[0] = e;
+            } finally {
+                if (menuHolder[0] != null) {
+                    menuHolder[0].close();
+                }
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+                rt.shutdownAll().run();
+            }
+        });
+        if (err[0] != null) {
+            throw err[0];
+        }
+    }
+
+    private static EventStore openEventStoreQuietly(Path root) {
+        try {
+            return new EventStore(root);
+        } catch (IOException e) {
+            System.err.println("Warning: could not open Jam Architect EventStore at " + root + ": " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static void layoutTree(java.awt.Component c) {
+        if (c instanceof java.awt.Container ct) {
+            ct.validate();
+        }
+        c.doLayout();
+        if (c instanceof java.awt.Container ct) {
+            for (java.awt.Component child : ct.getComponents()) {
+                layoutTree(child);
+            }
+        }
+    }
+
+    private static ProgressionCorpus loadJamDeckCorpus(String path, boolean preferFastFallback) {
+        if (path != null && !path.isBlank() && Files.isRegularFile(Path.of(path))) {
+            try {
+                return ProgressionCorpus.loadFromPath(Path.of(path));
+            } catch (IOException ignored) {
+            }
+        }
+        return preferFastFallback ? ProgressionCorpus.loadBuiltInFallback() : ProgressionCorpus.loadDefault();
+    }
+
+    private static List<Path> discoverPromptDatabases(Path mrt3Repo, Path primaryDb) {
+        List<Path> dbs = new ArrayList<>();
+        dbs.add(primaryDb);
+        Path dataDir = mrt3Repo.resolve("data");
+        if (Files.isDirectory(dataDir)) {
+            try (var stream = Files.list(dataDir)) {
+                stream.filter(p -> p.getFileName().toString().endsWith(".sqlite"))
+                        .sorted()
+                        .forEach(dbs::add);
+            } catch (IOException ignored) {
+            }
+        }
+        return dbs;
+    }
+
+    private static List<String> splitArgs(String[] args) {
+        List<String> out = new ArrayList<>();
+        if (args == null) {
+            return out;
+        }
+        for (String arg : args) {
+            if (arg == null || arg.isBlank()) {
+                continue;
+            }
+            if (arg.startsWith("--") && arg.contains(" ")) {
+                for (String part : arg.trim().split("\\s+")) {
+                    if (!part.isBlank()) {
+                        out.add(part);
+                    }
+                }
+            } else {
+                out.add(arg.trim());
+            }
+        }
+        return out;
+    }
+
+    private static String flagValue(List<String> flags, String key) {
+        for (int i = 0; i < flags.size() - 1; i++) {
+            if (flags.get(i).equals(key)) {
+                return flags.get(i + 1);
+            }
+        }
+        return null;
+    }
+}

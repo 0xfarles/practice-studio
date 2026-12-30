@@ -1,0 +1,241 @@
+package com.studio.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import javax.swing.SwingUtilities;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.jamdeck.core.corpus.FavoritesStore;
+import com.jamdeck.core.corpus.ProgressionCorpus;
+import com.javabot.ai.LlmClientHandle;
+import com.javabot.cp.api.CpFader;
+import com.javabot.cp.api.FakeChordPulseApi;
+import com.javabot.workbench.settings.AppSettingsStore;
+import com.mrt3.control.api.FakeMrtApi;
+import com.studio.events.StudioEvent;
+import com.studio.events.StudioSettings;
+import com.studio.harmonic.realloops.RealLoopLibraryRepository;
+import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
+import com.studio.harmonic.realloops.RealLoopsBpmMode;
+import com.studio.harmonic.realloops.StemMixMode;
+import com.studio.roulette.FakeMusicCoCaBridge;
+
+class StudioAppSmokeTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void studioCockpitWiresChordPulseRealLoopsMutualExclusionGhostAnchorAndMenuBarEndToEnd() throws Exception {
+        // Create a synthetic 2-section 48 kHz Real Loop track bundle on disk
+        Path loopsDir = tempDir.resolve("real_loops");
+        Path trackDir = loopsDir.resolve("poc_track");
+        Files.createDirectories(trackDir);
+        writeStereo48kWav(trackDir.resolve("secA_g.wav"), 4096, 0.35f);
+        writeStereo48kWav(trackDir.resolve("secA_o.wav"), 4096, 0.25f);
+        writeStereo48kWav(trackDir.resolve("secB_g.wav"), 4096, 0.45f);
+        writeStereo48kWav(trackDir.resolve("secB_o.wav"), 4096, 0.20f);
+        Files.writeString(trackDir.resolve("track.json"), """
+                {
+                  "schemaVersion": 1,
+                  "id": "poc_track",
+                  "title": "Deep Gliding Groove in B",
+                  "source": "Elevated Jam Tracks",
+                  "key": "B",
+                  "mode": "Ionian",
+                  "bpm": 115.0,
+                  "beatsPerBar": 4,
+                  "tags": ["groove"],
+                  "defaultStemMix": "guitar_plus_keys",
+                  "sections": [
+                    {
+                      "id": "A", "name": "A Section", "bars": 8, "recommendedRung": "groove", "recommendedEnergy": 0.45,
+                      "stems": {"guitar": "secA_g.wav", "other": "secA_o.wav"},
+                      "chords": [
+                        {"bar": 0, "beat": 0, "beats": 8, "symbol": "Emaj7"},
+                        {"bar": 2, "beat": 0, "beats": 4, "symbol": "F#add11"}
+                      ]
+                    },
+                    {
+                      "id": "B", "name": "B Section", "bars": 8, "recommendedRung": "peak", "recommendedEnergy": 0.85,
+                      "stems": {"guitar": "secB_g.wav", "other": "secB_o.wav"},
+                      "chords": [
+                        {"bar": 0, "beat": 0, "beats": 8, "symbol": "Badd11"}
+                      ]
+                    }
+                  ]
+                }
+                """);
+
+        StudioSettings settings = StudioSettings.defaults();
+        FakeChordPulseApi cpApi = new FakeChordPulseApi();
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        ProgressionCorpus corpus = ProgressionCorpus.loadBuiltInFallback();
+        FavoritesStore favorites = new FavoritesStore(tempDir.resolve("favorites.json"));
+        LlmClientHandle llmHandle = new LlmClientHandle(new DemoJamArchitectLlm());
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs.json"));
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> {
+            holder[0] = StudioApp.assembleCockpit(
+                    settings, cpApi, mrtApi, musicCoCa, llmHandle, null, null, corpus, favorites,
+                    tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets"),
+                    realLoopsRepo, "SIM", true, true, null);
+        });
+
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            // 1. Push a Jam Deck vamp into ChordPulse -> Performance displays chord
+            SwingUtilities.invokeAndWait(() -> {
+                var compiled = rt.jamDeckTab().pushCurrentVampToChordPulse(true);
+                assertNotNull(compiled);
+            });
+            rt.coordinator().awaitChordPulseIdle();
+            rt.coordinator().pollPlayheadTick();
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(rt.performancePanel().heroPanel().displayedSymbol().isBlank());
+                assertFalse(rt.performancePanel().isRealLoopsCardVisible());
+            });
+
+            // 2. Enable Ghost Anchor + build 4-section arrangement via DemoJamArchitectLlm
+            rt.coordinator().setGhostAnchorEnabled(true);
+            rt.coordinator().awaitChordPulseIdle();
+            JamArchitectSession.BuildOutcome built =
+                    rt.performancePanel().aiDrawer().session().buildSections("Type-II E Dorian arc", true);
+            assertTrue(built.ok());
+            rt.coordinator().awaitChordPulseIdle();
+            rt.coordinator().pollPlayheadTick();
+
+            assertEquals(0.0, cpApi.mixerNow().get(CpFader.DRUMS), 1e-3);
+            assertEquals(0.0, cpApi.mixerNow().get(CpFader.BASS), 1e-3);
+            assertEquals(0.70, cpApi.mixerNow().get(CpFader.CHORDS), 1e-2);
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(rt.performancePanel().isGhostAnchorSelected());
+                assertEquals(4, rt.performancePanel().sectionStrip().pillCount());
+            });
+
+            // 3. Load Real Loop track -> strict mutual exclusion stops ChordPulse & switches Performance card
+            List<RealLoopTrack> scanned = realLoopsRepo.scanTracks();
+            assertEquals(1, scanned.size());
+            rt.coordinator().loadRealLoopTrack(scanned.get(0), true);
+            rt.coordinator().awaitChordPulseIdle();
+            rt.coordinator().pollPlayheadTick();
+
+            assertTrue(rt.coordinator().isRealLoopsActive());
+            assertFalse(cpApi.status().isPlaying(), "ChordPulse must stop when Real Loops loads");
+            assertTrue(rt.realLooper().isPlaying());
+            rt.coordinator().setRealLoopsStemMix(StemMixMode.GUITAR_ONLY);
+            assertEquals(StemMixMode.GUITAR_ONLY, rt.realLooper().stemMixMode());
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(rt.performancePanel().isRealLoopsCardVisible());
+                assertTrue(rt.performancePanel().isRealLoopsSubStripVisible(),
+                        "Real Loops Audio/Monitor sub-strip must show in Real Loops mode");
+                assertEquals(2, rt.performancePanel().sectionStrip().pillCount());
+                assertEquals("Emaj7", rt.performancePanel().heroPanel().displayedSymbol());
+            });
+
+            // 3b. Exercise Phase 2 Dual-Bus Monitor + Ghost Mute + Live BPM + BPM Mode
+            rt.coordinator().setRealLoopsMonitorDevice("MacBook Pro Speakers");
+            rt.coordinator().setRealLoopsMonitorGainDb(-12.0);
+            rt.coordinator().toggleGhostAnchor(); // toggles Room Monitor Ghost Mute in Real Loops mode
+            assertTrue(rt.realLooper().isMonitorMuted());
+            rt.tempoConductor().setMode(RealLoopsBpmMode.TYPE_II_WANDER);
+            assertEquals(RealLoopsBpmMode.TYPE_II_WANDER, rt.tempoConductor().mode());
+            double stretched = rt.coordinator().setRealLoopsTargetBpm(122.0);
+            assertEquals(122.0, stretched, 1e-6);
+            rt.realLooper().awaitStretchIdle();
+            rt.tempoConductor().resetToNativeBpm();
+            rt.realLooper().awaitStretchIdle();
+            assertEquals(115.0, rt.coordinator().realLoopsTargetBpm(), 1e-6);
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(rt.performancePanel().isGhostMuteSelected());
+                assertEquals(RealLoopsBpmMode.TYPE_II_WANDER, rt.performancePanel().selectedBpmMode());
+            });
+
+            // 4. Switch back to ChordPulse via Jam Deck -> stops Real Loops audio & collapses sub-strip cleanly
+            SwingUtilities.invokeAndWait(() -> rt.jamDeckTab().pushCurrentVampToChordPulse(true));
+            rt.coordinator().awaitChordPulseIdle();
+            assertFalse(rt.coordinator().isRealLoopsActive());
+            assertFalse(rt.realLooper().isPlaying());
+            assertTrue(cpApi.status().isPlaying());
+            SwingUtilities.invokeAndWait(() -> assertFalse(rt.performancePanel().isRealLoopsSubStripVisible(),
+                    "Real Loops sub-strip must collapse to 0 px in ChordPulse mode"));
+
+            // 5. Verify StudioMenuBar reflects live LlmClientHandle swaps & Ghost Anchor
+            AppSettingsStore settingsStore = AppSettingsStore.at(tempDir.resolve("javabot"));
+            StudioMenuBar[] menuHolder = new StudioMenuBar[1];
+            SwingUtilities.invokeAndWait(() -> {
+                javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+                tabs.addTab("Performance", rt.performancePanel());
+                menuHolder[0] = new StudioMenuBar(
+                        tabs, rt.performancePanel(), rt.coordinator(), realLoopsRepo, null,
+                        llmHandle, settingsStore, rt.bus(), null);
+                assertTrue(menuHolder[0].aiStatusText().contains("demo-simulator"));
+                assertTrue(menuHolder[0].isGhostAnchorChecked());
+            });
+            llmHandle.set(null);
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(menuHolder[0].aiStatusText().contains("Set API Key"));
+                menuHolder[0].close();
+            });
+
+            // 6. Publish PromptSelectedEvent cleanly
+            rt.bus().publish(new StudioEvent.PromptSelectedEvent(
+                    1L, "t1", "Leave the Light On", "2025-11-14", "groove",
+                    "roulette_live", true, true, "live", System.nanoTime()));
+            SwingUtilities.invokeAndWait(() -> assertTrue(rt.performancePanel().heroPanel().isVisible()));
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
+    private static void writeStereo48kWav(Path file, int frames, float val) throws IOException {
+        int dataBytes = frames * 4;
+        ByteBuffer hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        hdr.put("RIFF".getBytes());
+        hdr.putInt(36 + dataBytes);
+        hdr.put("WAVE".getBytes());
+        hdr.put("fmt ".getBytes());
+        hdr.putInt(16);
+        hdr.putShort((short) 1);
+        hdr.putShort((short) 2);
+        hdr.putInt(48_000);
+        hdr.putInt(48_000 * 4);
+        hdr.putShort((short) 4);
+        hdr.putShort((short) 16);
+        hdr.put("data".getBytes());
+        hdr.putInt(dataBytes);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(44 + dataBytes);
+        out.writeBytes(hdr.array());
+        ByteBuffer pcm = ByteBuffer.allocate(dataBytes).order(ByteOrder.LITTLE_ENDIAN);
+        short s = (short) Math.round(val * 32767.0f);
+        for (int i = 0; i < frames * 2; i++) {
+            pcm.putShort(s);
+        }
+        out.writeBytes(pcm.array());
+        Files.write(file, out.toByteArray());
+    }
+}

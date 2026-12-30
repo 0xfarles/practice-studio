@@ -1,0 +1,15 @@
+target/
+*.iml
+.idea/
+.classpath
+.project
+.settings/
+.DS_Store
+*.log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.wav
+*.flac
+*.mp4
+docs/screenshots/*.png

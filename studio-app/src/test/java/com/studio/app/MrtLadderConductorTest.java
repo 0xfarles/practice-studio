@@ -1,0 +1,138 @@
+package com.studio.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+import com.javabot.cp.api.FakeChordPulseApi;
+import com.mrt3.control.api.FakeMrtApi;
+import com.mrt3.control.api.MrtDriver;
+import com.mrt3.control.glide.GlideConfig;
+import com.mrt3.control.glide.GlideEngine;
+import com.mrt3.control.model.MrtRole;
+import com.mrt3.control.preset.LadderRung;
+import com.mrt3.control.preset.PresetLadder;
+import com.studio.events.JamSectionSummary;
+import com.studio.events.StudioEvent;
+import com.studio.events.StudioEventBus;
+import com.studio.harmonic.HarmonicBridgeService;
+
+class MrtLadderConductorTest {
+
+    private static PresetLadder spafford4RungLadder() {
+        return new PresetLadder(
+                1,
+                "spafford26_ghostbusters_funk",
+                "Spafford: Ghostbusters (Funk Ladder)",
+                "4-rung Accomp-Only funk dynamic arc",
+                List.of(
+                        new LadderRung("quiet", "Clav", "Slinky", "sp_clav_01", 0.16, 0),
+                        new LadderRung("groove", "Funk", "Pocket", "sp_funk_02", 0.45, 5),
+                        new LadderRung("build", "Disco", "Drive", "sp_disco_03", 0.72, 10),
+                        new LadderRung("peak", "Peak", "Hose", "sp_peak_04", 0.96, 15)
+                ),
+                List.of()
+        );
+    }
+
+    private static PresetLadder cotter3RungLadder() {
+        return new PresetLadder(
+                1,
+                "cotter26_gain_3rung",
+                "Goose Cotter: 3-Rung Gain Ladder",
+                "-12/-6/0 dB gain ladder",
+                List.of(
+                        new LadderRung("quiet", "Low", "-12 dB", "gt_low", 0.20, 0),
+                        new LadderRung("groove", "Mid", "-6 dB", "gt_mid", 0.55, 7),
+                        new LadderRung("peak", "Hot", "0 dB", "gt_hot", 0.92, 14)
+                ),
+                List.of()
+        );
+    }
+
+    @Test
+    void fiveTierRungResolverHandlesIdsLabelsNumericAndCrossLadderEnergy() {
+        PresetLadder sp4 = spafford4RungLadder();
+        PresetLadder c3 = cotter3RungLadder();
+
+        // Tier 1: exact presetId
+        assertEquals(2, MrtLadderConductor.resolveRungIndex(sp4, "sp_disco_03", null));
+        // Tier 2: exact semantic id
+        assertEquals(0, MrtLadderConductor.resolveRungIndex(sp4, "quiet", null));
+        assertEquals(3, MrtLadderConductor.resolveRungIndex(sp4, "PEAK", null));
+        // Tier 3: exact artistic label
+        assertEquals(0, MrtLadderConductor.resolveRungIndex(sp4, "Clav", null));
+        assertEquals(2, MrtLadderConductor.resolveRungIndex(sp4, "Disco", null));
+        // Tier 4: 1-based numeric index
+        assertEquals(1, MrtLadderConductor.resolveRungIndex(sp4, "2", null));
+        // Tier 5: cross-ladder energy fallback ("build" doesn't exist on 3-rung Cotter ladder, energy=0.68 -> Mid)
+        assertEquals(1, MrtLadderConductor.resolveRungIndex(c3, "build", 0.68));
+        assertEquals(2, MrtLadderConductor.resolveRungIndex(c3, "Disco", 0.85));
+        // Unbound section -> -1 (no-op)
+        assertEquals(-1, MrtLadderConductor.resolveRungIndex(sp4, "", null));
+        assertEquals(-1, MrtLadderConductor.resolveRungIndex(null, "peak", 0.95));
+    }
+
+    @Test
+    void preSwellOnFiresOnQueueAndSkipsDuplicateOnBeat1WhilePreSwellOffWaitsForBeat1() {
+        FakeMrtApi fakeApi = new FakeMrtApi();
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+        MrtDriver driver = new MrtDriver(fakeApi, Runnable::run);
+        GlideEngine glide = new GlideEngine(
+                driver, () -> Set.of(MrtRole.BASS, MrtRole.DRUMS, MrtRole.OTHER), Runnable::run);
+        glide.setConfig(GlideConfig.DEFAULT.withSmoothTransitions(false));
+        glide.setLadder(spafford4RungLadder());
+
+        try (MrtLadderConductor conductor = new MrtLadderConductor(glide, driver, bus)) {
+            JamSectionSummary peakSection = new JamSectionSummary(
+                    "bliss_peak", "Bliss Peak", "Hose!", "Bb", "Major", 4, 106, "peak", 0.95, "Bbmaj7 · Eb · F");
+            JamSectionSummary quietSection = new JamSectionSummary(
+                    "space_reset", "Space Reset", "Open space", "E", "Dorian", 4, 106, "Clav", 0.16, "Em7 · D");
+
+            // 1. Pre-Swell ON: fires on SectionQueuedEvent, does NOT double-fire on SectionChangedEvent
+            bus.publish(new StudioEvent.SectionQueuedEvent(0, 2, peakSection, 6.0, true, 1L));
+            driver.awaitIdle();
+            assertEquals(1, fakeApi.recordedCalls().size());
+            assertTrue(fakeApi.recordedCalls().get(0).startsWith("preset:sp_peak_04"),
+                    "Expected sp_peak_04 dispatch, got " + fakeApi.recordedCalls());
+
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 2, peakSection, false, true, 2L));
+            driver.awaitIdle();
+            assertEquals(1, fakeApi.recordedCalls().size(),
+                    "Must not double-fire preset when preSwellAlreadyFired=true");
+
+            // 2. Pre-Swell OFF: ignores SectionQueuedEvent, fires on Beat-1 SectionChangedEvent
+            bus.publish(new StudioEvent.SectionQueuedEvent(2, 3, quietSection, 4.0, false, 3L));
+            driver.awaitIdle();
+            assertEquals(1, fakeApi.recordedCalls().size(), "Pre-Swell OFF must wait until Beat 1");
+
+            bus.publish(new StudioEvent.SectionChangedEvent(2, 3, quietSection, false, false, 4L));
+            driver.awaitIdle();
+            assertEquals(2, fakeApi.recordedCalls().size());
+            assertTrue(fakeApi.recordedCalls().get(1).startsWith("preset:sp_clav_01"));
+
+            // 3. Context summary includes live ladder, rung labels, tempo, and Ghost Anchor state
+            HarmonicBridgeService harmonic = new HarmonicBridgeService(
+                    new FakeChordPulseApi(), bus, Runnable::run, System::nanoTime,
+                    0L, false, false, 120L, true, 0.70, true);
+            try {
+                String ctx = conductor.buildStudioContext(harmonic);
+                assertTrue(ctx.contains("Spafford: Ghostbusters (Funk Ladder)"));
+                assertTrue(ctx.contains("label=\"Clav\""));
+                assertTrue(ctx.contains("label=\"Disco\""));
+                assertTrue(ctx.contains("Ghost Anchor: ON"));
+                assertTrue(ctx.contains("Pre-Swell on Queue: ON"));
+            } finally {
+                harmonic.close();
+            }
+        } finally {
+            glide.close();
+            driver.close();
+            bus.close();
+        }
+    }
+}

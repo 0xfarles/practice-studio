@@ -1,0 +1,174 @@
+package com.studio.app;
+
+import java.awt.Desktop;
+import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+
+import javax.swing.JFrame;
+import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.WindowConstants;
+
+import com.javabot.ai.LlmClientHandle;
+import com.javabot.ui.WindowBoundsStore;
+import com.javabot.ui.WindowPlacement;
+import com.javabot.workbench.settings.AppSettingsStore;
+import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSettings;
+import com.studio.harmonic.StudioHarmonicCoordinator;
+import com.studio.harmonic.realloops.RealLoopLibraryRepository;
+import com.studio.roulette.PromptRoulettePanel;
+
+/**
+ * Top-level Studio v2 FlatLaf desktop cockpit window.
+ *
+ * <p>Tabs:
+ * <ol>
+ *   <li><b>Performance</b> — Live Conductor (ChordPulse Ghost Anchor or Real Loops 48 kHz) + MRT3 console</li>
+ *   <li><b>Prompt Roulette</b> — isolated multi-band SQLite browser &amp; MusicCoCa dispatcher</li>
+ *   <li><b>Real Loops</b> — 48 kHz demixed studio jam-track browser &amp; audition desk</li>
+ *   <li><b>Jam Deck</b> — 11,790-progression triad vamp explorer bridged to ChordPulse &amp; MRT3</li>
+ * </ol>
+ */
+public final class StudioFrame extends JFrame implements AutoCloseable {
+
+    private final JTabbedPane tabs = new JTabbedPane();
+    private final PerformanceCockpitPanel performancePanel;
+    private final PromptRoulettePanel roulettePanel;
+    private final RealLoopsTabPanel realLoopsTab;
+    private final JamDeckBridgeTab jamDeckTab;
+    private final StudioHarmonicCoordinator coordinator;
+    private final StudioMenuBar menuBar;
+    private final Timer renderClock;
+    private final Runnable onShutdown;
+    private boolean closed;
+
+    public StudioFrame(
+            String title,
+            PerformanceCockpitPanel performancePanel,
+            PromptRoulettePanel roulettePanel,
+            RealLoopsTabPanel realLoopsTab,
+            JamDeckBridgeTab jamDeckTab,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            StudioEventBus bus,
+            Runnable onShutdown
+    ) {
+        super(title);
+        this.performancePanel = performancePanel;
+        this.roulettePanel = roulettePanel;
+        this.realLoopsTab = realLoopsTab;
+        this.jamDeckTab = jamDeckTab;
+        this.coordinator = coordinator;
+        this.onShutdown = onShutdown;
+
+        tabs.addTab("Performance", performancePanel);
+        tabs.addTab("Prompt Roulette", roulettePanel);
+        tabs.addTab("Real Loops", realLoopsTab);
+        tabs.addTab("Jam Deck", jamDeckTab);
+
+        // Stop in-tab Real Loops audition cleanly whenever user switches away from the Real Loops tab
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedComponent() != realLoopsTab) {
+                realLoopsTab.stopAudition();
+            }
+        });
+
+        this.menuBar = new StudioMenuBar(
+                tabs, performancePanel, coordinator, tempoConductor, realLoopsRepo, realLoopsTab::rescanAsync,
+                llmHandle, settingsStore, bus, this::dispose);
+        setJMenuBar(menuBar);
+        installDesktopPreferencesHandler();
+
+        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        setContentPane(tabs);
+
+        if (!GraphicsEnvironment.isHeadless()) {
+            Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+            int w = Math.min(1440, usable.width - 28);
+            int h = Math.min(880, usable.height - 28);
+            setMinimumSize(new Dimension(1020, Math.min(680, usable.height - 28)));
+            WindowPlacement.bind(
+                    this,
+                    WindowBoundsStore.at(StudioSettings.defaultDataDir()),
+                    "studio-main",
+                    w,
+                    h
+            );
+        }
+
+        // 60 Hz deterministic playhead & render clock (routes to active ChordPulse or Real Loops engine)
+        this.renderClock = new Timer(16, e -> coordinator.pollPlayheadTick());
+        this.renderClock.start();
+
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                close();
+            }
+        });
+    }
+
+    private void installDesktopPreferencesHandler() {
+        try {
+            if (!GraphicsEnvironment.isHeadless()
+                    && Desktop.isDesktopSupported()
+                    && Desktop.getDesktop().isSupported(Desktop.Action.APP_PREFERENCES)) {
+                Desktop.getDesktop().setPreferencesHandler(e ->
+                        SwingUtilities.invokeLater(menuBar::openAiSettings));
+            }
+        } catch (UnsupportedOperationException | SecurityException ignored) {
+        }
+    }
+
+    public JTabbedPane tabs() {
+        return tabs;
+    }
+
+    public StudioMenuBar studioMenuBar() {
+        return menuBar;
+    }
+
+    public PerformanceCockpitPanel performancePanel() {
+        return performancePanel;
+    }
+
+    public PromptRoulettePanel roulettePanel() {
+        return roulettePanel;
+    }
+
+    public RealLoopsTabPanel realLoopsTab() {
+        return realLoopsTab;
+    }
+
+    public JamDeckBridgeTab jamDeckTab() {
+        return jamDeckTab;
+    }
+
+    public void selectPerformanceTab() {
+        tabs.setSelectedIndex(0);
+    }
+
+    @Override
+    public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        renderClock.stop();
+        menuBar.close();
+        performancePanel.close();
+        roulettePanel.close();
+        realLoopsTab.close();
+        if (onShutdown != null) {
+            onShutdown.run();
+        }
+    }
+}

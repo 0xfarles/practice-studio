@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.studio</groupId>
+        <artifactId>practice-studio-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>studio-app</artifactId>
+    <name>Practice Studio v2 Cockpit Application</name>
+
+    <properties>
+        <studio.args></studio.args>
+        <studio.mainClass>com.studio.app.StudioApp</studio.mainClass>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.studio</groupId>
+            <artifactId>studio-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.studio</groupId>
+            <artifactId>studio-roulette</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.studio</groupId>
+            <artifactId>studio-harmonic</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mrt3</groupId>
+            <artifactId>mrt-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mrt3</groupId>
+            <artifactId>mrt-ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.jamdeck</groupId>
+            <artifactId>jam-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.jamdeck</groupId>
+            <artifactId>jam-ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.javabot</groupId>
+            <artifactId>javabot-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.javabot</groupId>
+            <artifactId>javabot-cp</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.javabot</groupId>
+            <artifactId>javabot-jamhunter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf-extras</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <executable>java</executable>
+                    <arguments>
+                        <argument>--enable-native-access=ALL-UNNAMED</argument>
+                        <argument>-classpath</argument>
+                        <classpath/>
+                        <argument>${studio.mainClass}</argument>
+                        <argument>${studio.args}</argument>
+                    </arguments>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
