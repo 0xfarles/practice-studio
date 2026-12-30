@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -46,6 +47,7 @@ public final class StudioProfileManager implements AutoCloseable {
     private final StudioHarmonicCoordinator coordinator;
     private final RealLoopsTempoConductor tempoConductor;
     private final RealLoopLibraryRepository realLoopsRepo;
+    private final Supplier<List<RealLoopTrack>> cachedTracksSupplier;
     private final MrtConsolePanel mrtConsole;
     private final PromptRoulettePanel roulettePanel;
     private final StudioEventBus bus;
@@ -60,6 +62,7 @@ public final class StudioProfileManager implements AutoCloseable {
     private volatile String activeProfileId = "";
     private volatile String activeProfileName = "Session";
     private volatile String activeTrackScopeKey = SESSION_SCOPE_KEY;
+    private volatile String lastPersistenceWarning = "";
     private volatile boolean pendingAutoSave;
     private volatile boolean restoring;
     private volatile boolean closed;
@@ -75,11 +78,28 @@ public final class StudioProfileManager implements AutoCloseable {
             StudioEventBus bus,
             boolean autoSaveEnabled
     ) {
+        this(store, voicingService, coordinator, tempoConductor, realLoopsRepo, null,
+                mrtConsole, roulettePanel, bus, autoSaveEnabled);
+    }
+
+    public StudioProfileManager(
+            StudioProfileStore store,
+            ChordVoicingService voicingService,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            Supplier<List<RealLoopTrack>> cachedTracksSupplier,
+            MrtConsolePanel mrtConsole,
+            PromptRoulettePanel roulettePanel,
+            StudioEventBus bus,
+            boolean autoSaveEnabled
+    ) {
         this.store = Objects.requireNonNull(store, "store");
         this.voicingService = Objects.requireNonNull(voicingService, "voicingService");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.tempoConductor = tempoConductor;
         this.realLoopsRepo = realLoopsRepo;
+        this.cachedTracksSupplier = cachedTracksSupplier;
         this.mrtConsole = mrtConsole;
         this.roulettePanel = roulettePanel;
         this.bus = bus;
@@ -172,6 +192,15 @@ public final class StudioProfileManager implements AutoCloseable {
         return activeProfileId;
     }
 
+    public int pinnedChordCount() {
+        return voicingService.captureSnapshot().pinnedChordCount();
+    }
+
+    /** Most recent pin or session persistence failure message, or {@code ""} when healthy. */
+    public String lastPersistenceWarning() {
+        return lastPersistenceWarning;
+    }
+
     String activeTrackScopeKey() {
         return activeTrackScopeKey;
     }
@@ -247,6 +276,7 @@ public final class StudioProfileManager implements AutoCloseable {
         if (autoSaveEnabled) {
             store.saveLastSession(saved);
         }
+        this.lastPersistenceWarning = "";
         fireProfileChanged();
         return saved;
     }
@@ -453,8 +483,10 @@ public final class StudioProfileManager implements AutoCloseable {
     private void saveLastProfileFileQuietly() {
         try {
             store.saveLastSession(captureCurrent(activeProfileName));
+            clearPersistenceWarningIfSet();
         } catch (IOException e) {
-            LOG.debug("Auto-save last-profile skipped: {}", e.getMessage());
+            LOG.warn("Could not persist last-profile.json: {}", e.getMessage(), e);
+            recordPersistenceWarning("Session save failed: " + e.getMessage());
         }
     }
 
@@ -464,16 +496,52 @@ public final class StudioProfileManager implements AutoCloseable {
         }
         try {
             store.saveTrackChordView(scopeKey, snap);
+            clearPersistenceWarningIfSet();
         } catch (IOException e) {
-            LOG.debug("Could not persist per-track chord pins for {}: {}", scopeKey, e.getMessage());
+            LOG.warn("Could not persist per-track chord pins for {}: {}", scopeKey, e.getMessage(), e);
+            recordPersistenceWarning("Pin save failed (" + scopeKey + "): " + e.getMessage());
+        }
+    }
+
+    private void recordPersistenceWarning(String message) {
+        String next = message == null ? "" : message.strip();
+        if (!Objects.equals(this.lastPersistenceWarning, next)) {
+            this.lastPersistenceWarning = next;
+            fireProfileChanged();
+        }
+    }
+
+    private void clearPersistenceWarningIfSet() {
+        if (!this.lastPersistenceWarning.isEmpty()) {
+            this.lastPersistenceWarning = "";
+            fireProfileChanged();
         }
     }
 
     private RealLoopTrack findRealLoopTrack(String trackId) {
-        if (realLoopsRepo == null || trackId == null || trackId.isBlank()) {
+        if (trackId == null || trackId.isBlank()) {
             return null;
         }
-        for (RealLoopTrack t : realLoopsRepo.scanTracks()) {
+        // A9 (Q3.2): Look up from the Real Loops tab's already-scanned track list first (zero EDT rescan)
+        if (cachedTracksSupplier != null) {
+            List<RealLoopTrack> tabTracks = cachedTracksSupplier.get();
+            if (tabTracks != null && !tabTracks.isEmpty()) {
+                for (RealLoopTrack t : tabTracks) {
+                    if (trackId.equals(t.id())) {
+                        return t;
+                    }
+                }
+                return null;
+            }
+        }
+        if (realLoopsRepo == null) {
+            return null;
+        }
+        // Fall back to repository's cached last scan before touching the filesystem
+        List<RealLoopTrack> candidates = realLoopsRepo.hasScannedOnce()
+                ? realLoopsRepo.lastScannedTracks()
+                : realLoopsRepo.scanTracks();
+        for (RealLoopTrack t : candidates) {
             if (trackId.equals(t.id())) {
                 return t;
             }

@@ -114,7 +114,7 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
     private final TrackTableModel tableModel = new TrackTableModel();
     private final JTable trackTable = new JTable(tableModel);
 
-    private List<RealLoopTrack> allTracks = List.of();
+    private volatile List<RealLoopTrack> allTracks = List.of();
     private RealLoopTrack selectedTrack;
     private int selectedPreviewSection;
     private boolean syncingFilters;
@@ -156,6 +156,11 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
 
     public int totalTrackCount() {
         return allTracks.size();
+    }
+
+    /** Returns the already-scanned immutable track list held by this tab (zero disk I/O). */
+    public List<RealLoopTrack> cachedTracks() {
+        return allTracks;
     }
 
     public RealLoopTrack selectedTrack() {

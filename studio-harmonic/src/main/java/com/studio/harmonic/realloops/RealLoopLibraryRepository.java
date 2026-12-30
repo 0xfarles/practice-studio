@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -34,6 +35,9 @@ public final class RealLoopLibraryRepository {
     private final List<Path> scanRoots = new ArrayList<>();
     private final Path favoritesFile;
     private final Set<String> favoriteIds = new LinkedHashSet<>();
+    private volatile List<RealLoopTrack> lastScannedTracks = List.of();
+    private volatile boolean scannedOnce;
+    private final AtomicInteger scanCount = new AtomicInteger();
 
     public RealLoopLibraryRepository(Path primaryDir, List<Path> extraScanDirs, Path favoritesFile) {
         this.favoritesFile = favoritesFile;
@@ -49,6 +53,20 @@ public final class RealLoopLibraryRepository {
                 addRoot(p);
             }
         }
+        this.lastScannedTracks = List.of();
+        this.scannedOnce = false;
+    }
+
+    public List<RealLoopTrack> lastScannedTracks() {
+        return lastScannedTracks;
+    }
+
+    public boolean hasScannedOnce() {
+        return scannedOnce;
+    }
+
+    public int scanCount() {
+        return scanCount.get();
     }
 
     public synchronized List<Path> scanRoots() {
@@ -57,6 +75,7 @@ public final class RealLoopLibraryRepository {
 
     /** Scans all configured roots for {@code track.json} manifests, deduplicating by track ID. */
     public synchronized List<RealLoopTrack> scanTracks() {
+        scanCount.incrementAndGet();
         Map<String, RealLoopTrack> byId = new LinkedHashMap<>();
         for (Path root : scanRoots) {
             if (root == null || !Files.isDirectory(root)) {
@@ -83,7 +102,10 @@ public final class RealLoopLibraryRepository {
         }
         List<RealLoopTrack> sorted = new ArrayList<>(byId.values());
         sorted.sort(Comparator.comparing(RealLoopTrack::title, String.CASE_INSENSITIVE_ORDER));
-        return List.copyOf(sorted);
+        List<RealLoopTrack> immutable = List.copyOf(sorted);
+        this.lastScannedTracks = immutable;
+        this.scannedOnce = true;
+        return immutable;
     }
 
     public synchronized boolean isFavorite(String trackId) {

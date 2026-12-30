@@ -343,14 +343,27 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         }
         profileBtn.setVisible(true);
         String name = profileManager.activeProfileName();
-        int pins = profileManager.captureCurrent(name).chordView().pinnedChordCount();
+        int pins = profileManager.pinnedChordCount();
         String pinTag = pins > 0 ? " · ★" + pins : "";
-        profileBtn.setText("Profile: " + name + pinTag + " ▾");
-        profileBtn.setBackground(ThemeSupport.BG_ELEVATED);
-        profileBtn.setForeground(ThemeSupport.TEXT_PRIMARY);
-        profileBtn.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1, true),
-                BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+        String warning = profileManager.lastPersistenceWarning();
+        if (warning != null && !warning.isBlank()) {
+            profileBtn.setText("⚠ Profile: " + name + pinTag + " (save error) ▾");
+            profileBtn.setToolTipText("Persistence warning: " + warning);
+            profileBtn.setBackground(ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 42));
+            profileBtn.setForeground(ThemeSupport.ACCENT_AMBER);
+            profileBtn.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(ThemeSupport.withAlpha(ThemeSupport.ACCENT_AMBER, 175), 1, true),
+                    BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+        } else {
+            profileBtn.setText("Profile: " + name + pinTag + " ▾");
+            profileBtn.setToolTipText(
+                    "Load or manage Studio Profiles (pinned chord voicings + Real Loops/ChordPulse + MRT3 + Roulette)");
+            profileBtn.setBackground(ThemeSupport.BG_ELEVATED);
+            profileBtn.setForeground(ThemeSupport.TEXT_PRIMARY);
+            profileBtn.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1, true),
+                    BorderFactory.createEmptyBorder(2, 8, 2, 8)));
+        }
     }
 
     public String aiStatusText() {

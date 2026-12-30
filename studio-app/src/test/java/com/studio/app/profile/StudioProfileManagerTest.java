@@ -314,6 +314,68 @@ class StudioProfileManagerTest {
         }
     }
 
+    /** A8 & A9: persistence failures surface in profile chip; profile load uses cached track list without rescan. */
+    @Test
+    void persistenceFailureShowsWarningInProfileChipAndProfileLoadSkipsLibraryRescan() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_a89");
+        createTrack(loopsDir.resolve("track_a"), "track_a", "Track A in Am", 115.0, "Am", "G");
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_a89.json"));
+        List<RealLoopTrack> scanned = repo.scanTracks();
+        assertEquals(1, scanned.size());
+
+        StudioApp.StudioRuntime rt = assembleIsolatedRuntime(repo);
+        rt.profileManager().close();
+        // Wait for RealLoopsTabPanel's initial async scan to complete
+        long deadline = System.currentTimeMillis() + 5000L;
+        while (rt.realLoopsTab().cachedTracks().isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20L);
+        }
+        assertEquals(1, rt.realLoopsTab().cachedTracks().size());
+
+        // Point store at a regular file so saving track pins / last-profile throws IOException (A8)
+        Path blockedRoot = tempDir.resolve("not_a_directory");
+        Files.writeString(blockedRoot, "blocking-file");
+        StudioProfileStore failingStore = new StudioProfileStore(blockedRoot);
+        StudioProfileManager mgr = new StudioProfileManager(
+                failingStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+
+        com.studio.app.StudioMenuBar[] menuHolder = new com.studio.app.StudioMenuBar[1];
+        SwingUtilities.invokeAndWait(() -> menuHolder[0] = new com.studio.app.StudioMenuBar(
+                null, rt.performancePanel(), rt.coordinator(), rt.tempoConductor(), mgr,
+                repo, null, rt.llmHandle(), null, rt.bus(), null));
+        try {
+            int scansBeforeLoad = repo.scanCount();
+            var profileA = new StudioProfileSnapshot(
+                    StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
+                    "profile-a", "Profile A", System.currentTimeMillis(),
+                    com.studio.events.ChordViewProfileSnapshot.defaults(),
+                    new StudioProfileSnapshot.HarmonicProfileState(
+                            "REAL_LOOPER", "track_a", "Track A in Am", 0,
+                            "guitar_plus_keys", 115.0, "locked", 0.0, -12.0, false,
+                            null, 0, 120, true, 0.72, false, false),
+                    null, null);
+
+            SwingUtilities.invokeAndWait(() -> mgr.loadProfile(profileA, false));
+            SwingUtilities.invokeAndWait(() -> { }); // flush profileListener invokeLater
+
+            // A9: zero library rescans triggered during loadProfile
+            assertEquals(scansBeforeLoad, repo.scanCount(),
+                    "loadProfile must look up track from cached list instead of rescanning library");
+            assertEquals("track_a", rt.coordinator().realLooper().loadedTrack().id());
+
+            // A8: persistence failure recorded on manager and surfaced in profile chip
+            assertFalse(mgr.lastPersistenceWarning().isBlank(),
+                    "Persistence failure must populate lastPersistenceWarning()");
+            assertTrue(menuHolder[0].profileButtonText().contains("save error"),
+                    "Profile chip must surface persistence warning, got: " + menuHolder[0].profileButtonText());
+        } finally {
+            SwingUtilities.invokeAndWait(() -> menuHolder[0].close());
+            closeRuntime(mgr, rt);
+        }
+    }
+
     private StudioApp.StudioRuntime assembleIsolatedRuntime(RealLoopLibraryRepository repo) throws Exception {
         StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
         SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(

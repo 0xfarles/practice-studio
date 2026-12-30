@@ -380,6 +380,10 @@ public final class StudioApp {
                 roulettePanel::sendRandomFromTableToA2a,
                 "Pick a random 10s pocket from Prompt Roulette's currently filtered table (respects Near BPM) and send live to Hello A2A (R)");
 
+        AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
+        RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
+                realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode);
+
         Path profileRoot = fakeAudioMode
                 ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
                 : StudioSettings.defaultDataDir();
@@ -389,6 +393,7 @@ public final class StudioApp {
                 coordinator,
                 tempoConductor,
                 realLoopsRepo,
+                realLoopsTab::cachedTracks,
                 mrtConsole,
                 roulettePanel,
                 bus,
@@ -397,10 +402,6 @@ public final class StudioApp {
         if (!fakeAudioMode) {
             profileManager.restoreLastSessionAtStartup(false);
         }
-
-        AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
-        RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
-                realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode);
 
         JamDeckPanel jamDeckPanel = new JamDeckPanel(corpus, favorites, new Random());
         JamDeckBridgeTab jamDeckTab = new JamDeckBridgeTab(
