@@ -235,6 +235,13 @@ class StudioAppSmokeTest {
                 realLoopsRepo, "SIM", true, true, null));
         StudioApp.StudioRuntime rt = holder[0];
         try {
+            // Ensure MrtConsolePanel / LadderPanel has received its connected state on EDT
+            var connectedLatch = new java.util.concurrent.CountDownLatch(1);
+            rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status, r -> connectedLatch.countDown());
+            assertTrue(connectedLatch.await(3, java.util.concurrent.TimeUnit.SECONDS),
+                    "Timed out waiting for FakeMrtApi initial status");
+            SwingUtilities.invokeAndWait(() -> { });
+
             rt.glideEngine().start();
             assertTrue(rt.glideEngine().snapshot().running(), "Precondition: GlideEngine LFO is running");
 

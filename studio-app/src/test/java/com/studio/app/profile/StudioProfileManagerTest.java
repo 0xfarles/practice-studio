@@ -668,6 +668,14 @@ class StudioProfileManagerTest {
             // Test 2: No stepping-stone walk started on restore!
             assertFalse(rt.glideEngine().snapshot().transitioning(),
                     "Restoring saved section > 0 must NOT start a stepping-stone walk");
+
+            // Also verify loadProfileAsync decodes off-EDT and installs via StudioSessionGate cleanly
+            var asyncResult = rt.profileManager()
+                    .loadProfileAsync(profileSec2, false, null)
+                    .get(5, java.util.concurrent.TimeUnit.SECONDS);
+            flushEdt();
+            assertTrue(asyncResult.contains("Section 2 Restore"), "Unexpected async result: " + asyncResult);
+            assertEquals(2, rt.coordinator().realLooper().activeSectionIndex());
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 rt.performancePanel().close();
