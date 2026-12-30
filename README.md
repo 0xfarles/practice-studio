@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/hero_practice_studio.png" alt="Personal Guitar Practice Studio v2 — fretboard and live multi-stem AI jam band waves" width="100%" />
+  <img src="docs/images/concept_architecture.png" alt="Practice Studio core architecture: Live Guitar and Demixed Backing Bed feeding Magenta RT3 with a docked Fine-Tune module, outputting a reacting Live AI Band" width="100%" />
 </p>
 
 <h1 align="center">Personal Guitar Practice Studio (v2)</h1>
@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/UI-FlatLaf%203.6%20Studio%20Dark-2dd4bf?style=flat-square" alt="FlatLaf 3.6 Studio Dark" />
   <img src="https://img.shields.io/badge/Audio-48%20kHz%20Stereo%20Dual--Bus-a78bfa?style=flat-square" alt="48 kHz Stereo Dual-Bus" />
   <img src="https://img.shields.io/badge/Inference-Apple%20Silicon%20MLX%20(~30%20ms)-2dd4bf?style=flat-square" alt="Apple Silicon MLX" />
-  <a href="https://github.com/0xfarles/mrt3-goose"><img src="https://img.shields.io/badge/Companion-0xfarles%2Fmrt3--goose-38bdf8?style=flat-square&logo=github" alt="Companion repo mrt3-goose" /></a>
+  <a href="https://github.com/0xfarles/mrt3-goose"><img src="https://img.shields.io/badge/Engine-MRT3%20Jam%20Engine-38bdf8?style=flat-square&logo=github" alt="Companion repo MRT3 Jam Engine" /></a>
 </p>
 
 ---
@@ -22,7 +22,11 @@
 
 **Static backing tracks never listen.** Pull back into a whispered single-note phrase, dig into a choppy funk rhythm, or push up the neck into an overdriven Type-II peak — a YouTube backing track just keeps chugging along at one fixed energy forever.
 
-**Personal Guitar Practice Studio (v2)** turns a solo home rig into a responsive bandstand. Instead of playing *over* a frozen MP3, you play *with* a live **Magenta RealTime 3 (Hello A2A)** rhythm section fine-tuned on real jam-band soundboards ([`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose)) running locally at **`~30 ms / 40 ms` per frame** on Apple Silicon — anchored by demixed studio harmony, live chord voicings & diatonic fretboard embellishments, real-time tempo elasticity, and one-click session snapshots.
+**Personal Guitar Practice Studio (v2)** turns a solo home rig into a responsive bandstand. Instead of playing *over* a frozen MP3, you play *with* a locally running **Magenta RealTime 3 (Hello A2A)** rhythm section fitted with custom **jam-band LoRA fine-tunes** from [**MRT3 Jam Engine**](https://github.com/0xfarles/mrt3-goose) (`~30 ms / 40 ms` per frame on Apple Silicon):
+
+- **Live Guitar + Demixed Backing Bed → Zero-Feedback Bus:** Your electric guitar (DI / Fractal FM9) and Real Loops' 48 kHz `guitar` + `keys` stems (`drums` and `bass` stripped cleanly) merge into **Hello A2A** at steady level, while your room monitor fader stays tucked low (`-12 dB`) or silent (**`Ghost Mute`** `Alt+G`) so you hear *only* your playing and the reacting AI band.
+- **Magenta RT3 + Docked Jam-Band Fine-Tune:** Custom 8-bit MLX LoRA adapters steer Magenta RealTime 3 toward tight, dynamic jam-band pocket and Type-II improvisation — shaped live by **Prompt Roulette** (`Near BPM` + 768-d MusicCoCa SLERP morphing) and the **MRT3 Live Console** (`Dual-LFO Glide`, `Groove Lock`, and `Pre-Swell`).
+- **Live AI Band Output:** Reacting **bass, drums, and keys** dynamically follow your phrasing, intensity, chord changes, and tempo elasticity — anchored by live progression-following chord voicings, diatonic fretboard embellishments, and one-click session snapshots.
 
 <p align="center">
   <img src="docs/images/cockpit_realloops_chords.png" alt="Personal Guitar Practice Studio v2 Performance Cockpit in Real Loops mode with live Chords Conveyor, Diatonic H/P Embellishments, Dual-Bus routing, and MRT3 Live Console" width="100%" />
@@ -30,20 +34,6 @@
 <p align="center">
   <em>Performance Cockpit in <strong>Real Loops</strong> mode: pulsing amber Beat-1 section queue with <code>Pre-Swell</code>, live Dual-Bus <code>A2A Send</code> + <code>Monitor (-12 dB)</code> + <code>Type-II Wander</code> BPM, progression-following <strong>Chords Conveyor</strong> with diatonic H/P embellishment diamonds, and the <strong>MRT3 Live Console</strong> with Dynamic Prompt Ladder &amp; LFO Type-II Glide.</em>
 </p>
-
----
-
-## The Core Invention — How the Live Rig Works
-
-Instead of jamming over a frozen MP3, **Practice Studio** combines your live guitar with a **demixed studio harmony bed** (`guitar` + `keys`, drums and bass stripped cleanly) and feeds both directly into a locally running **Magenta RealTime 3** engine fitted with custom **jam-band LoRA fine-tunes** ([`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose)) — reacting in real time (`~30 ms / 40 ms` per frame on Apple Silicon) with a full **bass, drums, and keys** rhythm section.
-
-<p align="center">
-  <img src="docs/images/concept_architecture.png" alt="Practice Studio core architecture: Live Guitar and Demixed Backing Bed feeding Magenta RT3 with a docked Fine-Tune module, outputting a reacting Live AI Band" width="100%" />
-</p>
-
-- **Live Guitar + Demixed Backing Bed → Zero-Feedback Bus:** Your electric guitar (DI / Fractal FM9) and Real Loops' 48 kHz `guitar` + `keys` stems merge into **Hello A2A** at steady level, while your room monitor fader stays tucked low (`-12 dB`) or silent (**`Ghost Mute`** `Alt+G`) so you hear *only* your playing and the reacting AI band.
-- **Magenta RT3 + Docked Jam-Band Fine-Tune:** Custom 8-bit MLX LoRA adapters steer Magenta RealTime 3 toward tight, dynamic jam-band pocket and Type-II improvisation — shaped live by **Prompt Roulette** (`Near BPM` + 768-d MusicCoCa SLERP morphing) and the **MRT3 Live Console** (`Dual-LFO Glide`, `Groove Lock`, and `Pre-Swell`).
-- **Live AI Band Output:** Reacting **bass, drums, and keys** dynamically follow your phrasing, intensity, chord changes, and tempo elasticity — all orchestrated inside one unified desktop studio.
 
 ---
 
