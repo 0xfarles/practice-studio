@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.jamdeck.core.fretboard.TriadShape;
 import com.jamdeck.core.fretboard.TriadSolver;
@@ -104,7 +105,8 @@ public final class ChordVoicingService implements AutoCloseable {
         return t;
     });
 
-    private volatile ChordViewProfileSnapshot snapshot = ChordViewProfileSnapshot.defaults();
+    private final AtomicReference<ChordViewProfileSnapshot> snapshot =
+            new AtomicReference<>(ChordViewProfileSnapshot.defaults());
     private volatile HarmonicKeyContext activeKeyContext = HarmonicKeyContext.NONE;
     private volatile boolean closed;
 
@@ -113,7 +115,7 @@ public final class ChordVoicingService implements AutoCloseable {
 
     public ChordVoicingService(ChordViewProfileSnapshot initial) {
         if (initial != null) {
-            this.snapshot = initial;
+            this.snapshot.set(initial);
         }
     }
 
@@ -128,11 +130,12 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     public ChordViewProfileSnapshot captureSnapshot() {
-        return snapshot;
+        return snapshot.get();
     }
 
     public void loadSnapshot(ChordViewProfileSnapshot next) {
-        this.snapshot = next == null ? ChordViewProfileSnapshot.defaults() : next;
+        ChordViewProfileSnapshot resolved = next == null ? ChordViewProfileSnapshot.defaults() : next;
+        snapshot.updateAndGet(cur -> resolved);
         fireChanged();
     }
 
@@ -150,23 +153,27 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     public boolean showEmbellishments() {
-        return snapshot.embellishmentsEnabled();
+        return snapshot.get().embellishmentsEnabled();
     }
 
     public void setShowEmbellishments(boolean show) {
-        ChordViewProfileSnapshot cur = this.snapshot;
-        if (cur.embellishmentsEnabled() != show) {
-            this.snapshot = cur.withGlobals(
-                    cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
-                    cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
-                    cur.conveyorCount(), show);
+        boolean[] changed = {false};
+        snapshot.updateAndGet(cur -> {
+            if (cur.embellishmentsEnabled() == show) {
+                changed[0] = false;
+                return cur;
+            }
+            changed[0] = true;
+            return cur.withShowEmbellishments(show);
+        });
+        if (changed[0]) {
             fireChanged();
         }
     }
 
     /** Returns cached playable hammer-on / pull-off / blues-grace embellishments for this voicing. */
     public List<EmbellishmentHint> embellishmentsFor(VoicingOption option, ChordIdentity id, int maxHints) {
-        if (option == null || id == null || maxHints <= 0 || !snapshot.embellishmentsEnabled()) {
+        if (option == null || id == null || maxHints <= 0 || !snapshot.get().embellishmentsEnabled()) {
             return List.of();
         }
         HarmonicKeyContext ctx = activeKeyContext;
@@ -184,8 +191,10 @@ public final class ChordVoicingService implements AutoCloseable {
             boolean optionsStripExpanded,
             int conveyorCount
     ) {
-        setGlobals(defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
-                autoVoiceLead, optionsStripExpanded, conveyorCount, snapshot.embellishmentsEnabled());
+        snapshot.updateAndGet(cur -> cur.withGlobals(
+                defaultViewMode, defaultStringSet, includeSusOptions,
+                dotLabels, autoVoiceLead, optionsStripExpanded, conveyorCount, cur.embellishmentsEnabled()));
+        fireChanged();
     }
 
     public void setGlobals(
@@ -198,19 +207,23 @@ public final class ChordVoicingService implements AutoCloseable {
             int conveyorCount,
             boolean showEmbellishments
     ) {
-        this.snapshot = snapshot.withGlobals(
+        snapshot.updateAndGet(cur -> cur.withGlobals(
                 defaultViewMode, defaultStringSet, includeSusOptions,
-                dotLabels, autoVoiceLead, optionsStripExpanded, conveyorCount, showEmbellishments);
+                dotLabels, autoVoiceLead, optionsStripExpanded, conveyorCount, showEmbellishments));
         fireChanged();
     }
 
     public void setOptionsStripExpanded(boolean expanded) {
-        ChordViewProfileSnapshot cur = this.snapshot;
-        if (cur.optionsStripExpanded() != expanded) {
-            this.snapshot = cur.withGlobals(
-                    cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
-                    cur.dotLabels(), cur.autoVoiceLead(), expanded, cur.conveyorCount(),
-                    cur.embellishmentsEnabled());
+        boolean[] changed = {false};
+        snapshot.updateAndGet(cur -> {
+            if (cur.optionsStripExpanded() == expanded) {
+                changed[0] = false;
+                return cur;
+            }
+            changed[0] = true;
+            return cur.withOptionsStripExpanded(expanded);
+        });
+        if (changed[0]) {
             fireChanged();
         }
     }
@@ -222,17 +235,19 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     public ChordVoicingConfig configFor(ChordIdentity id) {
-        return snapshot.configFor(id.canonicalKey());
+        return snapshot.get().configFor(id.canonicalKey());
     }
 
     public void pinOption(ChordIdentity id, VoicingOption option) {
         if (id == null || option == null) {
             return;
         }
-        ChordVoicingConfig cur = configFor(id);
-        ChordVoicingConfig next = cur.withPin(option.fretSignature(), option.badge(),
-                option.category() == VoicingOption.Category.CUSTOM);
-        this.snapshot = snapshot.withChordConfig(id.canonicalKey(), next);
+        String key = id.canonicalKey();
+        snapshot.updateAndGet(cur -> {
+            ChordVoicingConfig next = cur.configFor(key).withPin(option.fretSignature(), option.badge(),
+                    option.category() == VoicingOption.Category.CUSTOM);
+            return cur.withChordConfig(key, next);
+        });
         fireChanged();
     }
 
@@ -240,8 +255,8 @@ public final class ChordVoicingService implements AutoCloseable {
         if (id == null) {
             return;
         }
-        ChordVoicingConfig cur = configFor(id);
-        this.snapshot = snapshot.withChordConfig(id.canonicalKey(), cur.withoutPin());
+        String key = id.canonicalKey();
+        snapshot.updateAndGet(cur -> cur.withChordConfig(key, cur.configFor(key).withoutPin()));
         fireChanged();
     }
 
@@ -249,8 +264,8 @@ public final class ChordVoicingService implements AutoCloseable {
         if (id == null || fretSignature == null || fretSignature.isBlank()) {
             return;
         }
-        ChordVoicingConfig cur = configFor(id);
-        this.snapshot = snapshot.withChordConfig(id.canonicalKey(), cur.withHiddenToggled(fretSignature));
+        String key = id.canonicalKey();
+        snapshot.updateAndGet(cur -> cur.withChordConfig(key, cur.configFor(key).withHiddenToggled(fretSignature)));
         fireChanged();
     }
 
@@ -264,10 +279,12 @@ public final class ChordVoicingService implements AutoCloseable {
         if (id == null) {
             return;
         }
-        ChordVoicingConfig cur = configFor(id);
-        ChordVoicingConfig next = cur.withOverrides(
-                viewModeOverride, stringSetOverride, fretZoneOverride, includeSusOverride);
-        this.snapshot = snapshot.withChordConfig(id.canonicalKey(), next);
+        String key = id.canonicalKey();
+        snapshot.updateAndGet(cur -> {
+            ChordVoicingConfig next = cur.configFor(key).withOverrides(
+                    viewModeOverride, stringSetOverride, fretZoneOverride, includeSusOverride);
+            return cur.withChordConfig(key, next);
+        });
         fireChanged();
     }
 
@@ -275,41 +292,48 @@ public final class ChordVoicingService implements AutoCloseable {
         if (id == null) {
             return;
         }
-        this.snapshot = snapshot.withChordConfig(id.canonicalKey(), ChordVoicingConfig.empty());
+        String key = id.canonicalKey();
+        snapshot.updateAndGet(cur -> cur.withChordConfig(key, ChordVoicingConfig.empty()));
         fireChanged();
     }
 
     /** Clears all per-chord pins while keeping global view settings intact. */
     public void clearAllPins() {
-        ChordViewProfileSnapshot cur = this.snapshot;
-        if (cur.pinnedChordCount() == 0) {
-            return;
-        }
-        Map<String, ChordVoicingConfig> nextMap = new LinkedHashMap<>();
-        for (Map.Entry<String, ChordVoicingConfig> e : cur.perChord().entrySet()) {
-            ChordVoicingConfig unpinned = e.getValue().withoutPin();
-            if (!unpinned.isEmpty()) {
-                nextMap.put(e.getKey(), unpinned);
+        boolean[] changed = {false};
+        snapshot.updateAndGet(cur -> {
+            if (cur.pinnedChordCount() == 0) {
+                changed[0] = false;
+                return cur;
             }
+            Map<String, ChordVoicingConfig> nextMap = new LinkedHashMap<>();
+            for (Map.Entry<String, ChordVoicingConfig> e : cur.perChord().entrySet()) {
+                ChordVoicingConfig unpinned = e.getValue().withoutPin();
+                if (!unpinned.isEmpty()) {
+                    nextMap.put(e.getKey(), unpinned);
+                }
+            }
+            changed[0] = true;
+            return cur.withPerChord(nextMap);
+        });
+        if (changed[0]) {
+            fireChanged();
         }
-        this.snapshot = new ChordViewProfileSnapshot(
-                cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
-                cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
-                cur.conveyorCount(), nextMap);
-        fireChanged();
     }
 
     /** Resets all per-chord configs while preserving global toolbar preferences (used on fresh track switch). */
     public void clearPerChordConfigsPreservingGlobals() {
-        ChordViewProfileSnapshot cur = this.snapshot;
-        if (cur.perChord().isEmpty()) {
-            return;
+        boolean[] changed = {false};
+        snapshot.updateAndGet(cur -> {
+            if (cur.perChord().isEmpty()) {
+                changed[0] = false;
+                return cur;
+            }
+            changed[0] = true;
+            return cur.withPerChord(Map.of());
+        });
+        if (changed[0]) {
+            fireChanged();
         }
-        this.snapshot = new ChordViewProfileSnapshot(
-                cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
-                cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
-                cur.conveyorCount(), Map.of());
-        fireChanged();
     }
 
     /**
@@ -382,10 +406,10 @@ public final class ChordVoicingService implements AutoCloseable {
         VoicingOption option = buildOptionFromVoicing(
                 id, parsed, VoicingOption.Category.CUSTOM, "full",
                 "Custom", "Custom pinned grip (" + parsed + ")", false, false, 0);
-        ChordVoicingConfig cur = configFor(id);
-        this.snapshot = snapshot.withChordConfig(
-                id.canonicalKey(),
-                cur.withPin(parsed.toString(), option.badge(), trustedPhysicalOverride));
+        String key = id.canonicalKey();
+        snapshot.updateAndGet(cur -> cur.withChordConfig(
+                key,
+                cur.configFor(key).withPin(parsed.toString(), option.badge(), trustedPhysicalOverride)));
         fireChanged();
         return new CustomPinResult(true, "Pinned custom grip " + parsed, option);
     }
@@ -424,12 +448,13 @@ public final class ChordVoicingService implements AutoCloseable {
         if (formChords == null || formChords.isEmpty()) {
             return List.of();
         }
+        ChordViewProfileSnapshot snap = snapshot.get();
         int total = formChords.size();
         int safeStart = Math.floorMod(Math.max(0, activeIndex), total);
-        int desired = total == 1 ? 1 : Math.min(snapshot.conveyorCount(), Math.max(2, total));
+        int desired = total == 1 ? 1 : Math.min(snap.conveyorCount(), Math.max(2, total));
         // Even on a 2-chord vamp, showing NOW + NEXT + (+2) + (+3) gives clean rhythmic prep
         if (total >= 2) {
-            desired = snapshot.conveyorCount();
+            desired = snap.conveyorCount();
         }
 
         List<ConveyorCard> out = new ArrayList<>(desired);
@@ -438,8 +463,8 @@ public final class ChordVoicingService implements AutoCloseable {
             int idx = (safeStart + step) % total;
             ActiveChord chord = formChords.get(idx);
             ChordIdentity id = resolveIdentity(chord);
-            ChordVoicingConfig cfg = configFor(id);
-            VoicingOption chosen = resolveSingleConveyorVoicing(id, cfg, anchorCenterFret);
+            ChordVoicingConfig cfg = snap.configFor(id.canonicalKey());
+            VoicingOption chosen = resolveSingleConveyorVoicing(snap, id, cfg, anchorCenterFret);
             if (chosen != null) {
                 anchorCenterFret = chosen.centerFret();
             }
@@ -461,8 +486,8 @@ public final class ChordVoicingService implements AutoCloseable {
             Boolean explicitIncludeSus,
             boolean includeHidden
     ) {
-        ChordVoicingConfig cfg = configFor(id);
-        ChordViewProfileSnapshot snap = this.snapshot;
+        ChordViewProfileSnapshot snap = snapshot.get();
+        ChordVoicingConfig cfg = snap.configFor(id.canonicalKey());
 
         String mode = firstNonBlank(explicitMode, cfg.viewModeOverride(), snap.defaultViewMode());
         String strSet = firstNonBlank(explicitStringSet, cfg.stringSetOverride(), snap.defaultStringSet());
@@ -514,6 +539,7 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     private VoicingOption resolveSingleConveyorVoicing(
+            ChordViewProfileSnapshot snap,
             ChordIdentity id,
             ChordVoicingConfig cfg,
             Double anchorCenterFret
@@ -532,7 +558,7 @@ public final class ChordVoicingService implements AutoCloseable {
         }
 
         // In Smart Small on 7th chords, prioritize actual-7th voicings (Shells & Upper 3-5-7 triads)
-        String effMode = firstNonBlank(cfg.viewModeOverride(), snapshot.defaultViewMode(),
+        String effMode = firstNonBlank(cfg.viewModeOverride(), snap.defaultViewMode(),
                 ChordViewProfileSnapshot.MODE_SMART_SMALL);
         List<VoicingOption> preferred = pool;
         if (ChordViewProfileSnapshot.MODE_SMART_SMALL.equalsIgnoreCase(effMode) && id.hasSeventh()) {
@@ -552,7 +578,7 @@ public final class ChordVoicingService implements AutoCloseable {
             }
         }
 
-        if (snapshot.autoVoiceLead() && anchorCenterFret != null) {
+        if (snap.autoVoiceLead() && anchorCenterFret != null) {
             double anchor = anchorCenterFret;
             return preferred.stream()
                     .min(Comparator

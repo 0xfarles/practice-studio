@@ -129,10 +129,7 @@ public final class StudioProfileManager implements AutoCloseable {
                 ChordViewProfileSnapshot cur = voicingService.captureSnapshot();
                 ChordViewProfileSnapshot loadedTrackSnap = savedForTrack.get();
                 // Keep user's current global toolbar toggles while restoring this track's pinned chords
-                voicingService.loadSnapshot(new ChordViewProfileSnapshot(
-                        cur.defaultViewMode(), cur.defaultStringSet(), cur.includeSusOptions(),
-                        cur.dotLabels(), cur.autoVoiceLead(), cur.optionsStripExpanded(),
-                        cur.conveyorCount(), loadedTrackSnap.perChord(), cur.showEmbellishments()));
+                voicingService.loadSnapshot(cur.withPerChord(loadedTrackSnap.perChord()));
             } else {
                 voicingService.clearPerChordConfigsPreservingGlobals();
             }

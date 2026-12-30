@@ -113,6 +113,69 @@ public record ChordViewProfileSnapshot(
         return n;
     }
 
+    public ChordViewProfileSnapshot withDefaultViewMode(String nextViewMode) {
+        return new ChordViewProfileSnapshot(
+                nextViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withDefaultStringSet(String nextStringSet) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, nextStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withIncludeSusOptions(boolean nextIncludeSus) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, nextIncludeSus, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withDotLabels(String nextDotLabels) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, includeSusOptions, nextDotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withAutoVoiceLead(boolean nextAutoVoiceLead) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                nextAutoVoiceLead, optionsStripExpanded, conveyorCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withOptionsStripExpanded(boolean nextExpanded) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, nextExpanded, conveyorCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withConveyorCount(int nextCount) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, nextCount, perChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withPerChord(Map<String, ChordVoicingConfig> nextPerChord) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, nextPerChord, showEmbellishments
+        );
+    }
+
+    public ChordViewProfileSnapshot withShowEmbellishments(boolean nextShowEmbellishments) {
+        return new ChordViewProfileSnapshot(
+                defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
+                autoVoiceLead, optionsStripExpanded, conveyorCount, perChord, nextShowEmbellishments
+        );
+    }
+
     public ChordViewProfileSnapshot withChordConfig(String canonicalSymbol, ChordVoicingConfig cfg) {
         if (canonicalSymbol == null || canonicalSymbol.isBlank()) {
             return this;
@@ -124,10 +187,7 @@ public record ChordViewProfileSnapshot(
         } else {
             next.put(key, cfg);
         }
-        return new ChordViewProfileSnapshot(
-                defaultViewMode, defaultStringSet, includeSusOptions, dotLabels,
-                autoVoiceLead, optionsStripExpanded, conveyorCount, next, showEmbellishments
-        );
+        return withPerChord(next);
     }
 
     public ChordViewProfileSnapshot withGlobals(

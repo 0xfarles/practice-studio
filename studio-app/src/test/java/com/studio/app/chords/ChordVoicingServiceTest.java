@@ -108,4 +108,28 @@ class ChordVoicingServiceTest {
             assertEquals(0, svc.captureSnapshot().pinnedChordCount());
         }
     }
+
+    @Test
+    void clearAllPinsAndClearPerChordConfigsPreserveShowEmbellishmentsFalse() {
+        try (ChordVoicingService svc = new ChordVoicingService()) {
+            ActiveChord emaj7 = RealLoopChordParser.parseChord("Emaj7", 3, 0, 0, 4);
+            ChordIdentity emaj7Id = ChordVoicingService.resolveIdentity(emaj7);
+            VoicingOption option = svc.optionsForChord(emaj7Id, false).get(0);
+
+            svc.setShowEmbellishments(false);
+            assertFalse(svc.showEmbellishments());
+
+            svc.pinOption(emaj7Id, option);
+            svc.clearAllPins();
+            assertEquals(0, svc.captureSnapshot().pinnedChordCount());
+            assertFalse(svc.showEmbellishments(),
+                    "clearAllPins() must preserve showEmbellishments == false");
+
+            svc.pinOption(emaj7Id, option);
+            svc.clearPerChordConfigsPreservingGlobals();
+            assertTrue(svc.captureSnapshot().perChord().isEmpty());
+            assertFalse(svc.showEmbellishments(),
+                    "clearPerChordConfigsPreservingGlobals() must preserve showEmbellishments == false");
+        }
+    }
 }
