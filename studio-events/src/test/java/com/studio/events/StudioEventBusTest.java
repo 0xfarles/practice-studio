@@ -146,6 +146,16 @@ class StudioEventBusTest {
                 assertEquals(StudioSettings.DEFAULT_REAL_LOOPS_MONITOR_GAIN_DB, migrated.realLoopsMonitorGainDb(), 1e-6);
                 assertEquals(false, migrated.realLoopsMonitorMuted());
                 assertEquals(StudioSettings.DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT, migrated.realLoopsWanderCorridorPct(), 1e-6);
+                assertEquals(false, migrated.rouletteNearBpmEnabled());
+                assertEquals(StudioSettings.DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE, migrated.rouletteNearBpmTolerance());
+
+                // Verify Near BPM persistence & clamping round-trip
+                StudioSettings savedNear = migrated.withRouletteNearBpm(true, 99);
+                assertEquals(StudioSettings.MAX_ROULETTE_NEAR_BPM_TOLERANCE, savedNear.rouletteNearBpmTolerance());
+                savedNear.withRouletteNearBpm(true, 8).save(tmp);
+                StudioSettings reloaded = StudioSettings.loadOrDefault(tmp);
+                assertTrue(reloaded.rouletteNearBpmEnabled());
+                assertEquals(8, reloaded.rouletteNearBpmTolerance());
             } finally {
                 java.nio.file.Files.deleteIfExists(tmp);
             }

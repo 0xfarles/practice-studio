@@ -187,7 +187,9 @@ public final class StudioConductorSettingsDialog {
                     saveMon,
                     monGain,
                     coordinator != null && coordinator.realLooper().isMonitorMuted(),
-                    wanderPct
+                    wanderPct,
+                    current.rouletteNearBpmEnabled(),
+                    current.rouletteNearBpmTolerance()
             );
             try {
                 updated.save(targetFile);

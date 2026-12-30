@@ -405,6 +405,11 @@ public final class PromptIndexRepository {
         if (f.keysOnly()) {
             clauses.add("w.keys_active = 1");
         }
+        if (f.hasNearBpmFilter()) {
+            clauses.add("w.bpm > 0 AND ABS(w.bpm - ?) <= ?");
+            params.add(f.nearBpmReference());
+            params.add(f.nearBpmTolerance());
+        }
         if (f.query() != null && !f.query().isBlank()) {
             String like = "%" + f.query().strip() + "%";
             clauses.add("(t.song LIKE ? OR t.venue LIKE ? OR t.show_date LIKE ?)");

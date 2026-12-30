@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -30,16 +31,20 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
+import javax.swing.JSpinner;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.table.AbstractTableModel;
 
 import com.mrt3.control.ui.ThemeSupport;
+import com.studio.events.DeliveryMode;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSettings;
 
 /**
  * Isolated Prompt Roulette tab querying {@code prompt_index.sqlite} directly
@@ -48,9 +53,13 @@ import com.studio.events.StudioEventBus;
  */
 public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
 
+    private static final double REFERENCE_BPM_DEADBAND = 2.0;
+
     private final PromptIndexRepository repo;
     private final MusicCoCaBridge musicCoCa;
     private final StudioEventBus bus;
+    private final BiConsumer<Boolean, Integer> onNearBpmSettingsChanged;
+    private final List<AutoCloseable> busSubscriptions;
     private final AudioSnippetPlayer player = new AudioSnippetPlayer();
     private final Random rng = new Random();
     private final ExecutorService ioWorker = Executors.newSingleThreadExecutor(r -> {
@@ -65,7 +74,13 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
     private final JComboBox<String> vibeBox = new JComboBox<>(new String[]{"all", "groove", "build", "quiet", "peak"});
     private final JComboBox<String> yearBox = new JComboBox<>(new String[]{"All Years"});
     private final JCheckBox keysOnlyCheck = new JCheckBox("Keys Active");
-    private final JTextField searchField = new JTextField(14);
+    private final JCheckBox nearBpmCheck = new JCheckBox("Near BPM");
+    private final JSpinner nearBpmTolSpinner = new JSpinner(new SpinnerNumberModel(
+            StudioSettings.DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
+            StudioSettings.MIN_ROULETTE_NEAR_BPM_TOLERANCE,
+            StudioSettings.MAX_ROULETTE_NEAR_BPM_TOLERANCE,
+            1));
+    private final JTextField searchField = new JTextField(10);
     private final JLabel summaryLabel = new JLabel("Loading SQLite index...");
 
     private final JLabel songTitleLabel = new JLabel("Click Roll to draw a 10s band pocket");
@@ -93,6 +108,9 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
 
     private PromptWindow currentWindow;
     private Long lastDismissedWindowId;
+    private double referenceBpm;
+    private boolean realLoopsWanderActive;
+    private boolean tableLoadedOnce;
     private boolean busy;
     private boolean syncingFilters;
     private boolean suppressingTableSelection;
@@ -112,13 +130,47 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
             StudioEventBus bus,
             List<Path> candidateDbPaths
     ) {
+        this(repo, musicCoCa, bus, candidateDbPaths,
+                StudioSettings.DEFAULT_ROULETTE_NEAR_BPM_ENABLED,
+                StudioSettings.DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
+                0.0,
+                null);
+    }
+
+    public PromptRoulettePanel(
+            PromptIndexRepository repo,
+            MusicCoCaBridge musicCoCa,
+            StudioEventBus bus,
+            List<Path> candidateDbPaths,
+            boolean initialNearBpmEnabled,
+            int initialNearBpmTolerance,
+            double initialReferenceBpm,
+            BiConsumer<Boolean, Integer> onNearBpmSettingsChanged
+    ) {
         super(new BorderLayout(0, 10));
         this.repo = repo;
         this.musicCoCa = musicCoCa;
         this.bus = bus;
+        this.onNearBpmSettingsChanged = onNearBpmSettingsChanged;
 
         setBackground(ThemeSupport.BG_APP);
         setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+
+        syncingFilters = true;
+        try {
+            nearBpmCheck.setSelected(initialNearBpmEnabled);
+            int clampedTol = Math.clamp(
+                    initialNearBpmTolerance,
+                    StudioSettings.MIN_ROULETTE_NEAR_BPM_TOLERANCE,
+                    StudioSettings.MAX_ROULETTE_NEAR_BPM_TOLERANCE);
+            nearBpmTolSpinner.setValue(clampedTol);
+            if (Double.isFinite(initialReferenceBpm) && initialReferenceBpm > 0.0) {
+                this.referenceBpm = initialReferenceBpm;
+            }
+            refreshNearBpmLabel();
+        } finally {
+            syncingFilters = false;
+        }
 
         populateDbChoices(candidateDbPaths);
 
@@ -127,6 +179,15 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         add(buildStatusBar(), BorderLayout.SOUTH);
 
         wireInteractions();
+
+        this.busSubscriptions = bus == null ? List.of() : List.of(
+                bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.EDT_ORDERED,
+                        this::onHarmonicEngineChanged),
+                bus.subscribe(StudioEvent.LoopTempoStateEvent.class, DeliveryMode.EDT_COALESCED,
+                        this::onLoopTempoStateChanged),
+                bus.subscribe(StudioEvent.TransportStateEvent.class, DeliveryMode.EDT_COALESCED,
+                        this::onTransportStateChanged)
+        );
 
         auditionUiTimer = new Timer(60, e -> {
             if (player.isPlaying()) {
@@ -197,6 +258,15 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         keysOnlyCheck.setOpaque(false);
         keysOnlyCheck.setForeground(ThemeSupport.TEXT_PRIMARY);
         filters.add(keysOnlyCheck);
+
+        nearBpmCheck.setOpaque(false);
+        nearBpmCheck.setForeground(ThemeSupport.TEXT_PRIMARY);
+        nearBpmTolSpinner.setPreferredSize(new Dimension(52, 24));
+        nearBpmTolSpinner.setToolTipText("BPM tolerance (±2..40 BPM) when Near BPM is checked");
+        filters.add(nearBpmCheck);
+        filters.add(mutedLabel("±"));
+        filters.add(nearBpmTolSpinner);
+
         filters.add(mutedLabel("Search:"));
         searchField.putClientProperty("JTextField.placeholderText", "Song / venue / date...");
         filters.add(searchField);
@@ -368,6 +438,22 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
                 reloadSummaryAndBrowse(false);
             }
         });
+        nearBpmCheck.addActionListener(e -> {
+            if (!syncingFilters && !closed) {
+                refreshNearBpmLabel();
+                notifyNearBpmSettingsChanged();
+                reloadSummaryAndBrowse(false);
+            }
+        });
+        nearBpmTolSpinner.addChangeListener(e -> {
+            if (!syncingFilters && !closed) {
+                refreshNearBpmLabel();
+                notifyNearBpmSettingsChanged();
+                if (nearBpmCheck.isSelected()) {
+                    reloadSummaryAndBrowse(false);
+                }
+            }
+        });
         searchField.addActionListener(e -> {
             if (!syncingFilters && !closed) {
                 reloadSummaryAndBrowse(false);
@@ -405,7 +491,134 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         if (yearSel != null && yearSel.matches("\\d{4}")) {
             year = Integer.valueOf(yearSel);
         }
-        return new RollFilter(source, year, vibe, keysOnlyCheck.isSelected(), searchField.getText(), 0.0);
+        Double nearRef = (nearBpmCheck.isSelected() && referenceBpm > 0.0) ? referenceBpm : null;
+        double nearTol = nearRef != null ? nearBpmTolerance() : 0.0;
+        return new RollFilter(source, year, vibe, keysOnlyCheck.isSelected(), searchField.getText(), 0.0,
+                nearRef, nearTol);
+    }
+
+    /** Updates the live reference BPM (with 2 BPM deadband unless {@code bypassDeadband} is true). */
+    public void setReferenceBpm(double bpm) {
+        setReferenceBpm(bpm, false);
+    }
+
+    public void setReferenceBpm(double bpm, boolean bypassDeadband) {
+        if (!Double.isFinite(bpm) || bpm <= 0.0) {
+            return;
+        }
+        Runnable task = () -> updateReferenceBpmOnEdt(bpm, bypassDeadband);
+        if (SwingUtilities.isEventDispatchThread()) {
+            task.run();
+        } else {
+            SwingUtilities.invokeLater(task);
+        }
+    }
+
+    public boolean isNearBpmEnabled() {
+        return nearBpmCheck.isSelected();
+    }
+
+    public int nearBpmTolerance() {
+        return Math.clamp(
+                ((Number) nearBpmTolSpinner.getValue()).intValue(),
+                StudioSettings.MIN_ROULETTE_NEAR_BPM_TOLERANCE,
+                StudioSettings.MAX_ROULETTE_NEAR_BPM_TOLERANCE);
+    }
+
+    public void setNearBpmFilter(boolean enabled, int tolerance) {
+        int clampedTol = Math.clamp(
+                tolerance,
+                StudioSettings.MIN_ROULETTE_NEAR_BPM_TOLERANCE,
+                StudioSettings.MAX_ROULETTE_NEAR_BPM_TOLERANCE);
+        syncingFilters = true;
+        try {
+            nearBpmCheck.setSelected(enabled);
+            nearBpmTolSpinner.setValue(clampedTol);
+            refreshNearBpmLabel();
+        } finally {
+            syncingFilters = false;
+        }
+        notifyNearBpmSettingsChanged();
+        reloadSummaryAndBrowse(false);
+    }
+
+    private void onHarmonicEngineChanged(StudioEvent.HarmonicEngineChangedEvent ev) {
+        if (closed || ev == null) {
+            return;
+        }
+        if (!ev.isRealLoopsActive()) {
+            realLoopsWanderActive = false;
+        }
+        if (ev.bpm() > 0.0) {
+            updateReferenceBpmOnEdt(ev.bpm(), true);
+        }
+    }
+
+    private void onLoopTempoStateChanged(StudioEvent.LoopTempoStateEvent ev) {
+        if (closed || ev == null) {
+            return;
+        }
+        // Keep reference anchored to stable native BPM during Type-II Wander so the table doesn't flicker
+        boolean wander = "type_ii_wander".equalsIgnoreCase(ev.bpmMode());
+        realLoopsWanderActive = wander;
+        double candidate = wander
+                ? ev.nativeBpm()
+                : (ev.targetBpm() > 0.0 ? ev.targetBpm() : ev.activeBpm());
+        if (candidate > 0.0) {
+            updateReferenceBpmOnEdt(candidate, false);
+        }
+    }
+
+    private void onTransportStateChanged(StudioEvent.TransportStateEvent ev) {
+        if (closed || ev == null || realLoopsWanderActive) {
+            return;
+        }
+        if (ev.bpm() != null && ev.bpm() > 0) {
+            updateReferenceBpmOnEdt(ev.bpm(), false);
+        }
+    }
+
+    private void updateReferenceBpmOnEdt(double incomingBpm, boolean force) {
+        if (closed || !Double.isFinite(incomingBpm) || incomingBpm <= 0.0) {
+            return;
+        }
+        if (referenceBpm > 0.0 && !force && Math.abs(incomingBpm - referenceBpm) < REFERENCE_BPM_DEADBAND) {
+            return;
+        }
+        boolean changed = Math.abs(incomingBpm - referenceBpm) >= 0.05;
+        referenceBpm = incomingBpm;
+        refreshNearBpmLabel();
+        if (changed && nearBpmCheck.isSelected()) {
+            reloadSummaryAndBrowse(false);
+        }
+    }
+
+    private void refreshNearBpmLabel() {
+        int tol = nearBpmTolerance();
+        if (referenceBpm > 0.0) {
+            nearBpmCheck.setText(String.format("Near %.0f", referenceBpm));
+            nearBpmCheck.setToolTipText(String.format(
+                    "Filter pockets to Near %.0f ±%d BPM (window.bpm > 0 and |bpm - ref| <= %d)",
+                    referenceBpm, tol, tol));
+        } else {
+            nearBpmCheck.setText("Near BPM");
+            nearBpmCheck.setToolTipText(String.format(
+                    "Filter pockets near active song BPM (±%d BPM once tempo is known)", tol));
+        }
+    }
+
+    private void notifyNearBpmSettingsChanged() {
+        if (onNearBpmSettingsChanged != null) {
+            onNearBpmSettingsChanged.accept(nearBpmCheck.isSelected(), nearBpmTolerance());
+        }
+    }
+
+    private String noMatchesMessage() {
+        if (nearBpmCheck.isSelected() && referenceBpm > 0.0) {
+            return String.format("No pockets match Near %.0f ±%d BPM — widen tolerance or uncheck Near BPM.",
+                    referenceBpm, nearBpmTolerance());
+        }
+        return "No matching pockets for active filters.";
     }
 
     private void reloadSummaryAndBrowse(boolean autoRollInitial) {
@@ -430,11 +643,17 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
                     }
                     updateSummaryUi(sum);
                     tableModel.setWindows(top);
+                    tableLoadedOnce = true;
                     if (initial != null) {
                         displayWindow(initial, siblings);
                     } else if (sum.activeWindows() == 0) {
                         setStatus("No active windows in " + repo.dbPath().getFileName()
                                 + " (select another DB or run prompt_roulette.py index).");
+                    } else if (top.isEmpty()) {
+                        setStatus(noMatchesMessage());
+                    } else if (nearBpmCheck.isSelected() && referenceBpm > 0.0) {
+                        setStatus(String.format("Showing %d pockets matching Near %.0f ±%d BPM.",
+                                top.size(), referenceBpm, nearBpmTolerance()));
                     }
                 });
             } catch (Exception ex) {
@@ -605,7 +824,12 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
             return true;
         }
 
-        // Table empty or still loading -> roll directly against active filters and push live
+        if (tableLoadedOnce) {
+            setStatus(noMatchesMessage());
+            return false;
+        }
+
+        // Initial table load still in flight -> roll directly against active filters (including Near BPM)
         RollFilter filter = currentFilter();
         double gainDb = keysBoostSlider.getValue();
         boolean pinRoles = pinRolesCheck.isSelected();
@@ -615,7 +839,7 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
             try {
                 PromptWindow rolled = repo.roll(filter, rng);
                 if (rolled == null) {
-                    SwingUtilities.invokeLater(() -> setBusy(false, "No matching windows for active filters."));
+                    SwingUtilities.invokeLater(() -> setBusy(false, noMatchesMessage()));
                     return;
                 }
                 List<PromptWindow> siblings = repo.trackWindows(rolled.trackId());
@@ -772,6 +996,21 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         return tableModel.getRowCount();
     }
 
+    /** Package-private test inspection helper returning immutable copy of visible table rows. */
+    List<PromptWindow> visibleTableWindows() {
+        return List.copyOf(tableModel.windows);
+    }
+
+    /** Package-private test inspection helper returning current Near BPM checkbox label. */
+    String nearBpmLabelText() {
+        return nearBpmCheck.getText();
+    }
+
+    /** Package-private test inspection helper returning current status bar message. */
+    String statusText() {
+        return statusLabel.getText();
+    }
+
     private void setStatus(String msg) {
         statusLabel.setText(msg == null ? "" : msg);
     }
@@ -795,6 +1034,12 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
     public void close() {
         closed = true;
         auditionUiTimer.stop();
+        for (AutoCloseable sub : busSubscriptions) {
+            try {
+                sub.close();
+            } catch (Exception ignored) {
+            }
+        }
         player.close();
         ioWorker.shutdownNow();
     }

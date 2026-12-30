@@ -356,8 +356,19 @@ public final class StudioApp {
                 effectiveHandle, settingsStore, jamEventStore, bus);
 
         PromptIndexRepository repo = new PromptIndexRepository(dbPath);
-        PromptRoulettePanel roulettePanel =
-                new PromptRoulettePanel(repo, musicCoCa, bus, candidateDbs);
+        PromptRoulettePanel roulettePanel = new PromptRoulettePanel(
+                repo,
+                musicCoCa,
+                bus,
+                candidateDbs,
+                settings.rouletteNearBpmEnabled(),
+                settings.rouletteNearBpmTolerance(),
+                coordinator.currentBpm(),
+                fakeAudioMode ? null : StudioApp::persistRouletteNearBpmSettings
+        );
+        mrtConsole.setRandomPromptAction(
+                roulettePanel::sendRandomFromTableToA2a,
+                "Pick a random 10s pocket from Prompt Roulette's currently filtered table (respects Near BPM) and send live to Hello A2A (R)");
 
         AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
         RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
@@ -424,8 +435,19 @@ public final class StudioApp {
                 saveMon,
                 coordinator.realLooper().monitorGainDb(),
                 coordinator.realLooper().isMonitorMuted(),
-                cur.realLoopsWanderCorridorPct()
+                cur.realLoopsWanderCorridorPct(),
+                cur.rouletteNearBpmEnabled(),
+                cur.rouletteNearBpmTolerance()
         );
+        try {
+            updated.save(file);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static void persistRouletteNearBpmSettings(boolean enabled, int tolerance) {
+        Path file = StudioSettings.defaultSettingsFile();
+        StudioSettings updated = StudioSettings.loadOrDefault(file).withRouletteNearBpm(enabled, tolerance);
         try {
             updated.save(file);
         } catch (IOException ignored) {

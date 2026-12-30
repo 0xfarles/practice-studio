@@ -1,6 +1,7 @@
 package com.studio.roulette;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,7 +10,10 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import javax.swing.SwingUtilities;
@@ -18,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.studio.events.DeliveryMode;
+import com.studio.events.HarmonicSource;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
 
@@ -115,7 +120,100 @@ class PromptRoulettePanelTest {
         }
     }
 
-    private record TrackRow(String id, int year, String date, String venue, String song) {
+    @Test
+    void nearBpmFilterConstrainsTableAndRandomSendRespectsDeadbandAndZeroMatches() throws Exception {
+        Path db = createDb(tempDir.resolve("prompt_index_bpm.sqlite"), List.of(
+                new TrackRow("t_zero", 2025, "2025-01-01", "Club", "Unknown Tempo", 0.0),
+                new TrackRow("t_slow", 2025, "2025-02-01", "Denver", "Slow Ballad", 82.0),
+                new TrackRow("t_mid1", 2025, "2025-03-01", "Denver", "Armageddon", 112.0),
+                new TrackRow("t_mid2", 2026, "2026-01-10", "Phoenix", "Leave the Light On", 121.0),
+                new TrackRow("t_fast", 2026, "2026-02-07", "Phoenix", "Fast Burner", 148.0)
+        ));
+
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        List<StudioEvent.PromptSelectedEvent> sentEvents = new CopyOnWriteArrayList<>();
+        bus.subscribe(StudioEvent.PromptSelectedEvent.class, DeliveryMode.EDT_ORDERED, sentEvents::add);
+
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        musicCoCa.setIndexDbPath(db);
+        PromptIndexRepository repo = new PromptIndexRepository(db);
+
+        AtomicReference<Boolean> persistedEnabled = new AtomicReference<>();
+        AtomicInteger persistedTol = new AtomicInteger();
+
+        PromptRoulettePanel[] holder = new PromptRoulettePanel[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = new PromptRoulettePanel(
+                repo, musicCoCa, bus, List.of(db),
+                false, 10, 0.0,
+                (en, tol) -> {
+                    persistedEnabled.set(en);
+                    persistedTol.set(tol);
+                }));
+        PromptRoulettePanel panel = holder[0];
+        try {
+            // 1. Near BPM OFF -> all 5 rows visible
+            waitUntil(() -> readOnEdt(panel::tableRowCount) == 5);
+            assertEquals("Near BPM", readOnEdt(panel::nearBpmLabelText));
+
+            // 2. Feed reference BPM 115 from active harmonic engine -> label becomes "Near 115"
+            bus.publish(new StudioEvent.HarmonicEngineChangedEvent(
+                    HarmonicSource.REAL_STEM_LOOPER, "Deep Gliding Groove in B", 115.0,
+                    true, true, false, "guitar_plus_keys", 0.0, "BlackHole 2ch", 1L));
+            waitUntil(() -> "Near 115".equals(readOnEdt(panel::nearBpmLabelText)));
+
+            // 3. Enable Near BPM ±10 (105..125) -> filters strictly to t_mid1 (112) & t_mid2 (121)
+            SwingUtilities.invokeAndWait(() -> panel.setNearBpmFilter(true, 10));
+            assertEquals(Boolean.TRUE, persistedEnabled.get());
+            assertEquals(10, persistedTol.get());
+            waitUntil(() -> readOnEdt(panel::tableRowCount) == 2);
+
+            List<PromptWindow> visible = readOnEdt(panel::visibleTableWindows);
+            Set<String> visibleIds = visible.stream().map(PromptWindow::trackId).collect(java.util.stream.Collectors.toSet());
+            assertEquals(Set.of("t_mid1", "t_mid2"), visibleIds,
+                    "Near 115 ±10 must exclude bpm=0, bpm=82, and bpm=148");
+
+            // 4. sendRandomFromTableToA2a() strictly picks from the 2 visible filtered rows
+            for (int i = 0; i < 4; i++) {
+                int expectedCount = i + 1;
+                waitUntil(() -> readOnEdt(panel::sendRandomFromTableToA2a));
+                waitUntil(() -> sentEvents.size() == expectedCount);
+                StudioEvent.PromptSelectedEvent ev = sentEvents.get(i);
+                assertTrue(Set.of("t_mid1", "t_mid2").contains(ev.trackId()),
+                        "Random send picked out-of-range track: " + ev.trackId() + " (" + ev.bpm() + " BPM)");
+                assertTrue(ev.bpm() > 0.0 && Math.abs(ev.bpm() - 115.0) <= 10.0);
+            }
+
+            // 5. Type-II Wander micro-drift stays anchored to native 115 BPM (no table flicker!)
+            bus.publish(new StudioEvent.LoopTempoStateEvent(
+                    115.0, 119.0, 119.0, "type_ii_wander", false, "R3", "Wander", 2L));
+            Thread.sleep(60L);
+            assertEquals("Near 115", readOnEdt(panel::nearBpmLabelText));
+
+            // 6. Small ChordPulse / Locked deadband drift (< 2 BPM) does not churn reference BPM
+            bus.publish(new StudioEvent.LoopTempoStateEvent(
+                    115.0, 116.5, 116.5, "locked", false, "R3", "", 3L));
+            Thread.sleep(60L);
+            assertEquals("Near 115", readOnEdt(panel::nearBpmLabelText));
+
+            // 7. Tighten tolerance to ±2 (113..117 -> 0 matches): random send returns false & shows friendly status
+            int beforeCount = sentEvents.size();
+            SwingUtilities.invokeAndWait(() -> panel.setNearBpmFilter(true, 2));
+            waitUntil(() -> readOnEdt(panel::tableRowCount) == 0);
+            assertFalse(readOnEdt(panel::sendRandomFromTableToA2a),
+                    "Random send must not dispatch anything when 0 rows match");
+            assertEquals(beforeCount, sentEvents.size());
+            assertTrue(readOnEdt(panel::statusText).contains("No pockets match Near 115 ±2 BPM"),
+                    "Expected friendly 0-match status, got: " + readOnEdt(panel::statusText));
+        } finally {
+            SwingUtilities.invokeAndWait(panel::close);
+            bus.close();
+        }
+    }
+
+    private record TrackRow(String id, int year, String date, String venue, String song, double bpm) {
+        TrackRow(String id, int year, String date, String venue, String song) {
+            this(id, year, date, venue, song, 110.0);
+        }
     }
 
     private static Path createDb(Path db, List<TrackRow> rows) throws Exception {
@@ -169,11 +267,12 @@ class PromptRoulettePanelTest {
                         "INSERT INTO tracks VALUES ('%s','demixed_accomp','/tmp/%s',1,180.0,48000,%d,'%s','%s','%s')",
                         r.id(), r.id(), r.year(), r.date(), r.venue(), r.song()));
                 st.execute(String.format(
+                        java.util.Locale.ROOT,
                         "INSERT INTO windows (track_id,start_sec,duration_sec,vibe,quality_score,pulse_score,bpm,"
                                 + "rms_dbfs,rms_std_db,rms_slope_db,bass_pct,mid_pct,high_pct,spectral_flatness,"
                                 + "keys_active,keys_rel_db) VALUES "
-                                + "('%s',30.0,10.0,'groove',0.91,0.85,110.0,-14.0,1.2,0.1,0.35,0.40,0.25,0.12,1,-3.0)",
-                        r.id()));
+                                + "('%s',30.0,10.0,'groove',0.91,0.85,%.1f,-14.0,1.2,0.1,0.35,0.40,0.25,0.12,1,-3.0)",
+                        r.id(), r.bpm()));
             }
         }
         return db;

@@ -43,7 +43,9 @@ public record StudioSettings(
         String realLoopsMonitorDevice,
         double realLoopsMonitorGainDb,
         boolean realLoopsMonitorMuted,
-        double realLoopsWanderCorridorPct
+        double realLoopsWanderCorridorPct,
+        boolean rouletteNearBpmEnabled,
+        int rouletteNearBpmTolerance
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT);
@@ -54,6 +56,10 @@ public record StudioSettings(
     public static final double DEFAULT_REAL_LOOPS_GAIN_DB = 0.0;
     public static final double DEFAULT_REAL_LOOPS_MONITOR_GAIN_DB = -12.0;
     public static final double DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT = 5.0;
+    public static final boolean DEFAULT_ROULETTE_NEAR_BPM_ENABLED = false;
+    public static final int DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE = 10;
+    public static final int MIN_ROULETTE_NEAR_BPM_TOLERANCE = 2;
+    public static final int MAX_ROULETTE_NEAR_BPM_TOLERANCE = 40;
 
     public StudioSettings {
         sectionSwitchLeadMillis = Math.clamp(sectionSwitchLeadMillis, 0L, 1500L);
@@ -79,6 +85,60 @@ public record StudioSettings(
                         ? realLoopsWanderCorridorPct
                         : DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT,
                 1.0, 12.0);
+        rouletteNearBpmTolerance = Math.clamp(
+                rouletteNearBpmTolerance > 0 ? rouletteNearBpmTolerance : DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
+                MIN_ROULETTE_NEAR_BPM_TOLERANCE,
+                MAX_ROULETTE_NEAR_BPM_TOLERANCE);
+    }
+
+    /** Convenience compatibility constructor preserving Phase-2 Real Loops 23-arg callers. */
+    public StudioSettings(
+            String chordPulseUrl,
+            int mrtBridgePort,
+            int musicCoCaSidecarPort,
+            String mrt3RepoDir,
+            String promptIndexDbPath,
+            String a2aPresetsDir,
+            String helloA2aAppPath,
+            String jamDeckCorpusPath,
+            long playheadOffsetMillis,
+            boolean playheadLoopsWholePage,
+            boolean minimizeChordPulseOnConnect,
+            long sectionSwitchLeadMillis,
+            boolean ghostAnchorDefaultOn,
+            double ghostAnchorChordsLevel,
+            boolean preSwellLadderOnQueue,
+            String realLoopsDir,
+            String realLoopsAudioDevice,
+            String realLoopsDefaultStemMix,
+            double realLoopsGainDb,
+            String realLoopsMonitorDevice,
+            double realLoopsMonitorGainDb,
+            boolean realLoopsMonitorMuted,
+            double realLoopsWanderCorridorPct
+    ) {
+        this(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
+                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
+                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
+                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
+                DEFAULT_ROULETTE_NEAR_BPM_ENABLED, DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE
+        );
+    }
+
+    /** Returns a copy with updated Prompt Roulette Near BPM preferences. */
+    public StudioSettings withRouletteNearBpm(boolean enabled, int tolerance) {
+        return new StudioSettings(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
+                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
+                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
+                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
+                enabled, tolerance
+        );
     }
 
     /** Convenience compatibility constructor preserving Phase-1 Real Loops 19-arg callers. */
@@ -167,7 +227,9 @@ public record StudioSettings(
                 "",
                 DEFAULT_REAL_LOOPS_MONITOR_GAIN_DB,
                 false,
-                DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT
+                DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT,
+                DEFAULT_ROULETTE_NEAR_BPM_ENABLED,
+                DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE
         );
     }
 
@@ -215,7 +277,9 @@ public record StudioSettings(
                     n.has("realLoopsMonitorDevice") ? n.path("realLoopsMonitorDevice").asText("") : def.realLoopsMonitorDevice,
                     doubleOr(n, "realLoopsMonitorGainDb", def.realLoopsMonitorGainDb),
                     boolOr(n, "realLoopsMonitorMuted", def.realLoopsMonitorMuted),
-                    doubleOr(n, "realLoopsWanderCorridorPct", def.realLoopsWanderCorridorPct)
+                    doubleOr(n, "realLoopsWanderCorridorPct", def.realLoopsWanderCorridorPct),
+                    boolOr(n, "rouletteNearBpmEnabled", def.rouletteNearBpmEnabled),
+                    intOr(n, "rouletteNearBpmTolerance", def.rouletteNearBpmTolerance)
             );
         } catch (IOException e) {
             return defaults();
