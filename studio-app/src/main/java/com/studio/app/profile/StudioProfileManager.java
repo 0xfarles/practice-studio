@@ -4,7 +4,12 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javax.swing.SwingUtilities;
@@ -22,9 +27,12 @@ import com.studio.events.ChordViewProfileSnapshot;
 import com.studio.events.DeliveryMode;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSessionGate;
 import com.studio.harmonic.JamArrangementCodec;
 import com.studio.harmonic.JamArrangementSpec;
 import com.studio.harmonic.StudioHarmonicCoordinator;
+import com.studio.harmonic.realloops.RealLoopAudioDecoder;
+import com.studio.harmonic.realloops.RealLoopAudioDecoder.LoadedSectionAudio;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
 import com.studio.harmonic.realloops.RealLoopsBpmMode;
@@ -51,6 +59,7 @@ public final class StudioProfileManager implements AutoCloseable {
     private final MrtConsolePanel mrtConsole;
     private final PromptRoulettePanel roulettePanel;
     private final StudioEventBus bus;
+    private final StudioSessionGate sessionGate;
     private final boolean autoSaveEnabled;
 
     private final List<Runnable> profileListeners = new CopyOnWriteArrayList<>();
@@ -58,13 +67,19 @@ public final class StudioProfileManager implements AutoCloseable {
     private final Runnable mrtChangeListener;
     private final AutoCloseable engineChangeSub;
     private final Timer autoSaveTimer;
+    private final ExecutorService decodeWorker = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "studio-profile-decode");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicLong asyncLoadSeq = new AtomicLong();
 
     private volatile String activeProfileId = "";
     private volatile String activeProfileName = "Session";
     private volatile String activeTrackScopeKey = SESSION_SCOPE_KEY;
     private volatile String lastPersistenceWarning = "";
     private volatile boolean pendingAutoSave;
-    private volatile boolean restoring;
+    private boolean syncingScopeVoicings; // EDT-only guard for per-track pin swap inside onHarmonicEngineChanged
     private volatile boolean closed;
 
     public StudioProfileManager(
@@ -94,6 +109,25 @@ public final class StudioProfileManager implements AutoCloseable {
             StudioEventBus bus,
             boolean autoSaveEnabled
     ) {
+        this(store, voicingService, coordinator, tempoConductor, realLoopsRepo, cachedTracksSupplier,
+                mrtConsole, roulettePanel, bus,
+                new StudioSessionGate(SwingUtilities::invokeLater, SwingUtilities::isEventDispatchThread),
+                autoSaveEnabled);
+    }
+
+    public StudioProfileManager(
+            StudioProfileStore store,
+            ChordVoicingService voicingService,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            Supplier<List<RealLoopTrack>> cachedTracksSupplier,
+            MrtConsolePanel mrtConsole,
+            PromptRoulettePanel roulettePanel,
+            StudioEventBus bus,
+            StudioSessionGate sessionGate,
+            boolean autoSaveEnabled
+    ) {
         this.store = Objects.requireNonNull(store, "store");
         this.voicingService = Objects.requireNonNull(voicingService, "voicingService");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
@@ -103,6 +137,7 @@ public final class StudioProfileManager implements AutoCloseable {
         this.mrtConsole = mrtConsole;
         this.roulettePanel = roulettePanel;
         this.bus = bus;
+        this.sessionGate = Objects.requireNonNull(sessionGate, "sessionGate");
         this.autoSaveEnabled = autoSaveEnabled;
 
         this.activeTrackScopeKey = deriveCurrentScopeKey();
@@ -116,8 +151,9 @@ public final class StudioProfileManager implements AutoCloseable {
         if (this.mrtConsole != null) {
             this.mrtConsole.addSettingsChangeListener(mrtChangeListener);
         }
+        // R1 & R2: EDT_ORDERED keeps scope swaps and JSON file I/O strictly on the UI thread (never audio pump / worker)
         this.engineChangeSub = this.bus != null
-                ? this.bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.SYNC,
+                ? this.bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.EDT_ORDERED,
                         this::onHarmonicEngineChanged)
                 : null;
     }
@@ -126,10 +162,10 @@ public final class StudioProfileManager implements AutoCloseable {
      * Scopes auto-saved chord pins per Real Loop track ID (and {@link #SESSION_SCOPE_KEY}
      * for non-Real-Loops ChordPulse / Jam Deck sessions) so pinning {@code Am} at fret 12
      * on Track A never bleeds into Track B or ChordPulse, while returning restores its pins.
-     * Skipped while a named Profile is actively loading ({@code restoring == true}).
+     * Skipped while a named Profile restore window is open ({@code sessionGate.restoring()}).
      */
     private void onHarmonicEngineChanged(StudioEvent.HarmonicEngineChangedEvent ev) {
-        if (closed || restoring || ev == null) {
+        if (closed || sessionGate.restoring() || ev == null) {
             return;
         }
         String nextKey;
@@ -153,7 +189,7 @@ public final class StudioProfileManager implements AutoCloseable {
         this.activeTrackScopeKey = nextKey;
 
         // Restore saved per-scope chord pins for the incoming scope, or clear stale pins cleanly
-        restoring = true;
+        syncingScopeVoicings = true;
         try {
             Optional<ChordViewProfileSnapshot> savedForTrack = store.loadTrackChordView(nextKey);
             if (savedForTrack.isPresent()) {
@@ -165,7 +201,7 @@ public final class StudioProfileManager implements AutoCloseable {
                 voicingService.clearPerChordConfigsPreservingGlobals();
             }
         } finally {
-            restoring = false;
+            syncingScopeVoicings = false;
         }
         fireProfileChanged();
     }
@@ -282,13 +318,87 @@ public final class StudioProfileManager implements AutoCloseable {
     }
 
     /**
-     * Loads a saved {@link StudioProfileSnapshot} in deterministic order:
+     * Loads a saved {@link StudioProfileSnapshot} asynchronously: resolves the Real Loops
+     * track from the cached list, decodes its 48 kHz WAV/FLAC stems on a background worker,
+     * and installs the full profile on the UI thread through {@link StudioSessionGate}.
+     */
+    public CompletableFuture<String> loadProfileAsync(
+            StudioProfileSnapshot snap,
+            boolean switchMrtModel,
+            Consumer<String> onComplete
+    ) {
+        CompletableFuture<String> future = new CompletableFuture<>();
+        if (snap == null) {
+            String msg = "No profile selected.";
+            future.complete(msg);
+            if (onComplete != null) {
+                sessionGate.execute(() -> onComplete.accept(msg));
+            }
+            return future;
+        }
+        long seq = asyncLoadSeq.incrementAndGet();
+        sessionGate.execute(() -> {
+            if (closed || seq != asyncLoadSeq.get()) {
+                future.complete("Profile load superseded.");
+                return;
+            }
+            flushPendingAutoSaveBeforeLoad();
+            HarmonicProfileState h = snap.harmonic();
+            boolean needsRealLoopDecode = h != null
+                    && "REAL_LOOPER".equalsIgnoreCase(h.activeEngine())
+                    && !h.realLoopTrackId().isBlank();
+            RealLoopTrack matched = needsRealLoopDecode ? findRealLoopTrack(h.realLoopTrackId()) : null;
+            if (!needsRealLoopDecode || matched == null) {
+                String result = installRestoredProfileOnEdt(snap, switchMrtModel, matched, null, null);
+                future.complete(result);
+                if (onComplete != null) {
+                    onComplete.accept(result);
+                }
+                return;
+            }
+            if (decodeWorker.isShutdown()) {
+                String msg = "Profile manager closed.";
+                future.complete(msg);
+                return;
+            }
+            decodeWorker.execute(() -> {
+                List<LoadedSectionAudio> decoded = null;
+                IOException decodeError = null;
+                try {
+                    decoded = RealLoopAudioDecoder.decodeTrack(matched);
+                } catch (IOException ex) {
+                    decodeError = ex;
+                }
+                List<LoadedSectionAudio> finalDecoded = decoded;
+                IOException finalError = decodeError;
+                sessionGate.execute(() -> {
+                    if (closed || seq != asyncLoadSeq.get()) {
+                        future.complete("Profile load superseded.");
+                        return;
+                    }
+                    String result = installRestoredProfileOnEdt(
+                            snap, switchMrtModel, matched, finalDecoded, finalError);
+                    future.complete(result);
+                    if (onComplete != null) {
+                        onComplete.accept(result);
+                    }
+                });
+            });
+        });
+        return future;
+    }
+
+    /**
+     * Loads a saved {@link StudioProfileSnapshot} on the UI thread in deterministic order:
      * <ol>
      *   <li>Chord View pins &amp; per-chord overrides FIRST (so every chord loads already pinned!)</li>
      *   <li>Harmonic Engine (Real Loops track or ChordPulse arrangement — paused cleanly)</li>
      *   <li>MRT3 Live Console (optional model switch; never touches {@code I/O Offset})</li>
      *   <li>Prompt Roulette DB &amp; filters</li>
      * </ol>
+     *
+     * <p>Interactive UI callers should prefer {@link #loadProfileAsync} so 48 kHz WAV decoding
+     * runs off-EDT.
      */
     public String loadProfile(StudioProfileSnapshot snap, boolean switchMrtModel) {
         if (snap == null) {
@@ -297,10 +407,33 @@ public final class StudioProfileManager implements AutoCloseable {
         // R8: Flush any pending debounced pin edit on the outgoing scope before loading the profile
         flushPendingAutoSaveBeforeLoad();
 
-        restoring = true;
+        HarmonicProfileState h = snap.harmonic();
+        RealLoopTrack matched = null;
+        List<LoadedSectionAudio> decoded = null;
+        IOException decodeError = null;
+        if (h != null && "REAL_LOOPER".equalsIgnoreCase(h.activeEngine()) && !h.realLoopTrackId().isBlank()) {
+            matched = findRealLoopTrack(h.realLoopTrackId());
+            if (matched != null) {
+                try {
+                    decoded = RealLoopAudioDecoder.decodeTrack(matched);
+                } catch (IOException ex) {
+                    decodeError = ex;
+                }
+            }
+        }
+        return installRestoredProfileOnEdt(snap, switchMrtModel, matched, decoded, decodeError);
+    }
+
+    private String installRestoredProfileOnEdt(
+            StudioProfileSnapshot snap,
+            boolean switchMrtModel,
+            RealLoopTrack matchedRealLoop,
+            List<LoadedSectionAudio> preDecodedSections,
+            IOException decodeError
+    ) {
         StringBuilder notes = new StringBuilder();
         String loadedScopeKey = null;
-        try {
+        try (StudioSessionGate.RestoreToken ignored = sessionGate.beginRestore()) {
             // 1. Chord View & Pinned Triad/Shell/Sus Voicings FIRST!
             voicingService.loadSnapshot(snap.chordView());
 
@@ -315,27 +448,34 @@ public final class StudioProfileManager implements AutoCloseable {
                 coordinator.chordPulse().setGhostAnchorChordsLevel(h.ghostAnchorChordsLevel());
 
                 if ("REAL_LOOPER".equalsIgnoreCase(h.activeEngine()) && !h.realLoopTrackId().isBlank()) {
-                    RealLoopTrack matched = findRealLoopTrack(h.realLoopTrackId());
-                    if (matched != null) {
-                        try {
-                            coordinator.loadRealLoopTrack(matched, false);
-                            loadedScopeKey = "realloop:" + matched.id();
-                            coordinator.setRealLoopsStemMix(StemMixMode.fromKey(h.realLoopStemMix()));
-                            coordinator.setRealLoopsGainDb(h.realLoopGainDb());
-                            coordinator.setRealLoopsMonitorGainDb(h.realLoopMonitorGainDb());
-                            coordinator.setRealLoopsMonitorMuted(h.realLoopMonitorMuted());
-                            if (tempoConductor != null) {
-                                tempoConductor.setMode(RealLoopsBpmMode.fromKey(h.realLoopBpmMode()));
+                    if (matchedRealLoop != null) {
+                        if (decodeError != null) {
+                            LOG.warn("Could not load Real Loop '{}' from profile: {}",
+                                    h.realLoopTrackId(), decodeError.getMessage());
+                            notes.append("Real Loop audio unavailable (").append(decodeError.getMessage()).append("). ");
+                        } else {
+                            try {
+                                coordinator.loadPreDecodedRealLoopTrack(matchedRealLoop, preDecodedSections, false);
+                                loadedScopeKey = "realloop:" + matchedRealLoop.id();
+                                coordinator.setRealLoopsStemMix(StemMixMode.fromKey(h.realLoopStemMix()));
+                                coordinator.setRealLoopsGainDb(h.realLoopGainDb());
+                                coordinator.setRealLoopsMonitorGainDb(h.realLoopMonitorGainDb());
+                                coordinator.setRealLoopsMonitorMuted(h.realLoopMonitorMuted());
+                                if (tempoConductor != null) {
+                                    tempoConductor.setMode(RealLoopsBpmMode.fromKey(h.realLoopBpmMode()));
+                                }
+                                if (h.realLoopTargetBpm() > 0.0) {
+                                    coordinator.setRealLoopsTargetBpm(h.realLoopTargetBpm());
+                                }
+                                if (h.activeSectionIndex() > 0
+                                        && h.activeSectionIndex() < matchedRealLoop.sections().size()) {
+                                    coordinator.switchSectionNow(h.activeSectionIndex());
+                                }
+                            } catch (IOException ex) {
+                                LOG.warn("Could not load Real Loop '{}' from profile: {}",
+                                        h.realLoopTrackId(), ex.getMessage());
+                                notes.append("Real Loop audio unavailable (").append(ex.getMessage()).append("). ");
                             }
-                            if (h.realLoopTargetBpm() > 0.0) {
-                                coordinator.setRealLoopsTargetBpm(h.realLoopTargetBpm());
-                            }
-                            if (h.activeSectionIndex() > 0 && h.activeSectionIndex() < matched.sections().size()) {
-                                coordinator.switchSectionNow(h.activeSectionIndex());
-                            }
-                        } catch (IOException ex) {
-                            LOG.warn("Could not load Real Loop '{}' from profile: {}", h.realLoopTrackId(), ex.getMessage());
-                            notes.append("Real Loop audio unavailable (").append(ex.getMessage()).append("). ");
                         }
                     } else {
                         notes.append("Real Loop track '").append(h.realLoopTrackId()).append("' not found. ");
@@ -388,8 +528,6 @@ public final class StudioProfileManager implements AutoCloseable {
             return notes.isEmpty()
                     ? "Loaded profile '" + snap.name() + "' (" + snap.chordView().pinnedChordCount() + " pinned chords)."
                     : notes.toString().strip();
-        } finally {
-            restoring = false;
         }
     }
 
@@ -404,13 +542,10 @@ public final class StudioProfileManager implements AutoCloseable {
             loadProfile(snap, false);
         } else {
             // Even when starting fresh on harmonic engine, restore chord pins & view prefs cleanly
-            restoring = true;
-            try {
+            try (StudioSessionGate.RestoreToken ignored = sessionGate.beginRestore()) {
                 voicingService.loadSnapshot(snap.chordView());
                 this.activeProfileId = snap.profileId();
                 this.activeProfileName = snap.name();
-            } finally {
-                restoring = false;
             }
             fireProfileChanged();
         }
@@ -438,12 +573,12 @@ public final class StudioProfileManager implements AutoCloseable {
     }
 
     private void scheduleAutoSave() {
-        if (!autoSaveEnabled || restoring || closed) {
+        if (!autoSaveEnabled || sessionGate.restoring() || syncingScopeVoicings || closed) {
             return;
         }
         pendingAutoSave = true;
-        SwingUtilities.invokeLater(() -> {
-            if (!closed && !restoring && pendingAutoSave) {
+        sessionGate.execute(() -> {
+            if (!closed && !sessionGate.restoring() && !syncingScopeVoicings && pendingAutoSave) {
                 autoSaveTimer.restart();
             }
         });
@@ -465,7 +600,7 @@ public final class StudioProfileManager implements AutoCloseable {
     }
 
     private void saveLastSessionQuietly() {
-        if (restoring || closed) {
+        if (sessionGate.restoring() || syncingScopeVoicings || closed) {
             return;
         }
         pendingAutoSave = false;
@@ -566,6 +701,7 @@ public final class StudioProfileManager implements AutoCloseable {
         saveLastSessionNow();
         closed = true;
         autoSaveTimer.stop();
+        decodeWorker.shutdownNow();
         voicingService.removeChangeListener(voicingChangeListener);
         if (mrtConsole != null) {
             mrtConsole.removeSettingsChangeListener(mrtChangeListener);

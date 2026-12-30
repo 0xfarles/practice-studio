@@ -15,6 +15,8 @@ import com.studio.events.HarmonicSource;
 import com.studio.events.JamSectionSummary;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
+import com.studio.harmonic.realloops.RealLoopAudioDecoder;
+import com.studio.harmonic.realloops.RealLoopAudioDecoder.LoadedSectionAudio;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
 import com.studio.harmonic.realloops.StemMixMode;
 import com.studio.harmonic.realloops.WavSectionLooperEngine;
@@ -98,6 +100,21 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
      */
     public void loadRealLoopTrack(RealLoopTrack track, boolean autoPlay) throws IOException {
         Objects.requireNonNull(track, "track");
+        List<LoadedSectionAudio> decoded = RealLoopAudioDecoder.decodeTrack(track);
+        loadPreDecodedRealLoopTrack(track, decoded, autoPlay);
+    }
+
+    /**
+     * Installs already-decoded 48 kHz section buffers into the WAV looper (call on the UI thread
+     * after decoding off-EDT via {@link RealLoopAudioDecoder#decodeTrack(RealLoopTrack)}).
+     */
+    public void loadPreDecodedRealLoopTrack(
+            RealLoopTrack track,
+            List<LoadedSectionAudio> decodedSections,
+            boolean autoPlay
+    ) throws IOException {
+        Objects.requireNonNull(track, "track");
+        Objects.requireNonNull(decodedSections, "decodedSections");
         synchronized (switchLock) {
             if (activeEngine != ActiveEngine.REAL_LOOPER) {
                 chordPulse.setEventsSuppressed(true);
@@ -106,7 +123,7 @@ public final class StudioHarmonicCoordinator implements ConductorTriggerTarget, 
             }
             realLooper.setEventsSuppressed(false);
         }
-        realLooper.loadTrack(track, autoPlay);
+        realLooper.loadPreDecodedTrack(track, decodedSections, autoPlay);
     }
 
     /** Switches control cleanly back to ChordPulse, stopping any active Real Loops audio. */

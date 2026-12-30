@@ -72,7 +72,8 @@ class StudioProfileManagerTest {
         StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_root"));
         StudioProfileManager mgr = new StudioProfileManager(
                 isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
-                realLoopsRepo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+                realLoopsRepo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.roulettePanel(),
+                rt.bus(), rt.sessionGate(), true);
 
         AtomicInteger roulettePromptPushes = new AtomicInteger();
         rt.bus().subscribe(StudioEvent.PromptSelectedEvent.class, DeliveryMode.SYNC,
@@ -81,6 +82,7 @@ class StudioProfileManagerTest {
         try {
             // 1. Load Track A and pin a high-fret (~fret 12) Am triad
             rt.coordinator().loadRealLoopTrack(trackA, false);
+            flushEdt();
             ActiveChord am = rt.coordinator().activeChords().get(0);
             var amId = ChordVoicingService.resolveIdentity(am);
             VoicingOption highAm = rt.voicingService().optionsForChord(amId, false).stream()
@@ -102,6 +104,7 @@ class StudioProfileManagerTest {
 
             // 3. Switch to Track B -> Track A's fret-12 Am pin MUST NOT bleed into Track B!
             rt.coordinator().loadRealLoopTrack(trackB, false);
+            flushEdt();
             assertFalse(rt.voicingService().configFor(amId).hasPin(),
                     "Loading Track B should clear Track A's per-track Am pin rather than leaking it");
 
@@ -115,17 +118,18 @@ class StudioProfileManagerTest {
 
             // 4. Switch back to Track A -> per-track auto-saved highAm pin returns automatically!
             rt.coordinator().loadRealLoopTrack(trackA, false);
+            flushEdt();
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets(),
                     "Returning to Track A must restore Track A's auto-saved Am pin");
 
-            // 5. Clear pins & change Roulette filter, then Load Named Profile A -> restores everything with ZERO A2A prompt push!
+            // 5. Clear pins & change Roulette filter, then Load Named Profile A on EDT
             rt.voicingService().clearAllPins();
             SwingUtilities.invokeAndWait(() -> rt.roulettePanel().setNearBpmFilter(false, 6));
             int pushesBeforeLoad = roulettePromptPushes.get();
 
             StudioProfileSnapshot reloadedFromDisk = isolatedStore.loadById(savedA.profileId()).orElseThrow();
-            mgr.loadProfile(reloadedFromDisk, false);
-            SwingUtilities.invokeAndWait(() -> { });
+            SwingUtilities.invokeAndWait(() -> mgr.loadProfile(reloadedFromDisk, false));
+            flushEdt();
 
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets());
             assertTrue(rt.roulettePanel().isNearBpmEnabled());
@@ -171,10 +175,12 @@ class StudioProfileManagerTest {
 
             // Load Real Loops Track A -> Track A starts clean (no leaked pin)
             rt.coordinator().loadRealLoopTrack(trackA, false);
+            flushEdt();
             assertFalse(rt.voicingService().configFor(amId).hasPin());
 
             // Switch back to ChordPulse -> the pre-Real-Loops pin MUST come back!
             rt.coordinator().activateChordPulse();
+            flushEdt();
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets(),
                     "Pins made before any Real Loops load must survive and return when leaving Real Loops");
         } finally {
@@ -199,6 +205,7 @@ class StudioProfileManagerTest {
                 repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
         try {
             rt.coordinator().loadRealLoopTrack(trackA, false);
+            flushEdt();
             ActiveChord am = rt.coordinator().activeChords().get(0);
             var amId = ChordVoicingService.resolveIdentity(am);
             List<VoicingOption> opts = rt.voicingService().optionsForChord(amId, false);
@@ -213,6 +220,7 @@ class StudioProfileManagerTest {
 
             // Switch Real Loops -> ChordPulse and pin a different voicing
             rt.coordinator().activateChordPulse();
+            flushEdt();
             rt.voicingService().pinOption(amId, cpPin);
             mgr.saveLastSessionNow();
 
@@ -259,6 +267,7 @@ class StudioProfileManagerTest {
 
             // Load Track A, make a pin edit (R8: < 1.2s ago, timer still pending)
             rt.coordinator().loadRealLoopTrack(trackA, false);
+            flushEdt();
             rt.voicingService().pinOption(amId, highAm);
 
             // Build a named profile pointing to Track B (so we can verify R8 flush + R10 last-profile write)
@@ -274,10 +283,11 @@ class StudioProfileManagerTest {
                             null, 0, 120, true, 0.72, false, false),
                     null, null);
 
-            // Load Profile B right away before the 1.2s autosave timer fires:
+            // Load Profile B on EDT right away before the 1.2s autosave timer fires:
             // R8: Track A's pending pin edit MUST have been flushed before loading Profile B!
             // R10: last-profile.json MUST be updated immediately by loadProfile!
-            mgr.loadProfile(profileB, false);
+            SwingUtilities.invokeAndWait(() -> mgr.loadProfile(profileB, false));
+            flushEdt();
             assertEquals(highAm.fretSignature(),
                     isolatedStore.loadTrackChordView("realloop:track_a").orElseThrow()
                             .configFor(amId.canonicalKey()).pinnedFrets(),
@@ -298,8 +308,10 @@ class StudioProfileManagerTest {
                             "guitar_plus_keys", 115.0, "locked", 0.0, -12.0, false,
                             null, 0, 120, true, 0.72, false, false),
                     null, null);
-            String msg = mgr.loadProfile(missingProfile, false);
-            assertTrue(msg.contains("not found"));
+            String[] msgHolder = new String[1];
+            SwingUtilities.invokeAndWait(() -> msgHolder[0] = mgr.loadProfile(missingProfile, false));
+            flushEdt();
+            assertTrue(msgHolder[0].contains("not found"));
 
             // R7: ghost_track's pin file on disk MUST remain untouched (still lowAm, not overwritten with highAm)
             assertEquals(lowAm.fretSignature(),
@@ -374,6 +386,73 @@ class StudioProfileManagerTest {
             SwingUtilities.invokeAndWait(() -> menuHolder[0].close());
             closeRuntime(mgr, rt);
         }
+    }
+
+    /** Test 14 (R1, R2): onHarmonicEngineChanged runs on the UI dispatcher when published from a non-UI thread. */
+    @Test
+    void onHarmonicEngineChangedRunsOnUiDispatcherWhenPublishedOffUiThread() throws Exception {
+        Path loopsDir = tempDir.resolve("real_loops_t14");
+        createTrack(loopsDir.resolve("track_a"), "track_a", "Track A in Am", 115.0, "Am", "G");
+        RealLoopLibraryRepository repo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_t14.json"));
+        RealLoopTrack trackA = repo.scanTracks().get(0);
+
+        List<Runnable> uiQueue = new java.util.concurrent.CopyOnWriteArrayList<>();
+        com.studio.events.StudioEventBus injectableBus = new com.studio.events.StudioEventBus(uiQueue::add);
+        com.studio.harmonic.AudiationController audiation = new com.studio.harmonic.AudiationController();
+        com.studio.harmonic.HarmonicBridgeService cp = new com.studio.harmonic.HarmonicBridgeService(
+                new FakeChordPulseApi(), injectableBus, uiQueue::add, System::nanoTime, audiation,
+                0L, false, false, 120L, true, 0.72, false);
+        com.studio.harmonic.realloops.WavSectionLooperEngine looper =
+                new com.studio.harmonic.realloops.WavSectionLooperEngine(
+                        new com.studio.harmonic.realloops.FakePcmAudioSink(), injectableBus, System::nanoTime,
+                        audiation, "System Default",
+                        com.studio.harmonic.realloops.StemMixMode.GUITAR_PLUS_KEYS, 0.0, false);
+        com.studio.harmonic.StudioHarmonicCoordinator coord = new com.studio.harmonic.StudioHarmonicCoordinator(
+                cp, looper, audiation, injectableBus, System::nanoTime);
+
+        ChordVoicingService voicing = new ChordVoicingService();
+        StudioProfileStore store = new StudioProfileStore(tempDir.resolve("profiles_t14"));
+        StudioProfileManager mgr = new StudioProfileManager(
+                store, voicing, coord, null, repo, null, null, null, injectableBus, false);
+        try {
+            // Publish from a background worker thread (like audio relay / real-loops-io)
+            Thread worker = new Thread(() -> {
+                try {
+                    coord.loadRealLoopTrack(trackA, false);
+                } catch (IOException e) {
+                    throw new RuntimeException(e);
+                }
+            }, "test-non-ui-publisher");
+            worker.start();
+            worker.join(5000L);
+
+            // BEFORE draining the UI dispatcher queue, onHarmonicEngineChanged MUST NOT have run on the worker thread!
+            assertEquals(StudioProfileManager.SESSION_SCOPE_KEY, mgr.activeTrackScopeKey(),
+                    "onHarmonicEngineChanged must NOT run synchronously on the publishing non-UI thread");
+            assertFalse(uiQueue.isEmpty(), "Expected EDT_ORDERED tasks queued for UI dispatcher");
+
+            // Drain UI dispatcher -> NOW scope switches to track_a cleanly on the UI thread!
+            while (!uiQueue.isEmpty()) {
+                List<Runnable> batch = List.copyOf(uiQueue);
+                uiQueue.clear();
+                for (Runnable r : batch) {
+                    r.run();
+                }
+            }
+            assertEquals("realloop:track_a", mgr.activeTrackScopeKey(),
+                    "Draining UI dispatcher must execute onHarmonicEngineChanged and switch scope");
+        } finally {
+            mgr.close();
+            voicing.close();
+            coord.close();
+            injectableBus.close();
+        }
+    }
+
+    private static void flushEdt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> { });
+        SwingUtilities.invokeAndWait(() -> { });
     }
 
     private StudioApp.StudioRuntime assembleIsolatedRuntime(RealLoopLibraryRepository repo) throws Exception {

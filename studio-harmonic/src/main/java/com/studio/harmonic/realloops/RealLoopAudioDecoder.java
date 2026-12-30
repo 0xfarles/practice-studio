@@ -8,14 +8,17 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopSection;
+import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
 
 /**
  * Decodes 48 kHz stereo PCM buffers from {@code .wav} (16/24/32-bit PCM &amp; 32-bit float
@@ -51,6 +54,16 @@ public final class RealLoopAudioDecoder {
     }
 
     private RealLoopAudioDecoder() {
+    }
+
+    /** Decodes all section stems for a track (safe to call off-EDT before installing on UI thread). */
+    public static List<LoadedSectionAudio> decodeTrack(RealLoopTrack track) throws IOException {
+        Objects.requireNonNull(track, "track");
+        List<LoadedSectionAudio> decoded = new ArrayList<>(track.sections().size());
+        for (RealLoopSection sec : track.sections()) {
+            decoded.add(loadSectionBuffers(sec));
+        }
+        return List.copyOf(decoded);
     }
 
     /** Loads all stems for a section and enforces exact sample-count parity across stems. */

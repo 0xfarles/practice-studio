@@ -43,6 +43,7 @@ import com.studio.app.profile.StudioProfileManager;
 import com.studio.app.profile.StudioProfileStore;
 import com.studio.events.ActiveChord;
 import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSessionGate;
 import com.studio.events.StudioSettings;
 import com.studio.harmonic.AudiationController;
 import com.studio.harmonic.HarmonicBridgeService;
@@ -221,6 +222,7 @@ public final class StudioApp {
     /** Holds wired Studio v2 services &amp; panels (reused by live launcher, screenshots, and smoke tests). */
     public record StudioRuntime(
             StudioEventBus bus,
+            StudioSessionGate sessionGate,
             StudioHarmonicCoordinator coordinator,
             HarmonicBridgeService harmonicService,
             WavSectionLooperEngine realLooper,
@@ -276,6 +278,8 @@ public final class StudioApp {
             MrtBridgeServer ownedBridge
     ) {
         StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        StudioSessionGate sessionGate = new StudioSessionGate(
+                SwingUtilities::invokeLater, SwingUtilities::isEventDispatchThread);
         AudiationController sharedAudiation = new AudiationController();
 
         HarmonicBridgeService harmonicService = new HarmonicBridgeService(
@@ -345,7 +349,7 @@ public final class StudioApp {
         );
         consoleRef.set(mrtConsole);
 
-        MrtLadderConductor ladderConductor = new MrtLadderConductor(glideEngine, mrtDriver, bus);
+        MrtLadderConductor ladderConductor = new MrtLadderConductor(glideEngine, mrtDriver, bus, sessionGate);
         RealLoopsTempoConductor tempoConductor = new RealLoopsTempoConductor(
                 coordinator,
                 glideEngine,
@@ -382,7 +386,7 @@ public final class StudioApp {
 
         AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
         RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
-                realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode);
+                realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode, sessionGate);
 
         Path profileRoot = fakeAudioMode
                 ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
@@ -397,6 +401,7 @@ public final class StudioApp {
                 mrtConsole,
                 roulettePanel,
                 bus,
+                sessionGate,
                 !fakeAudioMode
         );
         if (!fakeAudioMode) {
@@ -431,7 +436,7 @@ public final class StudioApp {
         };
 
         return new StudioRuntime(
-                bus, coordinator, harmonicService, realLooper, tempoConductor, voicingService, profileManager,
+                bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor, voicingService, profileManager,
                 realLoopsRepo, mrtDriver, glideEngine, ladderConductor, effectiveHandle, settingsStore,
                 mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, switchToPerf, shutdownAll);
     }

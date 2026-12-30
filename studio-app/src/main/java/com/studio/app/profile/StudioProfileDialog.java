@@ -169,7 +169,7 @@ public final class StudioProfileDialog {
         loadBtn.addActionListener(e -> {
             StudioProfileSnapshot sel = list.getSelectedValue();
             if (sel != null) {
-                manager.loadProfile(sel, switchModelCheck.isSelected());
+                manager.loadProfileAsync(sel, switchModelCheck.isSelected(), null);
                 dialog.dispose();
             }
         });

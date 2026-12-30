@@ -38,11 +38,14 @@ import javax.swing.table.AbstractTableModel;
 
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSessionGate;
 import com.studio.harmonic.AudiationController;
 import com.studio.harmonic.StudioHarmonicCoordinator;
 import com.studio.harmonic.realloops.FakePcmAudioSink;
 import com.studio.harmonic.realloops.JavaSoundPcmSink;
 import com.studio.harmonic.realloops.PcmAudioSink;
+import com.studio.harmonic.realloops.RealLoopAudioDecoder;
+import com.studio.harmonic.realloops.RealLoopAudioDecoder.LoadedSectionAudio;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopSection;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
@@ -60,6 +63,7 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
 
     private final RealLoopLibraryRepository repo;
     private final StudioHarmonicCoordinator coordinator;
+    private final StudioSessionGate sessionGate;
     private final Runnable switchToPerformance;
     private final StudioEventBus previewBus;
     private final WavSectionLooperEngine previewEngine;
@@ -127,9 +131,21 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
             Runnable switchToPerformance,
             boolean fakeAudioMode
     ) {
+        this(repo, coordinator, switchToPerformance, fakeAudioMode,
+                new StudioSessionGate(SwingUtilities::invokeLater, SwingUtilities::isEventDispatchThread));
+    }
+
+    public RealLoopsTabPanel(
+            RealLoopLibraryRepository repo,
+            StudioHarmonicCoordinator coordinator,
+            Runnable switchToPerformance,
+            boolean fakeAudioMode,
+            StudioSessionGate sessionGate
+    ) {
         super(new BorderLayout(0, 10));
         this.repo = Objects.requireNonNull(repo, "repo");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+        this.sessionGate = Objects.requireNonNull(sessionGate, "sessionGate");
         this.switchToPerformance = switchToPerformance;
 
         this.previewBus = new StudioEventBus(Runnable::run);
@@ -213,17 +229,29 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
         setBusy(true, "Loading 48 kHz stems for '" + track.title() + "'...");
         ioWorker.execute(() -> {
             try {
-                coordinator.loadRealLoopTrack(track, autoPlay);
-                SwingUtilities.invokeLater(() -> {
-                    setBusy(false, "Loaded '" + track.title() + "' (" + track.sections().size()
-                            + " sections @ " + formatBpm(track.bpm()) + " BPM) into Performance.");
-                    if (switchToPerformance != null) {
-                        switchToPerformance.run();
+                // Decode 48 kHz stems off-EDT, then install through StudioSessionGate on UI thread (Q3.2, Q5)
+                List<LoadedSectionAudio> decoded = RealLoopAudioDecoder.decodeTrack(track);
+                sessionGate.execute(() -> {
+                    if (closed) {
+                        return;
+                    }
+                    try {
+                        coordinator.loadPreDecodedRealLoopTrack(track, decoded, autoPlay);
+                        setBusy(false, "Loaded '" + track.title() + "' (" + track.sections().size()
+                                + " sections @ " + formatBpm(track.bpm()) + " BPM) into Performance.");
+                        if (switchToPerformance != null) {
+                            switchToPerformance.run();
+                        }
+                    } catch (Exception ex) {
+                        setBusy(false, "Load failed: " + ex.getMessage());
                     }
                 });
             } catch (Exception ex) {
-                SwingUtilities.invokeLater(() ->
-                        setBusy(false, "Load failed: " + ex.getMessage()));
+                sessionGate.execute(() -> {
+                    if (!closed) {
+                        setBusy(false, "Load failed: " + ex.getMessage());
+                    }
+                });
             }
         });
     }

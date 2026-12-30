@@ -18,6 +18,7 @@ import com.studio.events.DeliveryMode;
 import com.studio.events.JamSectionSummary;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
+import com.studio.events.StudioSessionGate;
 import com.studio.harmonic.HarmonicBridgeService;
 import com.studio.harmonic.StudioHarmonicCoordinator;
 
@@ -43,6 +44,7 @@ public final class MrtLadderConductor implements AutoCloseable {
 
     private final GlideEngine glideEngine;
     private final MrtDriver mrtDriver;
+    private final StudioSessionGate sessionGate;
     private final List<AutoCloseable> subscriptions;
 
     public MrtLadderConductor(
@@ -50,8 +52,18 @@ public final class MrtLadderConductor implements AutoCloseable {
             MrtDriver mrtDriver,
             StudioEventBus bus
     ) {
+        this(glideEngine, mrtDriver, bus, null);
+    }
+
+    public MrtLadderConductor(
+            GlideEngine glideEngine,
+            MrtDriver mrtDriver,
+            StudioEventBus bus,
+            StudioSessionGate sessionGate
+    ) {
         this.glideEngine = Objects.requireNonNull(glideEngine, "glideEngine");
         this.mrtDriver = mrtDriver;
+        this.sessionGate = sessionGate;
         Objects.requireNonNull(bus, "bus");
 
         this.subscriptions = List.of(
@@ -61,6 +73,9 @@ public final class MrtLadderConductor implements AutoCloseable {
     }
 
     private void onSectionQueued(StudioEvent.SectionQueuedEvent ev) {
+        if (sessionGate != null && sessionGate.restoring()) {
+            return;
+        }
         if (!ev.preSwellEnabled() || ev.queuedSection() == null) {
             return;
         }
@@ -71,6 +86,9 @@ public final class MrtLadderConductor implements AutoCloseable {
     }
 
     private void onSectionChanged(StudioEvent.SectionChangedEvent ev) {
+        if (sessionGate != null && sessionGate.restoring()) {
+            return;
+        }
         if (ev.preSwellAlreadyFired() || ev.activeSection() == null) {
             return;
         }
