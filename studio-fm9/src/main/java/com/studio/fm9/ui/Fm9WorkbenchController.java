@@ -50,6 +50,7 @@ import com.studio.fm9.gain.Fm9AutoLevelCalculator.LevelRecommendation;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainAuditReport;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainFinding;
+import com.studio.fm9.gain.Fm9HeadphoneVoicer;
 import com.studio.fm9.gain.Fm9NoiseGateCalibrator.GateRecommendation;
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
@@ -97,6 +98,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private final Fm9TempoSyncConductor tempoSync;
     private final Supplier<String> trackContextSupplier;
     private final Consumer<Boolean> onPersistSyncBpm;
+    private Consumer<Boolean> onPersistHeadphonesMode;
     private final StudioEventBus bus;
 
     private static final int MAX_TRANSCRIPT_ENTRIES = 400;
@@ -162,6 +164,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private GridCoord selectedCoord;
     private boolean includeTrackContext = true;
     private boolean wholeRigMode = false;
+    private boolean headphonesMode = false;
     private boolean lastConnected = false;
     private boolean busy = false;
     private String busyMessage = "";
@@ -644,6 +647,65 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         }
     }
 
+    /** True when FM9 chat/planning should optimize patches for headphone monitoring. */
+    public boolean isHeadphonesMode() {
+        return headphonesMode;
+    }
+
+    /** Configures initial persisted state &amp; persistence callback for headphone monitoring mode. */
+    public void configureHeadphonesMode(boolean initialEnabled, Consumer<Boolean> onPersist) {
+        this.onPersistHeadphonesMode = onPersist;
+        this.headphonesMode = initialEnabled;
+        bridge.setHeadphonesMode(initialEnabled);
+        notifyListeners();
+    }
+
+    public void setHeadphonesMode(boolean enabled) {
+        if (this.headphonesMode != enabled) {
+            this.headphonesMode = enabled;
+            bridge.setHeadphonesMode(enabled);
+            if (onPersistHeadphonesMode != null) {
+                onPersistHeadphonesMode.accept(enabled);
+            }
+            notifyListeners();
+        }
+    }
+
+    /**
+     * Zero-LLM 1-click headphone cab voicer: reads the fresh FM9 edit buffer, builds a
+     * deterministic {@code CAB} Room/Air/Hi-Cut/Lo-Cut proposal, auto-arms {@code Undo},
+     * writes in a single batch, and verifies {@code 0x1F} readback.
+     */
+    public void applyHeadphoneVoicingAsync() {
+        if (busy || closed || !rigState.connected() || pendingProposal != null) {
+            return;
+        }
+        runTask(worker, "Voicing CAB for headphones...", true, "Voice HP",
+                () -> {
+                    FullRigSnapshot fresh = bridge.fetchFullSnapshot().orElse(this.fullSnapshot);
+                    Fm9PlanProposal prop = Fm9HeadphoneVoicer.buildProposal(fresh, catalog());
+                    if (!prop.ok()) {
+                        return new Fm9ApplyReport(true, 0, 0, prop.error(), List.of(), false);
+                    }
+                    return bridge.applyPlan(prop);
+                },
+                (report, bundle) -> {
+                    StringBuilder sb = new StringBuilder();
+                    if (report.transmitted()) {
+                        sb.append(report.ok() ? "✓ " : "⚠ ").append(report.summary());
+                        if (report.ok()) {
+                            sb.append(" (Undo armed — click Undo or A/B to compare)");
+                        }
+                        for (String line : report.details()) {
+                            sb.append("\n  ").append(line);
+                        }
+                    } else {
+                        sb.append("ℹ ").append(report.summary());
+                    }
+                    appendTranscriptOnEdt(sb.toString());
+                });
+    }
+
     public void setSyncBpmEnabled(boolean enabled) {
         tempoSync.setEnabled(enabled);
         if (onPersistSyncBpm != null) {
@@ -690,8 +752,11 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             return;
         }
         boolean wholeRig = this.wholeRigMode;
+        boolean headphones = this.headphonesMode;
+        bridge.setHeadphonesMode(headphones);
         String effectivePrompt = augmentWithTrackContext(raw);
-        appendTranscriptOnEdt("You (Plan" + (wholeRig ? " · Whole Rig" : "") + "): " + raw);
+        appendTranscriptOnEdt("You (Plan" + (wholeRig ? " · Whole Rig" : "")
+                + (headphones ? " · Headphones" : "") + "): " + raw);
         runLlmStreamTask(
                 Fm9StreamViewState.Mode.PLAN,
                 raw,
@@ -733,11 +798,13 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (raw.isEmpty()) {
             return;
         }
+        boolean headphones = this.headphonesMode;
+        bridge.setHeadphonesMode(headphones);
         String effective = augmentWithTrackContext(raw);
         List<ChatMessage> snapshot = new ArrayList<>(chatHistory);
         snapshot.add(new ChatMessage("user", effective));
         List<ChatMessage> requestMessages = List.copyOf(snapshot);
-        appendTranscriptOnEdt("You (Ask): " + raw);
+        appendTranscriptOnEdt("You (Ask" + (headphones ? " · Headphones" : "") + "): " + raw);
         runLlmStreamTask(
                 Fm9StreamViewState.Mode.ASK,
                 raw,

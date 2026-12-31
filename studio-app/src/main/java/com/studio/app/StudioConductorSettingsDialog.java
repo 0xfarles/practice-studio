@@ -189,7 +189,9 @@ public final class StudioConductorSettingsDialog {
                     coordinator != null && coordinator.realLooper().isMonitorMuted(),
                     wanderPct,
                     current.rouletteNearBpmEnabled(),
-                    current.rouletteNearBpmTolerance()
+                    current.rouletteNearBpmTolerance(),
+                    current.fm9SyncBpmEnabled(),
+                    current.fm9HeadphonesMode()
             );
             try {
                 updated.save(targetFile);

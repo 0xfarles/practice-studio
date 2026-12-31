@@ -50,6 +50,8 @@ public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
 
     private final JCheckBox wholeRigCheck = new JCheckBox("Whole Rig / Layout", false);
     private final JCheckBox includeTrackCtxCheck = new JCheckBox("+ Track Key & BPM", true);
+    private final JCheckBox headphonesCheck = new JCheckBox("Headphones", false);
+    private final JButton voiceHpBtn = new JButton("Voice HP");
     private final JTextArea promptInput = new JTextArea(2, 26);
     private final JButton askChatBtn = new JButton("Ask");
     private final JButton planToneBtn = new JButton("Plan Layout / Tone");
@@ -243,10 +245,32 @@ public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
             }
         });
 
+        headphonesCheck.setOpaque(false);
+        headphonesCheck.setForeground(ThemeSupport.TEXT_MUTED);
+        headphonesCheck.setFont(headphonesCheck.getFont().deriveFont(11f));
+        headphonesCheck.setToolTipText(
+                "Optimize FM9 tone & layout plans for headphones (Cab Room/Air, warmer Hi-Cut, stereo width / Modern Enhancer, low ear fatigue)");
+        headphonesCheck.addActionListener(e -> {
+            if (!syncingUi) {
+                controller.setHeadphonesMode(headphonesCheck.isSelected());
+            }
+        });
+
+        voiceHpBtn.setFocusable(false);
+        voiceHpBtn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
+        voiceHpBtn.setForeground(ThemeSupport.ACCENT_TEAL);
+        voiceHpBtn.setMargin(new Insets(1, 6, 1, 6));
+        voiceHpBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        voiceHpBtn.setToolTipText(
+                "Zero-LLM instant CAB voicing for headphones (Room 16%, Air 8%, Hi-Cut ≤ 6.5 kHz, Lo-Cut ≥ 80 Hz) — auto-arms Undo");
+        voiceHpBtn.addActionListener(e -> controller.applyHeadphoneVoicingAsync());
+
         JPanel checks = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
         checks.setOpaque(false);
         checks.add(wholeRigCheck);
         checks.add(includeTrackCtxCheck);
+        checks.add(headphonesCheck);
+        checks.add(voiceHpBtn);
 
         JPanel btns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         btns.setOpaque(false);
@@ -256,10 +280,10 @@ public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
         btns.add(askChatBtn);
         btns.add(planToneBtn);
 
-        JPanel bottomRow = new JPanel(new BorderLayout(4, 0));
+        JPanel bottomRow = new JPanel(new BorderLayout(0, 3));
         bottomRow.setOpaque(false);
-        bottomRow.add(checks, BorderLayout.WEST);
-        bottomRow.add(btns, BorderLayout.EAST);
+        bottomRow.add(checks, BorderLayout.NORTH);
+        bottomRow.add(btns, BorderLayout.SOUTH);
 
         footer.add(inputScroll, BorderLayout.CENTER);
         footer.add(bottomRow, BorderLayout.SOUTH);
@@ -325,6 +349,10 @@ public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
         return traceBtn.isVisible();
     }
 
+    public boolean isHeadphonesSelected() {
+        return headphonesCheck.isSelected();
+    }
+
     private void showCenterCard(String card) {
         this.activeCard = card;
         centerCards.show(centerCardPanel, card);
@@ -344,6 +372,7 @@ public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
         try {
             wholeRigCheck.setSelected(controller.isWholeRigMode());
             includeTrackCtxCheck.setSelected(controller.isIncludeTrackContext());
+            headphonesCheck.setSelected(controller.isHeadphonesMode());
 
             String txt = controller.transcriptText();
             if (!txt.equals(transcript.getText())) {
@@ -388,6 +417,7 @@ public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
             boolean busy = controller.isBusy();
             askChatBtn.setEnabled(!busy);
             planToneBtn.setEnabled(!busy);
+            voiceHpBtn.setEnabled(controller.rigState().connected() && !busy && !controller.isPlanStaged());
             confirmSendBtn.setEnabled(controller.canConfirmPendingPlan());
             confirmSendBtn.setToolTipText(staleReason.isEmpty()
                     ? "Transmit reviewed changes to FM9 edit buffer & verify readback (⌘Enter)"

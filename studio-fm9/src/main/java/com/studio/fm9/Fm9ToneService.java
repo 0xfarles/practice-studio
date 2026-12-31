@@ -67,6 +67,15 @@ public interface Fm9ToneService extends AutoCloseable {
         return "";
     }
 
+    /** True when FM9 chat/planning should optimize patches for headphone monitoring (Cab Room/Air, warmer cuts, stereo image). */
+    default boolean isHeadphonesMode() {
+        return false;
+    }
+
+    /** Sets whether FM9 chat/planning should inject headphone-monitoring voicing guidance. */
+    default void setHeadphonesMode(boolean enabled) {
+    }
+
     /** Conversational tone discussion grounded in the live FM9 rig with zero hardware writes. */
     Fm9ChatReply chat(List<ChatMessage> messages);
 

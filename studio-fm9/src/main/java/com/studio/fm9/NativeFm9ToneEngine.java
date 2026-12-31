@@ -77,6 +77,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
     private final Fm9DeviceClient deviceClient;
     private final Fm9UnifiedCatalog catalog;
     private final Fm9ContextBuilder contextBuilder;
+    private volatile boolean headphonesMode = false;
     private final LlmClientHandle llmHandle;
 
     public NativeFm9ToneEngine(
@@ -145,6 +146,16 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
             return provider == null ? "" : provider;
         }
         return (provider == null || provider.isBlank()) ? model : (provider + " · " + model);
+    }
+
+    @Override
+    public boolean isHeadphonesMode() {
+        return headphonesMode;
+    }
+
+    @Override
+    public void setHeadphonesMode(boolean enabled) {
+        this.headphonesMode = enabled;
     }
 
     @Override
@@ -233,7 +244,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                 return new Fm9ChatReply(false, "", "", "Chat cancelled.");
             }
             String latest = sanitizePrompt(messages.get(messages.size() - 1).content());
-            String sys = contextBuilder.buildChatSystemPrompt(rig, latest);
+            String sys = contextBuilder.buildChatSystemPrompt(rig, latest, headphonesMode);
 
             ChatRequest req = ChatRequest.create()
                     .system(sys)
@@ -295,11 +306,14 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         }
 
         try {
+            boolean hpMode = this.headphonesMode;
             Fm9DiagnosticLog.info("FM9-PLAN", "Planning (" + (wholeRig ? "Whole Rig" : "Surgical")
+                    + (hpMode ? " · Headphones" : "")
                     + ") on preset " + rig.presetLabel() + " \"" + rig.presetName()
                     + "\" Scene " + rig.activeScene() + ": " + cleanPrompt);
             emitStream(streamListener, new Fm9StreamEvent.Stage(
-                    "Building FW 13.00 context (" + rig.blocks().size() + " blocks on grid)…"));
+                    "Building FW 13.00 context (" + rig.blocks().size() + " blocks on grid"
+                            + (hpMode ? " · Headphones" : "") + ")…"));
 
             int maxRepairs = wholeRig ? 3 : 2;
             int maxAttempts = maxRepairs + 1;
@@ -311,7 +325,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     : null;
 
             List<com.javabot.ai.ChatMessage> history = new ArrayList<>();
-            String pass1Sys = contextBuilder.buildPlanSystemPrompt(rig, cleanPrompt, wholeRig, List.of());
+            String pass1Sys = contextBuilder.buildPlanSystemPrompt(rig, cleanPrompt, wholeRig, List.of(), hpMode);
             RepairLoop repairLoop = new RepairLoop(maxRepairs, RepairLoop.DEFAULT_REPAIR_TEMPLATE);
 
             RepairResult<ParsedPlanSpec> result = runObservedRepairPass(
@@ -332,7 +346,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                 emitStream(streamListener, new Fm9StreamEvent.Stage(
                         "Inspecting off-grid schema: " + requestedSummary + " — starting Pass 2…"));
                 String pass2Sys = contextBuilder.buildPlanSystemPrompt(
-                        rig, cleanPrompt, wholeRig, result.artifact.inspectRequests());
+                        rig, cleanPrompt, wholeRig, result.artifact.inspectRequests(), hpMode);
                 result = runObservedRepairPass(
                         2, maxAttempts, modelLabel, planMaxTokens, pass2Sys, new ArrayList<>(),
                         cleanPrompt, rig, false, repairLoop, onToken, streamListener);

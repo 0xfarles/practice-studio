@@ -46,7 +46,8 @@ public record StudioSettings(
         double realLoopsWanderCorridorPct,
         boolean rouletteNearBpmEnabled,
         int rouletteNearBpmTolerance,
-        boolean fm9SyncBpmEnabled
+        boolean fm9SyncBpmEnabled,
+        boolean fm9HeadphonesMode
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT);
@@ -62,6 +63,7 @@ public record StudioSettings(
     public static final int MIN_ROULETTE_NEAR_BPM_TOLERANCE = 2;
     public static final int MAX_ROULETTE_NEAR_BPM_TOLERANCE = 40;
     public static final boolean DEFAULT_FM9_SYNC_BPM_ENABLED = true;
+    public static final boolean DEFAULT_FM9_HEADPHONES_MODE = false;
 
     public StudioSettings {
         sectionSwitchLeadMillis = Math.clamp(sectionSwitchLeadMillis, 0L, 1500L);
@@ -91,6 +93,47 @@ public record StudioSettings(
                 rouletteNearBpmTolerance > 0 ? rouletteNearBpmTolerance : DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
                 MIN_ROULETTE_NEAR_BPM_TOLERANCE,
                 MAX_ROULETTE_NEAR_BPM_TOLERANCE);
+    }
+
+    /** Convenience compatibility constructor preserving 26-arg FM9-Sync callers. */
+    public StudioSettings(
+            String chordPulseUrl,
+            int mrtBridgePort,
+            int musicCoCaSidecarPort,
+            String mrt3RepoDir,
+            String promptIndexDbPath,
+            String a2aPresetsDir,
+            String helloA2aAppPath,
+            String jamDeckCorpusPath,
+            long playheadOffsetMillis,
+            boolean playheadLoopsWholePage,
+            boolean minimizeChordPulseOnConnect,
+            long sectionSwitchLeadMillis,
+            boolean ghostAnchorDefaultOn,
+            double ghostAnchorChordsLevel,
+            boolean preSwellLadderOnQueue,
+            String realLoopsDir,
+            String realLoopsAudioDevice,
+            String realLoopsDefaultStemMix,
+            double realLoopsGainDb,
+            String realLoopsMonitorDevice,
+            double realLoopsMonitorGainDb,
+            boolean realLoopsMonitorMuted,
+            double realLoopsWanderCorridorPct,
+            boolean rouletteNearBpmEnabled,
+            int rouletteNearBpmTolerance,
+            boolean fm9SyncBpmEnabled
+    ) {
+        this(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
+                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
+                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
+                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
+                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
+                fm9SyncBpmEnabled, DEFAULT_FM9_HEADPHONES_MODE
+        );
     }
 
     /** Convenience compatibility constructor preserving 25-arg Near-BPM callers. */
@@ -181,7 +224,7 @@ public record StudioSettings(
                 realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
                 realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
                 enabled, tolerance,
-                fm9SyncBpmEnabled
+                fm9SyncBpmEnabled, fm9HeadphonesMode
         );
     }
 
@@ -195,7 +238,21 @@ public record StudioSettings(
                 realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
                 realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
                 rouletteNearBpmEnabled, rouletteNearBpmTolerance,
-                enabled
+                enabled, fm9HeadphonesMode
+        );
+    }
+
+    /** Returns a copy with updated FM9 headphone-monitoring voicing preference. */
+    public StudioSettings withFm9HeadphonesMode(boolean enabled) {
+        return new StudioSettings(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
+                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
+                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
+                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
+                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
+                fm9SyncBpmEnabled, enabled
         );
     }
 
@@ -288,7 +345,8 @@ public record StudioSettings(
                 DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT,
                 DEFAULT_ROULETTE_NEAR_BPM_ENABLED,
                 DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
-                DEFAULT_FM9_SYNC_BPM_ENABLED
+                DEFAULT_FM9_SYNC_BPM_ENABLED,
+                DEFAULT_FM9_HEADPHONES_MODE
         );
     }
 
@@ -339,7 +397,8 @@ public record StudioSettings(
                     doubleOr(n, "realLoopsWanderCorridorPct", def.realLoopsWanderCorridorPct),
                     boolOr(n, "rouletteNearBpmEnabled", def.rouletteNearBpmEnabled),
                     intOr(n, "rouletteNearBpmTolerance", def.rouletteNearBpmTolerance),
-                    boolOr(n, "fm9SyncBpmEnabled", def.fm9SyncBpmEnabled)
+                    boolOr(n, "fm9SyncBpmEnabled", def.fm9SyncBpmEnabled),
+                    boolOr(n, "fm9HeadphonesMode", def.fm9HeadphonesMode)
             );
         } catch (IOException e) {
             return defaults();

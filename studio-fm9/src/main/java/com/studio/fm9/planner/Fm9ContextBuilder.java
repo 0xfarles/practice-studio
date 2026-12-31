@@ -130,6 +130,10 @@ public final class Fm9ContextBuilder {
     }
 
     public String buildChatSystemPrompt(FullRigSnapshot rig, String latestUserPrompt) {
+        return buildChatSystemPrompt(rig, latestUserPrompt, false);
+    }
+
+    public String buildChatSystemPrompt(FullRigSnapshot rig, String latestUserPrompt, boolean headphonesMode) {
         StringBuilder sb = new StringBuilder(8192);
         sb.append("""
                 You are the Fractal FM9 Tone Engineer (Firmware 13.00) inside Personal Guitar Practice Studio (v2).
@@ -138,7 +142,7 @@ public final class Fm9ContextBuilder {
                 Never hallucinate parameters that are inactive on the loaded block subtype!
 
                 """);
-        appendRigAndMusicalContext(sb, rig, latestUserPrompt, false, List.of());
+        appendRigAndMusicalContext(sb, rig, latestUserPrompt, false, List.of(), headphonesMode);
         return sb.toString();
     }
 
@@ -147,6 +151,16 @@ public final class Fm9ContextBuilder {
             String userPrompt,
             boolean wholeRig,
             List<InspectRequest> extraInspections
+    ) {
+        return buildPlanSystemPrompt(rig, userPrompt, wholeRig, extraInspections, false);
+    }
+
+    public String buildPlanSystemPrompt(
+            FullRigSnapshot rig,
+            String userPrompt,
+            boolean wholeRig,
+            List<InspectRequest> extraInspections,
+            boolean headphonesMode
     ) {
         StringBuilder sb = new StringBuilder(12288);
         sb.append("""
@@ -200,7 +214,7 @@ public final class Fm9ContextBuilder {
             sb.append("6. SURGICAL TWEAK MODE: Change only the controls or targeted topology edits needed to fulfill the user's request while preserving untouched blocks.\n\n");
         }
 
-        appendRigAndMusicalContext(sb, rig, userPrompt, wholeRig, extraInspections);
+        appendRigAndMusicalContext(sb, rig, userPrompt, wholeRig, extraInspections, headphonesMode);
         return sb.toString();
     }
 
@@ -209,7 +223,8 @@ public final class Fm9ContextBuilder {
             FullRigSnapshot rig,
             String userPrompt,
             boolean wholeRig,
-            List<InspectRequest> extraInspections
+            List<InspectRequest> extraInspections,
+            boolean headphonesMode
     ) {
         double effectiveBpm = extractBpmFromPrompt(userPrompt, rig != null ? rig.tempoBpm() : 120);
         double quarterMs = 60000.0 / effectiveBpm;
@@ -220,7 +235,10 @@ public final class Fm9ContextBuilder {
                 effectiveBpm, quarterMs, dottedEighthMs, eighthMs));
 
         String lowPrompt = userPrompt == null ? "" : userPrompt.toLowerCase(Locale.ROOT);
-        Set<String> promptTokens = extractPromptTokens(lowPrompt);
+        Set<String> promptTokens = new LinkedHashSet<>(extractPromptTokens(lowPrompt));
+        if (headphonesMode) {
+            promptTokens.addAll(List.of("room", "air", "hicut", "locut", "pan", "proximity", "width", "early", "spread"));
+        }
         List<InspectRequest> inspects = extraInspections == null ? List.of() : extraInspections;
 
         Set<String> onGridFamilies = new LinkedHashSet<>();
@@ -232,7 +250,18 @@ public final class Fm9ContextBuilder {
 
         // Classify blocks into Tier A (Focused — full rich upload) vs Tier B (Untouched on-grid — compact)
         Set<String> promptTriggeredBlocks = detectTriggeredBlocks(lowPrompt, inspects);
+        if (headphonesMode && wholeRig) {
+            promptTriggeredBlocks.add("ENHANCER");
+        }
         Set<String> focusedBlocks = new LinkedHashSet<>(promptTriggeredBlocks);
+        if (headphonesMode) {
+            if (onGridFamilies.contains("CAB")) {
+                focusedBlocks.add("CAB");
+            }
+            if (onGridFamilies.contains("ENHANCER")) {
+                focusedBlocks.add("ENHANCER");
+            }
+        }
         if (wholeRig) {
             if (onGridFamilies.contains("AMP")) {
                 focusedBlocks.add("AMP");
@@ -321,6 +350,26 @@ public final class Fm9ContextBuilder {
             sb.append("\n=== MACRO RIG COHESION RULES ===\n")
                     .append(catalog.rigCohesionRules().strip())
                     .append('\n');
+        }
+        if (headphonesMode) {
+            sb.append("""
+
+                    === MONITORING TARGET: HEADPHONES (ACTIVE) ===
+                    The guitarist is monitoring directly through HEADPHONES (not an FRFR cab or live room PA). Optimize the patch for natural stereo depth, realistic amp-in-the-room feel, and low ear fatigue:
+                    1. CAB ROOM & AIR (breaks the dry "trapped inside the center of your skull" close-mic feel):
+                       - Dial CABINET_ROOMMIX (12–22%), CABINET_ROOMSIZE (8–15 m), CABINET_ROOMSHAPE ("ROOM" for tight studio space or "HALL" for open feel), and CABINET_DIFFUSION (40–65%) when CAB is present.
+                       - Optionally add subtle CABINET_AIR (5–15%, CABINET_AIRFREQ 2500–4000 Hz) to restore natural room air.
+                    2. EAR-FATIGUE VOICING (headphones sit millimeters from the ear with zero room absorption):
+                       - Roll off harsh close-mic top end warmer than FRFR: CABINET_HICUT / CABINET_HICUT1 around 5500–7500 Hz (instead of 8500–10000 Hz), and keep CABINET_LOCUT / CABINET_LOCUT1 tidy (75–95 Hz).
+                       - Keep CABINET_PROXIMITY1/2 restrained (0.0–2.5) to prevent boomy sealed-cup low-end build-up.
+                    3. NATURAL STEREO WIDTH WITHOUT PHASE FATIGUE:
+                       - On dual-cab patches, prefer gentle pan spread (CABINET_PAN1/2 around ±25–45%) over extreme hard panning.
+                       - In Whole-Rig mode (when DSP headroom <= 80% allows), you may optionally add an ENHANCER block post-cab/post-reverb using ENHANCER_TYPE = "Modern" and gentle ENHANCER_WIDTH (40–65%) for spacious headphone imaging (never place ENHANCER upstream of a mono-summing AMP!).
+                       - Avoid fatiguing hard ±100% ping-pong dry/early delay hits poking one ear; keep DELAY_SPREAD tasteful (55–80%).
+                    4. REVERB & LOW-VOLUME FEEL:
+                       - Favor warmer wet top end (REVERB_HICUT 2800–4500 Hz) and natural early reflections (REVERB_EARLYLEVEL) so the guitar sits comfortably in front of the listener rather than smeared over dry pick attack.
+                       - Because headphone practice runs quieter than stage volume (Fletcher-Munson), favor responsive, slightly livelier amp/dynamics feel over stiff, overly bright high-volume voicings.
+                    """);
         }
     }
 

@@ -442,6 +442,10 @@ public final class StudioApp {
                 fakeAudioMode ? null : StudioApp::persistFm9SyncBpmSettings,
                 bus
         );
+        fm9Controller.configureHeadphonesMode(
+                settings.fm9HeadphonesMode(),
+                fakeAudioMode ? null : StudioApp::persistFm9HeadphonesSettings
+        );
         Fm9ToneDrawer fm9Drawer = new Fm9ToneDrawer(
                 fm9Controller,
                 () -> switchToFm9Rig.get().run()
@@ -604,7 +608,8 @@ public final class StudioApp {
                 cur.realLoopsWanderCorridorPct(),
                 cur.rouletteNearBpmEnabled(),
                 cur.rouletteNearBpmTolerance(),
-                cur.fm9SyncBpmEnabled()
+                cur.fm9SyncBpmEnabled(),
+                cur.fm9HeadphonesMode()
         );
         try {
             updated.save(file);
@@ -624,6 +629,15 @@ public final class StudioApp {
     private static void persistFm9SyncBpmSettings(boolean enabled) {
         Path file = StudioSettings.defaultSettingsFile();
         StudioSettings updated = StudioSettings.loadOrDefault(file).withFm9SyncBpm(enabled);
+        try {
+            updated.save(file);
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static void persistFm9HeadphonesSettings(boolean enabled) {
+        Path file = StudioSettings.defaultSettingsFile();
+        StudioSettings updated = StudioSettings.loadOrDefault(file).withFm9HeadphonesMode(enabled);
         try {
             updated.save(file);
         } catch (IOException ignored) {

@@ -86,6 +86,8 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
     // Footer prompt controls
     private final JCheckBox includeTrackCtxCheck = new JCheckBox("+ Track Key & BPM", true);
+    private final JCheckBox headphonesCheck = new JCheckBox("Headphones", false);
+    private final JButton voiceHpBtn = new JButton("Voice HP");
     private final JTextArea promptInput = new JTextArea(2, 24);
     private final JButton askChatBtn = new JButton("Ask");
     private final JButton planToneBtn = new JButton("Plan Tone");
@@ -174,6 +176,10 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
     public JTextArea promptInput() {
         return promptInput;
+    }
+
+    public boolean isHeadphonesSelected() {
+        return headphonesCheck.isSelected();
     }
 
     private JPanel buildHeader() {
@@ -373,6 +379,26 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             }
         });
 
+        headphonesCheck.setOpaque(false);
+        headphonesCheck.setForeground(ThemeSupport.TEXT_MUTED);
+        headphonesCheck.setFont(headphonesCheck.getFont().deriveFont(11.5f));
+        headphonesCheck.setToolTipText(
+                "Optimize FM9 tone & layout plans for headphones (Cab Room/Air, warmer Hi-Cut, stereo width / Modern Enhancer, low ear fatigue)");
+        headphonesCheck.addActionListener(e -> {
+            if (!syncingUi) {
+                controller.setHeadphonesMode(headphonesCheck.isSelected());
+            }
+        });
+
+        voiceHpBtn.setFocusable(false);
+        voiceHpBtn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
+        voiceHpBtn.setForeground(ThemeSupport.ACCENT_TEAL);
+        voiceHpBtn.setMargin(new Insets(1, 6, 1, 6));
+        voiceHpBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        voiceHpBtn.setToolTipText(
+                "Zero-LLM instant CAB voicing for headphones (Room 16%, Air 8%, Hi-Cut ≤ 6.5 kHz, Lo-Cut ≥ 80 Hz) — auto-arms Undo");
+        voiceHpBtn.addActionListener(e -> controller.applyHeadphoneVoicingAsync());
+
         promptInput.setLineWrap(true);
         promptInput.setWrapStyleWord(true);
         promptInput.setBackground(ThemeSupport.BG_APP);
@@ -406,9 +432,11 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         JScrollPane inputScroll = new JScrollPane(promptInput);
         inputScroll.setBorder(BorderFactory.createLineBorder(new Color(55, 65, 81), 1));
 
-        JPanel btnRow = new JPanel(new BorderLayout(4, 0));
-        btnRow.setOpaque(false);
-        btnRow.add(includeTrackCtxCheck, BorderLayout.WEST);
+        JPanel checksRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        checksRow.setOpaque(false);
+        checksRow.add(includeTrackCtxCheck);
+        checksRow.add(headphonesCheck);
+        checksRow.add(voiceHpBtn);
 
         JPanel rightBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         rightBtns.setOpaque(false);
@@ -420,7 +448,11 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
         rightBtns.add(askChatBtn);
         rightBtns.add(planToneBtn);
-        btnRow.add(rightBtns, BorderLayout.EAST);
+
+        JPanel btnRow = new JPanel(new BorderLayout(0, 3));
+        btnRow.setOpaque(false);
+        btnRow.add(checksRow, BorderLayout.NORTH);
+        btnRow.add(rightBtns, BorderLayout.SOUTH);
 
         footer.add(inputScroll, BorderLayout.CENTER);
         footer.add(btnRow, BorderLayout.SOUTH);
@@ -546,6 +578,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
             wholeRigCheck.setSelected(controller.isWholeRigMode());
             includeTrackCtxCheck.setSelected(controller.isIncludeTrackContext());
+            headphonesCheck.setSelected(controller.isHeadphonesMode());
 
             String txt = controller.transcriptText();
             if (!txt.equals(transcript.getText())) {
@@ -592,6 +625,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
             askChatBtn.setEnabled(!busy);
             planToneBtn.setEnabled(!busy);
+            voiceHpBtn.setEnabled(state.connected() && !busy && !controller.isPlanStaged());
             confirmSendBtn.setEnabled(controller.canConfirmPendingPlan());
             confirmSendBtn.setToolTipText(staleReason.isEmpty()
                     ? "Transmit reviewed changes to FM9 edit buffer & verify readback (⌘Enter)"
