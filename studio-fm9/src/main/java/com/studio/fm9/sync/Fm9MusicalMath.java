@@ -36,17 +36,58 @@ public final class Fm9MusicalMath {
     public static final int PID_RESONATOR_MODE = 0;
     public static final int PID_RESONATOR_CHORD = 1;
     public static final int PID_RESONATOR_FREQ = 3;
+    public static final int PID_RESONATOR_FREQ1 = 9;
+    public static final int PID_RESONATOR_FREQ2 = 10;
+    public static final int PID_RESONATOR_FREQ3 = 11;
+    public static final int PID_RESONATOR_FREQ4 = 12;
+    public static final int PID_FILTER_COMBTIME = 14;
+    public static final int PID_RINGMOD_COARSE = 0;
+    public static final int PID_PEQ_FREQ1 = 0;
+    public static final int PID_PEQ_FREQ2 = 1;
+    public static final int PID_PEQ_FREQ3 = 2;
+    public static final int PID_PEQ_FREQ4 = 3;
+    public static final int PID_PEQ_FREQ5 = 4;
     public static final int PID_SYNTH_FREQ1 = 1;
     public static final int PID_SYNTH_FREQ2 = 12;
     public static final int PID_SYNTH_FREQ3 = 30;
+    public static final int PID_MULTITAP_FREQ1 = 49;
+    public static final int PID_MULTITAP_FREQ2 = 50;
+    public static final int PID_MULTITAP_FREQ3 = 51;
+    public static final int PID_MULTITAP_FREQ4 = 52;
+    public static final int PID_MULTITAP_COMBTIME1 = 77;
+    public static final int PID_MULTITAP_COMBTIME2 = 78;
+    public static final int PID_MULTITAP_COMBTIME3 = 79;
+    public static final int PID_MULTITAP_COMBTIME4 = 80;
+    public static final int PID_MULTITAP_RINGFREQ1 = 87;
+    public static final int PID_MULTITAP_RINGFREQ2 = 88;
+    public static final int PID_MULTITAP_RINGFREQ3 = 89;
+    public static final int PID_MULTITAP_RINGFREQ4 = 90;
 
     // Frequency range bounds from fm9_fw13_unified_catalog.json
     public static final double RESONATOR_FREQ_MIN_HZ = 50.0;
     public static final double RESONATOR_FREQ_MAX_HZ = 5000.0;
+    public static final double RESONATOR_MANUAL_MIN_HZ = 100.0;
+    public static final double RESONATOR_MANUAL_MAX_HZ = 10000.0;
+    public static final double FILTER_COMBTIME_MIN_MS = 0.5;
+    public static final double FILTER_COMBTIME_MAX_MS = 39.9;
+    public static final double RINGMOD_COARSE_MIN_HZ = 2.0;
+    public static final double RINGMOD_COARSE_MAX_HZ = 2000.0;
+    public static final double PEQ_FREQ1_MIN_HZ = 20.0;
+    public static final double PEQ_FREQ1_MAX_HZ = 2000.0;
+    public static final double PEQ_FREQ234_MIN_HZ = 100.0;
+    public static final double PEQ_FREQ234_MAX_HZ = 10000.0;
+    public static final double PEQ_FREQ5_MIN_HZ = 200.0;
+    public static final double PEQ_FREQ5_MAX_HZ = 20000.0;
     public static final double SYNTH_FREQ12_MIN_HZ = 40.0;
     public static final double SYNTH_FREQ12_MAX_HZ = 4000.0;
     public static final double SYNTH_FREQ3_MIN_HZ = 20.0;
     public static final double SYNTH_FREQ3_MAX_HZ = 20000.0;
+    public static final double MULTITAP_FREQ_MIN_HZ = 100.0;
+    public static final double MULTITAP_FREQ_MAX_HZ = 10000.0;
+    public static final double MULTITAP_COMBTIME_MIN_MS = 0.5;
+    public static final double MULTITAP_COMBTIME_MAX_MS = 39.9;
+    public static final double MULTITAP_RINGFREQ_MIN_HZ = 20.0;
+    public static final double MULTITAP_RINGFREQ_MAX_HZ = 2000.0;
 
     // PITCH_SCALE (pid 9) exact FW 13.00 ordinals (0..15 musical modes)
     public static final int SCALE_IONIAN_MAJ = 0;
@@ -177,6 +218,69 @@ public final class Fm9MusicalMath {
             double freq2Hz,
             double freq3Hz,
             boolean fromChord
+    ) {
+    }
+
+    /** Which 4-tap frequency/comb engine inside {@code MULTITAP} is tuned to live key/chords. */
+    public enum MultitapSyncEngine {
+        NONE,
+        /** Tunes {@code MULTITAP_COMBTIME1..4} (ms = 1000/Hz) to 4 chord tones (delayed chordal resonator). */
+        COMB_TIME,
+        /** Tunes {@code MULTITAP_FREQ1..4} (Hz) bandpass taps to 4 chord tones in guitar vocal formant range. */
+        BAND_FREQ,
+        /** Tunes {@code MULTITAP_RINGFREQ1..4} (Hz) ring-mod oscillators to consonant Root/5th/8ve/3rd bells. */
+        RING_FREQ
+    }
+
+    public record MultitapTarget(
+            MultitapSyncEngine engine,
+            double tap1,
+            double tap2,
+            double tap3,
+            double tap4,
+            boolean fromChord,
+            String summaryLabel
+    ) {
+    }
+
+    /** 4-string explicit Hz target for {@code RESONATOR} in {@code MANUAL} mode (supports all 27 chord qualities). */
+    public record ResonatorManualTarget(
+            double freq1Hz,
+            double freq2Hz,
+            double freq3Hz,
+            double freq4Hz,
+            boolean fromChord,
+            String summaryLabel
+    ) {
+    }
+
+    /** Single-string Feedback/Feedforward Comb delay-time target for ultra-low-CPU {@code FILTER} (1.5% CPU). */
+    public record FilterCombTarget(
+            double combTimeMs,
+            double perceivedHz,
+            boolean fromChord,
+            String summaryLabel
+    ) {
+    }
+
+    /** In-key harmonic carrier target for {@code RINGMOD} ({@code CLASSIC} or {@code SSB UPPER/LOWER}, 2% CPU). */
+    public record RingModTarget(
+            double coarseHz,
+            double targetHz,
+            boolean fromChord,
+            String summaryLabel
+    ) {
+    }
+
+    /** 5-band polyphonic chord-harmonic boost target for resonant {@code PEQ} (2% CPU). */
+    public record PeqHarmonicTarget(
+            double freq1Hz,
+            double freq2Hz,
+            double freq3Hz,
+            double freq4Hz,
+            double freq5Hz,
+            boolean fromChord,
+            String summaryLabel
     ) {
     }
 
@@ -605,6 +709,320 @@ public final class Fm9MusicalMath {
         }
         double compensated = targetHz * Math.pow(2.0, -shiftSemitones / 12.0);
         return Math.clamp(compensated, minHz, maxHz);
+    }
+
+    /**
+     * Resolves 4-tap live key/chord targets for {@code MULTITAP} tuned Comb ({@code COMBTIME1..4} ms),
+     * resonant Bandpass ({@code FREQ1..4} Hz), or consonant Ring-Mod Bell ({@code RINGFREQ1..4} Hz) engines.
+     */
+    public static MultitapTarget resolveMultitapTarget(
+            ParsedKeyMode songKey,
+            ActiveChord liveChord,
+            Fm9MusicalSyncConfig.ResonatorSyncMode mode,
+            MultitapSyncEngine engine,
+            Register register,
+            boolean negativeCombFeedback,
+            boolean skipShortChords
+    ) {
+        if (mode == null || mode == Fm9MusicalSyncConfig.ResonatorSyncMode.OFF
+                || engine == null || engine == MultitapSyncEngine.NONE) {
+            return null;
+        }
+        boolean useChord = mode == Fm9MusicalSyncConfig.ResonatorSyncMode.LIVE_CHORDS
+                && liveChord != null
+                && (!skipShortChords || liveChord.durationBeats() >= 2.0 || songKey == null);
+
+        int rootSemi;
+        ChordQualityKind quality;
+        int scaleOrd;
+        String chordTag;
+        if (useChord) {
+            rootSemi = liveChord.rootSemitone();
+            quality = liveChord.quality();
+            scaleOrd = songKey != null ? songKey.pitchScaleOrdinal() : SCALE_IONIAN_MAJ;
+            chordTag = liveChord.symbol();
+        } else {
+            ParsedKeyMode effective = songKey != null ? songKey : inferFromChord(liveChord);
+            if (effective == null) {
+                return null;
+            }
+            rootSemi = effective.tonicSemitoneFromC();
+            quality = null;
+            scaleOrd = effective.pitchScaleOrdinal();
+            chordTag = effective.shortBadge();
+        }
+
+        int third = quality != null ? triadMiddleInterval(quality) : scaleThirdInterval(scaleOrd);
+        int fifth = fifthInterval(quality, scaleOrd);
+        int fourthVoice = quality != null ? seventhOrOctaveInterval(quality) : 12;
+
+        return switch (engine) {
+            case COMB_TIME -> {
+                // Comb delay ms = 1000 / Hz; guitar low register (E2..Eb3) puts taps in crisp 3–12 ms range.
+                int baseMidi = midiNoteInRegister(rootSemi, register == null ? Register.LOW : register);
+                int[] ivs = { 0, third, fifth, fourthVoice };
+                double[] ms = new double[4];
+                for (int i = 0; i < 4; i++) {
+                    double hz = midiToHz(baseMidi + ivs[i]);
+                    double wireHz = negativeCombFeedback ? (hz * 2.0) : hz;
+                    ms[i] = Math.clamp(1000.0 / wireHz, MULTITAP_COMBTIME_MIN_MS, MULTITAP_COMBTIME_MAX_MS);
+                }
+                String lbl = String.format(Locale.ROOT, "%s Comb (%.1f/%.1f/%.1f/%.1f ms)",
+                        chordTag, ms[0], ms[1], ms[2], ms[3]);
+                yield new MultitapTarget(engine, ms[0], ms[1], ms[2], ms[3], useChord, lbl);
+            }
+            case BAND_FREQ -> {
+                // Bandpass filter frequencies sit in guitar's vocal formant zone (E4..Eb5 = 330..622 Hz base)
+                int baseMidi = midiNoteInRegister(rootSemi, Register.HIGH);
+                int[] ivs = { 0, third, fifth, fourthVoice };
+                double[] hz = new double[4];
+                for (int i = 0; i < 4; i++) {
+                    hz[i] = Math.clamp(midiToHz(baseMidi + ivs[i]), MULTITAP_FREQ_MIN_HZ, MULTITAP_FREQ_MAX_HZ);
+                }
+                String lbl = String.format(Locale.ROOT, "%s Band (%.0f/%.0f/%.0f/%.0f Hz)",
+                        chordTag, hz[0], hz[1], hz[2], hz[3]);
+                yield new MultitapTarget(engine, hz[0], hz[1], hz[2], hz[3], useChord, lbl);
+            }
+            case RING_FREQ -> {
+                // Consonant bell intervals: Root, 5th, Octave, +10th (third + 12) in Mid register (165..660 Hz)
+                int baseMidi = midiNoteInRegister(rootSemi, Register.MID);
+                int[] ivs = { 0, fifth, 12, third + 12 };
+                double[] hz = new double[4];
+                for (int i = 0; i < 4; i++) {
+                    hz[i] = Math.clamp(midiToHz(baseMidi + ivs[i]), MULTITAP_RINGFREQ_MIN_HZ, MULTITAP_RINGFREQ_MAX_HZ);
+                }
+                String lbl = String.format(Locale.ROOT, "%s Bells (%.0f/%.0f/%.0f/%.0f Hz)",
+                        chordTag, hz[0], hz[1], hz[2], hz[3]);
+                yield new MultitapTarget(engine, hz[0], hz[1], hz[2], hz[3], useChord, lbl);
+            }
+            case NONE -> null;
+        };
+    }
+
+    /**
+     * Resolves 4-voice explicit frequencies for {@code RESONATOR} in {@code MANUAL} mode
+     * ({@code RESONATOR_FREQ1..4}, {@code 100..10000 Hz}) covering all 27 chord qualities
+     * ({@code sus2}, {@code sus4}, {@code add9}, {@code maj9}, {@code m9}, {@code m11}, {@code m7b5}, etc.)
+     * while honoring the exact FW 13.00 {@code 2×} negative-feedback octave law.
+     */
+    public static ResonatorManualTarget resolveResonatorManualTarget(
+            ParsedKeyMode songKey,
+            ActiveChord liveChord,
+            Fm9MusicalSyncConfig.ResonatorSyncMode mode,
+            Register register,
+            boolean negativeFeedback,
+            boolean skipShortChords
+    ) {
+        if (mode == null || mode == Fm9MusicalSyncConfig.ResonatorSyncMode.OFF) {
+            return null;
+        }
+        boolean useChord = mode == Fm9MusicalSyncConfig.ResonatorSyncMode.LIVE_CHORDS
+                && liveChord != null
+                && (!skipShortChords || liveChord.durationBeats() >= 2.0 || songKey == null);
+        int rootSemi;
+        int[] ivs;
+        String chordTag;
+        if (useChord) {
+            rootSemi = liveChord.rootSemitone();
+            ivs = richFourVoiceIntervals(liveChord.quality());
+            chordTag = liveChord.symbol();
+        } else {
+            ParsedKeyMode effective = songKey != null ? songKey : inferFromChord(liveChord);
+            if (effective == null) {
+                return null;
+            }
+            rootSemi = effective.tonicSemitoneFromC();
+            ivs = new int[] { 0, scaleThirdInterval(effective.pitchScaleOrdinal()),
+                    fifthInterval(null, effective.pitchScaleOrdinal()), 12 };
+            chordTag = effective.shortBadge();
+        }
+
+        int baseMidi = midiNoteInRegister(rootSemi, register == null ? Register.LOW : register);
+        double mult = negativeFeedback ? 2.0 : 1.0;
+        // RESONATOR_FREQ1..4 hardware minimum is 100 Hz; if positive-feedback Low E2..G2 sits below 100 Hz,
+        // lift the whole voicing cleanly by 1 octave so every interval stays true in tune.
+        if (midiToHz(baseMidi) * mult < RESONATOR_MANUAL_MIN_HZ) {
+            baseMidi += 12;
+        }
+        double[] hz = new double[4];
+        for (int i = 0; i < 4; i++) {
+            hz[i] = Math.clamp(midiToHz(baseMidi + ivs[i]) * mult,
+                    RESONATOR_MANUAL_MIN_HZ, RESONATOR_MANUAL_MAX_HZ);
+        }
+        String lbl = String.format(Locale.ROOT, "%s Manual (%.0f/%.0f/%.0f/%.0f Hz%s)",
+                chordTag, hz[0], hz[1], hz[2], hz[3], negativeFeedback ? " 2×" : "");
+        return new ResonatorManualTarget(hz[0], hz[1], hz[2], hz[3], useChord, lbl);
+    }
+
+    /**
+     * Resolves {@code FILTER_COMBTIME} ({@code 1000 / Hz}, {@code 0.5..39.9 ms}) for ultra-lightweight
+     * {@code FILTER :: Feedback Comb} / {@code Feedforward Comb} (1.5% CPU tonic/chord-root resonator).
+     */
+    public static FilterCombTarget resolveFilterCombTarget(
+            ParsedKeyMode songKey,
+            ActiveChord liveChord,
+            Fm9MusicalSyncConfig.ResonatorSyncMode mode,
+            Register register,
+            boolean skipShortChords
+    ) {
+        if (mode == null || mode == Fm9MusicalSyncConfig.ResonatorSyncMode.OFF) {
+            return null;
+        }
+        boolean useChord = mode == Fm9MusicalSyncConfig.ResonatorSyncMode.LIVE_CHORDS
+                && liveChord != null
+                && (!skipShortChords || liveChord.durationBeats() >= 2.0 || songKey == null);
+        int rootSemi;
+        String tag;
+        if (useChord) {
+            rootSemi = liveChord.rootSemitone();
+            tag = liveChord.symbol();
+        } else {
+            ParsedKeyMode effective = songKey != null ? songKey : inferFromChord(liveChord);
+            if (effective == null) {
+                return null;
+            }
+            rootSemi = effective.tonicSemitoneFromC();
+            tag = effective.shortBadge();
+        }
+        int midi = midiNoteInRegister(rootSemi, register == null ? Register.LOW : register);
+        double hz = midiToHz(midi);
+        double ms = Math.clamp(1000.0 / hz, FILTER_COMBTIME_MIN_MS, FILTER_COMBTIME_MAX_MS);
+        String lbl = String.format(Locale.ROOT, "%s Comb %.2f ms (%.0f Hz)", tag, ms, hz);
+        return new FilterCombTarget(ms, hz, useChord, lbl);
+    }
+
+    /**
+     * Resolves in-key harmonic carrier {@code RINGMOD_COARSE} ({@code 2..2000 Hz}) pre-compensated
+     * for {@code RINGMOD_FINE} ({@code 0.25..4.0}) so ring-mod / SSB sidebands stay locked to the active chord.
+     */
+    public static RingModTarget resolveRingModTarget(
+            ParsedKeyMode songKey,
+            ActiveChord liveChord,
+            Fm9MusicalSyncConfig.ResonatorSyncMode mode,
+            Register register,
+            double fineMultiplier,
+            boolean skipShortChords
+    ) {
+        if (mode == null || mode == Fm9MusicalSyncConfig.ResonatorSyncMode.OFF) {
+            return null;
+        }
+        boolean useChord = mode == Fm9MusicalSyncConfig.ResonatorSyncMode.LIVE_CHORDS
+                && liveChord != null
+                && (!skipShortChords || liveChord.durationBeats() >= 2.0 || songKey == null);
+        int rootSemi;
+        String tag;
+        if (useChord) {
+            rootSemi = liveChord.rootSemitone();
+            tag = liveChord.symbol();
+        } else {
+            ParsedKeyMode effective = songKey != null ? songKey : inferFromChord(liveChord);
+            if (effective == null) {
+                return null;
+            }
+            rootSemi = effective.tonicSemitoneFromC();
+            tag = effective.shortBadge();
+        }
+        int midi = midiNoteInRegister(rootSemi, register == null ? Register.MID : register);
+        double targetHz = midiToHz(midi);
+        double fine = (Double.isFinite(fineMultiplier) && fineMultiplier >= 0.25 && fineMultiplier <= 4.0)
+                ? fineMultiplier : 1.0;
+        double coarseHz = Math.clamp(targetHz / fine, RINGMOD_COARSE_MIN_HZ, RINGMOD_COARSE_MAX_HZ);
+        String lbl = String.format(Locale.ROOT, "%s Ring %.1f Hz", tag, targetHz);
+        return new RingModTarget(coarseHz, targetHz, useChord, lbl);
+    }
+
+    /**
+     * Resolves 5 chord-tone frequencies ({@code PEQ_FREQ1..5}) for a narrow-Q polyphonic chord-harmonic
+     * sculptor ({@code Root, 3rd/sus, 5th, 7th/9th, Octave+1} in guitar upper-mid harmonic register).
+     */
+    public static PeqHarmonicTarget resolvePeqHarmonicTarget(
+            ParsedKeyMode songKey,
+            ActiveChord liveChord,
+            Fm9MusicalSyncConfig.ResonatorSyncMode mode,
+            boolean skipShortChords
+    ) {
+        if (mode == null || mode == Fm9MusicalSyncConfig.ResonatorSyncMode.OFF) {
+            return null;
+        }
+        boolean useChord = mode == Fm9MusicalSyncConfig.ResonatorSyncMode.LIVE_CHORDS
+                && liveChord != null
+                && (!skipShortChords || liveChord.durationBeats() >= 2.0 || songKey == null);
+        int rootSemi;
+        int[] iv4;
+        String tag;
+        if (useChord) {
+            rootSemi = liveChord.rootSemitone();
+            iv4 = richFourVoiceIntervals(liveChord.quality());
+            tag = liveChord.symbol();
+        } else {
+            ParsedKeyMode effective = songKey != null ? songKey : inferFromChord(liveChord);
+            if (effective == null) {
+                return null;
+            }
+            rootSemi = effective.tonicSemitoneFromC();
+            iv4 = new int[] { 0, scaleThirdInterval(effective.pitchScaleOrdinal()),
+                    fifthInterval(null, effective.pitchScaleOrdinal()), 12 };
+            tag = effective.shortBadge();
+        }
+        int baseMidi = midiNoteInRegister(rootSemi, Register.MID); // E3..Eb4 (164.8..311.1 Hz)
+        int fifthVoice = iv4[3] >= 12 ? (iv4[1] + 12) : 12;        // Avoid duplicate octave on triads
+        double f1 = Math.clamp(midiToHz(baseMidi + iv4[0]), PEQ_FREQ1_MIN_HZ, PEQ_FREQ1_MAX_HZ);
+        double f2 = Math.clamp(midiToHz(baseMidi + iv4[1]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
+        double f3 = Math.clamp(midiToHz(baseMidi + iv4[2]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
+        double f4 = Math.clamp(midiToHz(baseMidi + iv4[3]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
+        double f5 = Math.clamp(midiToHz(baseMidi + fifthVoice + (fifthVoice < 12 ? 12 : 0)),
+                PEQ_FREQ5_MIN_HZ, PEQ_FREQ5_MAX_HZ);
+        String lbl = String.format(Locale.ROOT, "%s PEQ (%.0f/%.0f/%.0f/%.0f/%.0f Hz)", tag, f1, f2, f3, f4, f5);
+        return new PeqHarmonicTarget(f1, f2, f3, f4, f5, useChord, lbl);
+    }
+
+    /** Authentic 4-voice semitone voicing for every one of Practice Studio's 27 {@link ChordQualityKind}s. */
+    public static int[] richFourVoiceIntervals(ChordQualityKind q) {
+        if (q == null) {
+            return new int[] { 0, 4, 7, 12 };
+        }
+        return switch (q) {
+            case MAJOR -> new int[] { 0, 4, 7, 12 };
+            case MINOR -> new int[] { 0, 3, 7, 12 };
+            case POWER -> new int[] { 0, 7, 12, 19 };
+            case SUS2 -> new int[] { 0, 2, 7, 12 };
+            case SUS4 -> new int[] { 0, 5, 7, 12 };
+            case ADD9 -> new int[] { 0, 4, 7, 14 };
+            case MINOR_ADD9 -> new int[] { 0, 3, 7, 14 };
+            case ADD11 -> new int[] { 0, 4, 7, 17 };
+            case MINOR_ADD11 -> new int[] { 0, 3, 7, 17 };
+            case SIXTH -> new int[] { 0, 4, 7, 9 };
+            case MINOR_SIXTH -> new int[] { 0, 3, 7, 9 };
+            case MAJ7 -> new int[] { 0, 4, 7, 11 };
+            case MAJ9 -> new int[] { 0, 4, 11, 14 };
+            case MIN7 -> new int[] { 0, 3, 7, 10 };
+            case MIN9 -> new int[] { 0, 3, 10, 14 };
+            case MIN11 -> new int[] { 0, 3, 10, 17 };
+            case MIN_MAJ7 -> new int[] { 0, 3, 7, 11 };
+            case DOM7 -> new int[] { 0, 4, 7, 10 };
+            case DOM9 -> new int[] { 0, 4, 10, 14 };
+            case ELEVENTH -> new int[] { 0, 7, 10, 17 };
+            case THIRTEENTH -> new int[] { 0, 4, 10, 21 };
+            case SUS7 -> new int[] { 0, 5, 7, 10 };
+            case DIMINISHED -> new int[] { 0, 3, 6, 12 };
+            case DIM7 -> new int[] { 0, 3, 6, 9 };
+            case HALF_DIM7 -> new int[] { 0, 3, 6, 10 };
+            case AUGMENTED -> new int[] { 0, 4, 8, 12 };
+            case AUG7 -> new int[] { 0, 4, 8, 10 };
+        };
+    }
+
+    private static int scaleThirdInterval(int scaleOrd) {
+        return isMinorFamilyScale(scaleOrd) ? 3 : 4;
+    }
+
+    private static int seventhOrOctaveInterval(ChordQualityKind q) {
+        return switch (q) {
+            case MAJ7, MAJ9, MIN_MAJ7 -> 11;
+            case DOM7, DOM9, ELEVENTH, THIRTEENTH, SUS7, MIN7, MIN9, MIN11, HALF_DIM7, AUG7 -> 10;
+            case SIXTH, MINOR_SIXTH, DIM7 -> 9;
+            default -> 12;
+        };
     }
 
     private static int triadMiddleInterval(ChordQualityKind q) {

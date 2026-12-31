@@ -256,6 +256,317 @@ class Fm9FxProfileRouterAndBankTest {
         }
     }
 
+    @Test
+    void oneBasedEnumsAndSignedNumericEnumsVerifyCleanlyOnRealHardwareWireLaws() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(45.0);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            // Place PITCH 1 on grid, then verify 1-based enums (PITCH_TRACKMODE [1..2], PITCH_TEMPO [1..78])
+            // AND signed numeric_enums (PITCH_STEP2..8 [-24..24]) verify 100% cleanly on Tier 1 without fallback!
+            assertTrue(engine.deviceClient().deleteCell(2, 8, true).ok());
+            assertTrue(engine.deviceClient().deleteCell(2, 7, true).ok());
+            FullRigSnapshot base = engine.deviceClient().readFullRigSnapshot();
+
+            Fm9FxProfile twin = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_TWIN_DIATONIC).orElseThrow();
+            ActivationResult rTwin = Fm9FxProfileRouter.activateProfile(
+                    twin, engine, base, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rTwin.ok(), rTwin.summary());
+
+            FullRigSnapshot afterTwin = engine.deviceClient().readFullRigSnapshot();
+            RigBlockSnapshot pitchTwin = findBlock(afterTwin, "PITCH");
+            assertEquals("NOTES", pitchTwin.params().get("PITCH_TRACKMODE").optionLabel());
+            assertEquals(1, pitchTwin.params().get("PITCH_TRACKMODE").wire16(),
+                    "PITCH_TRACKMODE (min=1..2) must store NOTES at wire16=1");
+
+            // Flip to CHORDS (wire16=2) and back to NOTES (wire16=1)
+            assertTrue(engine.rigApi().setEnum("PITCH", 1, "PITCH_TRACKMODE", "CHORDS").ok());
+            assertEquals(2, findBlock(engine.deviceClient().readFullRigSnapshot(), "PITCH")
+                    .params().get("PITCH_TRACKMODE").wire16());
+            assertTrue(engine.rigApi().setEnum("PITCH", 1, "PITCH_TRACKMODE", "NOTES").ok());
+            assertEquals(1, findBlock(engine.deviceClient().readFullRigSnapshot(), "PITCH")
+                    .params().get("PITCH_TRACKMODE").wire16());
+
+            // Switch to Space-Jam Arpeggiator on Tier 1: verifies PITCH_STEP2..8 (signed [-24..24])
+            // via 0x01 0x52 normalized float AND PITCH_TEMPO = "1/16" (1-based wire16 = 8)!
+            FullRigSnapshot preArp = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile arp = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SPACE_ARP).orElseThrow();
+            ActivationResult rArp = Fm9FxProfileRouter.activateProfile(
+                    arp, engine, preArp, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rArp.ok(), rArp.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rArp.tierUsed(),
+                    "Space-Jam Arpeggiator must verify on Tier 1 without falling back to Tier 2");
+
+            RigBlockSnapshot pitchArp = findBlock(engine.deviceClient().readFullRigSnapshot(), "PITCH");
+            assertEquals("1/16", pitchArp.params().get("PITCH_TEMPO").optionLabel());
+            assertEquals(8, pitchArp.params().get("PITCH_TEMPO").wire16(),
+                    "PITCH_TEMPO (min=1..78) must store 1/16 at wire16=8 (option index 7 + min 1)");
+            assertEquals(2.0, pitchArp.params().get("PITCH_STEP2").numericValue(), 0.01);
+            assertEquals(4.0, pitchArp.params().get("PITCH_STEP3").numericValue(), 0.01);
+            assertEquals(7.0, pitchArp.params().get("PITCH_STEP4").numericValue(), 0.01);
+            assertEquals(9.0, pitchArp.params().get("PITCH_STEP5").numericValue(), 0.01);
+        }
+    }
+
+    @Test
+    void synthDroneInstallsCleanlyWhenLiveHardwareCpuIsBelowLimitEvenIfStaticEstimateIsHigh() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.loadPackedZeroShuntPreset018();
+        // Reproduce exact user rig at 14:54:11: Preset 018 with Chorus replaced by shunt, Pitch 1 + Reso 1
+        // already on parallel rows (static catalog sum ~82.5%!), while real FM9 0x01 0x37 live CPU is 69.0%!
+        sim.setSimulatedHardwareCpuPct(55.0);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            assertTrue(engine.deviceClient().deleteCell(2, 7, true).ok()); // Shunt Chorus 1
+            FullRigSnapshot rig0 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile twin = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_TWIN_DIATONIC).orElseThrow();
+            Fm9FxProfile halo = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RESONATOR_HALO).orElseThrow();
+            assertTrue(Fm9FxProfileRouter.activateProfile(
+                    twin, engine, rig0, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true).ok());
+            FullRigSnapshot rig1 = engine.deviceClient().readFullRigSnapshot();
+            assertTrue(Fm9FxProfileRouter.activateProfile(
+                    halo, engine, rig1, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true).ok());
+
+            // Now live hardware CPU reads 69.0% (69.0% + 6.5% SYNTH = 75.5% <= 78% safe limit!),
+            // even though static catalog sum is ~89% > 80%!
+            sim.setSimulatedHardwareCpuPct(69.0);
+            FullRigSnapshot rig2 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile synthDrone = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SYNTH_DRONE).orElseThrow();
+            ParsedKeyMode eDor = Fm9MusicalMath.parseKeyAndMode("E", "Dorian");
+
+            ActivationResult res = Fm9FxProfileRouter.activateProfile(
+                    synthDrone, engine, rig2, catalog, eDor, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(res.ok(), "SYNTH 1 must install when live hardware CPU (69% + 6.5% = 75.5%) is safe: " + res.summary());
+            assertEquals(SwitchTier.TIER_2_TOPOLOGY, res.tierUsed());
+
+            FullRigSnapshot after = engine.deviceClient().readFullRigSnapshot();
+            RigBlockSnapshot synth = findBlock(after, "SYNTH");
+            assertFalse(synth.bypassed(), "SYNTH 1 must be engaged after activation");
+            assertEquals("ENV ONLY", synth.params().get("SYNTH_TRACK1").optionLabel());
+        }
+    }
+
+    @Test
+    void leadAndCompingProfilesAdaptParallelDelayToSeriesAndConfigureExistingPresetBlocksCleanly() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.loadPackedZeroShuntPreset018(); // Has COMP 1, FILTER 1, PHASER 1, CHORUS 1, DELAY 1 already in series!
+        sim.setSimulatedHardwareCpuPct(55.0);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            // 1. Ducking Stereo Lead Delay on existing in-series DELAY 1 -> Tier 1, DELAY_KILLDRY=0, DELAY_MIX=26, THRU!
+            FullRigSnapshot rig0 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile duck = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_DUCKING_LEAD_DELAY).orElseThrow();
+            ActivationResult rDuck = Fm9FxProfileRouter.activateProfile(
+                    duck, engine, rig0, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rDuck.ok(), rDuck.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rDuck.tierUsed());
+            RigBlockSnapshot delayBlk = findBlock(engine.deviceClient().readFullRigSnapshot(), "DELAY");
+            assertEquals("Ducking Delay", delayBlk.activeSubtype());
+            assertEquals(0.0, delayBlk.params().get("DELAY_KILLDRY").numericValue(), 0.01,
+                    "In-series DELAY 1 must automatically adapt DELAY_KILLDRY to 0 (OFF)");
+            assertEquals(26.0, delayBlk.params().get("DELAY_MIX").numericValue(), 0.5,
+                    "In-series DELAY 1 must automatically adapt DELAY_MIX to 26%");
+            assertEquals("THRU", delayBlk.params().get("DELAY_BYPASSMODE").optionLabel());
+            assertEquals("1/8 DOT", delayBlk.params().get("DELAY_TEMPO").optionLabel());
+
+            // 2. Funk Snap Triad Comp on existing pre-amp COMP 1 -> Tier 1, Dynami-Comp Modern
+            FullRigSnapshot rig1 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile snapComp = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_FUNK_SNAP_COMP).orElseThrow();
+            ActivationResult rComp = Fm9FxProfileRouter.activateProfile(
+                    snapComp, engine, rig1, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rComp.ok(), rComp.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rComp.tierUsed());
+            RigBlockSnapshot compBlk = findBlock(engine.deviceClient().readFullRigSnapshot(), "COMP");
+            assertEquals("Dynami-Comp Modern", compBlk.activeSubtype());
+            assertEquals(4.5, compBlk.params().get("COMP_SUSTAIN").numericValue(), 0.2);
+
+            // 3. Solo Mid-Push & Boost (FILTER 1) is absent on packed 14-col Preset 018 -> advises clicking Shunt;
+            //    after shunting bypassed ROTARY 1 (R3:C12), FILTER 1 installs cleanly with Peaking +3.0 dB boost!
+            FullRigSnapshot rig2 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile boost = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SOLO_MID_BOOST).orElseThrow();
+            ActivationResult rBoostFull = Fm9FxProfileRouter.activateProfile(
+                    boost, engine, rig2, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertFalse(rBoostFull.ok(), "Packed 14-col row with zero shunts must refuse serial FILTER 1");
+            assertTrue(rBoostFull.summary().contains("Click Shunt"), rBoostFull.summary());
+
+            assertTrue(engine.deviceClient().replaceCellWithShunt(2, 11).ok(), "Shunt bypassed ROTARY 1");
+            FullRigSnapshot rig2Shunted = engine.deviceClient().readFullRigSnapshot();
+            ActivationResult rBoost = Fm9FxProfileRouter.activateProfile(
+                    boost, engine, rig2Shunted, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rBoost.ok(), rBoost.summary());
+            assertEquals(SwitchTier.TIER_2_TOPOLOGY, rBoost.tierUsed());
+            RigBlockSnapshot fltBlk = findBlock(engine.deviceClient().readFullRigSnapshot(), "FILTER");
+            assertEquals("Peaking", fltBlk.activeSubtype());
+            assertEquals(3.0, fltBlk.params().get("FILTER_LEVEL").numericValue(), 0.2);
+
+            // 3b. Script 90 Vibe (PHASER 1) & CE-2 Triad Sparkle (CHORUS 1) activate in-place on Tier 1
+            FullRigSnapshot rig2b = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile vibe = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SCRIPT90_VIBE).orElseThrow();
+            ActivationResult rVibe = Fm9FxProfileRouter.activateProfile(
+                    vibe, engine, rig2b, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rVibe.ok(), rVibe.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rVibe.tierUsed());
+            assertEquals("Script 90", findBlock(engine.deviceClient().readFullRigSnapshot(), "PHASER").activeSubtype());
+
+            FullRigSnapshot rig2c = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile ce2 = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_CE2_TRIAD_SPARKLE).orElseThrow();
+            ActivationResult rCe2 = Fm9FxProfileRouter.activateProfile(
+                    ce2, engine, rig2c, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rCe2.ok(), rCe2.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rCe2.tierUsed());
+            assertEquals("Japan CE-2", findBlock(engine.deviceClient().readFullRigSnapshot(), "CHORUS").activeSubtype());
+
+            // 4. Synth Lead Tracker (Horn) installs SYNTH 1 on parallel lane in PITCH+ENV mode
+            FullRigSnapshot rig3 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile horn = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SYNTH_LEAD_TRACKER).orElseThrow();
+            ActivationResult rHorn = Fm9FxProfileRouter.activateProfile(
+                    horn, engine, rig3, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rHorn.ok(), rHorn.summary());
+            RigBlockSnapshot synBlk = findBlock(engine.deviceClient().readFullRigSnapshot(), "SYNTH");
+            assertEquals("PITCH+ENV", synBlk.params().get("SYNTH_TRACK1").optionLabel());
+
+            // 5. Micro-Pitch Stereo Lead installs PITCH 1 on parallel lane in Dual Detune (uses PITCH_TIME1/2)
+            FullRigSnapshot rig4 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile micro = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_MICROPITCH_LEAD).orElseThrow();
+            ActivationResult rMicro = Fm9FxProfileRouter.activateProfile(
+                    micro, engine, rig4, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(rMicro.ok(), rMicro.summary());
+            RigBlockSnapshot pitchBlk = findBlock(engine.deviceClient().readFullRigSnapshot(), "PITCH");
+            assertEquals("Dual Detune", pitchBlk.activeSubtype());
+            assertEquals(12.0, pitchBlk.params().get("PITCH_TIME1").numericValue(), 0.5);
+            assertEquals(18.0, pitchBlk.params().get("PITCH_TIME2").numericValue(), 0.5);
+        }
+    }
+
+    @Test
+    void multitapProfilesRunInPlaceAtZeroExtraCpuAndSyncCombBandAndBellChordsLive() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.loadPackedZeroShuntPreset018(); // Has bypassed MULTITAP 1 already in series on Row 3!
+        sim.setSimulatedHardwareCpuPct(66.1); // Even at 66.1%, in-place Multitap uses 0% extra CPU!
+        ParsedKeyMode eDor = Fm9MusicalMath.parseKeyAndMode("E", "Dorian");
+        ActiveChord em7 = ActiveChord.of(4, "Em7", ChordQualityKind.MIN7, "", null, null, 0, 0, 4.0);
+        Fm9MusicalSyncConfig cfg = Fm9MusicalSyncConfig.defaults();
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            // 1. Holdsworth Ducked Lead Cloud -> Tier 1 in-place on existing MULTITAP 1 (series MIX=32%, KILLDRY=OFF!)
+            FullRigSnapshot rig0 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile holdsworth = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_MT_HOLDSWORTH_LEAD).orElseThrow();
+            ActivationResult rHolds = Fm9FxProfileRouter.activateProfile(
+                    holdsworth, engine, rig0, catalog, eDor, em7, cfg, List.of(), false, true);
+            assertTrue(rHolds.ok(), rHolds.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rHolds.tierUsed());
+            RigBlockSnapshot mtHolds = findBlock(engine.deviceClient().readFullRigSnapshot(), "MULTITAP");
+            assertEquals("A.H. Lead Long", mtHolds.activeSubtype());
+            assertEquals(32.0, mtHolds.params().get("MULTITAP_MIX").numericValue(), 0.5);
+            assertEquals("OFF", mtHolds.params().get("MULTITAP_KILLDRY").optionLabel());
+            assertEquals("THRU", mtHolds.params().get("MULTITAP_BYPASSMODE").optionLabel());
+            assertFalse(mtHolds.bypassed());
+
+            // 2. Chord-Tuned Comb Echoes -> Tier 1 in-place + tunes COMBTIME1..4 to Em7 (E2, G2, B2, D3 -> 12.1, 10.2, 8.1, 6.8 ms)
+            FullRigSnapshot rig1 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile comb = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_MT_CHORD_COMB).orElseThrow();
+            ActivationResult rComb = Fm9FxProfileRouter.activateProfile(
+                    comb, engine, rig1, catalog, eDor, em7, cfg, List.of(), false, true);
+            assertTrue(rComb.ok(), rComb.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, rComb.tierUsed());
+            RigBlockSnapshot mtComb = findBlock(engine.deviceClient().readFullRigSnapshot(), "MULTITAP");
+            assertEquals("Comb Filter Delay", mtComb.activeSubtype());
+            assertEquals(12.13, mtComb.params().get("MULTITAP_COMBTIME1").numericValue(), 0.15, "Tap 1 = E2 (82.4 Hz -> 12.13 ms)");
+            assertEquals(10.20, mtComb.params().get("MULTITAP_COMBTIME2").numericValue(), 0.15, "Tap 2 = G2 (98.0 Hz -> 10.20 ms)");
+            assertEquals(8.10, mtComb.params().get("MULTITAP_COMBTIME3").numericValue(), 0.15, "Tap 3 = B2 (123.5 Hz -> 8.10 ms)");
+            assertEquals(6.81, mtComb.params().get("MULTITAP_COMBTIME4").numericValue(), 0.15, "Tap 4 = D3 (146.8 Hz -> 6.81 ms)");
+
+            // 3. Chord-Singing Filter Echoes -> tunes FREQ1..4 to Em7 vocal formant freqs (E4, G4, B4, D5)
+            FullRigSnapshot rig2 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile bands = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_MT_CHORD_BANDS).orElseThrow();
+            ActivationResult rBands = Fm9FxProfileRouter.activateProfile(
+                    bands, engine, rig2, catalog, eDor, em7, cfg, List.of(), false, true);
+            assertTrue(rBands.ok(), rBands.summary());
+            RigBlockSnapshot mtBands = findBlock(engine.deviceClient().readFullRigSnapshot(), "MULTITAP");
+            assertEquals("Quad Tap Band Delay", mtBands.activeSubtype());
+            assertEquals(329.6, mtBands.params().get("MULTITAP_FREQ1").numericValue(), 4.0, "Tap 1 = E4");
+            assertEquals(392.0, mtBands.params().get("MULTITAP_FREQ2").numericValue(), 5.0, "Tap 2 = G4");
+            assertEquals(493.9, mtBands.params().get("MULTITAP_FREQ3").numericValue(), 6.0, "Tap 3 = B4");
+            assertEquals(587.3, mtBands.params().get("MULTITAP_FREQ4").numericValue(), 8.0, "Tap 4 = D5");
+
+            // 4. Glassy In-Key Bell Echoes -> tunes RINGFREQ1..4 to consonant E3, B3, E4, G4 bells
+            FullRigSnapshot rig3 = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile bells = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_MT_INKEY_BELLS).orElseThrow();
+            ActivationResult rBells = Fm9FxProfileRouter.activateProfile(
+                    bells, engine, rig3, catalog, eDor, em7, cfg, List.of(), false, true);
+            assertTrue(rBells.ok(), rBells.summary());
+            RigBlockSnapshot mtBells = findBlock(engine.deviceClient().readFullRigSnapshot(), "MULTITAP");
+            assertEquals("Pealing Bells", mtBells.activeSubtype());
+            assertEquals(164.8, mtBells.params().get("MULTITAP_RINGFREQ1").numericValue(), 2.0, "Bell 1 = E3");
+            assertEquals(246.9, mtBells.params().get("MULTITAP_RINGFREQ2").numericValue(), 2.0, "Bell 2 = B3");
+            assertEquals(329.6, mtBells.params().get("MULTITAP_RINGFREQ3").numericValue(), 2.0, "Bell 3 = E4");
+            assertEquals(392.0, mtBells.params().get("MULTITAP_RINGFREQ4").numericValue(), 2.0, "Bell 4 = G4");
+        }
+    }
+
+    @Test
+    void wave1ProfilesInstallAndBakeLiveChordFrequenciesCleanly() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(50.0);
+        ParsedKeyMode dDor = Fm9MusicalMath.parseKeyAndMode("D", "Dorian");
+        ActiveChord dm9 = ActiveChord.of(2, "Dm9", ChordQualityKind.MIN9, "", null, null, 0, 0, 4.0);
+        Fm9MusicalSyncConfig cfg = Fm9MusicalSyncConfig.defaults();
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            // 1. Rich Jazz / Sus Resonator (MANUAL) -> Dm9 (D3, F3, C4, E4 with 2x neg-fdbk!)
+            Fm9FxProfile richReso = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RESONATOR_RICH_MANUAL).orElseThrow();
+            ActivationResult r1 = Fm9FxProfileRouter.activateProfile(
+                    richReso, engine, engine.deviceClient().readFullRigSnapshot(), catalog, dDor, dm9, cfg, List.of(), false, true);
+            assertTrue(r1.ok(), r1.summary());
+            RigBlockSnapshot reso = findBlock(engine.deviceClient().readFullRigSnapshot(), "RESONATOR");
+            assertEquals("MANUAL", reso.activeSubtype());
+            assertEquals(293.7, reso.params().get("RESONATOR_FREQ1").numericValue(), 4.0, "Dm9 Root D3 (2x)");
+            assertEquals(349.2, reso.params().get("RESONATOR_FREQ2").numericValue(), 4.5, "Dm9 b3 F3 (2x)");
+            assertEquals(523.3, reso.params().get("RESONATOR_FREQ3").numericValue(), 6.0, "Dm9 b7 C4 (2x)");
+            assertEquals(659.3, reso.params().get("RESONATOR_FREQ4").numericValue(), 8.0, "Dm9 9th E4 (2x)");
+
+            // 2. Tonic Comb Mini-Resonator (1.5% CPU FILTER Feedback Comb)
+            Fm9FxProfile combMini = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_FILTER_COMB_MINI).orElseThrow();
+            ActivationResult r2 = Fm9FxProfileRouter.activateProfile(
+                    combMini, engine, engine.deviceClient().readFullRigSnapshot(), catalog, dDor, dm9, cfg, List.of(), false, true);
+            assertTrue(r2.ok(), r2.summary());
+            RigBlockSnapshot flt = findBlock(engine.deviceClient().readFullRigSnapshot(), "FILTER");
+            assertEquals("Feedback Comb", flt.activeSubtype());
+            assertEquals(6.81, flt.params().get("FILTER_COMBTIME").numericValue(), 0.2, "D3 (146.8 Hz) -> 6.81 ms");
+
+            // 3. In-Key Harmonic Ring Mod & SSB Upper Bell Shifter (2% CPU)
+            Fm9FxProfile ringHarm = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RINGMOD_HARMONIC).orElseThrow();
+            ActivationResult r3 = Fm9FxProfileRouter.activateProfile(
+                    ringHarm, engine, engine.deviceClient().readFullRigSnapshot(), catalog, dDor, dm9, cfg, List.of(), false, true);
+            assertTrue(r3.ok(), r3.summary());
+            RigBlockSnapshot rm = findBlock(engine.deviceClient().readFullRigSnapshot(), "RINGMOD");
+            assertEquals("CLASSIC", rm.activeSubtype());
+            assertEquals(293.7, rm.params().get("RINGMOD_COARSE").numericValue(), 3.0, "Dm9 root D4 in Mid register");
+
+            Fm9FxProfile ssb = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RINGMOD_SSB_BELLS).orElseThrow();
+            ActivationResult r4 = Fm9FxProfileRouter.activateProfile(
+                    ssb, engine, engine.deviceClient().readFullRigSnapshot(), catalog, dDor, dm9, cfg, List.of(), false, true);
+            assertTrue(r4.ok(), r4.summary());
+            assertEquals(SwitchTier.TIER_1_DELTA, r4.tierUsed());
+            assertEquals("SSB UPPER", findBlock(engine.deviceClient().readFullRigSnapshot(), "RINGMOD").activeSubtype());
+
+            // 4. Chord-Harmonic Resonant PEQ (2% CPU)
+            Fm9FxProfile peqHarm = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_PEQ_CHORD_SCULPTOR).orElseThrow();
+            ActivationResult r5 = Fm9FxProfileRouter.activateProfile(
+                    peqHarm, engine, engine.deviceClient().readFullRigSnapshot(), catalog, dDor, dm9, cfg, List.of(), false, true);
+            assertTrue(r5.ok(), r5.summary());
+            RigBlockSnapshot peq = findBlock(engine.deviceClient().readFullRigSnapshot(), "PEQ");
+            assertEquals("Peaking", peq.params().get("PEQ_TYPE1").optionLabel());
+            assertEquals(5.0, peq.params().get("PEQ_Q2").numericValue(), 0.2);
+            assertEquals(293.7, peq.params().get("PEQ_FREQ1").numericValue(), 4.0);
+        }
+    }
+
     private static RigBlockSnapshot findBlock(FullRigSnapshot snap, String family) {
         return snap.blocks().stream()
                 .filter(b -> family.equals(b.family()))

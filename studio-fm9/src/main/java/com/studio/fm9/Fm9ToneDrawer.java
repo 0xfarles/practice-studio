@@ -25,6 +25,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
@@ -40,6 +41,7 @@ import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.fx.Fm9BuiltinFxProfiles;
 import com.studio.fm9.fx.Fm9FxProfile;
 import com.studio.fm9.fx.Fm9FxProfile.BankSlotBinding;
 import com.studio.fm9.fx.Fm9FxProfile.Fm9FxPerformanceBank;
@@ -386,6 +388,18 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         JPopupMenu menu = new JPopupMenu();
         boolean ready = controller.rigState().connected() && !controller.isBusy() && !controller.isPlanStaged();
 
+        // 1. Quick 4-slot Role Bank Switcher (Sync Key / Melodic Lead / Triad Comping)
+        Fm9FxPerformanceBank curBank = controller.activeBank();
+        String curId = curBank != null ? curBank.id() : "";
+        for (Fm9FxPerformanceBank bank : Fm9BuiltinFxProfiles.builtinBanks()) {
+            String prefix = bank.id().equals(curId) ? "✓ " : "   ";
+            JMenuItem bankItem = new JMenuItem(prefix + "Strip: " + bank.name());
+            bankItem.addActionListener(e -> controller.setActiveBank(bank));
+            menu.add(bankItem);
+        }
+
+        menu.addSeparator();
+
         BankPreview lite = controller.previewPerformanceBank(BankTier.LITE);
         JMenuItem liteItem = new JMenuItem("Load " + (lite.feasible() ? lite.summary() : "Lite Bank (CPU limit)"));
         liteItem.setEnabled(ready && lite.feasible());
@@ -399,12 +413,40 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         menu.add(fullItem);
 
         menu.addSeparator();
+
+        JMenu syncMenu = new JMenu("Sync Key FX");
+        JMenu leadMenu = new JMenu("Melodic Lead FX");
+        JMenu compMenu = new JMenu("Triad Comping FX");
+        JMenu mtMenu = new JMenu("Multitap Delay FX");
+        JMenu mixMenu = new JMenu("Mix / Headphone FX");
+        JMenu userMenu = new JMenu("My Custom Profiles");
+
         for (Fm9FxProfile p : controller.fxProfileStore().listAll()) {
             String tier = controller.resolveProfileTier(p).badgeLabel();
             JMenuItem mi = new JMenuItem(p.name() + "  [" + tier + "]");
             mi.setEnabled(ready);
             mi.addActionListener(e -> controller.activateFxProfileAsync(p, false));
-            menu.add(mi);
+            if (!p.builtIn()) {
+                userMenu.add(mi);
+            } else if ("MULTITAP".equals(p.targetFamily())) {
+                mtMenu.add(mi);
+            } else if (Fm9FxProfile.CAT_LEAD.equals(p.category())) {
+                leadMenu.add(mi);
+            } else if (Fm9FxProfile.CAT_COMPING.equals(p.category())) {
+                compMenu.add(mi);
+            } else if (Fm9FxProfile.CAT_HEADPHONE_MIX.equals(p.category())) {
+                mixMenu.add(mi);
+            } else {
+                syncMenu.add(mi);
+            }
+        }
+        menu.add(syncMenu);
+        menu.add(leadMenu);
+        menu.add(compMenu);
+        menu.add(mtMenu);
+        menu.add(mixMenu);
+        if (userMenu.getItemCount() > 0) {
+            menu.add(userMenu);
         }
 
         if (onOpenSyncFxTab != null) {
@@ -714,6 +756,11 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
                 if (bank != null && i < bank.slots().size()) {
                     BankSlotBinding sb = bank.slots().get(i);
                     bankSlotBtns[i].setText((i + 1) + ":" + sb.shortLabel());
+                    String fullTitle = controller.fxProfileStore().findById(sb.profileId())
+                            .map(Fm9FxProfile::name)
+                            .orElse(sb.shortLabel());
+                    bankSlotBtns[i].setToolTipText("Slot " + (i + 1) + ": " + fullTitle
+                            + " — click to engage (click again to bypass with spillover)");
                 }
             }
             bankOverflowBtn.setEnabled(state.connected() && !busy);

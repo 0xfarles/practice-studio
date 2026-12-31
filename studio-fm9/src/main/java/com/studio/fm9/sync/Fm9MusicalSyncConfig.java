@@ -14,7 +14,9 @@ public record Fm9MusicalSyncConfig(
         SynthSyncMode synthMode,
         Register resonatorRegister,
         Register synthRegister,
-        boolean resonatorSkipShortChords
+        boolean resonatorSkipShortChords,
+        ResonatorSyncMode multitapMode,
+        ResonatorSyncMode auxMode
 ) {
     public enum PitchSyncMode {
         OFF("off", "Off"),
@@ -199,6 +201,37 @@ public record Fm9MusicalSyncConfig(
         synthMode = synthMode == null ? SynthSyncMode.SONG_KEY_DRONE : synthMode;
         resonatorRegister = resonatorRegister == null ? Register.LOW : resonatorRegister;
         synthRegister = synthRegister == null ? Register.LOW : synthRegister;
+        multitapMode = multitapMode == null ? ResonatorSyncMode.LIVE_CHORDS : multitapMode;
+        auxMode = auxMode == null ? ResonatorSyncMode.LIVE_CHORDS : auxMode;
+    }
+
+    /** Backwards-compatible 7-arg constructor defaulting {@code multitapMode} &amp; {@code auxMode} to {@link ResonatorSyncMode#LIVE_CHORDS}. */
+    public Fm9MusicalSyncConfig(
+            boolean enabled,
+            PitchSyncMode pitchMode,
+            ResonatorSyncMode resonatorMode,
+            SynthSyncMode synthMode,
+            Register resonatorRegister,
+            Register synthRegister,
+            boolean resonatorSkipShortChords
+    ) {
+        this(enabled, pitchMode, resonatorMode, synthMode, resonatorRegister, synthRegister,
+                resonatorSkipShortChords, ResonatorSyncMode.LIVE_CHORDS, ResonatorSyncMode.LIVE_CHORDS);
+    }
+
+    /** Backwards-compatible 8-arg constructor defaulting {@code auxMode} to {@link ResonatorSyncMode#LIVE_CHORDS}. */
+    public Fm9MusicalSyncConfig(
+            boolean enabled,
+            PitchSyncMode pitchMode,
+            ResonatorSyncMode resonatorMode,
+            SynthSyncMode synthMode,
+            Register resonatorRegister,
+            Register synthRegister,
+            boolean resonatorSkipShortChords,
+            ResonatorSyncMode multitapMode
+    ) {
+        this(enabled, pitchMode, resonatorMode, synthMode, resonatorRegister, synthRegister,
+                resonatorSkipShortChords, multitapMode, ResonatorSyncMode.LIVE_CHORDS);
     }
 
     public static Fm9MusicalSyncConfig defaults() {
@@ -209,7 +242,9 @@ public record Fm9MusicalSyncConfig(
                 SynthSyncMode.SONG_KEY_DRONE,
                 Register.LOW,
                 Register.LOW,
-                StudioSettings.DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS
+                StudioSettings.DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS,
+                ResonatorSyncMode.LIVE_CHORDS,
+                ResonatorSyncMode.LIVE_CHORDS
         );
     }
 
@@ -224,42 +259,54 @@ public record Fm9MusicalSyncConfig(
                 SynthSyncMode.fromWireKey(s.fm9SynthSyncMode()),
                 Register.fromWireKey(s.fm9ResonatorRegister(), Register.LOW),
                 Register.fromWireKey(s.fm9SynthRegister(), Register.LOW),
-                s.fm9ResonatorSkipShortChords()
+                s.fm9ResonatorSkipShortChords(),
+                ResonatorSyncMode.LIVE_CHORDS,
+                ResonatorSyncMode.LIVE_CHORDS
         );
     }
 
     public Fm9MusicalSyncConfig withEnabled(boolean nextEnabled) {
         return new Fm9MusicalSyncConfig(nextEnabled, pitchMode, resonatorMode, synthMode,
-                resonatorRegister, synthRegister, resonatorSkipShortChords);
+                resonatorRegister, synthRegister, resonatorSkipShortChords, multitapMode, auxMode);
     }
 
     public Fm9MusicalSyncConfig withPitchMode(PitchSyncMode next) {
         return new Fm9MusicalSyncConfig(enabled, next, resonatorMode, synthMode,
-                resonatorRegister, synthRegister, resonatorSkipShortChords);
+                resonatorRegister, synthRegister, resonatorSkipShortChords, multitapMode, auxMode);
     }
 
     public Fm9MusicalSyncConfig withResonatorMode(ResonatorSyncMode next) {
         return new Fm9MusicalSyncConfig(enabled, pitchMode, next, synthMode,
-                resonatorRegister, synthRegister, resonatorSkipShortChords);
+                resonatorRegister, synthRegister, resonatorSkipShortChords, multitapMode, auxMode);
     }
 
     public Fm9MusicalSyncConfig withSynthMode(SynthSyncMode next) {
         return new Fm9MusicalSyncConfig(enabled, pitchMode, resonatorMode, next,
-                resonatorRegister, synthRegister, resonatorSkipShortChords);
+                resonatorRegister, synthRegister, resonatorSkipShortChords, multitapMode, auxMode);
     }
 
     public Fm9MusicalSyncConfig withResonatorRegister(Register next) {
         return new Fm9MusicalSyncConfig(enabled, pitchMode, resonatorMode, synthMode,
-                next, synthRegister, resonatorSkipShortChords);
+                next, synthRegister, resonatorSkipShortChords, multitapMode, auxMode);
     }
 
     public Fm9MusicalSyncConfig withSynthRegister(Register next) {
         return new Fm9MusicalSyncConfig(enabled, pitchMode, resonatorMode, synthMode,
-                resonatorRegister, next, resonatorSkipShortChords);
+                resonatorRegister, next, resonatorSkipShortChords, multitapMode, auxMode);
     }
 
     public Fm9MusicalSyncConfig withResonatorSkipShortChords(boolean next) {
         return new Fm9MusicalSyncConfig(enabled, pitchMode, resonatorMode, synthMode,
-                resonatorRegister, synthRegister, next);
+                resonatorRegister, synthRegister, next, multitapMode, auxMode);
+    }
+
+    public Fm9MusicalSyncConfig withMultitapMode(ResonatorSyncMode next) {
+        return new Fm9MusicalSyncConfig(enabled, pitchMode, resonatorMode, synthMode,
+                resonatorRegister, synthRegister, resonatorSkipShortChords, next, auxMode);
+    }
+
+    public Fm9MusicalSyncConfig withAuxMode(ResonatorSyncMode next) {
+        return new Fm9MusicalSyncConfig(enabled, pitchMode, resonatorMode, synthMode,
+                resonatorRegister, synthRegister, resonatorSkipShortChords, multitapMode, next);
     }
 }

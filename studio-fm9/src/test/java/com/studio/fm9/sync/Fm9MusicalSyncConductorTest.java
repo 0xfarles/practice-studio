@@ -150,7 +150,7 @@ class Fm9MusicalSyncConductorTest {
     }
 
     @Test
-    void skipsNonDiatonicPitchManualResonatorTrackedSynthAndModifierDrivenPids() throws Exception {
+    void skipsNonDiatonicPitchStandardFilterTrackedRingModStandardPeqTrackedSynthAndModifierDrivenPids() throws Exception {
         Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
         SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
         StudioEventBus bus = new StudioEventBus(Runnable::run);
@@ -160,11 +160,24 @@ class Fm9MusicalSyncConductorTest {
                      engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 0L)) {
 
             Fm9DeviceClient client = engine.deviceClient();
+            // Free 2 bypassed blocks on Preset 017 so all 5 test blocks fit cleanly on Row 3
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.deleteCell(2, 7, true).ok());
+
             assertTrue(client.addBlock("PITCH", 1, "post").ok());
             assertTrue(client.setType("PITCH", 1, "Virtual Capo").ok());
 
-            assertTrue(client.addBlock("RESONATOR", 1, "post").ok());
-            assertTrue(client.setType("RESONATOR", 1, "MANUAL").ok());
+            // Standard Peaking FILTER (Solo Boost) must NOT be synced!
+            assertTrue(client.addBlock("FILTER", 1, "post").ok());
+            assertTrue(client.setType("FILTER", 1, "Peaking").ok());
+
+            // RINGMOD with TRACK=ON (internal pitch detector) must NOT be synced!
+            assertTrue(client.addBlock("RINGMOD", 1, "post").ok());
+            assertTrue(client.setEnum("RINGMOD", 1, "RINGMOD_TRACK", "ON").ok());
+
+            // Standard tone-shaping PEQ (low Q = 0.7) must NOT be synced!
+            assertTrue(client.addBlock("PEQ", 1, "post").ok());
+            assertTrue(client.setParam("PEQ", 1, "PEQ_Q2", 0.8).ok());
 
             assertTrue(client.addBlock("SYNTH", 1, "post").ok());
             assertTrue(client.setEnum("SYNTH", 1, "SYNTH_TRACK1", "PITCH+ENV").ok());
@@ -178,7 +191,7 @@ class Fm9MusicalSyncConductorTest {
                     "G", "Mixolydian", HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
             sync.awaitIdleForTest();
             assertTrue(sim.transmittedFrames().isEmpty(),
-                    "Virtual Capo, MANUAL Resonator, and PITCH+ENV Synth must receive zero sync frames");
+                    "Virtual Capo, Peaking Filter, Tracked RingMod, Standard PEQ, and PITCH+ENV Synth must receive zero sync frames");
 
             // Now switch PITCH to Dual Diatonic, attach modifier to PITCH_KEY (pid 8), verify only PITCH_SCALE sends
             assertTrue(client.setType("PITCH", 1, "Dual Diatonic").ok());
@@ -193,6 +206,147 @@ class Fm9MusicalSyncConductorTest {
             assertEquals("MIXOLYDIAN", block(after, "PITCH").params().get("PITCH_SCALE").optionLabel(),
                     "Non-modifier PITCH_SCALE must still sync");
             assertFalse(sync.statusSnapshot().blockStatuses().isEmpty());
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void liveChordsTrackMultitapCombFilterAndSkipNormalMultitapDelays() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 0L)) {
+
+            Fm9DeviceClient client = engine.deviceClient();
+            // Preset 017 starts with MULTITAP 1 on grid!
+            // 1. A.H. Lead Long (non-key-tuned) must receive ZERO sync writes!
+            assertTrue(client.setType("MULTITAP", 1, "A.H. Lead Long").ok());
+            assertTrue(client.setBypass("MULTITAP", 1, false));
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+            sim.clearTransmittedFrames();
+
+            ActiveChord em7 = ActiveChord.of(4, "Em7", ChordQualityKind.MIN7, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", em7, null, 1, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+            assertTrue(sim.transmittedFrames().isEmpty(),
+                    "A.H. Lead Long Multitap must not be touched by live key/chord sync");
+
+            // 2. Switch MULTITAP 1 to Comb Filter Delay -> live Em7 and A7 chords retune COMBTIME1..4 automatically!
+            assertTrue(client.setType("MULTITAP", 1, "Comb Filter Delay").ok());
+            assertTrue(client.setParam("MULTITAP", 1, "MULTITAP_COMBGAIN1", 72.0).ok());
+            assertTrue(client.setParam("MULTITAP", 1, "MULTITAP_MSTRCOMBGAIN", 100.0).ok());
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+            sync.awaitIdleForTest();
+
+            RigBlockSnapshot afterEm7 = block(client.readFullRigSnapshot(), "MULTITAP");
+            assertEquals(12.13, afterEm7.params().get("MULTITAP_COMBTIME1").numericValue(), 0.2, "Em7 root E2");
+            assertEquals(10.20, afterEm7.params().get("MULTITAP_COMBTIME2").numericValue(), 0.2, "Em7 m3 G2");
+
+            ActiveChord a7 = ActiveChord.of(9, "A7", ChordQualityKind.DOM7, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", a7, null, 2, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+
+            RigBlockSnapshot afterA7 = block(client.readFullRigSnapshot(), "MULTITAP");
+            assertEquals(9.09, afterA7.params().get("MULTITAP_COMBTIME1").numericValue(), 0.2, "A7 root A2 (110 Hz -> 9.09 ms)");
+            assertEquals(7.22, afterA7.params().get("MULTITAP_COMBTIME2").numericValue(), 0.2, "A7 M3 C#3 (138.6 Hz -> 7.22 ms)");
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void wave1EnginesTrackRichManualResonatorFilterCombRingModAndHarmonicPeqLive() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 0L)) {
+
+            Fm9DeviceClient client = engine.deviceClient();
+            // Remove heavy unused blocks on Preset 017 so all 4 Wave 1 blocks sit comfortably on the grid
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.deleteCell(2, 7, true).ok());
+
+            // 1. RESONATOR in MANUAL mode (negative feedback -> 2x octave law)
+            assertTrue(client.addBlock("RESONATOR", 1, "post").ok());
+            assertTrue(client.setType("RESONATOR", 1, "MANUAL").ok());
+            assertTrue(client.setParam("RESONATOR", 1, "RESONATOR_FDBK1", -76.0).ok());
+            assertTrue(client.setParam("RESONATOR", 1, "RESONATOR_MASTERFDBK", 100.0).ok());
+            assertTrue(client.setBypass("RESONATOR", 1, false));
+
+            // 2. FILTER in Feedback Comb mode
+            assertTrue(client.addBlock("FILTER", 1, "post").ok());
+            assertTrue(client.setType("FILTER", 1, "Feedback Comb").ok());
+            assertTrue(client.setBypass("FILTER", 1, false));
+
+            // 3. RINGMOD CLASSIC (TRACK=OFF, FINE=2.0 -> proves fine pre-compensation!)
+            assertTrue(client.addBlock("RINGMOD", 1, "post").ok());
+            assertTrue(client.setType("RINGMOD", 1, "CLASSIC").ok());
+            assertTrue(client.setEnum("RINGMOD", 1, "RINGMOD_TRACK", "OFF").ok());
+            assertTrue(client.setParam("RINGMOD", 1, "RINGMOD_FINE", 2.0).ok());
+            assertTrue(client.setBypass("RINGMOD", 1, false));
+
+            // 4. PEQ Harmonic Bank (all 5 bands Peaking, Q=5.0)
+            assertTrue(client.addBlock("PEQ", 1, "post").ok());
+            for (int b = 1; b <= 5; b++) {
+                assertTrue(client.setEnum("PEQ", 1, "PEQ_TYPE" + b, "Peaking").ok());
+                assertTrue(client.setParam("PEQ", 1, "PEQ_Q" + b, 5.0).ok());
+            }
+            assertTrue(client.setBypass("PEQ", 1, false));
+
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+
+            // Fire Esus2 (true sus2 voicing impossible in FM9 CHORDAL mode!)
+            ActiveChord esus2 = ActiveChord.of(4, "Esus2", ChordQualityKind.SUS2, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", esus2, null, 1, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+
+            FullRigSnapshot afterEsus2 = client.readFullRigSnapshot();
+            // RESONATOR MANUAL Esus2 (E2, F#2, B2, E3) * 2x neg-fdbk = 164.8, 185.0, 246.9, 329.6 Hz!
+            RigBlockSnapshot reso1 = block(afterEsus2, "RESONATOR");
+            assertEquals(164.8, reso1.params().get("RESONATOR_FREQ1").numericValue(), 2.5, "Esus2 Root (2x)");
+            assertEquals(185.0, reso1.params().get("RESONATOR_FREQ2").numericValue(), 2.5, "Esus2 Maj2 F# (2x)");
+            assertEquals(246.9, reso1.params().get("RESONATOR_FREQ3").numericValue(), 3.0, "Esus2 5th B (2x)");
+            assertEquals(329.6, reso1.params().get("RESONATOR_FREQ4").numericValue(), 4.0, "Esus2 Octave E (2x)");
+
+            // FILTER Feedback Comb: E2 (82.4 Hz) -> 12.13 ms
+            assertEquals(12.13, block(afterEsus2, "FILTER").params().get("FILTER_COMBTIME").numericValue(), 0.2);
+
+            // RINGMOD: E3 (164.8 Hz) / FINE(2.0) = 82.4 Hz coarse
+            assertEquals(82.4, block(afterEsus2, "RINGMOD").params().get("RINGMOD_COARSE").numericValue(), 1.5);
+
+            // PEQ Harmonic Bank: E3 (164.8), F#3 (185.0), B3 (246.9), E4 (329.6)
+            RigBlockSnapshot peq1 = block(afterEsus2, "PEQ");
+            assertEquals(164.8, peq1.params().get("PEQ_FREQ1").numericValue(), 2.5);
+            assertEquals(185.0, peq1.params().get("PEQ_FREQ2").numericValue(), 3.0);
+            assertEquals(246.9, peq1.params().get("PEQ_FREQ3").numericValue(), 3.5);
+            assertEquals(329.6, peq1.params().get("PEQ_FREQ4").numericValue(), 5.0);
+
+            // Fire Amaj9 (R, 3, 7, 9 = A2, C#3, G#3, B3)!
+            ActiveChord amaj9 = ActiveChord.of(9, "Amaj9", ChordQualityKind.MAJ9, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", amaj9, null, 2, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+
+            FullRigSnapshot afterAmaj9 = client.readFullRigSnapshot();
+            RigBlockSnapshot reso2 = block(afterAmaj9, "RESONATOR");
+            assertEquals(220.0, reso2.params().get("RESONATOR_FREQ1").numericValue(), 3.0, "Amaj9 Root A (2x)");
+            assertEquals(277.2, reso2.params().get("RESONATOR_FREQ2").numericValue(), 3.5, "Amaj9 Maj3 C# (2x)");
+            assertEquals(415.3, reso2.params().get("RESONATOR_FREQ3").numericValue(), 5.0, "Amaj9 Maj7 G# (2x)");
+            assertEquals(493.9, reso2.params().get("RESONATOR_FREQ4").numericValue(), 6.0, "Amaj9 9th B (2x)");
+
+            // FILTER Comb: A2 (110 Hz) -> 9.09 ms; RINGMOD: A3 (220 Hz) / 2.0 = 110 Hz
+            assertEquals(9.09, block(afterAmaj9, "FILTER").params().get("FILTER_COMBTIME").numericValue(), 0.2);
+            assertEquals(110.0, block(afterAmaj9, "RINGMOD").params().get("RINGMOD_COARSE").numericValue(), 1.5);
         } finally {
             bus.close();
         }

@@ -15,12 +15,15 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockRoutingProfile;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding;
+import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding.AuxSyncMode;
+import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding.MultitapSyncMode;
 import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding.SynthVoiceMode;
 import com.studio.fm9.fx.Fm9FxProfile.MacroKnobSpec;
 import com.studio.fm9.fx.Fm9FxProfile.PlacementStrategy;
 import com.studio.fm9.fx.Fm9FxProfile.SyncCadence;
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
+import com.studio.fm9.sync.Fm9MusicalSyncConductor;
 
 /**
  * Zero-LLM hardware block capture ("+ Save Live Block") turning any currently selected
@@ -36,7 +39,14 @@ public final class Fm9FxProfileCapture {
     private static final Set<String> DYNAMIC_SYNC_PARAMS = Set.of(
             "PITCH_KEY", "PITCH_SCALE",
             "RESONATOR_FREQ", "RESONATOR_CHORD",
-            "SYNTH_FREQ1", "SYNTH_FREQ2", "SYNTH_FREQ3"
+            "RESONATOR_FREQ1", "RESONATOR_FREQ2", "RESONATOR_FREQ3", "RESONATOR_FREQ4",
+            "SYNTH_FREQ1", "SYNTH_FREQ2", "SYNTH_FREQ3",
+            "MULTITAP_COMBTIME1", "MULTITAP_COMBTIME2", "MULTITAP_COMBTIME3", "MULTITAP_COMBTIME4",
+            "MULTITAP_FREQ1", "MULTITAP_FREQ2", "MULTITAP_FREQ3", "MULTITAP_FREQ4",
+            "MULTITAP_RINGFREQ1", "MULTITAP_RINGFREQ2", "MULTITAP_RINGFREQ3", "MULTITAP_RINGFREQ4",
+            "FILTER_COMBTIME",
+            "RINGMOD_COARSE",
+            "PEQ_FREQ1", "PEQ_FREQ2", "PEQ_FREQ3", "PEQ_FREQ4", "PEQ_FREQ5"
     );
 
     private static final Set<String> DIATONIC_PITCH_SUBTYPES = Set.of(
@@ -173,14 +183,17 @@ public final class Fm9FxProfileCapture {
             return DynamicSyncBinding.NONE;
         }
         if ("RESONATOR".equals(fam)) {
+            DecodedParamValue fdbk1 = block.params().get("RESONATOR_FDBK1");
+            DecodedParamValue mFdbk = block.params().get("RESONATOR_MASTERFDBK");
+            double f1 = fdbk1 != null ? fdbk1.numericValue() : -80.0;
+            double mf = mFdbk != null ? mFdbk.numericValue() : 100.0;
+            boolean neg = (f1 * mf) < 0.0;
             if ("CHORDAL".equalsIgnoreCase(block.activeSubtype())) {
-                DecodedParamValue fdbk1 = block.params().get("RESONATOR_FDBK1");
-                DecodedParamValue mFdbk = block.params().get("RESONATOR_MASTERFDBK");
-                double f1 = fdbk1 != null ? fdbk1.numericValue() : -80.0;
-                double mf = mFdbk != null ? mFdbk.numericValue() : 100.0;
-                boolean neg = (f1 * mf) < 0.0;
                 return new DynamicSyncBinding(
                         SyncCadence.LIVE_CHORDS, false, false, true, neg, 2, true, SynthVoiceMode.NONE, false);
+            }
+            if ("MANUAL".equalsIgnoreCase(block.activeSubtype())) {
+                return DynamicSyncBinding.aux(SyncCadence.LIVE_CHORDS, AuxSyncMode.RESONATOR_MANUAL, neg);
             }
             return DynamicSyncBinding.NONE;
         }
@@ -202,6 +215,23 @@ public final class Fm9FxProfileCapture {
                         SynthVoiceMode.ROOT_FIFTH_OCTAVE, false);
             }
             return DynamicSyncBinding.NONE;
+        }
+        if ("MULTITAP".equals(fam)) {
+            return switch (Fm9MusicalSyncConductor.detectMultitapEngine(block)) {
+                case COMB_TIME -> DynamicSyncBinding.multitap(SyncCadence.LIVE_CHORDS, MultitapSyncMode.COMB_TIME);
+                case BAND_FREQ -> DynamicSyncBinding.multitap(SyncCadence.LIVE_CHORDS, MultitapSyncMode.BAND_FREQ);
+                case RING_FREQ -> DynamicSyncBinding.multitap(SyncCadence.LIVE_CHORDS, MultitapSyncMode.RING_FREQ);
+                case NONE -> DynamicSyncBinding.NONE;
+            };
+        }
+        if ("FILTER".equals(fam) && Fm9MusicalSyncConductor.isFilterCombSyncable(block)) {
+            return DynamicSyncBinding.aux(SyncCadence.LIVE_CHORDS, AuxSyncMode.FILTER_COMB, false);
+        }
+        if ("RINGMOD".equals(fam) && Fm9MusicalSyncConductor.isRingModSyncable(block)) {
+            return DynamicSyncBinding.aux(SyncCadence.LIVE_CHORDS, AuxSyncMode.RINGMOD_CARRIER, false);
+        }
+        if ("PEQ".equals(fam) && Fm9MusicalSyncConductor.isPeqHarmonicBank(block)) {
+            return DynamicSyncBinding.aux(SyncCadence.LIVE_CHORDS, AuxSyncMode.PEQ_HARMONIC, false);
         }
         return DynamicSyncBinding.NONE;
     }
@@ -257,6 +287,12 @@ public final class Fm9FxProfileCapture {
                 addIfActive(out, block, MacroKnobSpec.continuous("Master Fdbk", "RESONATOR_MASTERFDBK", -100.0, 100.0, 2.0));
                 addIfActive(out, block, MacroKnobSpec.continuous("Master Q", "RESONATOR_MASTERQ", 0.1, 2.5, 0.05));
                 addIfActive(out, block, MacroKnobSpec.enumKnob("Chord", "RESONATOR_CHORD"));
+            }
+            case "MULTITAP" -> {
+                addIfActive(out, block, MacroKnobSpec.continuous("Mix %", "MULTITAP_MIX", 10.0, 100.0, 2.0));
+                addIfActive(out, block, MacroKnobSpec.continuous("Feed %", "MULTITAP_FEEDBACK", 0.0, 75.0, 1.0));
+                addIfActive(out, block, MacroKnobSpec.continuous("Diffuse %", "MULTITAP_DIFFMIX", 0.0, 100.0, 2.0));
+                addIfActive(out, block, MacroKnobSpec.continuous("Hi Cut Hz", "MULTITAP_HIGHCUT", 1200.0, 10000.0, 100.0));
             }
             case "SYNTH" -> {
                 addIfActive(out, block, MacroKnobSpec.continuous("Wet dB", "SYNTH_LEVEL", -24.0, 0.0, 0.5));

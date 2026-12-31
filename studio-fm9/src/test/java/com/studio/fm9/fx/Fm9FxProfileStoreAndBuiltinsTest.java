@@ -28,10 +28,21 @@ import com.studio.fm9.sysex.SimFm9MidiTransport;
 class Fm9FxProfileStoreAndBuiltinsTest {
 
     @Test
-    void allElevenBuiltInFactoryProfilesMatchFw13CatalogExactly() {
+    void allThirtySevenBuiltInFactoryProfilesAndRoleBanksMatchFw13CatalogExactly() {
         Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
         List<Fm9FxProfile> builtIns = Fm9BuiltinFxProfiles.all();
-        assertEquals(11, builtIns.size(), "Expected 11 built-in factory profiles");
+        assertEquals(37, builtIns.size(), "Expected 37 built-in factory profiles");
+
+        // Verify all 4 built-in role banks resolve every slot cleanly
+        List<Fm9FxPerformanceBank> banks = Fm9BuiltinFxProfiles.builtinBanks();
+        assertEquals(4, banks.size(), "Expected 4 built-in role banks (Sync Key, Melodic Lead, Triad Comping, Multitap)");
+        for (Fm9FxPerformanceBank bank : banks) {
+            assertEquals(4, bank.slots().size(), bank.name() + " must have 4 slots");
+            for (BankSlotBinding slot : bank.slots()) {
+                assertTrue(Fm9BuiltinFxProfiles.findById(slot.profileId()).isPresent(),
+                        "Bank " + bank.name() + " slot " + slot.slotIndex() + " points to missing profile " + slot.profileId());
+            }
+        }
 
         for (Fm9FxProfile profile : builtIns) {
             assertTrue(profile.builtIn(), profile.id() + " must be builtIn=true");
@@ -102,7 +113,7 @@ class Fm9FxProfileStoreAndBuiltinsTest {
     @Test
     void atomicJsonRoundTripCloneDeleteAndBankPersistence(@TempDir Path tempDir) throws Exception {
         Fm9FxProfileStore store = new Fm9FxProfileStore(tempDir);
-        assertEquals(11, store.listAll().size());
+        assertEquals(37, store.listAll().size());
         assertTrue(store.listUserProfiles().isEmpty());
 
         Fm9FxProfile halo = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RESONATOR_HALO).orElseThrow();
@@ -115,7 +126,7 @@ class Fm9FxProfileStoreAndBuiltinsTest {
 
         Fm9FxProfile reloaded = store.findById(tweaked.id()).orElseThrow();
         assertEquals(-5.5, reloaded.staticParams().get("RESONATOR_LEVEL"));
-        assertEquals(12, store.listAll().size());
+        assertEquals(38, store.listAll().size());
         assertEquals(1, store.listUserProfiles().size());
 
         // Built-in profiles cannot be deleted

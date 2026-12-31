@@ -30,6 +30,8 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.TypeResolution;
 import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding;
+import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding.AuxSyncMode;
+import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding.MultitapSyncMode;
 import com.studio.fm9.fx.Fm9FxProfile.DynamicSyncBinding.SynthVoiceMode;
 import com.studio.fm9.fx.Fm9FxProfile.PlacementStrategy;
 import com.studio.fm9.gain.Fm9HeadphoneVoicer;
@@ -45,9 +47,15 @@ import com.studio.fm9.planner.Fm9PlanCodec.RawActionItem;
 import com.studio.fm9.planner.Fm9PlanValidator;
 import com.studio.fm9.planner.Fm9PlanValidator.ValidatedPlan;
 import com.studio.fm9.sync.Fm9MusicalMath;
+import com.studio.fm9.sync.Fm9MusicalMath.FilterCombTarget;
+import com.studio.fm9.sync.Fm9MusicalMath.MultitapSyncEngine;
+import com.studio.fm9.sync.Fm9MusicalMath.MultitapTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.ParsedKeyMode;
+import com.studio.fm9.sync.Fm9MusicalMath.PeqHarmonicTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.PitchTarget;
+import com.studio.fm9.sync.Fm9MusicalMath.ResonatorManualTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.ResonatorTarget;
+import com.studio.fm9.sync.Fm9MusicalMath.RingModTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.SynthTarget;
 import com.studio.fm9.sync.Fm9MusicalSyncConfig;
 import com.studio.fm9.sync.Fm9MusicalSyncConfig.PitchSyncMode;
@@ -81,7 +89,14 @@ public final class Fm9FxProfileRouter {
     private static final Set<String> DYNAMIC_SYNC_PARAMS = Set.of(
             "PITCH_KEY", "PITCH_SCALE",
             "RESONATOR_FREQ", "RESONATOR_CHORD",
-            "SYNTH_FREQ1", "SYNTH_FREQ2", "SYNTH_FREQ3"
+            "RESONATOR_FREQ1", "RESONATOR_FREQ2", "RESONATOR_FREQ3", "RESONATOR_FREQ4",
+            "SYNTH_FREQ1", "SYNTH_FREQ2", "SYNTH_FREQ3",
+            "MULTITAP_COMBTIME1", "MULTITAP_COMBTIME2", "MULTITAP_COMBTIME3", "MULTITAP_COMBTIME4",
+            "MULTITAP_FREQ1", "MULTITAP_FREQ2", "MULTITAP_FREQ3", "MULTITAP_FREQ4",
+            "MULTITAP_RINGFREQ1", "MULTITAP_RINGFREQ2", "MULTITAP_RINGFREQ3", "MULTITAP_RINGFREQ4",
+            "FILTER_COMBTIME",
+            "RINGMOD_COARSE",
+            "PEQ_FREQ1", "PEQ_FREQ2", "PEQ_FREQ3", "PEQ_FREQ4", "PEQ_FREQ5"
     );
 
     public enum SwitchTier {
@@ -385,6 +400,11 @@ public final class Fm9FxProfileRouter {
             placedParallel = isBlockOnParallelLane(existing.get(), liveGrid);
         } else {
             boolean wantParallel = profile.isParallelPlacement();
+            boolean wantPreAmp = profile.placement() == PlacementStrategy.SERIAL_PRE_AMP;
+            boolean parallelCapable = catalog.routingProfile(blkSpec.family())
+                    .map(BlockRoutingProfile::parallelWetCapable)
+                    .orElse(false);
+
             if (wantParallel) {
                 Optional<ParallelAnchor> anchor = chooseBestParallelAnchor(
                         liveGrid, new BlockRef(blkSpec.family(), inst), blkSpec.family(), catalog);
@@ -401,9 +421,48 @@ public final class Fm9FxProfileRouter {
                     placedParallel = false;
                 }
             } else {
-                items.add(insertBlockItem(blkSpec.family(), inst, findSeriesAfterAnchor(liveGrid, catalog),
-                        "post", "Insert " + blkSpec.gridLabel() + " " + inst + " post-Cab"));
-                placedParallel = false;
+                String afterAnchor = wantPreAmp
+                        ? findSeriesPreAmpAnchor(liveGrid, catalog)
+                        : findSeriesAfterAnchor(liveGrid, catalog);
+                String pos = wantPreAmp ? "pre" : "post";
+                BlockRef afterRef = afterAnchor.isBlank() ? null : BlockRef.parse(afterAnchor);
+                SolveResult serialCheck = Fm9GridLayoutSolver.applyInsertBlock(
+                        liveGrid, new BlockRef(blkSpec.family(), inst), afterRef, null, pos, catalog);
+                if (serialCheck.ok()) {
+                    items.add(insertBlockItem(blkSpec.family(), inst, afterAnchor, pos,
+                            "Insert " + blkSpec.gridLabel() + " " + inst + (wantPreAmp ? " pre-Amp" : " post-Cab")));
+                    placedParallel = false;
+                } else if (afterRef != null && Fm9GridLayoutSolver.applyInsertBlock(
+                        liveGrid, new BlockRef(blkSpec.family(), inst), null, null, pos, catalog).ok()) {
+                    // Anchor cell has an adjacent parallel split/merge, so place cleanly in the nearest free shunt on the spine
+                    items.add(insertBlockItem(blkSpec.family(), inst, "", pos,
+                            "Insert " + blkSpec.gridLabel() + " " + inst + (wantPreAmp ? " pre-Amp" : " post-Cab")));
+                    placedParallel = false;
+                } else if (parallelCapable) {
+                    // Packed 14-column spine (e.g. Preset 018): fall back seamlessly to parallel wet lane!
+                    Optional<ParallelAnchor> anchor = chooseBestParallelAnchor(
+                            liveGrid, new BlockRef(blkSpec.family(), inst), blkSpec.family(), catalog);
+                    if (anchor.isPresent()) {
+                        ParallelAnchor a = anchor.get();
+                        items.add(parallelBranchItem(
+                                a.splitFrom(), a.mergeInto(), List.of(new BlockRef(blkSpec.family(), inst)),
+                                "Place " + blkSpec.gridLabel() + " " + inst + " on parallel lane (main row full)"));
+                        placedParallel = true;
+                    } else {
+                        items.add(insertBlockItem(blkSpec.family(), inst, afterAnchor, pos,
+                                "Insert " + blkSpec.gridLabel() + " " + inst));
+                        placedParallel = false;
+                    }
+                } else {
+                    String advice = suggestRemovableHeavyBlocks(rig, catalog);
+                    String hint = advice.isEmpty()
+                            ? "Click Shunt on an unused block in the 6×14 grid to free a serial slot."
+                            : ("Click Shunt on an unused block (e.g., " + advice + ") to free a serial slot.");
+                    return invalidProposal(
+                            "Main row is full — cannot insert " + blkSpec.gridLabel() + " " + inst
+                                    + " in series. " + hint,
+                            rig.presetNumber());
+                }
             }
         }
 
@@ -451,10 +510,12 @@ public final class Fm9FxProfileRouter {
         ParsedPlanSpec spec = new ParsedPlanSpec(summary, List.of(), items, "[]");
         ValidatedPlan validated = Fm9PlanValidator.validate(spec, rig, catalog);
         if (!validated.ok()) {
+            String err = String.join(" | ", validated.blockingErrors());
+            Fm9DiagnosticLog.warn("FM9-FX", "Profile proposal rejected by validator (" + profile.name() + "): " + err);
             return new Fm9PlanProposal(
                     false, summary, "", false, rig.presetNumber(),
                     validated.actions(), validated.inheritedBlocks(), "[]",
-                    String.join(" | ", validated.blockingErrors()));
+                    err);
         }
 
         Set<Integer> touched = new LinkedHashSet<>();
@@ -678,8 +739,9 @@ public final class Fm9FxProfileRouter {
             if (wantOrd < 0) {
                 continue;
             }
-            if (subtypeChanging || livePv == null || livePv.wire16() != wantOrd) {
-                ops.add(new PendingWriteOp(eid, p.pid(), p.name(), true, wantOrd, wantOrd, p.optionAt(wantOrd)));
+            int wantWire = Fm9TaperLaws.enumOptionIndexToWire16(p, wantOrd);
+            if (subtypeChanging || livePv == null || livePv.wire16() != wantWire) {
+                ops.add(new PendingWriteOp(eid, p.pid(), p.name(), true, wantOrd, wantWire, p.optionAt(wantOrd)));
                 writtenPids.add(p.pid());
             }
         }
@@ -827,7 +889,8 @@ public final class Fm9FxProfileRouter {
                 return false;
             }
             int wantOrd = p.resolveOptionOrdinal(e.getValue());
-            if (wantOrd >= 0 && allWords[base + p.pid()] != wantOrd) {
+            int wantWire = wantOrd >= 0 ? Fm9TaperLaws.enumOptionIndexToWire16(p, wantOrd) : -1;
+            if (wantWire >= 0 && allWords[base + p.pid()] != wantWire) {
                 return false;
             }
         }
@@ -935,10 +998,115 @@ public final class Fm9FxProfileRouter {
             }
         }
 
+        if (binding.multitapSyncMode() != MultitapSyncMode.NONE) {
+            MultitapSyncEngine engine = switch (binding.multitapSyncMode()) {
+                case COMB_TIME -> MultitapSyncEngine.COMB_TIME;
+                case BAND_FREQ -> MultitapSyncEngine.BAND_FREQ;
+                case RING_FREQ -> MultitapSyncEngine.RING_FREQ;
+                case NONE -> MultitapSyncEngine.NONE;
+            };
+            ResonatorSyncMode mode = cfg.multitapMode() != ResonatorSyncMode.OFF
+                    ? cfg.multitapMode()
+                    : (binding.defaultCadence() == Fm9FxProfile.SyncCadence.SONG_KEY
+                            ? ResonatorSyncMode.SONG_KEY
+                            : ResonatorSyncMode.LIVE_CHORDS);
+            boolean negComb = false;
+            if (engine == MultitapSyncEngine.COMB_TIME) {
+                Double g1 = profile.staticParams().get("MULTITAP_COMBGAIN1");
+                Double mg = profile.staticParams().get("MULTITAP_MSTRCOMBGAIN");
+                if (g1 != null) {
+                    double effMg = mg != null ? mg : 100.0;
+                    negComb = effMg == 0.0 ? (g1 < 0.0) : ((g1 * effMg) < 0.0);
+                }
+            }
+            MultitapTarget target = Fm9MusicalMath.resolveMultitapTarget(
+                    keyMode, liveChord, mode, engine, cfg.resonatorRegister(),
+                    negComb, cfg.resonatorSkipShortChords());
+            if (target != null) {
+                int[] pids = switch (engine) {
+                    case COMB_TIME -> new int[] {
+                            Fm9MusicalMath.PID_MULTITAP_COMBTIME1, Fm9MusicalMath.PID_MULTITAP_COMBTIME2,
+                            Fm9MusicalMath.PID_MULTITAP_COMBTIME3, Fm9MusicalMath.PID_MULTITAP_COMBTIME4
+                    };
+                    case BAND_FREQ -> new int[] {
+                            Fm9MusicalMath.PID_MULTITAP_FREQ1, Fm9MusicalMath.PID_MULTITAP_FREQ2,
+                            Fm9MusicalMath.PID_MULTITAP_FREQ3, Fm9MusicalMath.PID_MULTITAP_FREQ4
+                    };
+                    case RING_FREQ -> new int[] {
+                            Fm9MusicalMath.PID_MULTITAP_RINGFREQ1, Fm9MusicalMath.PID_MULTITAP_RINGFREQ2,
+                            Fm9MusicalMath.PID_MULTITAP_RINGFREQ3, Fm9MusicalMath.PID_MULTITAP_RINGFREQ4
+                    };
+                    case NONE -> new int[0];
+                };
+                double[] vals = { target.tap1(), target.tap2(), target.tap3(), target.tap4() };
+                for (int i = 0; i < pids.length; i++) {
+                    writes.add(LiveParamWrite.continuous(pids[i], vals[i]));
+                }
+            }
+        }
+
+        if (binding.auxSyncMode() != AuxSyncMode.NONE) {
+            switch (binding.auxSyncMode()) {
+                case RESONATOR_MANUAL -> {
+                    ResonatorSyncMode mode = cfg.resonatorMode() != ResonatorSyncMode.OFF
+                            ? cfg.resonatorMode()
+                            : (binding.defaultCadence() == Fm9FxProfile.SyncCadence.SONG_KEY
+                                    ? ResonatorSyncMode.SONG_KEY
+                                    : ResonatorSyncMode.LIVE_CHORDS);
+                    boolean negFdbk = negativeFeedbackOverride != null
+                            ? negativeFeedbackOverride
+                            : binding.compensateNegFeedback2x();
+                    ResonatorManualTarget target = Fm9MusicalMath.resolveResonatorManualTarget(
+                            keyMode, liveChord, mode, cfg.resonatorRegister(), negFdbk, cfg.resonatorSkipShortChords());
+                    if (target != null) {
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_RESONATOR_FREQ1, target.freq1Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_RESONATOR_FREQ2, target.freq2Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_RESONATOR_FREQ3, target.freq3Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_RESONATOR_FREQ4, target.freq4Hz()));
+                    }
+                }
+                case FILTER_COMB -> {
+                    ResonatorSyncMode mode = cfg.auxMode() != ResonatorSyncMode.OFF
+                            ? cfg.auxMode() : ResonatorSyncMode.LIVE_CHORDS;
+                    FilterCombTarget target = Fm9MusicalMath.resolveFilterCombTarget(
+                            keyMode, liveChord, mode, cfg.resonatorRegister(), cfg.resonatorSkipShortChords());
+                    if (target != null) {
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_FILTER_COMBTIME, target.combTimeMs()));
+                    }
+                }
+                case RINGMOD_CARRIER -> {
+                    ResonatorSyncMode mode = cfg.auxMode() != ResonatorSyncMode.OFF
+                            ? cfg.auxMode() : ResonatorSyncMode.LIVE_CHORDS;
+                    double fine = profile.staticParams().getOrDefault("RINGMOD_FINE", 1.0);
+                    RingModTarget target = Fm9MusicalMath.resolveRingModTarget(
+                            keyMode, liveChord, mode, Fm9MusicalSyncConfig.Register.MID,
+                            fine, cfg.resonatorSkipShortChords());
+                    if (target != null) {
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_RINGMOD_COARSE, target.coarseHz()));
+                    }
+                }
+                case PEQ_HARMONIC -> {
+                    ResonatorSyncMode mode = cfg.auxMode() != ResonatorSyncMode.OFF
+                            ? cfg.auxMode() : ResonatorSyncMode.LIVE_CHORDS;
+                    PeqHarmonicTarget target = Fm9MusicalMath.resolvePeqHarmonicTarget(
+                            keyMode, liveChord, mode, cfg.resonatorSkipShortChords());
+                    if (target != null) {
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_PEQ_FREQ1, target.freq1Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_PEQ_FREQ2, target.freq2Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_PEQ_FREQ3, target.freq3Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_PEQ_FREQ4, target.freq4Hz()));
+                        writes.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_PEQ_FREQ5, target.freq5Hz()));
+                    }
+                }
+                case NONE -> {
+                }
+            }
+        }
+
         return writes;
     }
 
-    /** Adapts parallel-wet vs. series Mix/Level parameters cleanly to match the actual grid lane. */
+    /** Adapts parallel-wet vs. series Mix/Level/numeric-KillDry parameters cleanly to match the actual grid lane. */
     static Map<String, Double> adaptParamsForPlacement(
             Fm9FxProfile profile,
             BlockSpec blkSpec,
@@ -961,13 +1129,33 @@ public final class Fm9FxProfileRouter {
                     out.put(rp.levelParam(), -6.0);
                 }
             }
+            if (!rp.killDryParam().isBlank()) {
+                blkSpec.findParam(rp.killDryParam()).ifPresent(kp -> {
+                    if (!kp.isEnum()) {
+                        out.put(kp.name(), 1.0);
+                    }
+                });
+            }
         } else if (profile.isParallelPlacement()) {
             // Parallel profile placed in series: drop Mix from 100% so dry guitar punches cleanly out front
             if (!rp.mixParam().isBlank()) {
-                out.put(rp.mixParam(), 38.0);
+                double seriesMix = switch (blkSpec.family()) {
+                    case "DELAY" -> 26.0;
+                    case "RINGMOD" -> 30.0;
+                    case "MULTITAP" -> 32.0;
+                    default -> 38.0;
+                };
+                out.put(rp.mixParam(), seriesMix);
             }
             if (!rp.levelParam().isBlank()) {
                 out.put(rp.levelParam(), 0.0);
+            }
+            if (!rp.killDryParam().isBlank()) {
+                blkSpec.findParam(rp.killDryParam()).ifPresent(kp -> {
+                    if (!kp.isEnum()) {
+                        out.put(kp.name(), 0.0);
+                    }
+                });
             }
         }
         return out;
@@ -1118,6 +1306,62 @@ public final class Fm9FxProfileRouter {
             }
         }
         return -1;
+    }
+
+    /**
+     * Cleans up a previously auditioned effect block when Audition Swap mode switches to a different
+     * block family:
+     * <ul>
+     *   <li>If {@code installedByAudition == true}, removes the block from the FM9 grid (clearing its
+     *       parallel branch cleanly, or bridging its serial cell with a cable-preserving shunt) so DSP CPU
+     *       never creeps upward while auditioning profiles.</li>
+     *   <li>If {@code installedByAudition == false} (an original preset block), never removes it —
+     *       simply bypasses it cleanly.</li>
+     * </ul>
+     */
+    public static boolean cleanupAuditionBlock(
+            Fm9DeviceClient client,
+            Fm9UnifiedCatalog catalog,
+            FullRigSnapshot snap,
+            int effectId,
+            boolean installedByAudition
+    ) {
+        if (client == null || catalog == null || snap == null || !snap.connected() || effectId <= 0) {
+            return false;
+        }
+        RigBlockSnapshot blk = snap.blocks().stream()
+                .filter(b -> b.effectId() == effectId)
+                .findFirst()
+                .orElse(null);
+        if (blk == null) {
+            return false;
+        }
+        if (!installedByAudition) {
+            return blk.bypassed() || client.setBypass(blk.family(), blk.instance(), true);
+        }
+        if (blk.gridRow() < 0 || blk.gridCol() < 0) {
+            return false;
+        }
+        Fm9GridModel grid = Fm9GridModel.fromSnapshot(snap, catalog);
+        boolean parallel = isBlockOnParallelLane(blk, grid);
+        if (parallel) {
+            WriteVerificationResult res = client.deleteCell(blk.gridRow(), blk.gridCol(), false);
+            Fm9DiagnosticLog.info("FM9-FX", "Audition swap removed parallel " + blk.gridLabel() + " "
+                    + blk.instance() + ": " + res.message());
+            return res.ok();
+        }
+        Fm9DeviceClient.ShuntBridgeResult res = client.replaceCellWithShunt(blk.gridRow(), blk.gridCol());
+        Fm9DiagnosticLog.info("FM9-FX", "Audition swap bridged serial " + blk.gridLabel() + " "
+                + blk.instance() + ": " + res.message());
+        return res.ok();
+    }
+
+    private static String findSeriesPreAmpAnchor(Fm9GridModel grid, Fm9UnifiedCatalog catalog) {
+        int spine = findSpineRow(grid);
+        if (findFamilyColOnRow(grid, catalog, "INPUT", spine) >= 0) {
+            return "INPUT 1";
+        }
+        return "";
     }
 
     private static String findSeriesAfterAnchor(Fm9GridModel grid, Fm9UnifiedCatalog catalog) {

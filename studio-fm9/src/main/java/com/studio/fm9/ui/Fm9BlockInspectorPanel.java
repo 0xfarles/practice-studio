@@ -48,6 +48,7 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
 import com.studio.fm9.gain.Fm9GainMeterMath;
 import com.studio.fm9.grid.Fm9GridModel.CellState;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
+import com.studio.fm9.ui.Fm9WorkbenchController.ParkedBlockSlot;
 
 /**
  * Selected-block parameter inspector for the {@link Fm9RigTabPanel} workbench.
@@ -80,6 +81,8 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
     private final JComboBox<String> subtypeCombo = new JComboBox<>();
     private final JToggleButton[] channelBtns = new JToggleButton[4];
     private final JToggleButton bypassBtn = new JToggleButton("Engaged");
+    private final JButton shuntActionBtn = new JButton("Shunt");
+    private final JButton discardParkedBtn = new JButton("✕");
 
     // Filter bar
     private final JTextField searchField = new JTextField(14);
@@ -102,6 +105,7 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
     private int currentEffectId = -1;
     private String currentFamily = "";
     private int currentInstance = 1;
+    private GridCoord selectedParkedCoord = null;
     /** False for a block that only exists in the staged plan: there is nothing on the FM9 to edit yet. */
     private boolean currentBlockIsLive = false;
     private ParamRow selectedParamRow;
@@ -173,6 +177,20 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         bypassBtn.setFocusable(false);
         bypassBtn.setFont(bypassBtn.getFont().deriveFont(Font.BOLD, 11f));
         controls.add(bypassBtn);
+
+        shuntActionBtn.setFocusable(false);
+        shuntActionBtn.setMargin(new java.awt.Insets(2, 7, 2, 7));
+        shuntActionBtn.setFont(shuntActionBtn.getFont().deriveFont(Font.BOLD, 11f));
+        shuntActionBtn.setVisible(false);
+        controls.add(shuntActionBtn);
+
+        discardParkedBtn.setFocusable(false);
+        discardParkedBtn.setMargin(new java.awt.Insets(2, 5, 2, 5));
+        discardParkedBtn.setFont(discardParkedBtn.getFont().deriveFont(Font.PLAIN, 10f));
+        discardParkedBtn.setForeground(ThemeSupport.TEXT_MUTED);
+        discardParkedBtn.setToolTipText("Discard cached block from memory (leaves pass-through shunt on FM9)");
+        discardParkedBtn.setVisible(false);
+        controls.add(discardParkedBtn);
 
         row1.add(titleBox, BorderLayout.WEST);
         row1.add(controls, BorderLayout.EAST);
@@ -331,6 +349,23 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
             }
         });
 
+        shuntActionBtn.addActionListener(e -> {
+            if (syncingUi) {
+                return;
+            }
+            if (selectedParkedCoord != null) {
+                controller.restoreParkedBlockAsync(selectedParkedCoord);
+            } else if (controller.selectedCoord() != null && currentBlockIsLive) {
+                controller.shuntAndParkBlockAsync(controller.selectedCoord());
+            }
+        });
+
+        discardParkedBtn.addActionListener(e -> {
+            if (!syncingUi && selectedParkedCoord != null) {
+                controller.discardParkedBlock(selectedParkedCoord);
+            }
+        });
+
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
@@ -428,6 +463,14 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         syncingUi = true;
         try {
             GridCoord sel = controller.selectedCoord();
+            ParkedBlockSlot parked = sel != null ? controller.parkedBlockAt(sel) : null;
+            if (parked != null) {
+                showParkedState(parked);
+                return;
+            }
+            this.selectedParkedCoord = null;
+            discardParkedBtn.setVisible(false);
+
             Fm9UnifiedCatalog catalog = controller.catalog();
             int eid = 0;
             if (sel != null) {
@@ -514,6 +557,17 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
             bypassBtn.setText(bypassed ? "Bypassed" : "Engaged");
             bypassBtn.setForeground(bypassed ? ThemeSupport.ACCENT_AMBER : ThemeSupport.ACCENT_TEAL);
             bypassBtn.setEnabled(editable);
+
+            boolean canShunt = live != null && Fm9WorkbenchController.canParkBlockFamily(bs.family());
+            shuntActionBtn.setVisible(canShunt);
+            if (canShunt) {
+                shuntActionBtn.setText("Shunt");
+                shuntActionBtn.setForeground(new Color(120, 178, 195));
+                shuntActionBtn.setEnabled(editable);
+                shuntActionBtn.setToolTipText(
+                        "Replace " + bs.gridLabel() + " " + inst + " with a pass-through shunt on FM9 "
+                                + "(keeps connections intact & caches all 4 channels in memory for 1-click ← Back restore)");
+            }
 
             // Build filtered parameter rows
             String filter = searchField.getText() == null ? "" : searchField.getText().strip().toLowerCase(Locale.ROOT);
@@ -624,7 +678,57 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         updateEditAvailability();
     }
 
+    private void showParkedState(ParkedBlockSlot parked) {
+        this.selectedParkedCoord = parked.coord();
+        this.currentEffectId = -1;
+        this.currentFamily = "";
+        this.currentBlockIsLive = false;
+
+        blockTitleLabel.setText(parked.gridLabel() + "  @ " + parked.coord().displayTag() + "  [SHUNTED]");
+        topologyBadge.setText(parked.usesVolpanBridge() ? "[VOLPAN WIRE · CACHED]" : "[0% DSP · CACHED]");
+        subtypeCombo.setVisible(false);
+        for (JToggleButton cb : channelBtns) {
+            cb.setVisible(false);
+        }
+        bypassBtn.setVisible(false);
+
+        boolean canEdit = controller.manualEditBlockedReason().isEmpty();
+        shuntActionBtn.setVisible(true);
+        shuntActionBtn.setText("← Back");
+        shuntActionBtn.setForeground(ThemeSupport.ACCENT_TEAL);
+        shuntActionBtn.setEnabled(canEdit);
+        shuntActionBtn.setToolTipText("Restore " + parked.gridLabel()
+                + " from memory back onto FM9 (all 4 channels & cables restored)");
+        discardParkedBtn.setVisible(true);
+        discardParkedBtn.setEnabled(canEdit);
+
+        if (tableModel.getRowCount() > 0) {
+            tableModel.setRows(List.of());
+        }
+        clearEditBar();
+        String sub = parked.activeSubtype().isBlank() ? parked.family() : parked.activeSubtype();
+        setTextIfChanged(blockDocsArea, String.format(Locale.ROOT,
+                "%s (%s · Ch %s) is shunted off the FM9 (freed ~%.0f%% DSP CPU) while keeping your signal chain connected.\n"
+                        + "All 4 channels are cached in memory — click ← Back (or double-click its tile on the grid) "
+                        + "to restore it onto the FM9 immediately.",
+                parked.gridLabel(), sub, parked.channelLetter(), parked.savedCpuPct()));
+    }
+
+    /** Test accessors for headless Swing verification. */
+    public String shuntButtonText() {
+        return shuntActionBtn.getText();
+    }
+
+    public boolean isShuntButtonVisible() {
+        return shuntActionBtn.isVisible();
+    }
+
+    public void clickShuntButton() {
+        shuntActionBtn.doClick();
+    }
+
     private void showEmptyState(GridCoord sel) {
+        this.selectedParkedCoord = null;
         this.currentEffectId = -1;
         this.currentFamily = "";
         this.currentBlockIsLive = false;
@@ -637,6 +741,8 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
             cb.setVisible(false);
         }
         bypassBtn.setVisible(false);
+        shuntActionBtn.setVisible(false);
+        discardParkedBtn.setVisible(false);
         if (tableModel.getRowCount() > 0) {
             tableModel.setRows(List.of());
         }

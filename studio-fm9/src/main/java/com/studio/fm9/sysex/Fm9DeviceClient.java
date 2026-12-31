@@ -492,7 +492,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             throw new IllegalArgumentException(
                     "Invalid option '" + optionLabel + "' for " + p.name() + "; valid: " + p.options());
         }
-        PendingWriteOp op = new PendingWriteOp(eid, p.pid(), p.name(), true, ord, ord, p.optionAt(ord));
+        int wireOrd = Fm9TaperLaws.enumOptionIndexToWire16(p, ord);
+        PendingWriteOp op = new PendingWriteOp(eid, p.pid(), p.name(), true, ord, wireOrd, p.optionAt(ord));
         return executeAndVerifyBlockBatch(eid, List.of(op)).get(0);
     }
 
@@ -656,11 +657,17 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         continue;
                     }
                     ParamSpec p = pOpt.get();
-                    if (w.discreteOrdinal() || Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
-                        int ord = w.discreteOrdinal()
+                    if (p.isNumericEnum()) {
+                        float norm = (float) Fm9TaperLaws.numericEnumToNormalized(p, w.displayValue());
+                        transport.send(Fm9SysexProtocol.buildContinuousSet(effectId, p.pid(), norm));
+                    } else if (w.discreteOrdinal() || Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
+                        int rawOrd = w.discreteOrdinal()
                                 ? Math.max(0, w.ordinal())
                                 : Fm9TaperLaws.displayToWire16(p, w.displayValue());
-                        transport.send(Fm9SysexProtocol.buildDiscreteOrdinalSet(effectId, p.pid(), ord));
+                        int wireOrd = (w.discreteOrdinal() && p.isEnum())
+                                ? Fm9TaperLaws.enumOptionIndexToWire16(p, rawOrd)
+                                : rawOrd;
+                        transport.send(Fm9SysexProtocol.buildDiscreteOrdinalSet(effectId, p.pid(), wireOrd));
                     } else {
                         float norm = (float) Fm9TaperLaws.displayToNormalized(p, w.displayValue());
                         transport.send(Fm9SysexProtocol.buildContinuousSet(effectId, p.pid(), norm));
@@ -793,6 +800,13 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         }
     }
 
+    /** Result of replacing a grid cell with a pass-through shunt (or unity VOLPAN bridge). */
+    public record ShuntBridgeResult(boolean ok, int bridgeEffectId, String message) {
+        public boolean usedVolpanBridge() {
+            return bridgeEffectId > 0;
+        }
+    }
+
     @Override
     public WriteVerificationResult placeShuntAt(int row, int col) {
         if (row < 0 || row >= FM9_GRID_ROWS || col < 0 || col >= FM9_GRID_COLS) {
@@ -804,16 +818,15 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 return new WriteVerificationResult(false, 0, -1, "SHUNT", "Shunt", "Not read", 0, 0,
                         unreadableReason(snap));
             }
-            Fm9GridModel next = Fm9GridModel.fromSnapshot(snap, catalog).toBuilder()
-                    .setShunt(row, col)
-                    .build();
-            TopologyApplyResult res = applyRawGridDiffLocked(next.toRawWireCells());
+            Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
+            ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(cur, row, col, true);
+            int targetEid = res.usedVolpanBridge() ? res.bridgeEffectId() : Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE;
             return new WriteVerificationResult(
-                    res.ok(), 0, -1, "SHUNT",
+                    res.ok(), 0, -1, res.usedVolpanBridge() ? "VOLPAN" : "SHUNT",
                     "R" + (row + 1) + ":C" + (col + 1),
-                    res.ok() ? "Shunt" : "Failed",
-                    Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE, res.ok() ? Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE : 0,
-                    res.ok() ? ("Placed shunt at R" + (row + 1) + ":C" + (col + 1)) : res.summary());
+                    res.ok() ? (res.usedVolpanBridge() ? "Shunt Bridge" : "Shunt") : "Failed",
+                    targetEid, res.ok() ? targetEid : 0,
+                    res.message());
         }
     }
 
@@ -828,22 +841,170 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 return new WriteVerificationResult(false, 0, -1, "CELL", "Cleared", "Not read", 0, 0,
                         unreadableReason(snap));
             }
-            Fm9GridModel.Builder next = Fm9GridModel.fromSnapshot(snap, catalog).toBuilder();
+            Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
             if (bridgeWithShunt) {
-                next.setShunt(row, col);
-            } else {
-                next.clearCell(row, col, false);
-                next.clearAllCablesAt(row, col);
+                ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(cur, row, col, false);
+                return new WriteVerificationResult(
+                        res.ok(), 0, -1, "CELL",
+                        res.usedVolpanBridge() ? "Shunt Bridge" : "Shunt",
+                        res.ok() ? "Bridged with Shunt" : "Failed",
+                        0, 0,
+                        res.message());
             }
+            Fm9GridModel.Builder next = cur.toBuilder();
+            next.clearCell(row, col, false);
+            next.clearAllCablesAt(row, col);
             TopologyApplyResult res = applyRawGridDiffLocked(next.build().toRawWireCells());
             return new WriteVerificationResult(
                     res.ok(), 0, -1, "CELL",
-                    bridgeWithShunt ? "Shunt" : "Empty",
-                    res.ok() ? (bridgeWithShunt ? "Bridged with Shunt" : "Deleted") : "Failed",
+                    "Empty",
+                    res.ok() ? "Deleted" : "Failed",
                     0, 0,
                     res.ok()
-                            ? ((bridgeWithShunt ? "Bridged " : "Cleared ") + "R" + (row + 1) + ":C" + (col + 1))
+                            ? ("Cleared R" + (row + 1) + ":C" + (col + 1))
                             : res.summary());
+        }
+    }
+
+    /**
+     * Replaces the block at {@code (row, col)} with a pass-through shunt while keeping every incoming
+     * and outgoing cable connected. Automatically falls back to an unused unity-gain bypassed
+     * {@code VOLPAN (THRU)} bridge if FM9 FW 13.00 refuses a second SysEx shunt ({@code ACK = 0x02}).
+     */
+    public ShuntBridgeResult replaceCellWithShunt(int row, int col) {
+        if (row < 0 || row >= FM9_GRID_ROWS || col < 0 || col >= FM9_GRID_COLS) {
+            throw new IllegalArgumentException("Cell out of 6x14 bounds: row=" + row + ", col=" + col);
+        }
+        synchronized (lock) {
+            FullRigSnapshot snap = readFullRigSnapshot();
+            if (!snap.connected()) {
+                return new ShuntBridgeResult(false, 0, unreadableReason(snap));
+            }
+            Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
+            return bridgeCellWithShuntOrPassThroughLocked(cur, row, col, true);
+        }
+    }
+
+    /**
+     * Restores a parked block (from an in-memory {@link RawBlockBuffer}) back into {@code (row, col)},
+     * preserving all incoming &amp; outgoing cables and restoring all 4 channels + bypass bit-for-bit.
+     */
+    public WriteVerificationResult restoreParkedBlockAt(int row, int col, RawBlockBuffer rawBuffer) {
+        Objects.requireNonNull(rawBuffer, "rawBuffer");
+        if (row < 0 || row >= FM9_GRID_ROWS || col < 0 || col >= FM9_GRID_COLS) {
+            throw new IllegalArgumentException("Cell out of 6x14 bounds: row=" + row + ", col=" + col);
+        }
+        Optional<BlockSpec> bOpt = catalog.blockByEffectId(rawBuffer.effectId());
+        if (bOpt.isEmpty()) {
+            return new WriteVerificationResult(false, rawBuffer.effectId(), -1, "", "Restored", "Unknown",
+                    0, 0, "Unknown cached effectId: " + rawBuffer.effectId());
+        }
+        BlockSpec b = bOpt.get();
+        int inst = b.instanceForEffectId(rawBuffer.effectId());
+        String label = b.gridLabel() + " " + inst;
+        synchronized (lock) {
+            FullRigSnapshot snap = readFullRigSnapshot();
+            if (!snap.connected()) {
+                return new WriteVerificationResult(false, rawBuffer.effectId(), -1, b.family(), "Restored",
+                        "Not read", 0, 0, unreadableReason(snap));
+            }
+            Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
+            Fm9GridModel.Builder next = cur.toBuilder();
+            cur.findEffectId(rawBuffer.effectId()).ifPresent(old -> {
+                if (old.row() != row || old.col() != col) {
+                    next.clearCell(old.row(), old.col(), true);
+                }
+            });
+            // Keep existing incoming/outgoing cables at (row, col); auto-connect neighbors if detached
+            connectAdjacentIfDetached(cur, next, row, col);
+            next.setBlock(row, col, rawBuffer.effectId(), label);
+            TopologyApplyResult topo = applyRawGridDiffLocked(next.build().toRawWireCells());
+            if (!topo.ok()) {
+                return new WriteVerificationResult(false, rawBuffer.effectId(), -1, b.family(),
+                        "R" + (row + 1) + ":C" + (col + 1), "Failed", rawBuffer.effectId(), 0,
+                        "Could not place " + label + " back at R" + (row + 1) + ":C" + (col + 1)
+                                + ": " + topo.summary());
+            }
+            boolean chRestored = restoreBlockChannelsIfDifferLocked(rawBuffer);
+            cachedRigSnapshot = null;
+            return new WriteVerificationResult(
+                    true, rawBuffer.effectId(), -1, b.family(),
+                    "R" + (row + 1) + ":C" + (col + 1),
+                    chRestored ? "Restored" : "Restored (partial)",
+                    rawBuffer.effectId(), rawBuffer.effectId(),
+                    chRestored
+                            ? ("Restored " + label + " at R" + (row + 1) + ":C" + (col + 1) + " (all 4 channels & cables intact)")
+                            : ("Placed " + label + " at R" + (row + 1) + ":C" + (col + 1) + " (some channel params could not be confirmed)"));
+        }
+    }
+
+    private ShuntBridgeResult bridgeCellWithShuntOrPassThroughLocked(
+            Fm9GridModel cur,
+            int row,
+            int col,
+            boolean autoConnectIfDetached
+    ) {
+        Fm9GridModel.Builder shuntBuilder = cur.toBuilder();
+        shuntBuilder.setShunt(row, col);
+        if (autoConnectIfDetached) {
+            connectAdjacentIfDetached(cur, shuntBuilder, row, col);
+        }
+        Fm9GridModel shuntTarget = shuntBuilder.build();
+        TopologyApplyResult shuntRes = applyRawGridDiffLocked(shuntTarget.toRawWireCells());
+        if (shuntRes.ok()) {
+            return new ShuntBridgeResult(true, 0,
+                    "Replaced R" + (row + 1) + ":C" + (col + 1) + " with Shunt (connections preserved)");
+        }
+
+        // FM9 FW 13.00 allows at most one SysEx shunt (0x01 0x32 eid=1024 returns ACK=0x02 if another exists).
+        // Fall back seamlessly to an unused unity-gain bypassed VOLPAN (THRU, ~1% CPU) keeping ALL cables connected!
+        Optional<BlockSpec> volpanSpecOpt = catalog.block("VOLPAN");
+        if (volpanSpecOpt.isPresent()) {
+            BlockSpec vp = volpanSpecOpt.get();
+            for (int inst = vp.maxInstances(); inst >= 1; inst--) {
+                int vpEid = vp.effectIdForInstance(inst).orElse(-1);
+                if (vpEid > 0 && cur.findEffectId(vpEid).isEmpty()) {
+                    Fm9GridModel.Builder vpBuilder = cur.toBuilder();
+                    vpBuilder.setBlock(row, col, vpEid, vp.gridLabel() + " " + inst);
+                    if (autoConnectIfDetached) {
+                        connectAdjacentIfDetached(cur, vpBuilder, row, col);
+                    }
+                    TopologyApplyResult vpRes = applyRawGridDiffLocked(vpBuilder.build().toRawWireCells());
+                    if (vpRes.ok()) {
+                        // Configure unity-gain THRU bypass and bypass it -> bit-exact 0 dB stereo wire!
+                        vp.findParam("VOLUME_BYPASSMODE").ifPresent(bp -> {
+                            int thruOrd = bp.resolveOptionOrdinal("THRU");
+                            if (thruOrd >= 0) {
+                                int w = Fm9TaperLaws.enumOptionIndexToWire16(bp, thruOrd);
+                                transport.send(Fm9SysexProtocol.buildDiscreteOrdinalSet(vpEid, bp.pid(), w));
+                            }
+                        });
+                        transport.transact(
+                                Fm9SysexProtocol.buildSetBypass(vpEid, true),
+                                f -> Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_BYPASS,
+                                REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
+                        cachedRigSnapshot = null;
+                        Fm9DiagnosticLog.info("FM9-TOPO", "Bridged R" + (row + 1) + ":C" + (col + 1)
+                                + " with bypassed " + vp.gridLabel() + " " + inst
+                                + " (THRU pass-through; hardware shunt slot already in use)");
+                        return new ShuntBridgeResult(true, vpEid,
+                                "Bridged R" + (row + 1) + ":C" + (col + 1) + " with bypassed "
+                                        + vp.gridLabel() + " " + inst + " (THRU wire; connections preserved)");
+                    }
+                }
+            }
+        }
+        return new ShuntBridgeResult(false, 0, shuntRes.summary());
+    }
+
+    private static void connectAdjacentIfDetached(Fm9GridModel cur, Fm9GridModel.Builder target, int row, int col) {
+        boolean hasIn = !cur.incomingNeighbors(row, col).isEmpty();
+        boolean hasOut = !cur.outgoingNeighbors(row, col).isEmpty();
+        if (!hasIn && col > 0 && !cur.cellAt(row, col - 1).isEmpty()) {
+            target.connect(row, col - 1, row, col);
+        }
+        if (!hasOut && col < FM9_GRID_COLS - 1 && !cur.cellAt(row, col + 1).isEmpty()) {
+            target.connect(row, col, row, col + 1);
         }
     }
 
@@ -1445,7 +1606,15 @@ public final class Fm9DeviceClient implements Fm9RigApi {
 
             if (!stragglers.isEmpty()) {
                 for (PendingWriteOp op : stragglers) {
-                    transmitWriteOpLocked(b, op);
+                    ParamSpec p = b.paramByPid(op.pid()).orElse(null);
+                    if (p != null && p.isNumericEnum() && op.targetDisplayValue() != 0.0) {
+                        // Fallback if a numeric_enum rejects normalized 0x52 and expects raw signed 0x09
+                        transport.send(Fm9SysexProtocol.buildRawSet(
+                                Fm9SysexProtocol.SUB_SET_DISCRETE, op.effectId(), op.pid(),
+                                (float) op.targetDisplayValue()));
+                    } else {
+                        transmitWriteOpLocked(b, op);
+                    }
                 }
                 sleepQuietly(transport.postWriteSettleMillis());
                 BulkDumpResult retryDump = bulkReadLocked(effectId);
@@ -1468,11 +1637,17 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     }
 
     private void transmitWriteOpLocked(BlockSpec b, PendingWriteOp op) {
-        if (op.discreteOrdinal()) {
+        ParamSpec p = b.paramByPid(op.pid()).orElse(null);
+        if (p != null && p.isNumericEnum()) {
+            // FM9 FW 13.00 numeric_enum knobs (e.g. PITCH_STEP1..16 [-24..24], SYNTH_SHIFT1..3)
+            // reject shifted ordinals > max on 0x09; normalized [0..1] via 0x52 works across full signed range.
+            float norm = (float) Fm9TaperLaws.numericEnumToNormalized(p, op.targetDisplayValue());
+            transport.send(Fm9SysexProtocol.buildContinuousSet(op.effectId(), op.pid(), norm));
+        } else if (op.discreteOrdinal()) {
             transport.send(Fm9SysexProtocol.buildDiscreteOrdinalSet(op.effectId(), op.pid(), op.targetOrdinal()));
         } else {
-            ParamSpec p = b.paramByPid(op.pid()).orElseThrow();
-            float norm = (float) Fm9TaperLaws.displayToNormalized(p, op.targetDisplayValue());
+            ParamSpec cont = p != null ? p : b.paramByPid(op.pid()).orElseThrow();
+            float norm = (float) Fm9TaperLaws.displayToNormalized(cont, op.targetDisplayValue());
             transport.send(Fm9SysexProtocol.buildContinuousSet(op.effectId(), op.pid(), norm));
         }
     }
@@ -1951,7 +2126,11 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             for (ParamSpec p : differingParams) {
                 int pid = p.pid();
                 int wantWire = wantSlice[pid];
-                if (Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
+                if (p.isNumericEnum()) {
+                    double span = Math.max(1.0, p.max() - p.min());
+                    transport.send(Fm9SysexProtocol.buildContinuousSet(
+                            target.effectId(), pid, (float) (wantWire / span)));
+                } else if (Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
                     transport.send(Fm9SysexProtocol.buildDiscreteOrdinalSet(target.effectId(), pid, wantWire));
                 } else {
                     transport.send(Fm9SysexProtocol.buildContinuousSet(

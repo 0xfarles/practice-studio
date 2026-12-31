@@ -26,6 +26,7 @@ import com.studio.fm9.Fm9TempoSyncConductor;
 import com.studio.fm9.Fm9ToneDrawer;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.fx.Fm9BuiltinFxProfiles;
 import com.studio.fm9.fx.Fm9FxProfile;
 import com.studio.fm9.fx.Fm9FxProfileStore;
 import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankTier;
@@ -84,11 +85,11 @@ class Fm9MusicalSyncUiTest {
             controller.awaitWorkerIdleForTest();
             flushEdt();
 
-            // 1. Tab 5 shows all 11 factory profiles & syncs Track Key badge in BOTH Tab 5 and Drawer strip
+            // 1. Tab 5 shows all 37 factory profiles & syncs Track Key badge in BOTH Tab 5 and Drawer strip
             SwingUtilities.invokeAndWait(() -> {
                 rigTab.selectSyncFxProfilesTab();
-                assertEquals(11, rigTab.fxProfilePanel().visibleProfileRowCount(),
-                        "All 11 FW 13.00 factory profiles must be listed");
+                assertEquals(37, rigTab.fxProfilePanel().visibleProfileRowCount(),
+                        "All 37 FW 13.00 factory profiles must be listed");
                 assertEquals("1:Harm", drawer.bankSlotButton(0).getText());
                 assertEquals("2:Shim", drawer.bankSlotButton(1).getText());
                 assertEquals("3:Arp", drawer.bankSlotButton(2).getText());
@@ -186,7 +187,7 @@ class Fm9MusicalSyncUiTest {
                         "My Live Shimmer", "Captured from PITCH 1").orElse(null);
                 assertNotNull(captured, "Capturing selected PITCH 1 must succeed");
                 assertEquals("PITCH", captured.targetFamily());
-                assertEquals(12, rigTab.fxProfilePanel().visibleProfileRowCount(),
+                assertEquals(38, rigTab.fxProfilePanel().visibleProfileRowCount(),
                         "User-captured profile must appear immediately in Tab 5 library");
             });
 
@@ -270,6 +271,296 @@ class Fm9MusicalSyncUiTest {
         assertEquals(Register.MID, cfg.resonatorRegister());
         assertEquals(Register.HIGH, cfg.synthRegister());
         assertFalse(cfg.resonatorSkipShortChords());
+    }
+
+    @Test
+    void shuntButtonParksEffectInMemoryPreservingCablesAndBackButtonRestoresWithStrictSingleShuntFallback() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.loadPackedZeroShuntPreset018();
+        sim.setStrictFm9SingleShunt(true); // Enforce real FM9 FW 13.00 1-SysEx-shunt hardware limit!
+        sim.setResetBlockOnPlace(true);    // Hardware resets newly placed block -> proves 4-ch cache restores it!
+
+        NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, new LlmClientHandle(null), null);
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        Fm9TempoSyncConductor tempoSync = new Fm9TempoSyncConductor(engine, bus, () -> false, false, 0L);
+        Fm9MusicalSyncConductor musicalSync = new Fm9MusicalSyncConductor(
+                engine, bus, () -> null, Fm9MusicalSyncConfig.defaults().withEnabled(false), 0L);
+        Fm9FxProfileStore profileStore = new Fm9FxProfileStore(tempDir.resolve("fx-profiles-shunt"));
+        Fm9WorkbenchController controller = new Fm9WorkbenchController(
+                engine, tempoSync, musicalSync, profileStore, () -> "", null, null, bus);
+        Fm9RigTabPanel[] tabHolder = new Fm9RigTabPanel[1];
+
+        try {
+            SwingUtilities.invokeAndWait(() -> tabHolder[0] = new Fm9RigTabPanel(controller));
+            Fm9RigTabPanel rigTab = tabHolder[0];
+
+            // Customize Chorus 1 (R3:C8 -> row 2, col 7) Mix to 37% so we can verify bit-exact restore from memory!
+            assertTrue(engine.rigApi().setParam("CHORUS", 1, "CHORUS_MIX", 37.0).ok());
+
+            controller.refreshNowAsync();
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            int chorusEid = catalog.block("CHORUS").orElseThrow().effectIdForInstance(1).orElseThrow();
+            int flangerEid = catalog.block("FLANGER").orElseThrow().effectIdForInstance(1).orElseThrow();
+            GridCoord chorusCoord = controller.liveGrid().findEffectId(chorusEid).orElseThrow();
+            GridCoord flangerCoord = controller.liveGrid().findEffectId(flangerEid).orElseThrow();
+
+            // 1. Select Chorus 1 -> Inspector shows "Shunt" button -> click it!
+            SwingUtilities.invokeAndWait(() -> {
+                controller.setSelectedCoord(chorusCoord);
+                assertTrue(rigTab.inspectorPanel().isShuntButtonVisible());
+                assertEquals("Shunt", rigTab.inspectorPanel().shuntButtonText());
+                rigTab.inspectorPanel().clickShuntButton();
+            });
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            // Chorus 1 is OFF hardware, replaced by true 0%-CPU Shunt with BOTH incoming & outgoing cables intact!
+            assertTrue(controller.liveGrid().findEffectId(chorusEid).isEmpty(), "Chorus 1 must be off FM9");
+            assertTrue(controller.liveGrid().cellAt(chorusCoord.row(), chorusCoord.col()).shunt(),
+                    "1st shunted cell must use real hardware Shunt");
+            assertFalse(controller.liveGrid().incomingNeighbors(chorusCoord.row(), chorusCoord.col()).isEmpty(),
+                    "Incoming cable into shunted cell must stay connected");
+            assertFalse(controller.liveGrid().outgoingNeighbors(chorusCoord.row(), chorusCoord.col()).isEmpty(),
+                    "Outgoing cable out of shunted cell must stay connected");
+
+            // UI still displays cached Chorus 1 ghost tile & Inspector flips to "← Back"!
+            SwingUtilities.invokeAndWait(() -> {
+                assertNotNull(controller.parkedBlockAt(chorusCoord));
+                assertEquals(Fm9GridCanvas.CellKind.PARKED_SHUNT,
+                        rigTab.gridCanvas().faceOf(chorusCoord.row(), chorusCoord.col()).kind());
+                assertEquals("← Back", rigTab.inspectorPanel().shuntButtonText());
+            });
+
+            // 2. Shunt a SECOND block (Flanger 1) under strictFm9SingleShunt -> automatic VOLPAN bridge keeping cables!
+            SwingUtilities.invokeAndWait(() -> {
+                controller.setSelectedCoord(flangerCoord);
+                assertEquals("Shunt", rigTab.inspectorPanel().shuntButtonText());
+                rigTab.inspectorPanel().clickShuntButton();
+            });
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            assertTrue(controller.liveGrid().findEffectId(flangerEid).isEmpty(), "Flanger 1 must be off FM9");
+            assertFalse(controller.liveGrid().incomingNeighbors(flangerCoord.row(), flangerCoord.col()).isEmpty(),
+                    "2nd shunted cell must keep incoming cable via VOLPAN bridge");
+            assertFalse(controller.liveGrid().outgoingNeighbors(flangerCoord.row(), flangerCoord.col()).isEmpty(),
+                    "2nd shunted cell must keep outgoing cable via VOLPAN bridge");
+            SwingUtilities.invokeAndWait(() -> {
+                assertNotNull(controller.parkedBlockAt(flangerCoord));
+                assertTrue(controller.parkedBlockAt(flangerCoord).usesVolpanBridge(),
+                        "2nd shunt under FM9 1-shunt limit must transparently use bypassed VOLPAN bridge");
+                assertEquals(Fm9GridCanvas.CellKind.PARKED_SHUNT,
+                        rigTab.gridCanvas().faceOf(flangerCoord.row(), flangerCoord.col()).kind());
+                assertEquals("← Back", rigTab.inspectorPanel().shuntButtonText());
+            });
+
+            // 3. Click "← Back" on Flanger 1, then on Chorus 1 -> both restore with cables & Chorus Mix=37% intact!
+            SwingUtilities.invokeAndWait(() -> rigTab.inspectorPanel().clickShuntButton());
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(flangerEid).isPresent(), "Flanger 1 must restore");
+
+            SwingUtilities.invokeAndWait(() -> {
+                controller.setSelectedCoord(chorusCoord);
+                assertEquals("← Back", rigTab.inspectorPanel().shuntButtonText());
+                rigTab.inspectorPanel().clickShuntButton();
+            });
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            assertTrue(controller.liveGrid().findEffectId(chorusEid).isPresent(), "Chorus 1 must restore");
+            assertFalse(controller.liveGrid().incomingNeighbors(chorusCoord.row(), chorusCoord.col()).isEmpty());
+            assertFalse(controller.liveGrid().outgoingNeighbors(chorusCoord.row(), chorusCoord.col()).isEmpty());
+            var restoredChorus = controller.fullSnapshot().blocks().stream()
+                    .filter(b -> b.effectId() == chorusEid).findFirst().orElseThrow();
+            assertEquals(37.0, restoredChorus.params().get("CHORUS_MIX").numericValue(), 0.5,
+                    "Cached Chorus 1 Mix=37% must restore bit-for-bit from memory even after resetBlockOnPlace");
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("Shunt", rigTab.inspectorPanel().shuntButtonText());
+                assertEquals(Fm9GridCanvas.CellKind.BLOCK,
+                        rigTab.gridCanvas().faceOf(chorusCoord.row(), chorusCoord.col()).kind());
+            });
+
+            // 4. Plain delete-open + placeShuntAt on empty cell between neighbors auto-connects both cables!
+            assertTrue(engine.deviceClient().deleteCell(chorusCoord.row(), chorusCoord.col(), false).ok());
+            assertTrue(engine.deviceClient().placeShuntAt(chorusCoord.row(), chorusCoord.col()).ok());
+            var afterPlace = com.studio.fm9.grid.Fm9GridModel.fromSnapshot(
+                    engine.deviceClient().readFullRigSnapshot(), catalog);
+            assertFalse(afterPlace.incomingNeighbors(chorusCoord.row(), chorusCoord.col()).isEmpty(),
+                    "placeShuntAt must auto-connect left neighbor");
+            assertFalse(afterPlace.outgoingNeighbors(chorusCoord.row(), chorusCoord.col()).isEmpty(),
+                    "placeShuntAt must auto-connect right neighbor");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (tabHolder[0] != null) {
+                    tabHolder[0].close();
+                }
+            });
+            controller.close();
+            musicalSync.close();
+            tempoSync.close();
+            engine.close();
+            bus.close();
+        }
+    }
+
+    @Test
+    void auditionSwapRemovesInstalledFxStackKeepsBothAndRoleBanksPinToDrawerStrip() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(50.0); // Plenty of headroom on default Preset 017 (has DELAY 1, no TREM/RESO/FILTER)
+        NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, new LlmClientHandle(null), null);
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+
+        Fm9TempoSyncConductor tempoSync = new Fm9TempoSyncConductor(engine, bus, () -> false, false, 0L);
+        Fm9MusicalSyncConductor musicalSync = new Fm9MusicalSyncConductor(
+                engine, bus, () -> null, Fm9MusicalSyncConfig.defaults().withEnabled(false), 0L);
+        Fm9FxProfileStore profileStore = new Fm9FxProfileStore(tempDir.resolve("fx-profiles-swap"));
+        Fm9WorkbenchController controller = new Fm9WorkbenchController(
+                engine, tempoSync, musicalSync, profileStore, () -> "", null, null, bus);
+
+        Fm9RigTabPanel[] tabHolder = new Fm9RigTabPanel[1];
+        Fm9ToneDrawer[] drawerHolder = new Fm9ToneDrawer[1];
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                tabHolder[0] = new Fm9RigTabPanel(controller);
+                drawerHolder[0] = new Fm9ToneDrawer(controller, () -> { }, () -> { });
+            });
+            Fm9RigTabPanel rigTab = tabHolder[0];
+            Fm9ToneDrawer drawer = drawerHolder[0];
+
+            controller.refreshNowAsync();
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            int tremEid = catalog.block("TREMOLO").orElseThrow().effectIdForInstance(1).orElseThrow();
+            int resoEid = catalog.block("RESONATOR").orElseThrow().effectIdForInstance(1).orElseThrow();
+            int delayEid = catalog.block("DELAY").orElseThrow().effectIdForInstance(1).orElseThrow();
+            int filterEid = catalog.block("FILTER").orElseThrow().effectIdForInstance(1).orElseThrow();
+
+            assertTrue(controller.liveGrid().findEffectId(delayEid).isPresent(), "Preset 017 starts with DELAY 1");
+            assertTrue(controller.liveGrid().findEffectId(tremEid).isEmpty(), "Preset 017 has no TREMOLO 1");
+            assertTrue(controller.liveGrid().findEffectId(resoEid).isEmpty(), "Preset 017 has no RESONATOR 1");
+            assertTrue(controller.liveGrid().findEffectId(filterEid).isEmpty(), "Preset 017 has no FILTER 1");
+
+            // 1. Verify role filters & Audition Swap default ON
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(controller.isAuditionSwapMode(), "Audition Swap must default ON");
+                assertTrue(rigTab.fxProfilePanel().auditionSwapCheckBox().isSelected());
+                rigTab.fxProfilePanel().setCategoryFilterForTest("LEAD");
+                assertEquals(18, rigTab.fxProfilePanel().visibleProfileRowCount(),
+                        "Lead filter: 7 Lead + 4 Multitap Lead + 2 RingMod + 3 Harmony + 1 Shimmer + 1 Arp = 18");
+                rigTab.fxProfilePanel().setCategoryFilterForTest("COMPING");
+                assertEquals(17, rigTab.fxProfilePanel().visibleProfileRowCount(),
+                        "Comping filter: 6 Comping + 4 Multitap Comping + 2 Filter/PEQ + 3 Resonator + 2 Synth Pad = 17");
+                rigTab.fxProfilePanel().setCategoryFilterForTest("MULTITAP");
+                assertEquals(8, rigTab.fxProfilePanel().visibleProfileRowCount(),
+                        "Multitap filter: 8 curated Multitap Delay profiles");
+                rigTab.fxProfilePanel().setCategoryFilterForTest("SYNC_KEY");
+                assertEquals(18, rigTab.fxProfilePanel().visibleProfileRowCount(),
+                        "Sync Key filter: 10 original + 3 Multitap + 5 Wave 1 = 18");
+                rigTab.fxProfilePanel().setCategoryFilterForTest("MIX");
+                assertEquals(2, rigTab.fxProfilePanel().visibleProfileRowCount());
+                rigTab.fxProfilePanel().setCategoryFilterForTest("ALL");
+                assertEquals(37, rigTab.fxProfilePanel().visibleProfileRowCount());
+            });
+
+            // 2. Audition Swap ON: Install Harmonic Tremolo -> then switch to Resonator Halo -> TREMOLO 1 auto-removed!
+            Fm9FxProfile trem = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_HARMONIC_TREM).orElseThrow();
+            Fm9FxProfile halo = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RESONATOR_HALO).orElseThrow();
+            Fm9FxProfile duck = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_DUCKING_LEAD_DELAY).orElseThrow();
+            Fm9FxProfile boost = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SOLO_MID_BOOST).orElseThrow();
+            Fm9FxProfile snapComp = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_FUNK_SNAP_COMP).orElseThrow();
+
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(trem, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(tremEid).isPresent(), "Harmonic Tremolo installed");
+
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(halo, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(tremEid).isEmpty(),
+                    "Audition Swap must auto-remove previously table-installed TREMOLO 1");
+            assertTrue(controller.liveGrid().findEffectId(resoEid).isPresent(), "Resonator Halo installed");
+
+            // 3. Switch to Ducking Delay (original preset DELAY 1!) -> RESONATOR 1 auto-removed; DELAY 1 live!
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(duck, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(resoEid).isEmpty(),
+                    "Audition Swap must auto-remove parallel RESONATOR 1");
+            assertTrue(controller.liveGrid().findEffectId(delayEid).isPresent());
+            assertFalse(controller.fullSnapshot().blocks().stream()
+                    .filter(b -> b.effectId() == delayEid).findFirst().orElseThrow().bypassed());
+
+            // 4. Switch to Solo Mid-Push (FILTER 1) -> original preset DELAY 1 is NEVER deleted, only bypassed!
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(boost, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(delayEid).isPresent(),
+                    "Original preset DELAY 1 must NEVER be removed by Audition Swap");
+            assertTrue(controller.fullSnapshot().blocks().stream()
+                    .filter(b -> b.effectId() == delayEid).findFirst().orElseThrow().bypassed(),
+                    "Original preset DELAY 1 should be cleanly bypassed on swap");
+            assertTrue(controller.liveGrid().findEffectId(filterEid).isPresent(), "FILTER 1 installed");
+
+            // 5. Stack mode (Audition Swap OFF): installing Resonator Halo keeps FILTER 1 on the grid too!
+            SwingUtilities.invokeAndWait(() -> {
+                controller.setAuditionSwapMode(false);
+                controller.activateFxProfileAsync(halo, false);
+            });
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(filterEid).isPresent(),
+                    "Stack mode must keep FILTER 1 on the grid");
+            assertTrue(controller.liveGrid().findEffectId(resoEid).isPresent(),
+                    "Stack mode must also install RESONATOR 1");
+
+            // 6. Role Bank Switcher + Pin to Slot 1-4 updates Tab 1 Drawer live & persists to disk!
+            SwingUtilities.invokeAndWait(() -> {
+                controller.setActiveBank(Fm9BuiltinFxProfiles.melodicLeadBank());
+                assertEquals("1:Boost", drawer.bankSlotButton(0).getText());
+                assertEquals("2:Duck", drawer.bankSlotButton(1).getText());
+                assertEquals("3:Wide", drawer.bankSlotButton(2).getText());
+                assertEquals("4:SynLd", drawer.bankSlotButton(3).getText());
+
+                controller.pinProfileToBankSlot(0, snapComp, null);
+                assertEquals("1:Snap", drawer.bankSlotButton(0).getText());
+            });
+
+            Fm9FxProfileStore reloaded = new Fm9FxProfileStore(tempDir.resolve("fx-profiles-swap"));
+            assertEquals(Fm9BuiltinFxProfiles.ID_FUNK_SNAP_COMP,
+                    reloaded.loadActiveBank().slots().get(0).profileId(),
+                    "Pinned slot must persist across Fm9FxProfileStore reload");
+
+            // 7. Single Undo restores the entire original Preset 017 cleanly!
+            SwingUtilities.invokeAndWait(controller::undoAsync);
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(filterEid).isEmpty());
+            assertTrue(controller.liveGrid().findEffectId(resoEid).isEmpty());
+            assertTrue(controller.liveGrid().findEffectId(tremEid).isEmpty());
+            assertTrue(controller.liveGrid().findEffectId(delayEid).isPresent());
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (drawerHolder[0] != null) {
+                    drawerHolder[0].close();
+                }
+                if (tabHolder[0] != null) {
+                    tabHolder[0].close();
+                }
+            });
+            controller.close();
+            musicalSync.close();
+            tempoSync.close();
+            engine.close();
+            bus.close();
+        }
     }
 
     private static void flushEdt() throws Exception {

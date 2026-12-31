@@ -670,9 +670,21 @@ public final class Fm9PlanValidator {
                 TopologyAudit before = hasLiveGrid && !sawFullRebuild
                         ? Fm9TopologyValidator.audit(initialGrid, catalog, liveReverbQualityByEid)
                         : null;
+                boolean useLiveHwCpu = before != null && rig != null && rig.connected() && rig.hasHardwareCpu();
+                double addedCpu = before != null ? (audit.estimatedCpuPct() - before.estimatedCpuPct()) : 0.0;
+                double projectedHwCpu = useLiveHwCpu
+                        ? Math.max(0.0, rig.hardwareCpuPct() + addedCpu)
+                        : audit.estimatedCpuPct();
+                if (useLiveHwCpu) {
+                    estimatedCpuPct = projectedHwCpu;
+                }
                 for (int i = 0; i < audit.blockingErrors().size(); i++) {
                     String key = audit.faultKeys().get(i);
                     String message = audit.blockingErrors().get(i);
+                    if (useLiveHwCpu && Fm9TopologyValidator.FAULT_CPU.equals(key)) {
+                        // Exact live 0x01 0x37 hardware CPU is authoritative over the uncalibrated static sum.
+                        continue;
+                    }
                     boolean alreadyThere = before != null && before.faultKeys().contains(key)
                             && (!Fm9TopologyValidator.FAULT_CPU.equals(key)
                                     || audit.estimatedCpuPct() <= before.estimatedCpuPct() + 0.05);
@@ -682,16 +694,11 @@ public final class Fm9PlanValidator {
                         allBlockingErrors.add(message);
                     }
                 }
-                if (before != null && rig != null && rig.connected() && rig.hasHardwareCpu()) {
-                    double addedCpu = audit.estimatedCpuPct() - before.estimatedCpuPct();
-                    double projectedHw = rig.hardwareCpuPct() + addedCpu;
-                    if (addedCpu > 0.05 && projectedHw > catalog.cpuCeilingPct()
-                            && allBlockingErrors.stream().noneMatch(e -> e.contains("DSP load"))) {
-                        allBlockingErrors.add(String.format(Locale.ROOT,
-                                "Estimated FM9 DSP load %.1f%% (live %.1f%% + %.1f%% added) exceeds %.0f%% hardware ceiling. "
-                                        + "Remove an unused heavy block before adding new effects.",
-                                projectedHw, rig.hardwareCpuPct(), addedCpu, catalog.cpuCeilingPct()));
-                    }
+                if (useLiveHwCpu && addedCpu > 0.05 && projectedHwCpu > catalog.cpuCeilingPct()) {
+                    allBlockingErrors.add(String.format(Locale.ROOT,
+                            "Estimated FM9 DSP load %.1f%% (live %.1f%% + %.1f%% added) exceeds %.0f%% hardware ceiling. "
+                                    + "Remove an unused heavy block before adding new effects.",
+                            projectedHwCpu, rig.hardwareCpuPct(), addedCpu, catalog.cpuCeilingPct()));
                 }
                 planWarnings.addAll(audit.warnings());
             }

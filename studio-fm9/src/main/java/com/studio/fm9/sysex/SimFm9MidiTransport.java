@@ -536,7 +536,7 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
             if (val instanceof String s && p.isEnum()) {
                 int ord = p.resolveOptionOrdinal(s);
                 if (ord >= 0) {
-                    st.setParam(channel, p.pid(), ord);
+                    st.setParam(channel, p.pid(), Fm9TaperLaws.enumOptionIndexToWire16(p, ord));
                 }
             } else if (val instanceof Number n) {
                 st.setParam(channel, p.pid(), Fm9TaperLaws.displayToWire16(p, n.doubleValue()));
@@ -545,7 +545,16 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
     }
 
     private static int defaultWireFor(ParamSpec p) {
-        if (p.isEnum() || p.isNumericEnum() || Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
+        if (p.isEnum()) {
+            return Fm9TaperLaws.enumMinWireOrdinal(p);
+        }
+        if (p.isNumericEnum()) {
+            if (p.min() <= 0.0 && p.max() >= 0.0) {
+                return Fm9TaperLaws.displayToWire16(p, 0.0);
+            }
+            return 0;
+        }
+        if (Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
             return 0;
         }
         if (p.min() <= 0.0 && p.max() >= 0.0) {
@@ -812,8 +821,17 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
                 // CRITICAL HARDWARE QUIRK: sub=0x09 with 0.0f is FM9's GET query no-op!
                 if (st != null && val != 0.0f) {
                     ParamSpec p = st.spec.paramByPid(pid).orElse(null);
-                    if (p != null && Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
-                        st.setParam(st.activeChannel, pid, Math.round(val));
+                    if (p != null && p.isNumericEnum()) {
+                        // Real FM9 FW 13.00 rejects shifted ordinals > max on 0x09 (e.g. PITCH_STEP2=26 > +24)!
+                        if (val >= p.min() && val <= p.max()) {
+                            st.setParam(st.activeChannel, pid, Fm9TaperLaws.displayToWire16(p, val));
+                        }
+                    } else if (p != null && Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
+                        int minOrd = Fm9TaperLaws.enumMinWireOrdinal(p);
+                        int rounded = Math.round(val);
+                        if (rounded >= minOrd) {
+                            st.setParam(st.activeChannel, pid, rounded);
+                        }
                     } else {
                         st.setParam(st.activeChannel, pid,
                                 (int) Math.round(Math.clamp(val, 0.0f, 1.0f) * Fm9TaperLaws.MAX_WIRE16));
@@ -830,7 +848,12 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
                 VirtualBlockState st = blocks.get(eid);
                 if (st != null) {
                     ParamSpec p = st.spec.paramByPid(pid).orElse(null);
-                    if (p != null && Fm9TaperLaws.isDiscreteWireOrdinal(p) && val == 0.0f) {
+                    if (p != null && p.isNumericEnum()) {
+                        double span = Math.max(0.0, p.max() - p.min());
+                        st.setParam(st.activeChannel, pid, (int) Math.round(Math.clamp(val, 0.0f, 1.0f) * span));
+                    } else if (p != null && p.isEnum() && val == 0.0f) {
+                        st.setParam(st.activeChannel, pid, Fm9TaperLaws.enumMinWireOrdinal(p));
+                    } else if (p != null && Fm9TaperLaws.isDiscreteWireOrdinal(p) && val == 0.0f) {
                         st.setParam(st.activeChannel, pid, 0);
                     } else {
                         st.setParam(st.activeChannel, pid,

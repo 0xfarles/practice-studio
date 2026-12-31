@@ -435,7 +435,8 @@ public final class Fm9PerformanceBankBuilder {
             ParamSpec p = pOpt.get();
             int ord = p.resolveOptionOrdinal(e.getValue());
             if (ord >= 0) {
-                ops.add(new PendingWriteOp(effectId, p.pid(), p.name(), true, ord, ord, p.optionAt(ord)));
+                int wireOrd = Fm9TaperLaws.enumOptionIndexToWire16(p, ord);
+                ops.add(new PendingWriteOp(effectId, p.pid(), p.name(), true, ord, wireOrd, p.optionAt(ord)));
                 written.add(p.pid());
             }
         }

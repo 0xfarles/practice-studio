@@ -919,8 +919,9 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                 if (ord < 0) {
                     yield null;
                 }
+                int wireOrd = Fm9TaperLaws.enumOptionIndexToWire16(p, ord);
                 yield new PendingWriteBundle(eid, List.of(
-                        new PendingWriteOp(eid, p.pid(), p.name(), true, ord, ord, p.optionAt(ord))));
+                        new PendingWriteOp(eid, p.pid(), p.name(), true, ord, wireOrd, p.optionAt(ord))));
             }
 
             case "set_type" -> {

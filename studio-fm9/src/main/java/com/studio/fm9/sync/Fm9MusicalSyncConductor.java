@@ -34,9 +34,15 @@ import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.LiveParamWrite;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.Fm9ToneService;
+import com.studio.fm9.sync.Fm9MusicalMath.FilterCombTarget;
+import com.studio.fm9.sync.Fm9MusicalMath.MultitapSyncEngine;
+import com.studio.fm9.sync.Fm9MusicalMath.MultitapTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.ParsedKeyMode;
+import com.studio.fm9.sync.Fm9MusicalMath.PeqHarmonicTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.PitchTarget;
+import com.studio.fm9.sync.Fm9MusicalMath.ResonatorManualTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.ResonatorTarget;
+import com.studio.fm9.sync.Fm9MusicalMath.RingModTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.SynthTarget;
 import com.studio.fm9.sync.Fm9MusicalSyncConfig.PitchSyncMode;
 import com.studio.fm9.sync.Fm9MusicalSyncConfig.ResonatorSyncMode;
@@ -85,7 +91,7 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
         }
     }
 
-    /** Lightweight cached hardware metadata for one on-grid PITCH / RESONATOR / SYNTH block. */
+    /** Lightweight cached hardware metadata for one on-grid musical-sync-capable block. */
     private record TrackedBlock(
             int effectId,
             String family,
@@ -96,6 +102,10 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             boolean resonatorNegativeFeedback,
             boolean[] synthVoiceSyncable,
             int[] synthShifts,
+            MultitapSyncEngine multitapEngine,
+            boolean multitapCombNegativeFeedback,
+            boolean auxSyncable,
+            double ringModFineMultiplier,
             Set<Integer> modifierDrivenPids
     ) {
     }
@@ -632,10 +642,32 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                 if (cfg.resonatorMode() == ResonatorSyncMode.OFF) {
                     return;
                 }
-                if (!"CHORDAL".equalsIgnoreCase(tb.activeSubtype())) {
+                if (chordOnly && cfg.resonatorMode() == ResonatorSyncMode.SONG_KEY) {
                     return;
                 }
-                if (chordOnly && cfg.resonatorMode() == ResonatorSyncMode.SONG_KEY) {
+                if ("MANUAL".equalsIgnoreCase(tb.activeSubtype())) {
+                    ResonatorManualTarget target = Fm9MusicalMath.resolveResonatorManualTarget(
+                            keyMode, chord, cfg.resonatorMode(), cfg.resonatorRegister(),
+                            tb.resonatorNegativeFeedback(), cfg.resonatorSkipShortChords());
+                    if (target == null) {
+                        return;
+                    }
+                    int[] pids = {
+                            Fm9MusicalMath.PID_RESONATOR_FREQ1, Fm9MusicalMath.PID_RESONATOR_FREQ2,
+                            Fm9MusicalMath.PID_RESONATOR_FREQ3, Fm9MusicalMath.PID_RESONATOR_FREQ4
+                    };
+                    double[] hz = { target.freq1Hz(), target.freq2Hz(), target.freq3Hz(), target.freq4Hz() };
+                    for (int i = 0; i < 4; i++) {
+                        if (!tb.modifierDrivenPids().contains(pids[i])) {
+                            outWrites.add(LiveParamWrite.continuous(pids[i], hz[i]));
+                        }
+                    }
+                    if (!outWrites.isEmpty()) {
+                        summaryOut.append(target.summaryLabel());
+                    }
+                    return;
+                }
+                if (!"CHORDAL".equalsIgnoreCase(tb.activeSubtype())) {
                     return;
                 }
                 ResonatorTarget target = Fm9MusicalMath.resolveResonatorTarget(
@@ -699,6 +731,101 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                     summaryOut.append(String.join(" / ", syncedHzLabels)).append(" Hz");
                 }
             }
+            case "MULTITAP" -> {
+                if (cfg.multitapMode() == ResonatorSyncMode.OFF
+                        || tb.multitapEngine() == MultitapSyncEngine.NONE) {
+                    return;
+                }
+                if (chordOnly && cfg.multitapMode() == ResonatorSyncMode.SONG_KEY) {
+                    return;
+                }
+                MultitapTarget target = Fm9MusicalMath.resolveMultitapTarget(
+                        keyMode, chord, cfg.multitapMode(), tb.multitapEngine(),
+                        cfg.resonatorRegister(), tb.multitapCombNegativeFeedback(),
+                        cfg.resonatorSkipShortChords());
+                if (target == null) {
+                    return;
+                }
+                int[] pids = switch (target.engine()) {
+                    case COMB_TIME -> new int[] {
+                            Fm9MusicalMath.PID_MULTITAP_COMBTIME1, Fm9MusicalMath.PID_MULTITAP_COMBTIME2,
+                            Fm9MusicalMath.PID_MULTITAP_COMBTIME3, Fm9MusicalMath.PID_MULTITAP_COMBTIME4
+                    };
+                    case BAND_FREQ -> new int[] {
+                            Fm9MusicalMath.PID_MULTITAP_FREQ1, Fm9MusicalMath.PID_MULTITAP_FREQ2,
+                            Fm9MusicalMath.PID_MULTITAP_FREQ3, Fm9MusicalMath.PID_MULTITAP_FREQ4
+                    };
+                    case RING_FREQ -> new int[] {
+                            Fm9MusicalMath.PID_MULTITAP_RINGFREQ1, Fm9MusicalMath.PID_MULTITAP_RINGFREQ2,
+                            Fm9MusicalMath.PID_MULTITAP_RINGFREQ3, Fm9MusicalMath.PID_MULTITAP_RINGFREQ4
+                    };
+                    case NONE -> new int[0];
+                };
+                double[] vals = { target.tap1(), target.tap2(), target.tap3(), target.tap4() };
+                for (int i = 0; i < pids.length; i++) {
+                    if (!tb.modifierDrivenPids().contains(pids[i])) {
+                        outWrites.add(LiveParamWrite.continuous(pids[i], vals[i]));
+                    }
+                }
+                if (!outWrites.isEmpty()) {
+                    summaryOut.append(target.summaryLabel());
+                }
+            }
+            case "FILTER" -> {
+                if (cfg.auxMode() == ResonatorSyncMode.OFF || !tb.auxSyncable()) {
+                    return;
+                }
+                if (chordOnly && cfg.auxMode() == ResonatorSyncMode.SONG_KEY) {
+                    return;
+                }
+                FilterCombTarget target = Fm9MusicalMath.resolveFilterCombTarget(
+                        keyMode, chord, cfg.auxMode(), cfg.resonatorRegister(), cfg.resonatorSkipShortChords());
+                if (target != null && !tb.modifierDrivenPids().contains(Fm9MusicalMath.PID_FILTER_COMBTIME)) {
+                    outWrites.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_FILTER_COMBTIME, target.combTimeMs()));
+                    summaryOut.append(target.summaryLabel());
+                }
+            }
+            case "RINGMOD" -> {
+                if (cfg.auxMode() == ResonatorSyncMode.OFF || !tb.auxSyncable()) {
+                    return;
+                }
+                if (chordOnly && cfg.auxMode() == ResonatorSyncMode.SONG_KEY) {
+                    return;
+                }
+                RingModTarget target = Fm9MusicalMath.resolveRingModTarget(
+                        keyMode, chord, cfg.auxMode(), Fm9MusicalSyncConfig.Register.MID,
+                        tb.ringModFineMultiplier(), cfg.resonatorSkipShortChords());
+                if (target != null && !tb.modifierDrivenPids().contains(Fm9MusicalMath.PID_RINGMOD_COARSE)) {
+                    outWrites.add(LiveParamWrite.continuous(Fm9MusicalMath.PID_RINGMOD_COARSE, target.coarseHz()));
+                    summaryOut.append(target.summaryLabel());
+                }
+            }
+            case "PEQ" -> {
+                if (cfg.auxMode() == ResonatorSyncMode.OFF || !tb.auxSyncable()) {
+                    return;
+                }
+                if (chordOnly && cfg.auxMode() == ResonatorSyncMode.SONG_KEY) {
+                    return;
+                }
+                PeqHarmonicTarget target = Fm9MusicalMath.resolvePeqHarmonicTarget(
+                        keyMode, chord, cfg.auxMode(), cfg.resonatorSkipShortChords());
+                if (target == null) {
+                    return;
+                }
+                int[] pids = {
+                        Fm9MusicalMath.PID_PEQ_FREQ1, Fm9MusicalMath.PID_PEQ_FREQ2,
+                        Fm9MusicalMath.PID_PEQ_FREQ3, Fm9MusicalMath.PID_PEQ_FREQ4, Fm9MusicalMath.PID_PEQ_FREQ5
+                };
+                double[] hz = { target.freq1Hz(), target.freq2Hz(), target.freq3Hz(), target.freq4Hz(), target.freq5Hz() };
+                for (int i = 0; i < 5; i++) {
+                    if (!tb.modifierDrivenPids().contains(pids[i])) {
+                        outWrites.add(LiveParamWrite.continuous(pids[i], hz[i]));
+                    }
+                }
+                if (!outWrites.isEmpty()) {
+                    summaryOut.append(target.summaryLabel());
+                }
+            }
             default -> {
             }
         }
@@ -728,8 +855,8 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
     }
 
     private List<BlockSyncStatus> buildBlockStatusesLocked(ParsedKeyMode keyMode) {
-        List<BlockSyncStatus> out = new ArrayList<>(3);
-        for (String fam : List.of("PITCH", "RESONATOR", "SYNTH")) {
+        List<BlockSyncStatus> out = new ArrayList<>(5);
+        for (String fam : List.of("PITCH", "RESONATOR", "SYNTH", "MULTITAP")) {
             List<TrackedBlock> matching = trackedBlocks.stream()
                     .filter(b -> fam.equals(b.family()))
                     .toList();
@@ -741,7 +868,6 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                 String skip = computeSkipReason(tb, config);
                 String last = lastSyncedSummaryByEid.getOrDefault(tb.effectId(), "");
                 if (last.isEmpty() && skip.isEmpty() && (keyMode != null || liveChord != null)) {
-                    // Show preview of target even before first transmit
                     List<LiveParamWrite> preview = new ArrayList<>();
                     StringBuilder sb = new StringBuilder();
                     buildWritesForTrackedBlock(tb, keyMode, liveChord, config, false, preview, sb);
@@ -757,6 +883,37 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                         skip
                 ));
             }
+        }
+
+        // 5th summarized row ("AUX") for Wave-1 lightweight blocks: FILTER Comb, RINGMOD, Resonant PEQ
+        List<TrackedBlock> auxBlocks = trackedBlocks.stream()
+                .filter(b -> ("FILTER".equals(b.family()) || "RINGMOD".equals(b.family()) || "PEQ".equals(b.family()))
+                        && b.auxSyncable())
+                .toList();
+        if (auxBlocks.isEmpty()) {
+            out.add(new BlockSyncStatus("AUX", 1, false, true, "", "", "No Comb / Ring / PEQ active"));
+        } else {
+            TrackedBlock primary = auxBlocks.stream()
+                    .filter(b -> !b.bypassed())
+                    .findFirst()
+                    .orElse(auxBlocks.get(0));
+            String skip = computeSkipReason(primary, config);
+            String last = lastSyncedSummaryByEid.getOrDefault(primary.effectId(), "");
+            if (last.isEmpty() && skip.isEmpty() && (keyMode != null || liveChord != null)) {
+                List<LiveParamWrite> preview = new ArrayList<>();
+                StringBuilder sb = new StringBuilder();
+                buildWritesForTrackedBlock(primary, keyMode, liveChord, config, false, preview, sb);
+                last = sb.toString();
+            }
+            out.add(new BlockSyncStatus(
+                    "AUX",
+                    primary.instance(),
+                    true,
+                    primary.bypassed(),
+                    primary.family() + " " + primary.instance(),
+                    last,
+                    skip
+            ));
         }
         return out;
     }
@@ -779,8 +936,9 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                 if (cfg.resonatorMode() == ResonatorSyncMode.OFF) {
                     yield "Sync Off";
                 }
-                if (!"CHORDAL".equalsIgnoreCase(tb.activeSubtype())) {
-                    yield "MANUAL mode (skipped)";
+                if (!"CHORDAL".equalsIgnoreCase(tb.activeSubtype())
+                        && !"MANUAL".equalsIgnoreCase(tb.activeSubtype())) {
+                    yield tb.activeSubtype() + " (skipped)";
                 }
                 yield "";
             }
@@ -790,6 +948,23 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                 }
                 boolean any = tb.synthVoiceSyncable()[0] || tb.synthVoiceSyncable()[1] || tb.synthVoiceSyncable()[2];
                 yield any ? "" : "No ENV ONLY / OFF voices";
+            }
+            case "MULTITAP" -> {
+                if (cfg.multitapMode() == ResonatorSyncMode.OFF) {
+                    yield "Sync Off";
+                }
+                if (tb.multitapEngine() == MultitapSyncEngine.NONE) {
+                    yield tb.activeSubtype().isBlank()
+                            ? "Non-tuned delay (skipped)"
+                            : (tb.activeSubtype() + " (tempo-only)");
+                }
+                yield "";
+            }
+            case "FILTER", "RINGMOD", "PEQ" -> {
+                if (cfg.auxMode() == ResonatorSyncMode.OFF) {
+                    yield "Sync Off";
+                }
+                yield tb.auxSyncable() ? "" : "Standard mode (skipped)";
             }
             default -> "";
         };
@@ -811,7 +986,9 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             return null;
         }
         String fam = blk.family().toUpperCase(Locale.ROOT);
-        if (!"PITCH".equals(fam) && !"RESONATOR".equals(fam) && !"SYNTH".equals(fam)) {
+        if (!"PITCH".equals(fam) && !"RESONATOR".equals(fam) && !"SYNTH".equals(fam)
+                && !"MULTITAP".equals(fam) && !"FILTER".equals(fam)
+                && !"RINGMOD".equals(fam) && !"PEQ".equals(fam)) {
             return null;
         }
         Set<Integer> modPids = new HashSet<>();
@@ -859,6 +1036,34 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             sub = activeCount > 0 ? ("ENV ONLY (" + activeCount + "v)") : "Tracked / Off";
         }
 
+        MultitapSyncEngine mtEngine = MultitapSyncEngine.NONE;
+        boolean mtCombNeg = false;
+        if ("MULTITAP".equals(fam)) {
+            mtEngine = detectMultitapEngine(blk);
+            if (mtEngine == MultitapSyncEngine.COMB_TIME) {
+                DecodedParamValue g1Pv = blk.params().get("MULTITAP_COMBGAIN1");
+                DecodedParamValue mgPv = blk.params().get("MULTITAP_MSTRCOMBGAIN");
+                double g1 = g1Pv != null ? g1Pv.numericValue() : 70.0;
+                double mg = mgPv != null ? mgPv.numericValue() : 100.0;
+                mtCombNeg = mg == 0.0 ? (g1 < 0.0) : ((g1 * mg) < 0.0);
+            }
+        }
+
+        boolean auxSyncable = false;
+        double ringModFine = 1.0;
+        if ("FILTER".equals(fam)) {
+            auxSyncable = isFilterCombSyncable(blk);
+        } else if ("RINGMOD".equals(fam)) {
+            auxSyncable = isRingModSyncable(blk);
+            DecodedParamValue finePv = blk.params().get("RINGMOD_FINE");
+            if (finePv != null && Double.isFinite(finePv.numericValue()) && finePv.numericValue() >= 0.25) {
+                ringModFine = finePv.numericValue();
+            }
+        } else if ("PEQ".equals(fam)) {
+            auxSyncable = isPeqHarmonicBank(blk);
+            sub = auxSyncable ? "Harmonic Bank (5b)" : "Standard EQ";
+        }
+
         return new TrackedBlock(
                 blk.effectId(),
                 fam,
@@ -869,8 +1074,85 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                 negFdbk,
                 synthSync,
                 synthShifts,
+                mtEngine,
+                mtCombNeg,
+                auxSyncable,
+                ringModFine,
                 Set.copyOf(modPids)
         );
+    }
+
+    /** True when {@code FILTER} is in {@code Feedback Comb} or {@code Feedforward Comb} mode (never normal EQ/Boost). */
+    public static boolean isFilterCombSyncable(RigBlockSnapshot blk) {
+        if (blk == null || !"FILTER".equalsIgnoreCase(blk.family())) {
+            return false;
+        }
+        String sub = blk.activeSubtype() == null ? "" : blk.activeSubtype().strip();
+        return "Feedback Comb".equalsIgnoreCase(sub) || "Feedforward Comb".equalsIgnoreCase(sub);
+    }
+
+    /** True when {@code RINGMOD} has {@code RINGMOD_TRACK = OFF} so external chord carrier freq is in command. */
+    public static boolean isRingModSyncable(RigBlockSnapshot blk) {
+        if (blk == null || !"RINGMOD".equalsIgnoreCase(blk.family())) {
+            return false;
+        }
+        DecodedParamValue trk = blk.params().get("RINGMOD_TRACK");
+        return trk == null || "OFF".equalsIgnoreCase(trk.optionLabel());
+    }
+
+    /**
+     * Safety guard for {@code PEQ}: only syncs when deliberately configured as a narrow-Q 5-band resonant
+     * harmonic bank (all 5 bands {@code Peaking} / {@code Peaking 2} and {@code Q2..Q4 >= 3.5}), ensuring
+     * standard tone-shaping {@code PEQ} blocks on user presets are never modified.
+     */
+    public static boolean isPeqHarmonicBank(RigBlockSnapshot blk) {
+        if (blk == null || !"PEQ".equalsIgnoreCase(blk.family())) {
+            return false;
+        }
+        for (int i = 1; i <= 5; i++) {
+            DecodedParamValue tp = blk.params().get("PEQ_TYPE" + i);
+            if (tp == null || !tp.optionLabel().toUpperCase(Locale.ROOT).startsWith("PEAKING")) {
+                return false;
+            }
+        }
+        for (int i = 2; i <= 4; i++) {
+            DecodedParamValue qp = blk.params().get("PEQ_Q" + i);
+            if (qp == null || qp.numericValue() < 3.5) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Detects whether a live {@code MULTITAP} block is configured as a key/chord-tunable Comb, Bandpass, or Ring Bell engine. */
+    public static MultitapSyncEngine detectMultitapEngine(RigBlockSnapshot blk) {
+        if (blk == null || !"MULTITAP".equalsIgnoreCase(blk.family())) {
+            return MultitapSyncEngine.NONE;
+        }
+        String sub = blk.activeSubtype() == null ? "" : blk.activeSubtype().strip();
+        if ("Comb Filter Delay".equalsIgnoreCase(sub)) {
+            return MultitapSyncEngine.COMB_TIME;
+        }
+        if ("Pealing Bells".equalsIgnoreCase(sub)) {
+            return MultitapSyncEngine.RING_FREQ;
+        }
+        if ("Quad Tap Band Delay".equalsIgnoreCase(sub)
+                || "Rhythmic Bands".equalsIgnoreCase(sub)
+                || "Filtered Mod Band Delay".equalsIgnoreCase(sub)) {
+            return MultitapSyncEngine.BAND_FREQ;
+        }
+        // Also detect custom user Multitap patches that dialed up comb gain or ring-mod mix explicitly
+        DecodedParamValue mg = blk.params().get("MULTITAP_MSTRCOMBGAIN");
+        DecodedParamValue g1 = blk.params().get("MULTITAP_COMBGAIN1");
+        if (mg != null && g1 != null && Math.abs(mg.numericValue()) >= 10.0 && Math.abs(g1.numericValue()) >= 20.0) {
+            return MultitapSyncEngine.COMB_TIME;
+        }
+        DecodedParamValue mr = blk.params().get("MULTITAP_MSTRRINGMIX");
+        DecodedParamValue r1 = blk.params().get("MULTITAP_RINGMIX1");
+        if (mr != null && r1 != null && mr.numericValue() >= 10.0 && r1.numericValue() >= 15.0) {
+            return MultitapSyncEngine.RING_FREQ;
+        }
+        return MultitapSyncEngine.NONE;
     }
 
     private static boolean blockTopologyOrChannelsChanged(List<TrackedBlock> a, List<TrackedBlock> b) {
@@ -884,6 +1166,10 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                     || x.channelIndex() != y.channelIndex()
                     || !Objects.equals(x.activeSubtype(), y.activeSubtype())
                     || x.resonatorNegativeFeedback() != y.resonatorNegativeFeedback()
+                    || x.multitapEngine() != y.multitapEngine()
+                    || x.multitapCombNegativeFeedback() != y.multitapCombNegativeFeedback()
+                    || x.auxSyncable() != y.auxSyncable()
+                    || Math.abs(x.ringModFineMultiplier() - y.ringModFineMultiplier()) > 1e-4
                     || x.bypassed() != y.bypassed()
                     || !java.util.Arrays.equals(x.synthShifts(), y.synthShifts())
                     || !java.util.Arrays.equals(x.synthVoiceSyncable(), y.synthVoiceSyncable())) {

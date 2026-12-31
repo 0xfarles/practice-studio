@@ -40,7 +40,10 @@ import com.studio.fm9.Fm9RigApi.DecodedParamValue;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.fx.Fm9BuiltinFxProfiles;
 import com.studio.fm9.fx.Fm9FxProfile;
+import com.studio.fm9.fx.Fm9FxProfile.BankSlotBinding;
+import com.studio.fm9.fx.Fm9FxProfile.Fm9FxPerformanceBank;
 import com.studio.fm9.fx.Fm9FxProfile.MacroKnobSpec;
 import com.studio.fm9.fx.Fm9FxProfileRouter;
 import com.studio.fm9.fx.Fm9FxProfileRouter.SwitchTier;
@@ -78,19 +81,23 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
     private final java.util.function.Consumer<SyncStatusSnapshot> syncListener;
 
     // Header
-    private final JButton loadBankBtn = new JButton("Load Sync Bank ▾");
-    private final JButton saveLiveBlockBtn = new JButton("+ Save Live Block");
+    private final JCheckBox auditionSwapCheck = new JCheckBox("Swap FX", true);
     private final JCheckBox stageDiffCheck = new JCheckBox("Stage Diff", false);
+    private final JButton saveLiveBlockBtn = new JButton("+ Save Block");
+    private final JButton loadBankBtn = new JButton("Bank ▾");
 
     // Filter + Profile Library
     private String activeCategoryFilter = "ALL";
     private final JPanel profileRowsPanel = new JPanel();
+    private final JButton pinSlotBtn = new JButton("Pin ▾");
     private final JButton cloneProfileBtn = new JButton("Clone");
     private final JButton deleteProfileBtn = new JButton("Delete");
 
     // Live Macro Controls
     private final JLabel macroHeaderLabel = new JLabel("LIVE MACROS");
+    private final JButton activeBypassBtn = new JButton("Live");
     private final JPanel macroControlsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+    private final JPanel intervalPillsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
     private final JButton saveMacroBtn = new JButton("Save Profile");
 
     // Per-Engine Sync Matrix
@@ -108,6 +115,15 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
     private final JComboBox<SynthSyncMode> synthModeCombo = new JComboBox<>(SynthSyncMode.values());
     private final JComboBox<Register> synthRegCombo = new JComboBox<>(Register.values());
     private final JButton synthBypassBtn = new JButton("Engage");
+
+    private final JLabel multitapStatusLbl = new JLabel("Not on grid");
+    private final JComboBox<ResonatorSyncMode> multitapModeCombo = new JComboBox<>(ResonatorSyncMode.values());
+    private final JButton multitapBypassBtn = new JButton("Engage");
+
+    private final JLabel auxStatusLbl = new JLabel("No Comb / Ring / PEQ active");
+    private final JComboBox<ResonatorSyncMode> auxModeCombo = new JComboBox<>(ResonatorSyncMode.values());
+    private final JButton auxBypassBtn = new JButton("Engage");
+    private String activeAuxFamily = "";
 
     // Manual Key/Chord Test Strip
     private final JComboBox<String> manualKeyCombo = new JComboBox<>(
@@ -158,12 +174,23 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         JPanel hdr = new JPanel(new BorderLayout(6, 0));
         hdr.setOpaque(false);
 
-        JLabel title = new JLabel("SYNC FX PROFILES & LIVE KEY SYNC");
+        JLabel title = new JLabel("SYNC FX PROFILES");
         title.setFont(title.getFont().deriveFont(Font.BOLD, 11.5f));
         title.setForeground(ThemeSupport.TEXT_PRIMARY);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         right.setOpaque(false);
+
+        auditionSwapCheck.setOpaque(false);
+        auditionSwapCheck.setForeground(ThemeSupport.ACCENT_TEAL);
+        auditionSwapCheck.setFont(auditionSwapCheck.getFont().deriveFont(Font.BOLD, 10.5f));
+        auditionSwapCheck.setToolTipText(
+                "Auto-swap: clicking a new profile cleans up the previously auditioned block (never deletes original preset blocks). Uncheck to Stack multiple FX.");
+        auditionSwapCheck.addActionListener(e -> {
+            if (!syncingUi) {
+                controller.setAuditionSwapMode(auditionSwapCheck.isSelected());
+            }
+        });
 
         stageDiffCheck.setOpaque(false);
         stageDiffCheck.setForeground(ThemeSupport.TEXT_MUTED);
@@ -175,7 +202,7 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         loadBankBtn.setForeground(ThemeSupport.ACCENT_TEAL);
         loadBankBtn.setMargin(new Insets(2, 7, 2, 7));
         loadBankBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        loadBankBtn.setToolTipText("Pre-stage Channels A–D across Pitch, Resonator & Synth for instant ~6–15 ms Tier-0 switching");
+        loadBankBtn.setToolTipText("Switch Tab 1 Strip Role Bank (Sync Key / Lead / Comping) or pre-stage Channels A–D");
         loadBankBtn.addActionListener(e -> openLoadBankMenu());
 
         saveLiveBlockBtn.setFocusable(false);
@@ -185,6 +212,7 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         saveLiveBlockBtn.setToolTipText("Capture the currently selected live FM9 block into a reusable .fx.json profile (zero LLM)");
         saveLiveBlockBtn.addActionListener(e -> onSaveLiveBlock());
 
+        right.add(auditionSwapCheck);
         right.add(stageDiffCheck);
         right.add(saveLiveBlockBtn);
         right.add(loadBankBtn);
@@ -195,7 +223,7 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
     }
 
     private JPanel buildLibraryCard() {
-        JPanel card = createSectionCard("PROGRAMMABLE FX PROFILES (ZERO-LLM · CLICK TO ACTIVATE · SHIFT+CLICK = DIFF)");
+        JPanel card = createSectionCard("PROGRAMMABLE FX PROFILES (ZERO-LLM · CLICK TO AUDITION · SHIFT+CLICK = DIFF)");
         JPanel body = new JPanel(new BorderLayout(0, 4));
         body.setOpaque(false);
 
@@ -207,9 +235,10 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         ButtonGroup bg = new ButtonGroup();
         List<String[]> cats = List.of(
                 new String[] { "ALL", "All" },
-                new String[] { "PITCH", "Pitch" },
-                new String[] { "RESONATOR", "Resonator" },
-                new String[] { "SYNTH", "Synth" },
+                new String[] { "LEAD", "Lead" },
+                new String[] { "COMPING", "Comping" },
+                new String[] { "MULTITAP", "Multitap" },
+                new String[] { "SYNC_KEY", "Sync Key" },
                 new String[] { "MIX", "Mix / HP" }
         );
         for (String[] c : cats) {
@@ -228,6 +257,14 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
 
         JPanel crud = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
         crud.setOpaque(false);
+        pinSlotBtn.setFocusable(false);
+        pinSlotBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        pinSlotBtn.setForeground(ThemeSupport.ACCENT_TEAL);
+        pinSlotBtn.setMargin(new Insets(1, 6, 1, 6));
+        pinSlotBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        pinSlotBtn.setToolTipText("Pin the selected FX profile to Tab 1 Performance Strip Slot 1–4");
+        pinSlotBtn.addActionListener(e -> openPinSlotMenu());
+
         cloneProfileBtn.setFocusable(false);
         cloneProfileBtn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
         cloneProfileBtn.setMargin(new Insets(1, 6, 1, 6));
@@ -238,6 +275,7 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         deleteProfileBtn.setMargin(new Insets(1, 6, 1, 6));
         deleteProfileBtn.addActionListener(e -> onDeleteActiveProfile());
 
+        crud.add(pinSlotBtn);
         crud.add(cloneProfileBtn);
         crud.add(deleteProfileBtn);
 
@@ -251,7 +289,7 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         listScroll.setOpaque(false);
         listScroll.getViewport().setOpaque(false);
         listScroll.setBorder(BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1));
-        listScroll.setPreferredSize(new Dimension(420, 108));
+        listScroll.setPreferredSize(new Dimension(420, 132));
         listScroll.getVerticalScrollBar().setUnitIncrement(12);
 
         body.add(filterBar, BorderLayout.NORTH);
@@ -273,6 +311,17 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         macroHeaderLabel.setFont(macroHeaderLabel.getFont().deriveFont(Font.BOLD, 10f));
         macroHeaderLabel.setForeground(ThemeSupport.TEXT_MUTED);
 
+        JPanel hdrRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        hdrRight.setOpaque(false);
+
+        activeBypassBtn.setFocusable(false);
+        activeBypassBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        activeBypassBtn.setMargin(new Insets(1, 6, 1, 6));
+        activeBypassBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        activeBypassBtn.setToolTipText("Toggle bypass on this profile's live hardware block");
+        activeBypassBtn.addActionListener(e -> controller.toggleActiveProfileBypassAsync());
+        activeBypassBtn.setVisible(false);
+
         saveMacroBtn.setFocusable(false);
         saveMacroBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
         saveMacroBtn.setForeground(ThemeSupport.ACCENT_TEAL);
@@ -280,12 +329,26 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         saveMacroBtn.setToolTipText("Persist live hardware tweaks back to this user profile (or clone built-in)");
         saveMacroBtn.addActionListener(e -> onSaveMacroTweaks());
 
+        hdrRight.add(activeBypassBtn);
+        hdrRight.add(saveMacroBtn);
+
         hdr.add(macroHeaderLabel, BorderLayout.WEST);
-        hdr.add(saveMacroBtn, BorderLayout.EAST);
+        hdr.add(hdrRight, BorderLayout.EAST);
 
         macroControlsPanel.setOpaque(false);
+        intervalPillsPanel.setOpaque(false);
+        intervalPillsPanel.setVisible(false);
+
+        JPanel center = new JPanel();
+        center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
+        center.setOpaque(false);
+        macroControlsPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        intervalPillsPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        center.add(macroControlsPanel);
+        center.add(intervalPillsPanel);
+
         card.add(hdr, BorderLayout.NORTH);
-        card.add(macroControlsPanel, BorderLayout.CENTER);
+        card.add(center, BorderLayout.CENTER);
         return card;
     }
 
@@ -300,6 +363,10 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         body.add(buildEngineRow("RESO ", resoModeCombo, resoRegCombo, resoSkipShortCheck, resoStatusLbl, resoBypassBtn));
         body.add(Box.createVerticalStrut(3));
         body.add(buildEngineRow("SYNTH", synthModeCombo, synthRegCombo, null, synthStatusLbl, synthBypassBtn));
+        body.add(Box.createVerticalStrut(3));
+        body.add(buildEngineRow("MULTI", multitapModeCombo, null, null, multitapStatusLbl, multitapBypassBtn));
+        body.add(Box.createVerticalStrut(3));
+        body.add(buildEngineRow("AUX  ", auxModeCombo, null, null, auxStatusLbl, auxBypassBtn));
         body.add(Box.createVerticalStrut(6));
 
         // Manual key / chord audition strip
@@ -461,10 +528,26 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
                 controller.setMusicalSyncConfig(controller.musicalSync().config().withSynthRegister(r));
             }
         });
+        multitapModeCombo.addActionListener(e -> {
+            if (!syncingUi && multitapModeCombo.getSelectedItem() instanceof ResonatorSyncMode m) {
+                controller.setMusicalSyncConfig(controller.musicalSync().config().withMultitapMode(m));
+            }
+        });
+        auxModeCombo.addActionListener(e -> {
+            if (!syncingUi && auxModeCombo.getSelectedItem() instanceof ResonatorSyncMode m) {
+                controller.setMusicalSyncConfig(controller.musicalSync().config().withAuxMode(m));
+            }
+        });
 
         pitchBypassBtn.addActionListener(e -> toggleLiveFamilyBypass("PITCH"));
         resoBypassBtn.addActionListener(e -> toggleLiveFamilyBypass("RESONATOR"));
         synthBypassBtn.addActionListener(e -> toggleLiveFamilyBypass("SYNTH"));
+        multitapBypassBtn.addActionListener(e -> toggleLiveFamilyBypass("MULTITAP"));
+        auxBypassBtn.addActionListener(e -> {
+            if (!activeAuxFamily.isBlank()) {
+                toggleLiveFamilyBypass(activeAuxFamily);
+            }
+        });
     }
 
     private void toggleLiveFamilyBypass(String family) {
@@ -474,25 +557,67 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
 
     private void openLoadBankMenu() {
         JPopupMenu menu = new JPopupMenu();
+
+        Fm9FxPerformanceBank curBank = controller.activeBank();
+        String curId = curBank != null ? curBank.id() : "";
+        for (Fm9FxPerformanceBank bank : Fm9BuiltinFxProfiles.builtinBanks()) {
+            StringBuilder slotsDesc = new StringBuilder();
+            for (BankSlotBinding sb : bank.slots()) {
+                if (slotsDesc.length() > 0) {
+                    slotsDesc.append(" | ");
+                }
+                slotsDesc.append(sb.shortLabel());
+            }
+            String prefix = bank.id().equals(curId) ? "✓ " : "   ";
+            JMenuItem bankItem = new JMenuItem(prefix + "Tab 1 Strip: " + bank.name() + "  (" + slotsDesc + ")");
+            bankItem.addActionListener(e -> controller.setActiveBank(bank));
+            menu.add(bankItem);
+        }
+
+        menu.addSeparator();
+
         BankPreview lite = controller.previewPerformanceBank(BankTier.LITE);
         BankPreview full = controller.previewPerformanceBank(BankTier.FULL);
         boolean stageOnly = stageDiffCheck.isSelected();
 
         JMenuItem liteItem = new JMenuItem(lite.feasible()
-                ? (lite.summary() + " (Pitch Ch A–D + Resonator Ch A–D)")
+                ? ("Pre-Stage " + lite.summary() + " (Pitch Ch A–D + Resonator Ch A–D)")
                 : ("Lite Bank unavailable: " + lite.errorMessage()));
         liteItem.setEnabled(lite.feasible() && controller.rigState().connected() && !controller.isBusy());
         liteItem.addActionListener(e -> controller.loadSyncPerformanceBankAsync(BankTier.LITE, stageOnly));
         menu.add(liteItem);
 
         JMenuItem fullItem = new JMenuItem(full.feasible()
-                ? (full.summary() + " (+ Synth Ch A–D upstream of Reverb)")
+                ? ("Pre-Stage " + full.summary() + " (+ Synth Ch A–D upstream of Reverb)")
                 : ("Full Bank unavailable: " + full.errorMessage()));
         fullItem.setEnabled(full.feasible() && controller.rigState().connected() && !controller.isBusy());
         fullItem.addActionListener(e -> controller.loadSyncPerformanceBankAsync(BankTier.FULL, stageOnly));
         menu.add(fullItem);
 
         menu.show(loadBankBtn, 0, loadBankBtn.getHeight());
+    }
+
+    private void openPinSlotMenu() {
+        Optional<Fm9FxProfile> profOpt = controller.fxProfileStore().findById(controller.activeFxProfileId());
+        if (profOpt.isEmpty()) {
+            return;
+        }
+        Fm9FxProfile prof = profOpt.get();
+        String shortLbl = Fm9WorkbenchController.defaultShortLabelForProfile(prof);
+        Fm9FxPerformanceBank cur = controller.activeBank();
+
+        JPopupMenu menu = new JPopupMenu();
+        for (int i = 0; i < 4; i++) {
+            final int slotIdx = i;
+            String curSlot = (cur != null && i < cur.slots().size())
+                    ? ((i + 1) + ":" + cur.slots().get(i).shortLabel())
+                    : ("Slot " + (i + 1));
+            JMenuItem item = new JMenuItem("Pin to Tab 1 Slot " + (i + 1) + "  (replaces " + curSlot
+                    + " → " + (i + 1) + ":" + shortLbl + ")");
+            item.addActionListener(e -> controller.pinProfileToBankSlot(slotIdx, prof, shortLbl));
+            menu.add(item);
+        }
+        menu.show(pinSlotBtn, 0, pinSlotBtn.getHeight());
     }
 
     private void onSaveLiveBlock() {
@@ -594,17 +719,32 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
     public void refresh() {
         boolean connected = controller.rigState().connected();
         boolean busy = controller.isBusy();
-        loadBankBtn.setEnabled(connected && !busy);
+        syncingUi = true;
+        try {
+            auditionSwapCheck.setSelected(controller.isAuditionSwapMode());
+        } finally {
+            syncingUi = false;
+        }
+        loadBankBtn.setEnabled(true);
         saveLiveBlockBtn.setEnabled(connected && !busy && controller.selectedLiveBlock().isPresent());
 
         Optional<Fm9FxProfile> activeOpt = controller.fxProfileStore().findById(controller.activeFxProfileId());
+        pinSlotBtn.setEnabled(activeOpt.isPresent());
         cloneProfileBtn.setEnabled(activeOpt.isPresent());
         deleteProfileBtn.setEnabled(activeOpt.isPresent() && !activeOpt.get().builtIn());
-        saveMacroBtn.setEnabled(connected && activeOpt.isPresent()
-                && Fm9FxProfileRouter.findLiveBlock(
-                        controller.fullSnapshot(),
-                        activeOpt.get().targetFamily(),
-                        activeOpt.get().preferredInstance()).isPresent());
+
+        Optional<RigBlockSnapshot> activeLiveBlk = activeOpt.flatMap(p -> Fm9FxProfileRouter.findLiveBlock(
+                controller.fullSnapshot(), p.targetFamily(), p.preferredInstance()));
+        saveMacroBtn.setEnabled(connected && activeLiveBlk.isPresent());
+        if (connected && activeLiveBlk.isPresent()) {
+            boolean bypassed = activeLiveBlk.get().bypassed();
+            activeBypassBtn.setVisible(true);
+            activeBypassBtn.setEnabled(!busy && !controller.isPlanStaged());
+            activeBypassBtn.setText(bypassed ? "Bypassed" : "Live");
+            activeBypassBtn.setForeground(bypassed ? ThemeSupport.TEXT_MUTED : ThemeSupport.ACCENT_TEAL);
+        } else {
+            activeBypassBtn.setVisible(false);
+        }
 
         rebuildProfileRows();
         rebuildMacrosIfNeeded(activeOpt.orElse(null));
@@ -681,13 +821,19 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
     private void rebuildMacrosIfNeeded(Fm9FxProfile prof) {
         if (prof == null) {
             macroControlsPanel.removeAll();
+            intervalPillsPanel.removeAll();
+            intervalPillsPanel.setVisible(false);
             macroHeaderLabel.setText("LIVE MACROS");
             lastMacroRenderedProfileKey = "";
             return;
         }
         Optional<RigBlockSnapshot> liveBlk = Fm9FxProfileRouter.findLiveBlock(
                 controller.fullSnapshot(), prof.targetFamily(), prof.preferredInstance());
-        String key = prof.id() + "|" + liveBlk.map(b -> b.channelLetter() + ":" + b.activeSubtype()).orElse("off");
+        String liveHarm1 = liveBlk
+                .map(b -> b.params().get("PITCH_HARM1"))
+                .map(DecodedParamValue::optionLabel)
+                .orElse("");
+        String key = prof.id() + "|" + liveBlk.map(b -> b.channelLetter() + ":" + b.activeSubtype() + ":" + liveHarm1).orElse("off");
         if (key.equals(lastMacroRenderedProfileKey)) {
             return;
         }
@@ -757,8 +903,50 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
             macroControlsPanel.add(cell);
         }
 
+        // Harmony Interval Quick-Pills when a Diatonic PITCH profile is selected
+        intervalPillsPanel.removeAll();
+        boolean isDiatonicPitch = "PITCH".equals(prof.targetFamily())
+                && prof.subtype().toLowerCase(Locale.ROOT).contains("diatonic");
+        if (isDiatonicPitch) {
+            JLabel iLbl = new JLabel("Harm 1 Quick:");
+            iLbl.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
+            iLbl.setForeground(ThemeSupport.TEXT_MUTED);
+            intervalPillsPanel.add(iLbl);
+
+            String currentHarm = !liveHarm1.isBlank()
+                    ? liveHarm1.strip()
+                    : prof.staticEnums().getOrDefault("PITCH_HARM1", "3").strip();
+            List<String[]> intervals = List.of(
+                    new String[] { "3", "+3rd" },
+                    new String[] { "5", "+5th" },
+                    new String[] { "6", "+6th" },
+                    new String[] { "8", "+8ve" },
+                    new String[] { "-3", "-3rd" },
+                    new String[] { "-6", "-6th" }
+            );
+            for (String[] iv : intervals) {
+                JButton pill = new JButton(iv[1]);
+                pill.setFocusable(false);
+                pill.setFont(new Font(Font.MONOSPACED, Font.BOLD, 10));
+                pill.setMargin(new Insets(1, 5, 1, 5));
+                pill.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                boolean isCur = iv[0].equals(currentHarm);
+                pill.setForeground(isCur ? ThemeSupport.ACCENT_TEAL : ThemeSupport.TEXT_PRIMARY);
+                pill.setEnabled(editable);
+                pill.setToolTipText("Set PITCH Voice 1 harmony interval to " + iv[1]);
+                pill.addActionListener(e -> controller.setEnumAsync(
+                        prof.targetFamily(), prof.preferredInstance(), "PITCH_HARM1", iv[0]));
+                intervalPillsPanel.add(pill);
+            }
+            intervalPillsPanel.setVisible(true);
+        } else {
+            intervalPillsPanel.setVisible(false);
+        }
+
         macroControlsPanel.revalidate();
         macroControlsPanel.repaint();
+        intervalPillsPanel.revalidate();
+        intervalPillsPanel.repaint();
     }
 
     private void updateSyncStatus(SyncStatusSnapshot snap) {
@@ -774,6 +962,8 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
             resoSkipShortCheck.setSelected(cfg.resonatorSkipShortChords());
             synthModeCombo.setSelectedItem(cfg.synthMode());
             synthRegCombo.setSelectedItem(cfg.synthRegister());
+            multitapModeCombo.setSelectedItem(cfg.multitapMode());
+            auxModeCombo.setSelectedItem(cfg.auxMode());
 
             StringBuilder ctx = new StringBuilder();
             if (snap.activeKeyMode() != null) {
@@ -793,6 +983,12 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
                     case "PITCH" -> applyBlockStatus(bs, pitchStatusLbl, pitchBypassBtn);
                     case "RESONATOR" -> applyBlockStatus(bs, resoStatusLbl, resoBypassBtn);
                     case "SYNTH" -> applyBlockStatus(bs, synthStatusLbl, synthBypassBtn);
+                    case "MULTITAP" -> applyBlockStatus(bs, multitapStatusLbl, multitapBypassBtn);
+                    case "AUX" -> {
+                        String famTag = bs.subtypeOrMode().isBlank() ? "" : bs.subtypeOrMode().split("\\s+")[0];
+                        this.activeAuxFamily = bs.presentOnGrid() ? famTag : "";
+                        applyBlockStatus(bs, auxStatusLbl, auxBypassBtn);
+                    }
                     default -> {
                     }
                 }
@@ -828,10 +1024,18 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         if ("ALL".equals(filter)) {
             return true;
         }
-        if ("MIX".equals(filter)) {
-            return Fm9FxProfile.CAT_HEADPHONE_MIX.equals(prof.category());
-        }
-        return filter.equalsIgnoreCase(prof.targetFamily());
+        return switch (filter) {
+            case "LEAD" -> Fm9FxProfile.CAT_LEAD.equals(prof.category())
+                    || Fm9FxProfile.CAT_HARMONY.equals(prof.category())
+                    || Fm9FxProfile.CAT_SHIMMER.equals(prof.category())
+                    || Fm9FxProfile.CAT_ARP.equals(prof.category());
+            case "COMPING" -> Fm9FxProfile.CAT_COMPING.equals(prof.category())
+                    || Fm9FxProfile.CAT_RESONATOR.equals(prof.category())
+                    || Fm9FxProfile.CAT_SYNTH_PAD.equals(prof.category());
+            case "SYNC_KEY" -> prof.syncBinding() != null && prof.syncBinding().hasAnyBinding();
+            case "MIX" -> Fm9FxProfile.CAT_HEADPHONE_MIX.equals(prof.category());
+            default -> filter.equalsIgnoreCase(prof.targetFamily());
+        };
     }
 
     private static JPanel createSectionCard(String title) {
@@ -856,6 +1060,23 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
 
     public int visibleProfileRowCount() {
         return profileRowsPanel.getComponentCount();
+    }
+
+    public void setCategoryFilterForTest(String filter) {
+        this.activeCategoryFilter = filter == null ? "ALL" : filter;
+        rebuildProfileRows();
+    }
+
+    public JCheckBox auditionSwapCheckBox() {
+        return auditionSwapCheck;
+    }
+
+    public JButton activeBypassButton() {
+        return activeBypassBtn;
+    }
+
+    public boolean isIntervalPillsVisible() {
+        return intervalPillsPanel.isVisible();
     }
 
     @Override

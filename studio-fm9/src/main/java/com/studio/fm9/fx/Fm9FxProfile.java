@@ -43,10 +43,14 @@ public record Fm9FxProfile(
     public static final String CAT_ARP = "ARP";
     public static final String CAT_RESONATOR = "RESONATOR";
     public static final String CAT_SYNTH_PAD = "SYNTH_PAD";
+    public static final String CAT_LEAD = "LEAD";
+    public static final String CAT_COMPING = "COMPING";
     public static final String CAT_HEADPHONE_MIX = "HEADPHONE_MIX";
 
     public enum PlacementStrategy {
-        /** Insert inline after CAB 1 (e.g. Dual Diatonic, Enhancer). */
+        /** Insert inline pre-Amp (after INPUT 1, e.g. Compressor). */
+        SERIAL_PRE_AMP,
+        /** Insert inline after CAB 1 (e.g. Dual Diatonic, Enhancer, Filter, Tremolo). */
         SERIAL_POST_CAB,
         /** Parallel wet-only branch splitting after CAB 1 and merging upstream of REVERB/DELAY/OUTPUT 1. */
         PARALLEL_POST_CAB,
@@ -76,7 +80,9 @@ public record Fm9FxProfile(
             int rootRegisterOctave,
             boolean bindResonatorChord,
             SynthVoiceMode synthVoiceMode,
-            boolean bindTempoDivisionFromProfile
+            boolean bindTempoDivisionFromProfile,
+            MultitapSyncMode multitapSyncMode,
+            AuxSyncMode auxSyncMode
     ) {
         public enum SynthVoiceMode {
             NONE,
@@ -85,13 +91,80 @@ public record Fm9FxProfile(
             LIVE_CHORD_SEVENTH
         }
 
+        public enum MultitapSyncMode {
+            NONE,
+            COMB_TIME,
+            BAND_FREQ,
+            RING_FREQ
+        }
+
+        public enum AuxSyncMode {
+            NONE,
+            RESONATOR_MANUAL,
+            FILTER_COMB,
+            RINGMOD_CARRIER,
+            PEQ_HARMONIC
+        }
+
         public static final DynamicSyncBinding NONE = new DynamicSyncBinding(
-                SyncCadence.OFF, false, false, false, false, 2, false, SynthVoiceMode.NONE, false);
+                SyncCadence.OFF, false, false, false, false, 2, false,
+                SynthVoiceMode.NONE, false, MultitapSyncMode.NONE, AuxSyncMode.NONE);
 
         public DynamicSyncBinding {
             defaultCadence = defaultCadence == null ? SyncCadence.OFF : defaultCadence;
             rootRegisterOctave = Math.clamp(rootRegisterOctave <= 0 ? 2 : rootRegisterOctave, 1, 5);
             synthVoiceMode = synthVoiceMode == null ? SynthVoiceMode.NONE : synthVoiceMode;
+            multitapSyncMode = multitapSyncMode == null ? MultitapSyncMode.NONE : multitapSyncMode;
+            auxSyncMode = auxSyncMode == null ? AuxSyncMode.NONE : auxSyncMode;
+        }
+
+        /** Backwards-compatible 9-arg constructor. */
+        public DynamicSyncBinding(
+                SyncCadence defaultCadence,
+                boolean bindPitchKey,
+                boolean bindPitchScale,
+                boolean bindResonatorRootHz,
+                boolean compensateNegFeedback2x,
+                int rootRegisterOctave,
+                boolean bindResonatorChord,
+                SynthVoiceMode synthVoiceMode,
+                boolean bindTempoDivisionFromProfile
+        ) {
+            this(defaultCadence, bindPitchKey, bindPitchScale, bindResonatorRootHz,
+                    compensateNegFeedback2x, rootRegisterOctave, bindResonatorChord,
+                    synthVoiceMode, bindTempoDivisionFromProfile, MultitapSyncMode.NONE, AuxSyncMode.NONE);
+        }
+
+        /** Backwards-compatible 10-arg constructor. */
+        public DynamicSyncBinding(
+                SyncCadence defaultCadence,
+                boolean bindPitchKey,
+                boolean bindPitchScale,
+                boolean bindResonatorRootHz,
+                boolean compensateNegFeedback2x,
+                int rootRegisterOctave,
+                boolean bindResonatorChord,
+                SynthVoiceMode synthVoiceMode,
+                boolean bindTempoDivisionFromProfile,
+                MultitapSyncMode multitapSyncMode
+        ) {
+            this(defaultCadence, bindPitchKey, bindPitchScale, bindResonatorRootHz,
+                    compensateNegFeedback2x, rootRegisterOctave, bindResonatorChord,
+                    synthVoiceMode, bindTempoDivisionFromProfile, multitapSyncMode, AuxSyncMode.NONE);
+        }
+
+        public static DynamicSyncBinding multitap(SyncCadence cadence, MultitapSyncMode mode) {
+            return new DynamicSyncBinding(
+                    cadence == null ? SyncCadence.LIVE_CHORDS : cadence,
+                    false, false, false, false, 2, false,
+                    SynthVoiceMode.NONE, true, mode == null ? MultitapSyncMode.NONE : mode, AuxSyncMode.NONE);
+        }
+
+        public static DynamicSyncBinding aux(SyncCadence cadence, AuxSyncMode mode, boolean negFeedback2x) {
+            return new DynamicSyncBinding(
+                    cadence == null ? SyncCadence.LIVE_CHORDS : cadence,
+                    false, false, false, negFeedback2x, 2, false,
+                    SynthVoiceMode.NONE, false, MultitapSyncMode.NONE, mode == null ? AuxSyncMode.NONE : mode);
         }
 
         public boolean hasAnyBinding() {
@@ -99,7 +172,9 @@ public record Fm9FxProfile(
                     || bindPitchScale
                     || bindResonatorRootHz
                     || bindResonatorChord
-                    || synthVoiceMode != SynthVoiceMode.NONE;
+                    || synthVoiceMode != SynthVoiceMode.NONE
+                    || multitapSyncMode != MultitapSyncMode.NONE
+                    || auxSyncMode != AuxSyncMode.NONE;
         }
     }
 

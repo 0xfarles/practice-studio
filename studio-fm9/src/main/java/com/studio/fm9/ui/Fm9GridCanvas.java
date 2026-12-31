@@ -58,6 +58,7 @@ import com.studio.fm9.grid.Fm9TopologyDiffEngine.BlockDiff;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.DiffKind;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.Fm9GridDiff;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.WireCableOp;
+import com.studio.fm9.ui.Fm9WorkbenchController.ParkedBlockSlot;
 
 /**
  * Custom 2× HiDPI FlatDarkLaf {@code Graphics2D} canvas for the Fractal FM9's
@@ -86,6 +87,7 @@ public final class Fm9GridCanvas extends JPanel {
     public enum CellKind {
         EMPTY,
         SHUNT,
+        PARKED_SHUNT,
         BLOCK
     }
 
@@ -222,6 +224,12 @@ public final class Fm9GridCanvas extends JPanel {
                     LayoutMetrics m = computeMetrics();
                     Rectangle tile = m.cellRect(hit.row(), hit.col());
                     CellFace face = faceOf(hit.row(), hit.col());
+                    if (face.kind() == CellKind.PARKED_SHUNT && viewMode == ViewMode.LIVE) {
+                        if (e.getClickCount() == 2) {
+                            controller.restoreParkedBlockAsync(hit);
+                        }
+                        return;
+                    }
                     if (face.kind() == CellKind.BLOCK && face.effectId() > 0 && viewMode == ViewMode.LIVE) {
                         if (m.channelPillRect(tile).contains(e.getPoint())) {
                             cycleChannel(face.effectId(), face.channel());
@@ -356,6 +364,15 @@ public final class Fm9GridCanvas extends JPanel {
         Map<Integer, String> proposedChannel = ctx.proposedChannel();
 
         if (viewMode == ViewMode.LIVE) {
+            ParkedBlockSlot parked = controller.parkedBlockAt(new GridCoord(row, col));
+            if (parked != null) {
+                BlockCategory cat = catalog.routingProfile(parked.family())
+                        .map(BlockRoutingProfile::category)
+                        .orElse(BlockCategory.UTILITY);
+                return new CellFace(CellKind.PARKED_SHUNT, parked.effectId(), parked.gridLabel(),
+                        parked.activeSubtype(), parked.channelLetter(), true, false,
+                        cat, DiffKind.UNCHANGED, 0);
+            }
             CellState st = live.cellAt(row, col);
             return buildFace(st, liveByEid.get(st.effectId()), DiffKind.UNCHANGED, 0, null, null, null, catalog);
         }
@@ -533,6 +550,8 @@ public final class Fm9GridCanvas extends JPanel {
                     Rectangle rect = m.cellRect(r, c);
                     if (face.kind() == CellKind.SHUNT) {
                         paintShunt(g2, rect, face);
+                    } else if (face.kind() == CellKind.PARKED_SHUNT) {
+                        paintParkedShunt(g2, rect, face);
                     } else if (face.kind() == CellKind.BLOCK) {
                         paintBlockTile(g2, rect, face, m);
                     }
@@ -656,6 +675,56 @@ public final class Fm9GridCanvas extends JPanel {
         g2.setStroke(new BasicStroke(1.6f));
         g2.drawOval(cx - 5, cy - 5, 10, 10);
         g2.setStroke(old);
+    }
+
+    private void paintParkedShunt(Graphics2D g2, Rectangle rect, CellFace face) {
+        int cy = rect.y + rect.height / 2;
+        Stroke old = g2.getStroke();
+
+        // Continuous pass-through shunt wire behind the ghost tile so signal flow stays unmistakable
+        g2.setColor(COL_SHUNT_WIRE);
+        g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.drawLine(rect.x, cy, rect.x + rect.width, cy);
+
+        // Translucent dashed "cached in memory" overlay card
+        int pad = 2;
+        int rx = rect.x + pad;
+        int ry = rect.y + pad;
+        int rw = Math.max(12, rect.width - pad * 2);
+        int rh = Math.max(12, rect.height - pad * 2);
+        g2.setColor(new Color(22, 30, 39, 218));
+        g2.fillRoundRect(rx, ry, rw, rh, 7, 7);
+
+        g2.setColor(ThemeSupport.withAlpha(COL_SHUNT_WIRE, 190));
+        g2.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                10f, new float[] {4f, 3f}, 0f));
+        g2.draw(new RoundRectangle2D.Double(rx, ry, rw, rh, 7, 7));
+        g2.setStroke(old);
+
+        // Top-right "SHUNT" pill
+        String pill = "SHUNT";
+        g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 7));
+        FontMetrics pfm = g2.getFontMetrics();
+        int pw = pfm.stringWidth(pill) + 6;
+        int px = rx + rw - pw - 3;
+        int py = ry + 3;
+        g2.setColor(ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, 45));
+        g2.fillRoundRect(px, py, pw, 11, 4, 4);
+        g2.setColor(ThemeSupport.ACCENT_TEAL);
+        g2.drawString(pill, px + 3, py + 8);
+
+        // Top-left cached block name
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        FontMetrics lfm = g2.getFontMetrics();
+        int maxTitleW = Math.max(16, rw - pw - 10);
+        g2.setColor(new Color(180, 200, 215));
+        g2.drawString(truncate(face.label(), lfm, maxTitleW), rx + 5, ry + 13);
+
+        // Bottom "Cached · ← Back" hint
+        g2.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 8));
+        FontMetrics sfm = g2.getFontMetrics();
+        g2.setColor(COL_SHUNT_WIRE);
+        g2.drawString(truncate("Cached · ← Back", sfm, Math.max(12, rw - 10)), rx + 5, ry + rh - 4);
     }
 
     private void paintBlockTile(Graphics2D g2, Rectangle rect, CellFace face, LayoutMetrics m) {
@@ -842,8 +911,17 @@ public final class Fm9GridCanvas extends JPanel {
         }
         CellState cell = controller.liveGrid().cellAt(coord.row(), coord.col());
         Fm9UnifiedCatalog catalog = controller.catalog();
+        ParkedBlockSlot parked = controller.parkedBlockAt(coord);
 
-        if (cell.isBlock()) {
+        if (parked != null) {
+            JMenuItem restoreItem = new JMenuItem("← Back: Restore " + parked.gridLabel() + " (from Memory)");
+            restoreItem.addActionListener(e -> controller.restoreParkedBlockAsync(coord));
+            menu.add(restoreItem);
+
+            JMenuItem discardItem = new JMenuItem("Discard Cached " + parked.gridLabel() + " (Keep Shunt)");
+            discardItem.addActionListener(e -> controller.discardParkedBlock(coord));
+            menu.add(discardItem);
+        } else if (cell.isBlock()) {
             Optional<BlockSpec> bsOpt = catalog.blockByEffectId(cell.effectId());
             RigBlockSnapshot liveBlk = faceContext().liveByEid().get(cell.effectId());
             String family = bsOpt.map(BlockSpec::family).orElse("");
@@ -868,6 +946,12 @@ public final class Fm9GridCanvas extends JPanel {
                 menu.add(askItem);
             }
             menu.addSeparator();
+
+            if (Fm9WorkbenchController.canParkBlockFamily(family)) {
+                JMenuItem parkItem = new JMenuItem("Shunt & Cache " + cell.label() + " (Free CPU)");
+                parkItem.addActionListener(e -> controller.shuntAndParkBlockAsync(coord));
+                menu.add(parkItem);
+            }
 
             JMenuItem bridgeDel = new JMenuItem("Delete & Bridge with Shunt");
             bridgeDel.addActionListener(e -> controller.deleteCellAsync(coord.row(), coord.col(), true));
@@ -979,6 +1063,11 @@ public final class Fm9GridCanvas extends JPanel {
             setToolTipText(coord.displayTag() + " (empty — right-click to place block, shunt, or cable)");
         } else if (f.kind() == CellKind.SHUNT) {
             setToolTipText(coord.displayTag() + " · Shunt conduit (right-click to replace with block or edit cables)");
+        } else if (f.kind() == CellKind.PARKED_SHUNT) {
+            ParkedBlockSlot p = controller.parkedBlockAt(coord);
+            String extra = p != null ? String.format(" (~%.0f%% CPU freed)", p.savedCpuPct()) : "";
+            setToolTipText(f.label() + " @ " + coord.displayTag()
+                    + " · SHUNTED (cached in memory" + extra + ") — click ← Back or double-click to restore");
         } else {
             StringBuilder sb = new StringBuilder();
             sb.append(f.label()).append(" @ ").append(coord.displayTag())
