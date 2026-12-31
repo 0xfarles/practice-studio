@@ -12,6 +12,7 @@ import com.javabot.workbench.settings.AppSettingsStore;
 import com.javabot.workbench.settings.LlmClients;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
+import com.studio.fm9.Fm9RigApi;
 import com.studio.fm9.Fm9RigApi.DecodedParamValue;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
@@ -22,6 +23,7 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
 import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.sysex.Fm9DeviceClient;
 import com.studio.fm9.sysex.Fm9SysexProtocol;
 
 /**
@@ -36,6 +38,8 @@ import com.studio.fm9.sysex.Fm9SysexProtocol;
  *       {@code wire16} {@code undo()} restoration).</li>
  *   <li>{@code --plan "<prompt>"}: runs a read-only live LLM {@code plan(...)} over the real hardware state
  *       without transmitting any writes.</li>
+ *   <li>{@code --probe-reads [N]}: read-only. Reads the whole rig N times (default 20) and reports the
+ *       read time and any lost reply. Run it first: everything else depends on complete reads.</li>
  * </ul>
  */
 public final class Fm9LiveHardwareAudit {
@@ -48,9 +52,15 @@ public final class Fm9LiveHardwareAudit {
         boolean probeTopology = false;
         boolean verifyTopology = false;
         boolean diag = false;
+        int probeReadRounds = 0;
         String livePlanPrompt = "";
         for (int i = 0; i < args.length; i++) {
-            if ("--verify-writes".equals(args[i])) {
+            if ("--probe-reads".equals(args[i])) {
+                probeReadRounds = DEFAULT_READ_PROBE_ROUNDS;
+                if (i + 1 < args.length && args[i + 1].matches("\\d{1,3}")) {
+                    probeReadRounds = Math.max(2, Integer.parseInt(args[++i]));
+                }
+            } else if ("--verify-writes".equals(args[i])) {
                 verifyWrites = true;
             } else if ("--probe-topology".equals(args[i])) {
                 probeTopology = true;
@@ -152,6 +162,10 @@ public final class Fm9LiveHardwareAudit {
                 }
             }
 
+            if (probeReadRounds > 0) {
+                System.out.println("\n=== READ-ONLY RIG READ PROBE (" + probeReadRounds + " reads) ===");
+                probeReads(engine.rigApi(), engine.catalog(), probeReadRounds, System.out);
+            }
             if (verifyWrites) {
                 runReversibleEditBufferRegression(engine, snap);
             }
@@ -164,10 +178,92 @@ public final class Fm9LiveHardwareAudit {
         }
     }
 
+    static final int DEFAULT_READ_PROBE_ROUNDS = 20;
+
+    /** What {@code --probe-reads} measured. Times are for the reads that succeeded. */
+    record ReadProbeResult(
+            int rounds,
+            int failedReads,
+            long repeatedRequests,
+            int gridChanges,
+            long minMs,
+            long medianMs,
+            long maxMs
+    ) {
+        boolean clean() {
+            return failedReads == 0 && repeatedRequests == 0 && gridChanges == 0;
+        }
+    }
+
+    /**
+     * Reads the whole rig {@code rounds} times in a row and reports how long a read takes and whether
+     * any reply was lost. Sends nothing but read requests.
+     *
+     * <p>Run it with the unit idle and nobody touching it, then again with tap tempo flashing and
+     * "Send Realtime SysEx" on: the workbench relies on every one of these reads being complete, and
+     * its poll period has to stay well above the slowest one.
+     */
+    static ReadProbeResult probeReads(Fm9RigApi api, Fm9UnifiedCatalog catalog, int rounds, java.io.PrintStream out) {
+        long repeatsBefore = api instanceof Fm9DeviceClient client ? client.readRetryCount() : 0L;
+        List<Long> times = new ArrayList<>();
+        int failed = 0;
+        int gridChanges = 0;
+        Fm9GridModel previous = null;
+        for (int i = 1; i <= rounds; i++) {
+            long t0 = System.nanoTime();
+            FullRigSnapshot snap = api.readFullRigSnapshot();
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            if (!snap.connected()) {
+                failed++;
+                out.printf(Locale.ROOT, "  read %2d: FAILED after %d ms (%s)%n", i, ms, snap.errorMessage());
+                continue;
+            }
+            times.add(ms);
+            Fm9GridModel grid = Fm9GridModel.fromSnapshot(snap, catalog);
+            if (previous != null && !previous.equals(grid)) {
+                gridChanges++;
+                out.printf(Locale.ROOT, "  read %2d: the grid differs from the previous read%n", i);
+            }
+            previous = grid;
+        }
+        long repeats = api instanceof Fm9DeviceClient client ? client.readRetryCount() - repeatsBefore : 0L;
+        times.sort(null);
+        long min = times.isEmpty() ? 0L : times.get(0);
+        long median = times.isEmpty() ? 0L : times.get(times.size() / 2);
+        long max = times.isEmpty() ? 0L : times.get(times.size() - 1);
+        ReadProbeResult result = new ReadProbeResult(rounds, failed, repeats, gridChanges, min, median, max);
+
+        out.printf(Locale.ROOT, "  full rig read: min %d ms, median %d ms, max %d ms over %d good read(s)%n",
+                min, median, max, times.size());
+        out.printf(Locale.ROOT, "  requests that had to be repeated: %d%n", repeats);
+        out.printf(Locale.ROOT, "  reads that failed outright      : %d of %d%n", failed, rounds);
+        out.printf(Locale.ROOT, "  grid changed between two reads  : %d time(s)%n", gridChanges);
+        if (result.clean()) {
+            out.println("  RESULT: clean. No reply was lost and every read saw the same grid.");
+        } else {
+            out.println("  RESULT: NOT clean. Do not run --verify-topology or apply plans until this is understood:");
+            if (repeats > 0 || failed > 0) {
+                out.println("    - replies are being lost or arriving late (check \"Send Realtime SysEx\", FM9-Edit closed,");
+                out.println("      USB hub/cable); a repeated request is recovered, a failed read is not.");
+            }
+            if (gridChanges > 0) {
+                out.println("    - the grid read differently with nobody editing it: capture the 0x01 0x2E replies and");
+                out.println("      compare them before trusting the decoder.");
+            }
+        }
+        return result;
+    }
+
     private static void runRegisterATopologyProbe(NativeFm9ToneEngine engine, FullRigSnapshot before) {
         System.out.println("\n=== REGISTER A LIVE FM9 FW 13.00 TOPOLOGY PROBE (NON-DESTRUCTIVE, AUTO-UNDO) ===");
         System.out.println("NOTE: Ensure FM9-Edit.app and browser WebUSB tabs are CLOSED.");
-        engine.deviceClient().armPreApplyUndoSnapshot("Register A Topology Probe Backup");
+        // The probe's cleanup is an Undo, so it must not start without a complete Undo point: replaying an
+        // incomplete capture (for example one taken while a grid read was missed) would wipe the live grid.
+        if (engine.deviceClient().armPreApplyUndoSnapshot("Register A Topology Probe Backup").isEmpty()) {
+            System.out.println("ABORTED: could not capture a complete Undo point (FM9 rig was not read completely). "
+                    + "Nothing was changed.");
+            return;
+        }
         try {
             Fm9GridModel base = Fm9GridModel.fromSnapshot(before, engine.catalog());
             // Probe 1: Verify row 0 (UI R1) and row 5 (UI R6) accept temporary shunt placement
@@ -194,7 +290,14 @@ public final class Fm9LiveHardwareAudit {
                     Fm9SysexProtocol.buildGridPlaceBlock(1024, idxB),
                     f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_PLACE,
                     800, 60);
-            int flag1024 = (!rep1024.isEmpty() && rep1024.get(0).length >= 12) ? (rep1024.get(0)[10] & 0x7F) : -1;
+            int flag1024 = -1;
+            for (byte[] rx : rep1024) {
+                int s = Fm9SysexProtocol.parseGridAckStatus(rx, Fm9SysexProtocol.SUB_GRID_PLACE);
+                if (s >= 0) {
+                    flag1024 = s;
+                    break;
+                }
+            }
             System.out.println("[Probe 2/4] Shunt Pool: repeat 1024 at cell " + idxB
                     + " (while 1024 active at " + idxA + ") -> ACK flag=0x"
                     + Integer.toHexString(flag1024)
@@ -243,14 +346,18 @@ public final class Fm9LiveHardwareAudit {
     }
 
     private static void runReversibleTopologyRegression(NativeFm9ToneEngine engine, FullRigSnapshot before) {
-        System.out.println("\n=== LIVE FM9 REVERSIBLE PARALLEL TOPOLOGY BUILD + BIT-FOR-BIT UNDO ===");
+        System.out.println("\n=== LIVE FM9 REVERSIBLE SHUNT-FREE PARALLEL TOPOLOGY BUILD + BIT-FOR-BIT UNDO ===");
         Fm9GridModel base = Fm9GridModel.fromSnapshot(before, engine.catalog());
-        engine.deviceClient().armPreApplyUndoSnapshot("Live Topology Regression Backup");
+        if (engine.deviceClient().armPreApplyUndoSnapshot("Live Topology Regression Backup").isEmpty()) {
+            System.out.println("ABORTED: could not capture a complete Undo point (FM9 rig was not read completely). "
+                    + "Nothing was changed.");
+            return;
+        }
         try {
-            // Find an unused parallel row (prefer R2 = row 1, else R4 = row 3) across cols 5..12
+            // Find an unused parallel row (prefer R2 = row 1, else R4 = row 3) across cols 10..12
             int parRow = 1;
             boolean rowFree = true;
-            for (int c = 5; c <= 12; c++) {
+            for (int c = 10; c <= 12; c++) {
                 if (!base.cellAt(parRow, c).isEmpty()) {
                     rowFree = false;
                     break;
@@ -259,17 +366,22 @@ public final class Fm9LiveHardwareAudit {
             if (!rowFree) {
                 parRow = 3;
             }
+            // Build a 100% shunt-free 3-column parallel branch (R3:C10 -> R2:C11(Vol4) -> R2:C12(Vol3) -> R2:C13(Vol2) -> R3:C14)
+            // plus test in-place swap of two adjacent spine blocks if present, exercising 23-byte 0x30/0x32 + cable reconnect!
             int vol4Eid = engine.catalog().resolveEffectId("VOLPAN", 4).orElse(105);
+            int vol3Eid = engine.catalog().resolveEffectId("VOLPAN", 3).orElse(104);
+            int vol2Eid = engine.catalog().resolveEffectId("VOLPAN", 2).orElse(103);
             Fm9GridModel.Builder target = base.toBuilder();
-            target.setShunt(parRow, 6).connect(Fm9GridModel.SPINE_ROW, 5, parRow, 6);
-            target.setBlock(parRow, 7, vol4Eid, "Vol 4").connect(parRow, 6, parRow, 7);
-            for (int c = 8; c <= 12; c++) {
-                target.setShunt(parRow, c).connect(parRow, c - 1, parRow, c);
-            }
+            target.setBlock(parRow, 10, vol4Eid, "Vol 4").connect(Fm9GridModel.SPINE_ROW, 9, parRow, 10);
+            target.setBlock(parRow, 11, vol3Eid, "Vol 3").connect(parRow, 10, parRow, 11);
+            target.setBlock(parRow, 12, vol2Eid, "Vol 2").connect(parRow, 11, parRow, 12);
             target.connect(parRow, 12, Fm9GridModel.SPINE_ROW, 13);
 
             TopologyApplyResult res = engine.rigApi().applyTargetGrid(target.build());
-            System.out.println("Apply Parallel Branch: ok=" + res.ok() + " | " + res.summary());
+            System.out.println("Apply Shunt-Free Parallel Branch: ok=" + res.ok() + " | " + res.summary());
+            for (String d : res.details()) {
+                System.out.println("  " + d);
+            }
             if (!res.ok()) {
                 throw new IllegalStateException("Live parallel topology apply failed: " + res.summary());
             }
@@ -291,9 +403,9 @@ public final class Fm9LiveHardwareAudit {
         int origTempo = before.tempoBpm();
 
         // 1. Arm pre-test Undo snapshot
-        engine.deviceClient().armPreApplyUndoSnapshot("Milestone 4 Live Regression Backup");
-        if (!engine.fetchSnapshots().undoAvailable()) {
-            throw new IllegalStateException("Failed to arm pre-test Undo snapshot");
+        if (engine.deviceClient().armPreApplyUndoSnapshot("Milestone 4 Live Regression Backup").isEmpty()
+                || !engine.fetchSnapshots().undoAvailable()) {
+            throw new IllegalStateException("Failed to arm pre-test Undo snapshot (FM9 rig was not read completely)");
         }
 
         // 2. Pick a safe continuous parameter on an on-grid block (prefer AMP Hi Cut / Preamp High Cut / Bass)

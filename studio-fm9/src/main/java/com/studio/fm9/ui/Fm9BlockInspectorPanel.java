@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import javax.swing.BorderFactory;
@@ -27,6 +28,7 @@ import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
@@ -36,11 +38,13 @@ import com.mrt3.control.ui.ThemeSupport;
 import com.studio.fm9.Fm9Models.Fm9Action;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9RigApi.DecodedParamValue;
+import com.studio.fm9.Fm9RigApi.Fm9LiveTelemetry;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
+import com.studio.fm9.gain.Fm9GainMeterMath;
 import com.studio.fm9.grid.Fm9GridModel.CellState;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
 
@@ -49,15 +53,17 @@ import com.studio.fm9.grid.Fm9GridModel.GridCoord;
  *
  * <p>Displays subtype selector, Channel {@code A–D} buttons, Bypass toggle,
  * live vs. proposed values table, modifier pills, inline parameter editor bar,
- * and {@code blockdocs} {@code <functional>} / {@code <interdependencies>} prose.
+ * live Amp Sag/GR strip (when live telemetry is enabled), and {@code blockdocs}
+ * {@code <functional>} / {@code <interdependencies>} prose.
  */
-public final class Fm9BlockInspectorPanel extends JPanel {
+public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseable {
 
     private record ParamRow(
             ParamSpec spec,
             String displayLabel,
             String liveFormatted,
             double liveNumeric,
+            String liveOption,
             String proposedFormatted,
             String modifierSource,
             boolean activeOnSubtype
@@ -65,6 +71,7 @@ public final class Fm9BlockInspectorPanel extends JPanel {
     }
 
     private final Fm9WorkbenchController controller;
+    private final Fm9WorkbenchController.TelemetryListener telemetryListener;
 
     // Header widgets
     private final JLabel blockTitleLabel = new JLabel("Select a block on the 6×14 grid");
@@ -82,18 +89,30 @@ public final class Fm9BlockInspectorPanel extends JPanel {
     private final ParamTableModel tableModel = new ParamTableModel();
     private final JTable paramTable = new JTable(tableModel);
 
-    // Inline quick-edit bar + blockdocs prose footer
+    // Inline quick-edit bar + live amp monitor micro-strip + blockdocs prose footer
     private final JLabel editParamLabel = new JLabel("Select a parameter row to inspect or edit");
     private final JSpinner editSpinner = new JSpinner(new SpinnerNumberModel(0.0, -1000.0, 20000.0, 0.1));
     private final JComboBox<String> editEnumCombo = new JComboBox<>();
     private final JButton applyEditBtn = new JButton("Apply");
+    private final JLabel liveAmpDynLabel = new JLabel();
     private final JTextArea blockDocsArea = new JTextArea(3, 40);
 
     private boolean syncingUi = false;
     private int currentEffectId = -1;
     private String currentFamily = "";
     private int currentInstance = 1;
+    /** False for a block that only exists in the staged plan: there is nothing on the FM9 to edit yet. */
+    private boolean currentBlockIsLive = false;
     private ParamRow selectedParamRow;
+    /**
+     * The block the edit bar is bound to. The bar is cleared whenever another block is shown, so a value
+     * picked for one block can never be applied to the next one that is clicked.
+     */
+    private int editBarEffectId = -1;
+    /** What the editor was last filled with, to tell a value the user is preparing from a stale display. */
+    private double editSeedNumeric = Double.NaN;
+    private String editSeedOption = "";
+    private String subtypeComboFamily = "";
 
     public Fm9BlockInspectorPanel(Fm9WorkbenchController controller) {
         super(new BorderLayout(0, 6));
@@ -107,6 +126,15 @@ public final class Fm9BlockInspectorPanel extends JPanel {
         add(buildFooter(), BorderLayout.SOUTH);
 
         wireControls();
+
+        this.telemetryListener = tel -> {
+            if (SwingUtilities.isEventDispatchThread()) {
+                updateAmpDynamicsStrip(tel);
+            } else {
+                SwingUtilities.invokeLater(() -> updateAmpDynamicsStrip(tel));
+            }
+        };
+        controller.addTelemetryListener(telemetryListener);
     }
 
     private JPanel buildHeader() {
@@ -241,9 +269,39 @@ public final class Fm9BlockInspectorPanel extends JPanel {
                 BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1),
                 BorderFactory.createEmptyBorder(5, 7, 5, 7)));
 
-        footer.add(editBar, BorderLayout.NORTH);
+        liveAmpDynLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
+        liveAmpDynLabel.setForeground(ThemeSupport.ACCENT_TEAL);
+        liveAmpDynLabel.setBorder(BorderFactory.createEmptyBorder(1, 2, 1, 2));
+        liveAmpDynLabel.setVisible(false);
+
+        JPanel topFooter = new JPanel(new BorderLayout(0, 3));
+        topFooter.setOpaque(false);
+        topFooter.add(editBar, BorderLayout.NORTH);
+        topFooter.add(liveAmpDynLabel, BorderLayout.SOUTH);
+
+        footer.add(topFooter, BorderLayout.NORTH);
         footer.add(blockDocsArea, BorderLayout.CENTER);
         return footer;
+    }
+
+    private void updateAmpDynamicsStrip(Fm9LiveTelemetry tel) {
+        boolean show = "AMP".equals(currentFamily)
+                && controller.isLiveTelemetryEnabled()
+                && tel != null && tel.connected() && tel.hasAmpMonitors();
+        liveAmpDynLabel.setVisible(show);
+        if (show) {
+            double sag = Fm9GainMeterMath.ampSagPercent(tel.ampVccMon());
+            double gr = Fm9GainMeterMath.ampGainReductionDb(tel.ampGainMon());
+            double indyn = Fm9GainMeterMath.ampGainReductionDb(tel.ampInDynMon());
+            liveAmpDynLabel.setText(String.format(Locale.ROOT,
+                    "Live Amp Telemetry · B+ Sag: %.1f%% · Out Comp GR: %.1f dB · In Dyn: %.1f dB",
+                    sag, gr, indyn));
+        }
+    }
+
+    @Override
+    public void close() {
+        controller.removeTelemetryListener(telemetryListener);
     }
 
     private void wireControls() {
@@ -309,6 +367,47 @@ public final class Fm9BlockInspectorPanel extends JPanel {
         return blockTitleLabel.getText();
     }
 
+    /** The parameter the edit bar is bound to, or {@code ""}. */
+    String selectedParamName() {
+        return selectedParamRow == null ? "" : selectedParamRow.spec().name();
+    }
+
+    String editBarLabelText() {
+        return editParamLabel.getText();
+    }
+
+    JTable paramTable() {
+        return paramTable;
+    }
+
+    JSpinner editSpinner() {
+        return editSpinner;
+    }
+
+    JButton applyEditButton() {
+        return applyEditBtn;
+    }
+
+    JComboBox<String> subtypeCombo() {
+        return subtypeCombo;
+    }
+
+    /** Selects the row of {@code paramName} as a click on it would. Returns false when it is not listed. */
+    boolean selectParam(String paramName) {
+        for (int i = 0; i < tableModel.getRowCount(); i++) {
+            if (tableModel.rowAt(i).spec().name().equals(paramName)) {
+                paramTable.setRowSelectionInterval(i, i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Redraws the panel from the controller. Runs on every controller notification, including each
+     * background poll, so it must leave alone whatever the user is in the middle of: the selected row,
+     * a value being prepared in the edit bar, an open subtype list, the scroll position of the notes.
+     */
     public void refresh() {
         syncingUi = true;
         try {
@@ -334,6 +433,9 @@ public final class Fm9BlockInspectorPanel extends JPanel {
             }
             BlockSpec bs = bsOpt.get();
             int inst = bs.instanceForEffectId(eid);
+            if (eid != currentEffectId) {
+                clearEditBar(); // another block: nothing prepared for the previous one carries over
+            }
             this.currentEffectId = eid;
             this.currentFamily = bs.family();
             this.currentInstance = inst;
@@ -343,6 +445,8 @@ public final class Fm9BlockInspectorPanel extends JPanel {
                     ? controller.fullSnapshot().blocks().stream().filter(b -> b.effectId() == targetEid).findFirst()
                     : Optional.empty();
             RigBlockSnapshot live = liveOpt.orElse(null);
+            this.currentBlockIsLive = live != null;
+            boolean editable = editBlockedReason().isEmpty();
 
             Fm9PlanProposal prop = controller.pendingProposal();
             Map<String, String> proposedByParam = collectProposedParamsFor(prop, bs.family(), inst);
@@ -359,19 +463,25 @@ public final class Fm9BlockInspectorPanel extends JPanel {
             String topo = subSpec.map(SubtypeSpec::topology).orElse("");
             topologyBadge.setText(topo.isBlank() ? "" : ("[" + topo + "]"));
 
-            // Subtype combo
-            subtypeCombo.removeAllItems();
-            if (!bs.subtypes().isEmpty()) {
-                subtypeCombo.setVisible(true);
-                for (SubtypeSpec s : bs.subtypes()) {
-                    subtypeCombo.addItem(s.name());
-                }
-                if (!activeSubtype.isBlank()) {
-                    subtypeCombo.setSelectedItem(activeSubtype);
-                }
-                subtypeCombo.setEnabled(live != null && !controller.isBusy());
-            } else {
+            // Subtype combo: its list is rebuilt only when another kind of block is shown.
+            if (bs.subtypes().isEmpty()) {
                 subtypeCombo.setVisible(false);
+            } else {
+                if (!bs.family().equals(subtypeComboFamily) || subtypeCombo.getItemCount() != bs.subtypes().size()) {
+                    subtypeCombo.removeAllItems();
+                    for (SubtypeSpec st : bs.subtypes()) {
+                        subtypeCombo.addItem(st.name());
+                    }
+                    subtypeComboFamily = bs.family();
+                }
+                if (!Objects.equals(subtypeCombo.getSelectedItem(), activeSubtype)) {
+                    subtypeCombo.setSelectedItem(activeSubtype);
+                    if (!Objects.equals(subtypeCombo.getSelectedItem(), activeSubtype)) {
+                        subtypeCombo.setSelectedIndex(-1); // unknown or not read yet: show none rather than the first
+                    }
+                }
+                subtypeCombo.setVisible(true);
+                subtypeCombo.setEnabled(editable);
             }
 
             // Channel & Bypass buttons
@@ -380,14 +490,14 @@ public final class Fm9BlockInspectorPanel extends JPanel {
             for (int i = 0; i < 4; i++) {
                 channelBtns[i].setVisible(i < chSup);
                 channelBtns[i].setSelected(i == activeCh);
-                channelBtns[i].setEnabled(live != null && !controller.isBusy());
+                channelBtns[i].setEnabled(editable);
             }
             boolean bypassed = live != null && live.bypassed();
             bypassBtn.setVisible(true);
             bypassBtn.setSelected(bypassed);
             bypassBtn.setText(bypassed ? "Bypassed" : "Engaged");
             bypassBtn.setForeground(bypassed ? ThemeSupport.ACCENT_AMBER : ThemeSupport.ACCENT_TEAL);
-            bypassBtn.setEnabled(live != null && !controller.isBusy());
+            bypassBtn.setEnabled(editable);
 
             // Build filtered parameter rows
             String filter = searchField.getText() == null ? "" : searchField.getText().strip().toLowerCase(Locale.ROOT);
@@ -399,15 +509,18 @@ public final class Fm9BlockInspectorPanel extends JPanel {
                 if (p.hidden() || p.name().endsWith("_BYPASS") || p.name().endsWith("_SCENEIGNORE")) {
                     continue;
                 }
-                boolean active = subSpec.map(s -> s.isPidActive(p.pid())).orElse(true);
-                if (onlyActive && !active) {
-                    continue;
-                }
-                String label = subSpec.map(s -> s.effectiveLabel(p)).orElse(p.displayLabel());
                 String propVal = proposedByParam.getOrDefault(p.name(), "");
-                if (onlyChanged && propVal.isBlank()) {
+                boolean changedInPlan = !propVal.isBlank();
+                boolean active = subSpec.map(st -> st.isPidActive(p.pid())).orElse(true);
+                // A value the plan changes is always listed: it may only become active under the type the
+                // plan switches to, and a change that is hidden cannot be reviewed.
+                if (onlyActive && !active && !changedInPlan) {
                     continue;
                 }
+                if (onlyChanged && !changedInPlan) {
+                    continue;
+                }
+                String label = subSpec.map(st -> st.effectiveLabel(p)).orElse(p.displayLabel());
                 if (!filter.isEmpty()
                         && !label.toLowerCase(Locale.ROOT).contains(filter)
                         && !p.name().toLowerCase(Locale.ROOT).contains(filter)) {
@@ -416,24 +529,65 @@ public final class Fm9BlockInspectorPanel extends JPanel {
                 DecodedParamValue liveVal = live != null ? live.params().get(p.name()) : null;
                 String liveFmt = liveVal != null ? liveVal.formattedValue() : "—";
                 double liveNum = liveVal != null ? liveVal.numericValue() : p.min();
+                String liveOption = liveVal != null ? liveVal.optionLabel().strip() : "";
                 String modSrc = liveVal != null && liveVal.modifierDriven() ? liveVal.modifierSource() : "";
-                rows.add(new ParamRow(p, label, liveFmt, liveNum, propVal, modSrc, active));
+                rows.add(new ParamRow(p, label, liveFmt, liveNum, liveOption, propVal, modSrc, active));
             }
-            tableModel.setRows(rows);
+            showRows(rows);
+            updateAmpDynamicsStrip(controller.liveTelemetry());
 
-            if (subSpec.isPresent() && !subSpec.get().circuitNotes().isBlank() && selectedParamRow == null) {
-                blockDocsArea.setText("Circuit Notes (" + subSpec.get().name() + "): " + subSpec.get().circuitNotes());
-            } else if (rows.isEmpty()) {
-                blockDocsArea.setText(bs.summary().isBlank() ? "No matching parameters." : bs.summary());
+            if (selectedParamRow == null) {
+                String notes = subSpec.map(SubtypeSpec::circuitNotes).orElse("");
+                if (!notes.isBlank()) {
+                    setTextIfChanged(blockDocsArea, "Circuit Notes (" + subSpec.get().name() + "): " + notes);
+                } else if (!bs.summary().isBlank()) {
+                    setTextIfChanged(blockDocsArea, bs.summary());
+                } else {
+                    setTextIfChanged(blockDocsArea, rows.isEmpty() ? "No matching parameters." : "");
+                }
             }
         } finally {
             syncingUi = false;
         }
     }
 
+    /**
+     * Shows the rows and keeps the selected parameter selected when it is still listed. Replacing a
+     * table's rows drops its selection, so without this every poll would leave the edit bar pointing at
+     * a row that is no longer highlighted.
+     */
+    private void showRows(List<ParamRow> rows) {
+        String keep = selectedParamRow != null && editBarEffectId == currentEffectId
+                ? selectedParamRow.spec().name()
+                : null;
+        if (!rows.equals(tableModel.rows())) {
+            tableModel.setRows(rows);
+        }
+        int idx = -1;
+        if (keep != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i).spec().name().equals(keep)) {
+                    idx = i;
+                    break;
+                }
+            }
+        }
+        if (idx < 0) {
+            paramTable.clearSelection();
+            clearEditBar(); // the parameter is no longer listed (filtered out, or another block)
+        } else {
+            if (paramTable.getSelectedRow() != idx) {
+                paramTable.setRowSelectionInterval(idx, idx);
+            }
+            followLiveValue(rows.get(idx));
+        }
+        updateEditAvailability();
+    }
+
     private void showEmptyState(GridCoord sel) {
         this.currentEffectId = -1;
         this.currentFamily = "";
+        this.currentBlockIsLive = false;
         blockTitleLabel.setText(sel == null
                 ? "Click any block on the 6×14 grid to inspect"
                 : ("Cell " + sel.displayTag() + " (right-click grid to place a block, shunt, or cable)"));
@@ -443,39 +597,89 @@ public final class Fm9BlockInspectorPanel extends JPanel {
             cb.setVisible(false);
         }
         bypassBtn.setVisible(false);
-        tableModel.setRows(List.of());
-        onSelectParamRow(null);
-        blockDocsArea.setText("Select any block tile on the 6×14 routing grid to inspect live FW 13.00 parameters, "
-                + "modifier bindings, proposed LLM changes, and blockdocs guidance.");
+        if (tableModel.getRowCount() > 0) {
+            tableModel.setRows(List.of());
+        }
+        clearEditBar();
+        setTextIfChanged(blockDocsArea,
+                "Select any block tile on the 6×14 routing grid to inspect live FW 13.00 parameters, "
+                        + "modifier bindings, proposed LLM changes, and blockdocs guidance.");
     }
 
+    /** Why the selected block cannot be edited from here right now ({@code ""} when it can). */
+    private String editBlockedReason() {
+        if (currentEffectId <= 0 || currentFamily.isBlank()) {
+            return "No block selected.";
+        }
+        if (!currentBlockIsLive) {
+            return "This block is not on the FM9 yet. Confirm the plan to place it first.";
+        }
+        return controller.manualEditBlockedReason();
+    }
+
+    private void updateEditAvailability() {
+        String blocked = editBlockedReason();
+        boolean bound = selectedParamRow != null && editBarEffectId == currentEffectId;
+        applyEditBtn.setEnabled(bound && blocked.isEmpty());
+        applyEditBtn.setToolTipText(bound && !blocked.isEmpty() ? blocked : null);
+        // A block that is not on the FM9 has no value to start from, so there is nothing to prepare.
+        editSpinner.setEnabled(currentBlockIsLive);
+        editEnumCombo.setEnabled(currentBlockIsLive);
+    }
+
+    private void clearEditBar() {
+        boolean wasBound = selectedParamRow != null;
+        this.selectedParamRow = null;
+        this.editBarEffectId = -1;
+        this.editSeedNumeric = Double.NaN;
+        this.editSeedOption = "";
+        editParamLabel.setText("Select a parameter row to edit");
+        editSpinner.setVisible(false);
+        editEnumCombo.setVisible(false);
+        applyEditBtn.setEnabled(false);
+        applyEditBtn.setToolTipText(null);
+        if (wasBound) {
+            revalidate();
+            repaint();
+        }
+    }
+
+    /** The user picked a row (or cleared the selection): bind the edit bar to it. */
     private void onSelectParamRow(ParamRow row) {
-        this.selectedParamRow = row;
         if (row == null) {
-            editParamLabel.setText("Select a parameter row to edit");
-            editSpinner.setVisible(false);
-            editEnumCombo.setVisible(false);
-            applyEditBtn.setEnabled(false);
+            clearEditBar();
             return;
         }
+        this.selectedParamRow = row;
+        this.editBarEffectId = currentEffectId;
         ParamSpec p = row.spec();
         editParamLabel.setText(row.displayLabel() + ":");
-        if (p.isEnum() && !p.options().isEmpty()) {
-            editSpinner.setVisible(false);
-            editEnumCombo.removeAllItems();
-            for (String opt : p.options()) {
-                editEnumCombo.addItem(opt.strip());
+        boolean wasSyncing = syncingUi;
+        syncingUi = true;
+        try {
+            if (p.isEnum() && !p.options().isEmpty()) {
+                editSpinner.setVisible(false);
+                editEnumCombo.removeAllItems();
+                for (String opt : p.options()) {
+                    editEnumCombo.addItem(opt.strip());
+                }
+                selectOption(liveOptionOf(row));
+                editSeedOption = (String) editEnumCombo.getSelectedItem();
+                editSeedNumeric = Double.NaN;
+                editEnumCombo.setVisible(true);
+            } else {
+                editEnumCombo.setVisible(false);
+                double step = p.step() > 0.0 ? p.step() : Math.max(0.1, (p.max() - p.min()) / 100.0);
+                double val = Math.clamp(row.liveNumeric(), p.min(), p.max());
+                editSpinner.setModel(new SpinnerNumberModel(val, p.min(), p.max(), step));
+                editSeedNumeric = val;
+                editSeedOption = "";
+                editSpinner.setVisible(true);
             }
-            editEnumCombo.setSelectedItem(row.liveFormatted());
-            editEnumCombo.setVisible(true);
-        } else {
-            editEnumCombo.setVisible(false);
-            double step = p.step() > 0.0 ? p.step() : Math.max(0.1, (p.max() - p.min()) / 100.0);
-            double val = Math.clamp(row.liveNumeric(), p.min(), p.max());
-            editSpinner.setModel(new SpinnerNumberModel(val, p.min(), p.max(), step));
-            editSpinner.setVisible(true);
+        } finally {
+            syncingUi = wasSyncing;
         }
-        applyEditBtn.setEnabled(currentEffectId > 0 && !controller.isBusy());
+        updateEditAvailability();
 
         StringBuilder doc = new StringBuilder();
         doc.append(row.displayLabel()).append(" (").append(p.name()).append(")");
@@ -493,19 +697,90 @@ public final class Fm9BlockInspectorPanel extends JPanel {
         repaint();
     }
 
+    /**
+     * The bound parameter was read again. The editor follows the new live value unless the user has put
+     * something else in it, in which case what they are preparing is kept.
+     */
+    private void followLiveValue(ParamRow fresh) {
+        ParamRow previous = selectedParamRow;
+        this.selectedParamRow = fresh;
+        if (previous == null || !previous.displayLabel().equals(fresh.displayLabel())) {
+            editParamLabel.setText(fresh.displayLabel() + ":");
+        }
+        ParamSpec p = fresh.spec();
+        if (p.isEnum() && !p.options().isEmpty()) {
+            boolean untouched = Objects.equals(editEnumCombo.getSelectedItem(), editSeedOption);
+            if (untouched && !editEnumCombo.isPopupVisible()) {
+                selectOption(liveOptionOf(fresh));
+                editSeedOption = (String) editEnumCombo.getSelectedItem();
+            }
+        } else {
+            double shown = ((Number) editSpinner.getValue()).doubleValue();
+            boolean untouched = Double.isNaN(editSeedNumeric) || Math.abs(shown - editSeedNumeric) < 1e-9;
+            boolean typing = editSpinner.getEditor() instanceof JSpinner.DefaultEditor ed
+                    && ed.getTextField().isFocusOwner();
+            double live = Math.clamp(fresh.liveNumeric(), p.min(), p.max());
+            if (untouched && !typing && Math.abs(shown - live) >= 1e-9) {
+                editSpinner.setValue(live);
+            }
+            if (untouched && !typing) {
+                editSeedNumeric = live;
+            }
+        }
+    }
+
+    private static String liveOptionOf(ParamRow row) {
+        return row.liveOption().isBlank() ? row.liveFormatted().strip() : row.liveOption();
+    }
+
+    /** Selects the option with this label (case and surrounding space ignored), or none when there is no such option. */
+    private void selectOption(String label) {
+        int match = -1;
+        for (int i = 0; i < editEnumCombo.getItemCount(); i++) {
+            if (editEnumCombo.getItemAt(i).equalsIgnoreCase(label == null ? "" : label.strip())) {
+                match = i;
+                break;
+            }
+        }
+        editEnumCombo.setSelectedIndex(match);
+    }
+
     private void applySelectedParamEdit() {
-        if (selectedParamRow == null || currentFamily.isBlank()) {
+        // Checked again at the moment of the click: the button's state is only as fresh as the last refresh.
+        if (selectedParamRow == null || editBarEffectId != currentEffectId || !editBlockedReason().isEmpty()) {
+            updateEditAvailability();
             return;
         }
         ParamSpec p = selectedParamRow.spec();
         if (p.isEnum() && !p.options().isEmpty()) {
             String opt = (String) editEnumCombo.getSelectedItem();
             if (opt != null && !opt.isBlank()) {
+                editSeedOption = opt; // what the block should read back as from now on
                 controller.setEnumAsync(currentFamily, currentInstance, p.name(), opt);
             }
         } else {
+            try {
+                editSpinner.commitEdit(); // take a number that was typed but not yet entered
+            } catch (java.text.ParseException notANumber) {
+                editSpinner.setToolTipText(String.format(Locale.ROOT, "Enter a number from %s to %s.",
+                        trimNumber(p.min()), trimNumber(p.max())));
+                return;
+            }
+            editSpinner.setToolTipText(null);
             double val = ((Number) editSpinner.getValue()).doubleValue();
+            editSeedNumeric = val;
             controller.setParamAsync(currentFamily, currentInstance, p.name(), val);
+        }
+    }
+
+    private static String trimNumber(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    }
+
+    private static void setTextIfChanged(JTextArea area, String text) {
+        if (!Objects.equals(area.getText(), text)) {
+            area.setText(text);
+            area.setCaretPosition(0);
         }
     }
 
@@ -550,6 +825,10 @@ public final class Fm9BlockInspectorPanel extends JPanel {
         void setRows(List<ParamRow> next) {
             this.rows = next == null ? List.of() : List.copyOf(next);
             fireTableDataChanged();
+        }
+
+        List<ParamRow> rows() {
+            return rows;
         }
 
         ParamRow rowAt(int idx) {

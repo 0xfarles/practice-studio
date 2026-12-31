@@ -185,39 +185,25 @@ public final class CoreMidiFm9Transport implements Fm9MidiTransport {
             try {
                 transmitLocked(fullReq);
             } catch (RuntimeException e) {
-                LOG.warn("FM9 CoreMIDI transmit failed ({}), resetting endpoints", e.getMessage());
+                Fm9DiagnosticLog.warn("FM9-MIDI", "CoreMIDI transmit failed (" + e.getMessage() + "), resetting endpoints");
                 closePortsLocked();
                 return List.of();
             }
 
-            List<byte[]> replies = new ArrayList<>();
-            long deadline = System.currentTimeMillis() + Math.max(50L, firstReplyTimeoutMs);
-            while (true) {
-                long waitMs = deadline - System.currentTimeMillis();
-                if (waitMs <= 0L) {
-                    break;
+            List<byte[]> replies = Fm9ReplyCollector.collect(
+                    waitMs -> inbox.poll(waitMs, TimeUnit.MILLISECONDS),
+                    fullReq, isTerminalReply, firstReplyTimeoutMs, quietTimeoutMs,
+                    System::currentTimeMillis);
+            if (Fm9DiagnosticLog.isSysexTraceEnabled()) {
+                for (byte[] r : replies) {
+                    Fm9DiagnosticLog.traceFrame("RX", r);
                 }
-                byte[] rx;
-                try {
-                    rx = inbox.poll(waitMs, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-                if (rx == null) {
-                    break;
-                }
-                replies.add(rx);
-                if (isTerminalReply != null && isTerminalReply.test(rx)) {
-                    break;
-                }
-                deadline = System.currentTimeMillis() + Math.max(15L, quietTimeoutMs);
             }
 
             if (replies.isEmpty()) {
                 consecutiveTimeouts++;
                 if (consecutiveTimeouts >= 4) {
-                    LOG.warn("4 consecutive silent FM9 requests — resetting CoreMIDI endpoints");
+                    Fm9DiagnosticLog.warn("FM9-MIDI", "4 consecutive silent FM9 requests — resetting CoreMIDI endpoints");
                     closePortsLocked();
                 }
             } else {
@@ -238,6 +224,7 @@ public final class CoreMidiFm9Transport implements Fm9MidiTransport {
             }
         }
 
+        Fm9DiagnosticLog.traceFrame("TX", fullFrame);
         int err = NativeCoreMidi.midiSendSysexBlocking(connectedDestRef, fullFrame, 1500L);
         if (err != 0) {
             throw new IllegalStateException("CoreMIDI MIDISendSysex failed with status=" + err);
@@ -356,8 +343,8 @@ public final class CoreMidiFm9Transport implements Fm9MidiTransport {
             this.connectedDestRef = foundDst;
             this.consecutiveTimeouts = 0;
             this.activePortDescription = !foundDstName.isBlank() ? foundDstName : foundSrcName;
-            LOG.info("Connected to Fractal FM9 via native CoreMIDI FFM (port={}, src={}, dst={})",
-                    activePortDescription, foundSrc, foundDst);
+            Fm9DiagnosticLog.info("FM9-MIDI", "Connected to Fractal FM9 via native CoreMIDI FFM (port="
+                    + activePortDescription + ", src=" + foundSrc + ", dst=" + foundDst + ")");
             return true;
         } catch (Throwable t) {
             LOG.warn("Failed to open native CoreMIDI FFM transport: {}", t.toString());

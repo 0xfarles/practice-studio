@@ -1,0 +1,361 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Resonator" family="RESONATOR"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="__FILL__" date="__FILL__" dossier="__FILL__"/>
+  </meta>
+  <overview>__FILL__</overview>
+  <tab name="Resonator (RESONATOR)">
+    <parameter pid="0" symbol="RESONATOR_MODE" label="Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="MANUAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="CHORDAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="RESONATOR_CHORD" label="Chord" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="MAJOR">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MAJOR 6">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="DOMINANT 7">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="MAJOR 7">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="MINOR">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="MINOR 6">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="MINOR 7">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="DIMINISHED">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="AUGMENTED">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="2" symbol="RESONATOR_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="RESONATOR_FREQ" label="Frequency" type="cont" min="50" max="5000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="RESONATOR_MASTERFREQ" label="Masterfreq" type="cont" min="0.5" max="2">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="RESONATOR_MASTERLVL" label="Masterlvl" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="RESONATOR_MASTERPAN" label="Masterpan" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="RESONATOR_MASTERFDBK" label="Masterfdbk" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="RESONATOR_MASTERQ" label="Masterq" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="RESONATOR_FREQ1" label="Frequency 1" type="cont" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="RESONATOR_FREQ2" label="Frequency 2" type="cont" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="RESONATOR_FREQ3" label="Frequency 3" type="cont" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="RESONATOR_FREQ4" label="Frequency 4" type="cont" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="RESONATOR_FDBK1" label="Fdbk 1" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="RESONATOR_FDBK2" label="Fdbk 2" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="RESONATOR_FDBK3" label="Fdbk 3" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="RESONATOR_FDBK4" label="Fdbk 4" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="RESONATOR_LOC1" label="Loc 1" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="RESONATOR_LOC2" label="Loc 2" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="RESONATOR_LOC3" label="Loc 3" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="20" symbol="RESONATOR_LOC4" label="Loc 4" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="21" symbol="RESONATOR_Q1" label="Q 1" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="RESONATOR_Q2" label="Q 2" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="RESONATOR_Q3" label="Q 3" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="RESONATOR_Q4" label="Q 4" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="RESONATOR_LEVEL1" label="Level 1" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="RESONATOR_LEVEL2" label="Level 2" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="RESONATOR_LEVEL3" label="Level 3" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="RESONATOR_LEVEL4" label="Level 4" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="RESONATOR_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="RESONATOR_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="RESONATOR_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="RESONATOR_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="RESONATOR_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="RESONATOR_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="RESONATOR_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="RESONATOR_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="39" symbol="RESONATOR_INPUTMODE" label="Inputmode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="MONO">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="STEREO">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>__FILL__</title>
+      <settings>__FILL__</settings>
+      <why>__FILL__</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="__FILL__" title="__FILL__"/>
+  </sources>
+</blockdocs>

@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Looper" family="LOOPER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Looper.md"/>
+  </meta>
+  <overview>The FM9 Looper block (grid label Lpr; 1 instance per preset, no channels, no sub-types) is a native stereo real-time phrase looper offering up to 120 seconds (2 minutes) of full-speed recording time (up to 240 seconds of playback at Half Speed) with built-in single-level Undo/Redo. Its FW 13.00 feature set combines precision live looping tools—Threshold auto-start, Tempo-locked Quantize, programmable Maxtime, Recordmode (Record 2nd Press) transitions, One-Shot phrase triggering, non-destructive Start/End Trim, and seamless Crossfade—with creative manipulation via Reverse, Half Speed (octave-down/double-speed), decaying Frippertronics Overdub (Dublevel), and playback-only Low/High Cut EQ. Because the Looper has no channels, switching Scenes within a preset never interrupts loop playback, allowing effortless multi-tone live performances. Place it directly after Input 1 (pre-Amp) to capture raw dry guitar for hands-free amp, cab, and effect tone dialing; at the end of the grid (post-everything) to lock processed stereo tones into backing jam tracks; or on a parallel row with Drylevel = -60 dB and Bypass Mode = MUTE OUT for dedicated loop-only processing.</overview>
+  <tab name="Looper (LOOPER)">
+    <parameter pid="0" symbol="LOOPER_PLAYLEVEL" label="Playlevel" type="cont" units="dB" min="-60" max="0">
+      <summary>Sets the output volume of the recorded stereo loop playback from -60 dB (silent) to 0 dB (unity).</summary>
+      <technical>Linear-in-dB playback gain stage spanning -60 to 0 dB applied exclusively to the recorded loop audio downstream of the stereo buffer and upstream of the final block sum; does not alter recording capture level or live dry pass-through.</technical>
+      <functional>Keep at 0.0 dB for pre-Amp re-amping and hands-free tone dialing so looped guitar drives downstream Amp and Drive blocks identically to live playing. Pull down to -3.0 to -6.0 dB on post-everything backing loops so live lead guitar sits cleanly in front, or attach an Expression Pedal modifier for smooth live loop fade-ins and fade-outs.</functional>
+      <interdependencies>Independent of Drylevel (live pass-through) and distinct from Dublevel (per-cycle decay of prior layers during overdubbing). Works alongside Low Cut, High Cut, and Pan to carve space around live guitar. Silenced on bypass in THRU, MUTE FX OUT, and MUTE OUT modes.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="LOOPER_DUBLEVEL" label="Dublevel" type="cont" units="dB" min="-60" max="0">
+      <summary>Controls per-cycle decay attenuation (-60 to 0 dB) applied to existing loop layers while overdubbing.</summary>
+      <technical>Linear-in-dB feedback/decay control spanning -60 to 0 dB (default 0.0 dB) that scales previously recorded stereo buffer audio on every loop revolution while Dub is active; 0 dB retains prior layers at 100 % volume indefinitely, whereas negative dB values attenuate older layers by that amount per cycle like tape-delay feedback.</technical>
+      <functional>Leave at 0.0 dB for standard additive multi-layer arrangements (rhythm chords, bass, harmony) where every pass should stay at permanent full level. Dial to -2.0 to -6.0 dB for Frippertronics decaying sound-on-sound ambient washes where older swells fade gracefully as new melodies bloom without muddying or clipping; lower values (-9 to -18 dB) refresh the loop within 2 to 3 cycles.</functional>
+      <interdependencies>Applies only while overdubbing (LOOPER_DUB active, or immediately after recording when Recordmode is OVERDUB); normal Play playback never decays existing audio regardless of Dublevel. Pairs directly with Recordmode = OVERDUB and fixed Maxtime for continuous Frippertronics rigs; Undo restores the pre-overdub buffer snapshot if needed.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="LOOPER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Adjusts the left/right stereo output balance of the recorded loop playback from -100 (left) to +100 (right).</summary>
+      <technical>Unitless stereo balance trim spanning -100 (hard left) through 0 (center, default) to +100 (hard right), shifting the left/right stereo weight of the looper's playback output stream.</technical>
+      <functional>Leave centered at 0 for mono rigs, standard stereo loops, and pre-Amp tone dialing (where off-center panning before a mono-input Amp block can reduce input level). On stereo post-Cab rigs, subtly offset to -20..-40 or +20..+40 to tuck a rhythm backing loop slightly to one side while your live lead guitar commands the center.</functional>
+      <interdependencies>Requires stereo downstream blocks and stereo monitoring to preserve stereo placement; collapses if fed into a mono-summed downstream block. Applies alongside Playlevel, Low Cut, and High Cut to the playback stream only. Bypassed in THRU mode and muted in MUTE FX OUT / MUTE OUT modes.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="LOOPER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry signal and loop playback behave when the Looper block is bypassed (THRU, MUTE FX OUT, or MUTE OUT).</summary>
+      <technical>Three-state bypass routing switch selecting transparent straight-wire pass-through (THRU), immediate wet playback muting with continuous dry pass-through (MUTE FX OUT), or total output silencing of both dry and wet paths (MUTE OUT).</technical>
+      <functional>Use THRU (or MUTE FX OUT for dry-path continuity with instant loop kill) in serial signal chains, and always choose MUTE OUT on parallel wet-only branches so bypassing never leaks a duplicate dry path into your mix.</functional>
+      <interdependencies>Pairs directly with Drylevel in parallel routing (set Drylevel = -60 dB and Bypass Mode = MUTE OUT). Distinct from Stop (LOOPER_STOP), which halts transport while keeping the block engaged.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Connects block inputs directly to block outputs like a transparent grid shunt when bypassed, bypassing loop playback output, Drylevel, Playlevel, Pan, Low Cut, and High Cut.</technical>
+          <functional>Default choice for serial placement (both pre-Amp re-amping and post-Cab serial chains) for transparent unity-gain pass-through; never use on a parallel row alongside a dry shunt because it doubles dry level (+6 dB).</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences the recorded loop playback (wet) output immediately upon bypass while allowing the direct dry signal to continue passing straight through the block unobstructed.</technical>
+          <functional>Useful in serial chains when you want block or Scene bypass to kill a playing loop immediately while preserving continuous dry signal routing; avoid on parallel wet-only lanes because dry audio still passes through.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences both Left and Right block outputs completely—muting both loop playback and dry pass-through—whenever the block is bypassed.</technical>
+          <functional>Mandatory for parallel routing (paired with Drylevel = -60 dB) when the Looper sits on a dedicated parallel lane for independent loop EQ/reverb or secondary outputs, preventing +6 dB dry doubling when bypassed.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="5" symbol="LOOPER_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>Applies a gentle playback-only high-pass filter (20 to 2000 Hz) to trim low-end mud from loop playback.</summary>
+      <technical>Logarithmic-taper high-pass filter spanning 20 Hz (flat default) to 2000 Hz positioned strictly at the looper playback output stage; filters recorded loop playback only and has zero effect on recorded buffer capture or live dry pass-through.</technical>
+      <functional>Leave at 20 Hz for transparent pre-Amp tone dialing so the Amp block receives full uncolored pickup lows. Raise to 100–200 Hz on post-everything backing loops to clear palm-mute thump and stacked-layer bass mud so live lead tones feel thick and commanding, or push to 350–750 Hz with High Cut for lo-fi AM-radio backing textures.</functional>
+      <interdependencies>Pairs with High Cut and Playlevel to sculpt a recessed EQ pocket for backing loops without coloring live guitar. Because it operates post-buffer, it never cumulatively thins out audio across repeated overdubs and can be freely adjusted after recording; particularly helpful at 120–220 Hz to tidy octave-down Half Speed playback.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="LOOPER_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Applies a gentle playback-only low-pass filter (200 to 20000 Hz) to soften loop playback highs behind live guitar.</summary>
+      <technical>Logarithmic-taper low-pass filter spanning 200 Hz to 20000 Hz (wide-open default) positioned strictly at the looper playback output stage; filters loop playback only while leaving recorded audio capture and live dry pass-through completely flat.</technical>
+      <functional>Keep wide open at 20000 Hz for pre-Amp re-amping so downstream Drive and Amp models react accurately to raw pick transient and string sparkle. Roll down to 3500–5500 Hz on post-Cab backing loops to push rhythm chords psychoacoustically backward so live leads shine on top, or drop to 1500–2800 Hz for warm vintage tape-loop pads.</functional>
+      <interdependencies>Pairs with Low Cut for bandpass EQ separation and with Playlevel for foreground/background balance. Ideal at 4000–6000 Hz for smoothing bright upper harmonics when playing a half-speed recording back at FULL (double-speed octave-up) rate.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="LOOPER_REVERSE" label="Reverse" type="numeric_enum" min="0" max="1">
+      <summary>Toggles loop playback direction between normal forward (0) and reversed backward playback (1).</summary>
+      <technical>Binary direction toggle exposed as numeric_enum [0 .. 1] (0 = Off/Forward from Start Trim to End Trim; 1 = On/Reverse reading the stereo buffer backward from End Trim to Start Trim), accessible via front panel, FM9-Edit, FM9 Looper Layout 5, or assignable MIDI CC.</technical>
+      <functional>Engage (1) to invert plucked notes into swelling backward tape-style textures for psychedelic leads and ambient soundscapes. Overdubbing new phrases while Reverse = 1 and then switching back to 0 layers backward swells underneath forward rhythm parts within the same loop.</functional>
+      <interdependencies>Combines evocatively with Half = HALF for massive slow-motion octave-down backward pads and with Xfade = ON to eliminate splice clicks exposed by reversing waveforms. Respects Start Trim and End Trim boundaries non-destructively.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="LOOPER_RECORD" label="Record" type="cont" min="0" max="0">
+      <summary>Transport trigger that starts recording a new stereo loop (or arms Threshold wait) and closes loop length on a 2nd press.</summary>
+      <technical>Transport action trigger (emitted as cont [0 .. 0] in FW 13.00 as a command state rather than a continuous scalar) operated from the front panel, FM9-Edit, FM9 Looper Layout 5, FC switches, or MIDI CC (Setup &gt; MIDI/Remote &gt; Looper). While stopped, clears prior buffer and begins stereo capture; a 2nd press closes the loop and transitions into the state defined by Recordmode.</technical>
+      <functional>Core starting trigger for every looping workflow. On FM9/FC footswitches, assign Record strictly to a Tap action with no Hold function so recording fires instantly on switch downstroke rather than waiting for release.</functional>
+      <interdependencies>Directly governed by Threshold (&gt; -80 dB arms blinking auto-start on first note), Quantize (ON snaps loop length to whole Tempo beats), Maxtime (auto-closes recording at cap), and Recordmode (selects OVERDUB, PLAY, or STOP upon 2nd press or Maxtime). Pressing Play during recording overrides Recordmode and jumps straight to clean playback.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="LOOPER_PLAY" label="Play" type="cont" min="0" max="0">
+      <summary>Transport trigger that starts continuous stereo loop playback or exits active Record/Dub cleanly into playback.</summary>
+      <technical>Transport action trigger (cont [0 .. 0] command control) initiating cyclical stereo playback between Start Trim and End Trim, or terminating active Record or Dub passes directly into continuous playback without capturing further layers. Accessible via front panel, FM9-Edit, Looper Layout 5, FC controllers, and MIDI CC.</technical>
+      <functional>Use to launch a stopped backing progression cleanly on Beat 1, or press directly to close a recording or overdub pass into clean playback regardless of Recordmode. On default FM9 Looper layouts, toggles cleanly between playing and stopped states.</functional>
+      <interdependencies>Playback output is shaped live by Playlevel, Pan, Low Cut, High Cut, Half, Reverse, Xfade, Start Trim, and End Trim. Pressing Play during a queued Once pass cancels the auto-stop and restores continuous looping.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="LOOPER_UNDO" label="Undo" type="cont" min="0" max="0">
+      <summary>Transport trigger providing single-level Undo/Redo of the latest overdub during playback and full loop Erase when stopped.</summary>
+      <technical>Context-sensitive transport action trigger (cont [0 .. 0] command control): during playback, toggles removal (Undo) and restoration (Redo) of the most recently overdubbed layer; when stopped, clears the entire stereo loop memory (relabeled Erase on the FM9 hardware UI).</technical>
+      <functional>Press during playback to rescue a flubbed overdub pass instantly without breaking rhythm, or tap repeatedly to toggle an overdubbed harmony, bassline, or counter-melody in and out for dynamic live verse/chorus arrangements. Trigger while stopped to wipe loop memory cleanly before a new song.</functional>
+      <interdependencies>Single-level undo buffer commits the prior undoable layer permanently once a new Dub pass begins. Supported natively in stereo on FM9 without sacrificing Maxtime capacity.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="LOOPER_ONCE" label="Once" type="cont" min="0" max="0">
+      <summary>Transport trigger for one-shot playback: plays once and stops, queues auto-stop at loop end, or re-triggers mid-loop.</summary>
+      <technical>Context-sensitive one-shot transport action trigger (cont [0 .. 0] command control): from Stopped, plays from Start Trim to End Trim once and stops; during continuous Play, queues automatic stop at End Trim; if pressed again mid-cycle during a one-shot pass, instantaneously re-triggers from Start Trim like a phrase sampler.</technical>
+      <functional>Tap Once during the final bar of a chorus so a backing progression finishes squarely on the downbeat without stressful millisecond Stop timing, drop a pre-recorded intro riff or ambient swell once on cue, or repeatedly stutter-trigger a short recorded phrase rhythmically on beat.</functional>
+      <interdependencies>Respects Start Trim, End Trim, Reverse, Half, Xfade, and Playlevel. Pressing Play cancels a queued Once stop and restores continuous cycling; pressing Stop halts playback immediately.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="LOOPER_DUB" label="Dub" type="cont" min="0" max="0">
+      <summary>Transport trigger that toggles sound-on-sound overdubbing onto the active stereo loop without altering loop length.</summary>
+      <technical>Transport action trigger (cont [0 .. 0] command control) that arms or disarms additive sound-on-sound recording into the existing stereo loop buffer while keeping the established loop boundaries fixed, summing live stereo input onto prior audio scaled by Dublevel.</technical>
+      <functional>Stack chord beds, octave-down basslines, harmonies, percussive scratches, and evolving ambient washes layer by layer; press Dub again (or Play) to punch out smoothly, or hit Undo to strip back the latest layer.</functional>
+      <interdependencies>Directly governed by Dublevel (0.0 dB for permanent layering; &lt; 0.0 dB for Frippertronics decaying sound-on-sound). Entered automatically on loop close when Recordmode is OVERDUB. Can be engaged alongside Reverse = 1 or Half = HALF to print backward or half/double-speed overdubs directly into the loop.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="LOOPER_DRYLEVEL" label="Drylevel" type="cont" units="dB" min="-60" max="0">
+      <summary>Sets the level of the direct live signal passing through the Looper block from -60 dB (Kill Dry / muted) to 0 dB (unity).</summary>
+      <technical>Linear-in-dB pass-through gain stage spanning -60 dB (effectively muted / Off) to 0 dB (unity default) controlling the live dry input routed around the loop playback buffer to the block output.</technical>
+      <functional>Leave at 0.0 dB for all serial placements so your live playing stays at unity level alongside the loop. Set to -60.0 dB (Kill Dry) on parallel grid branches so the Looper outputs recorded audio only without doubling the main dry row (+6 dB boost), or temporarily mute resting guitar pickup hum during pre-Amp tone dialing.</functional>
+      <interdependencies>Must be paired with Bypass Mode = MUTE OUT whenever used at -60.0 dB on a parallel branch so bypassing never leaks duplicate dry signal. Completely unaffected by Playlevel, Dublevel, Low Cut, High Cut, Pan, Reverse, or Half.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="LOOPER_STOP" label="Stop" type="cont" min="0" max="0">
+      <summary>Transport trigger that immediately halts playback, recording, or overdubbing while retaining the recorded loop in memory.</summary>
+      <technical>Transport action trigger (cont [0 .. 0] command control) that stops all active transport activity instantaneously while preserving the stereo loop buffer in memory for re-trigger via Play or Once.</technical>
+      <functional>Delivers crisp hard stops for dramatic rhythmic breaks, song endings, or pausing a tone-dialing riff without losing the recorded take.</functional>
+      <interdependencies>Entered automatically when initial recording closes (2nd Record press or hitting Maxtime) if Recordmode is STOP. Entering Stopped state switches Undo (LOOPER_UNDO) into full-buffer Erase behavior on hardware controls.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="LOOPER_THRESH" label="Threshold" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the input-level auto-record trigger (-80 dB = Off/immediate; above -80 dB arms recording until signal crosses threshold).</summary>
+      <technical>Linear-in-dB auto-record trigger threshold spanning -80 to +20 dB (covering noise floor through positive internal DSP headroom), accompanied by a live input meter on the Looper Config page. At -80 dB, threshold triggering is disabled and Record begins immediately; above -80 dB, pressing Record arms a blinking wait state and starts capture with sample-accurate transient alignment once input exceeds the threshold.</technical>
+      <functional>Eliminates dead-air gaps and awkward foot-vs-pick Beat 1 timing. Keep at -80.0 dB for immediate manual capture or quiet volume-pedal swells. Dial to -45.0 to -35.0 dB for pre-Amp raw guitar loops (above pickup hum, below pick attack) or -30.0 to -18.0 dB for hotter post-Amp/Cab line levels, checking the Config meter so noise never false-triggers.</functional>
+      <interdependencies>Strongly dependent on grid placement (pre-Amp levels run ~15–25 dB lower than post-Cab levels, requiring re-calibration if the block is moved) and upstream Input Gate behavior. Pairs cleanly with Quantize = ON and short Maxtime + Recordmode = PLAY/OVERDUB for 100 % hands-free start-and-stop looping.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="LOOPER_START_TRIM" label="Start Trim" type="cont" units="%" min="0" max="99">
+      <summary>Non-destructively shifts the loop playback start boundary forward from 0 % to 99 % of the recorded loop.</summary>
+      <technical>Linear percentage playback-window locator spanning 0 % (original buffer start, default) to 99 % of recorded duration, visualized on the Looper Control waveform display (FM9 Knob A and FM9-Edit). Non-destructive: underlying buffer audio outside the trim markers remains intact.</technical>
+      <functional>Shaves away early foot-stomp dead air, stray pick clicks, or count-in noise so loops groove tightly without re-recording. Also doubles as a creative practice and glitch tool—pull to 50 % to loop only the second half of a progression, or pinch tightly against End Trim for rhythmic micro-stutters and sustained drones.</functional>
+      <interdependencies>Constrained strictly below End Trim (0 to 100 %) to maintain a valid playback window. Trimming inside active audio exposes waveform splice discontinuities, so keep Xfade = ON whenever Start Trim &gt; 0 % to suppress clicks. Governs active boundaries for Play, Once, Reverse, Half, and subsequent Dub passes.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="LOOPER_END_TRIM" label="End Trim" type="cont" units="%" min="0" max="100">
+      <summary>Non-destructively shifts the loop playback end boundary inward from 100 % down toward 0 % of the recorded loop.</summary>
+      <technical>Linear percentage playback-window locator spanning 0 % to 100 % (original buffer end, default), visualized alongside Start Trim on the Looper Control waveform screen (FM9 Knob E and FM9-Edit). Non-destructive: expanding back to 100 % restores the full original recording.</technical>
+      <functional>Tightens late foot-press tails so the loop wraps cleanly back onto Beat 1 without sluggish timing drift. Pull inward to 50 % or 25 % to isolate the opening bars of a longer recorded take for focused practice, or pinch tightly toward Start Trim for granular stutter glitches.</functional>
+      <interdependencies>Paired with Start Trim (0 to 99 %); effective loop length equals (End Trim - Start Trim) % of the recorded buffer (doubled when Half = HALF). Always pair aggressive mid-note trimming with Xfade = ON to prevent seam pops.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="LOOPER_QUANTIZE" label="Quantize" type="enum">
+      <summary>Locks recorded loop duration to an exact integer number of Tempo beats (ON) or captures free-running duration (OFF).</summary>
+      <technical>Two-state beat-grid synchronization switch (OFF or ON) that snaps the recorded loop length to a whole multiple of quarter-note beats derived from the FM9's active preset/global Tempo (internal BPM, Tap Tempo, or incoming MIDI Clock).</technical>
+      <functional>Leave OFF for organic rubato jamming, ambient drones, and un-metered pre-Amp tone dialing. Turn ON whenever playing with the FM9 Metronome, MIDI-clocked drum machines/DAWs, or tempo-synced Delay and Tremolo blocks so slight footswitch jitter never drifts out of sync over long performances.</functional>
+      <interdependencies>Driven directly by FM9 global/preset Tempo (and MIDI Clock when enabled). Pairs powerfully with Threshold &gt; -80 dB so Beat 1 starts sample-accurately on pick attack while the loop end snaps cleanly to the beat grid alongside tempo-synced time effects.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Records exact raw sample duration between recording start and close without beat-grid rounding.</technical>
+          <functional>Choose for freeform ambient washes, rubato phrasing, spontaneous solo practice, and pre-Amp tone-dialing phrases not tied to a preset click or BPM.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Snaps recorded loop duration to an exact whole number of beats governed by the active FM9 Tempo (internal BPM, Tap Tempo, or external MIDI Clock).</technical>
+          <functional>Choose for metronome practice, MIDI-synced backing rigs, and presets with tempo-locked Delay or Tremolo subdivisions so loops remain mathematically tight across dozens of bars.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="LOOPER_RECORDMODE" label="Recordmode" type="enum">
+      <summary>Selects the automatic state entered after initial recording closes on 2nd Record press or Maxtime (OVERDUB, PLAY, or STOP).</summary>
+      <technical>Three-state post-record transition selector (Blocks Guide: Record 2nd Press) defining whether closing initial recording via a 2nd Record press or reaching Maxtime immediately enters OVERDUB, PLAY, or STOP. Note: despite the symbol name, this is not a Mono/Stereo selector (FM9 Looper is natively stereo).</technical>
+      <functional>Tailors single-switch live ergonomics: choose PLAY for safest rhythm-then-lead looping and pre-Amp tone dialing, OVERDUB for seamless chord/reverb ring-out and continuous Frippertronics layering, or STOP to bank a silent loop in memory for later cued playback.</functional>
+      <interdependencies>Triggered both by a manual 2nd press of Record and automatically when recording hits Maxtime. Pressing Play directly during recording always overrides Recordmode to enter clean playback. Selecting OVERDUB engages Dublevel decay immediately on subsequent cycles.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OVERDUB">
+          <technical>Closes initial loop-length capture on the 2nd press of Record (or at Maxtime) and immediately enters cyclical playback with Dub recording active.</technical>
+          <functional>Best choice for ambient soundscapes, Frippertronics decaying loops, and seamless chord beds where ringing note tails and reverb trails should bleed smoothly across the loop seam onto Beat 1.</functional>
+        </value>
+        <value ordinal="1" painted="PLAY">
+          <technical>Closes initial recording on the 2nd press of Record (or at Maxtime) and transitions directly into clean cyclical playback without arming overdub.</technical>
+          <functional>Safest default for live rhythm/lead jamming and pre-Amp hands-free tone dialing—prevents stray pick noise or immediate lead phrasing from being accidentally recorded into the loop.</functional>
+        </value>
+        <value ordinal="2" painted="STOP">
+          <technical>Closes initial recording on the 2nd press of Record (or at Maxtime) and immediately halts playback while keeping the recorded loop stored in memory.</technical>
+          <functional>Ideal for pre-recording a silent verse backing track or one-shot phrase sample (Once) ahead of time so it waits quietly until triggered on cue.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="20" symbol="LOOPER_HALF" label="Half" type="enum">
+      <summary>Switches stereo loop transport between normal 1.0x speed/pitch (FULL) and 0.5x half speed / -1 octave pitch (HALF).</summary>
+      <technical>Two-state varispeed resampling control toggling between native 1.0x transport rate (FULL; up to 120 seconds FM9 stereo capacity) and 0.5x half-rate transport (HALF; drops pitch exactly -12 semitones / one octave and doubles playback duration up to 240 seconds).</technical>
+      <functional>Switch from FULL to HALF after recording to turn guitar phrases into heavy octave-down basslines or lush slow-motion ambient pads; conversely, record while in HALF and switch back to FULL for sparkling double-speed (+1 octave) tape-accelerated shimmer. Overdub across both states to weave multi-octave layers in one loop.</functional>
+      <interdependencies>Doubles playback duration of both full loops and Start/End Trim slices when set to HALF. Pairs powerfully with Reverse = 1 for deep octave-down backward textures; combine HALF with Low Cut (120–200 Hz) to tighten sub-octave lows, and combine double-speed (HALF-to-FULL) with High Cut (4000–6000 Hz) to smooth upper-harmonic brightness.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FULL">
+          <technical>Native 1.0x stereo playback/recording rate and unaltered pitch (0 semitones shift; up to 120 seconds FM9 stereo capture).</technical>
+          <functional>Standard mode for accurate rhythm backing tracks, pre-Amp tone dialing, and normal-pitch overdubbing—or switch to FULL after recording in HALF for double-speed octave-up textures.</functional>
+        </value>
+        <value ordinal="1" painted="HALF">
+          <technical>Half-speed 0.5x varispeed transport dropping pitch exactly one octave (-12 semitones) and doubling effective playback length (up to 240 seconds from a 120 s full-speed capture).</technical>
+          <functional>Choose for instant octave-down basslines, brooding slow-motion ambient pads, slow practice study, or recording material intended for double-speed octave-up playback once toggled back to FULL.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="21" symbol="LOOPER_XFADE" label="Xfade" type="enum">
+      <summary>Enables (ON) or disables (OFF) automatic short crossfading across the loop wrap-around seam to eliminate clicks.</summary>
+      <technical>Two-state boundary smoothing switch (OFF or ON) applying a brief internal amplitude crossfade across the End Trim to Start Trim splice point to bridge non-zero-crossing phase and level discontinuities.</technical>
+      <functional>Leave ON as your standard default for sustained chords, ambient pads, Frippertronics washes, reversed audio, and manually trimmed loops so seams cycle invisibly without popping. Switch OFF only for sharp percussive riffs starting on clean silence where you want zero smoothing on Beat 1's initial transient.</functional>
+      <interdependencies>Essential companion to Start Trim, End Trim, and Reverse, all of which frequently expose abrupt mid-waveform splice points that click audibly if Xfade is OFF.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables seam crossfading for an instantaneous hard sample wrap from End Trim directly back to Start Trim.</technical>
+          <functional>Choose only for crisp staccato/percussive riffs bounded by silence where absolute sample-0 attack sharpness outweighs seam-click protection.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Applies a short automatic crossfade ramp across the loop wrap-around boundary to smooth amplitude and phase jumps.</technical>
+          <functional>Recommended default for chords, drones, Frippertronics sound-on-sound, reversed phrases, and trimmed loop windows to guarantee click-free seamless cycling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="23" symbol="LOOPER_MAXTIME" label="Maxtime" type="cont" min="0.1" max="120">
+      <summary>Sets the maximum auto-closing stereo recording length from 0.1 to 120 seconds (FM9 hardware ceiling).</summary>
+      <technical>Linear maximum recording duration limit calibrated in seconds from 0.1 to 120 (FM9 hardware stereo limit of 2 full minutes at FULL speed; catalog omits unit label). When initial recording reaches Maxtime without a manual close command, recording stops automatically and transitions to the state configured in Recordmode.</technical>
+      <functional>Keep at 120 for unrestricted open-ended looping and long progressions. Dial to an exact bar duration (seconds = (60 / BPM) * beats, e.g., 8.0 for 4 bars at 120 BPM, or 12.0 for Frippertronics pads) for completely hands-free auto-closing loops, or set to 0.1–0.5 for instant micro-loop stutter/freeze textures.</functional>
+      <interdependencies>Automatically triggers Recordmode (OVERDUB, PLAY, or STOP) upon hitting the time cap. Combine Threshold &gt; -80 dB + exact Maxtime + Recordmode = PLAY or OVERDUB for 100 % hands-free start-and-stop looping. Switching Half to HALF during playback doubles the resulting playback duration (up to 240 s from a 120 s capture).</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Pre-Amp Hands-Free Tone-Dialing / Re-Amping Loop</title>
+      <settings>Placement = Serial, directly after Input 1 and BEFORE Drive / Amp / Cab / FX
+Playlevel = 0.0 dB
+Drylevel = 0.0 dB
+Dublevel = 0.0 dB
+Pan = 0
+Low Cut = 20 Hz
+High Cut = 20000 Hz
+Threshold = -40.0 dB
+Recordmode = PLAY
+Quantize = OFF
+Xfade = ON
+Half = FULL
+Reverse = 0
+Start Trim = 0 %
+End Trim = 100 %
+Maxtime = 120
+Bypass Mode = THRU</settings>
+      <why>Full-bandwidth unity playback (0.0 dB, 20 Hz–20000 Hz, centered Pan) hits downstream Drive, Amp, and Dyna-Cab blocks identically to live playing so you can set the guitar down and tweak tones hands-free; Threshold = -40.0 dB starts sample-accurately on pick attack and Recordmode = PLAY prevents stray overdubs (drop Drylevel to -60.0 dB if your resting guitar hums).</why>
+    </protip>
+    <protip>
+      <title>Post-Everything Backing Jam Loop with Live-Lead EQ Pocket</title>
+      <settings>Placement = Serial, end of grid after Amp / Cab / Delay / Reverb (before Output 1)
+Playlevel = -4.5 dB
+Drylevel = 0.0 dB
+Dublevel = 0.0 dB
+Pan = 0
+Low Cut = 160 Hz
+High Cut = 4500 Hz
+Threshold = -24.0 dB
+Recordmode = PLAY
+Quantize = OFF
+Xfade = ON
+Half = FULL
+Reverse = 0
+Bypass Mode = THRU</settings>
+      <why>Post-everything capture locks your rhythm Scene's amp and stereo effects into the loop so you can switch Scenes to a lead channel uninterrupted; playback-only Low Cut (160 Hz) and High Cut (4500 Hz) plus -4.5 dB Playlevel carve a gentle midrange pocket behind your full-bandwidth live guitar (optionally pan -25 on stereo rigs for extra width).</why>
+    </protip>
+    <protip>
+      <title>Frippertronics Decaying Ambient Sound-on-Sound</title>
+      <settings>Placement = Serial, post-Cab and post-Delay/Reverb (or feeding a final subtle stereo Reverb)
+Playlevel = -2.0 dB
+Drylevel = 0.0 dB
+Dublevel = -4.5 dB
+Pan = 0
+Low Cut = 140 Hz
+High Cut = 5000 Hz
+Threshold = -30.0 dB
+Recordmode = OVERDUB
+Quantize = OFF
+Xfade = ON
+Half = FULL
+Reverse = 0
+Maxtime = 12.0
+Bypass Mode = THRU</settings>
+      <why>Threshold = -30.0 dB, fixed Maxtime = 12.0 (12 seconds), and Recordmode = OVERDUB start hands-free on your first volume swell and roll automatically into continuous sound-on-sound overdubbing; Dublevel = -4.5 dB fades older layers gracefully each pass like Robert Fripp's dual-Revox tape loop while Xfade = ON and gentle playback filtering keep the texture silky and uncluttered.</why>
+    </protip>
+    <protip>
+      <title>Half-Speed Reverse Ambient Texture Bed (Octave-Down Pad)</title>
+      <settings>Placement = Serial, post-Cab and BEFORE lush stereo Reverb or Plex Delay
+Playlevel = -3.0 dB
+Drylevel = 0.0 dB
+Dublevel = -2.5 dB
+Pan = 0
+Low Cut = 180 Hz
+High Cut = 3800 Hz
+Threshold = -28.0 dB
+Recordmode = PLAY
+Quantize = OFF
+Xfade = ON
+Half = HALF
+Reverse = 1
+Maxtime = 120
+Bypass Mode = THRU</settings>
+      <why>Record clean arpeggios or chords at FULL speed, then engage Half = HALF and Reverse = 1 to transform them into a slow-motion octave-down backward symphony that doubles in length; Low Cut = 180 Hz keeps sub-octave mud tidy, High Cut = 3800 Hz softens reverse transients, and downstream Reverb melts the loop into a vast cinematic pad.</why>
+    </protip>
+    <protip>
+      <title>Tempo-Quantized Tight Live Rhythm Loop (MIDI Clock / Metronome Sync)</title>
+      <settings>Placement = Serial, post-Cab / pre-Output 1 (FM9 Tempo locked to song BPM or MIDI Clock)
+Playlevel = -3.0 dB
+Drylevel = 0.0 dB
+Dublevel = 0.0 dB
+Pan = 0
+Low Cut = 120 Hz
+High Cut = 6500 Hz
+Threshold = -26.0 dB
+Recordmode = PLAY
+Quantize = ON
+Xfade = ON
+Half = FULL
+Reverse = 0
+Start Trim = 0 %
+End Trim = 100 %
+Maxtime = 120
+Bypass Mode = THRU</settings>
+      <why>Combining Quantize = ON with Threshold = -26.0 dB fires recording cleanly on Beat 1's string transient and snaps loop length to an exact integer multiple of Tempo beats, keeping live loops permanently aligned with click tracks, drum machines, and tempo-synced Delays or Tremolos without cumulative drift.</why>
+    </protip>
+    <protip>
+      <title>Parallel Wet-Only Looper Lane (Kill-Dry Parallel Processing)</title>
+      <settings>Placement = Dedicated parallel row post-Cab feeding separate Loop PEQ/Reverb before Output 1
+Playlevel = -2.0 dB
+Drylevel = -60.0 dB
+Dublevel = 0.0 dB
+Pan = 0
+Low Cut = 180 Hz
+High Cut = 5500 Hz
+Threshold = -24.0 dB
+Recordmode = PLAY
+Quantize = OFF
+Xfade = ON
+Half = FULL
+Reverse = 0
+Bypass Mode = MUTE OUT</settings>
+      <why>Setting Drylevel = -60.0 dB (Kill Dry) prevents doubling the main dry row while active, and Bypass Mode = MUTE OUT silences the entire parallel branch cleanly on bypass with zero +6 dB dry bleed—allowing dedicated parallel EQ, modulation, or cavernous reverb solely on looped playback while live guitar stays crisp.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Looper chapter (120 s FM9 stereo capacity, Playback/Overdub/Dry Level, playback-only Low/High Cut, Threshold, Quantize, Record 2nd Press, Max Loop Time, Trim Start/End, Crossfade, Once, Undo/Erase, Reverse, Half Speed)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Grid placement, series vs. parallel Bypass Modes, Scene continuity, Tempo/MIDI Clock sync, Layout 5 Looper control, and MIDI/Remote CC mapping"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Looper_block" title="Fractal Audio Wiki — Looper block (stereo architecture, no channels/X-Y, pre-Amp vs. post-everything placement, Half/Double-Speed tricks, and remote/FC workflows)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Footswitch-Functions-Guide.pdf" title="Fractal Audio Footswitch Functions Guide — Dedicated FM9/FC Looper layout switches, LED conventions, and Tap-without-Hold timing guidance"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Cliff Chase, Matt Picone, Leon Todd, Cooper Carter, and Yek discussions on pre-Amp tone dialing, Frippertronics Dublevel decay, parallel Kill-Dry routing, and Scene-based looping"/>
+  </sources>
+</blockdocs>

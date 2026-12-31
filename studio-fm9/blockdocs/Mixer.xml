@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Mixer" family="MIXER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Mixer.md"/>
+  </meta>
+  <overview>The FM9 Mixer block (Mixer 1–4; grid label Mix; 4 instances, 4 channels A–D each, ~1% CPU) is a dedicated 6-row stereo summing console that can be placed anywhere mid-grid (columns 2–14) to blend, pan, phase-align, or mono-sum up to six parallel signal paths. Its six stereo strips are hard-wired 1:1 to horizontal Grid Rows 1–6 of the column immediately to the Mixer's left—regardless of which row the Mixer occupies—providing linear per-row Gain (0–100%, with true infinite mute at 0%), stereo Balance/Pan (-100 to +100), and FW 12.00/13.00 fractional-sample micro-Delay (0.0–64.0 samples / 0.000–1.333 ms at 48 kHz) for precision parallel latency and phase alignment. Reach for Mixer instead of the Output block's built-in row mixer whenever you need mid-grid recombination before shared stereo Cab/Delay/Reverb blocks, true 0% row silencing for scene-based dual-amp switching or expression-pedal crossfades, sub-sample phase alignment between parallel Amp/NAM/Drive/Piezo rows, or preset-level Stereo-to-Mono downmixing without altering Global Output Mode.</overview>
+  <tab name="Mixer (MIXER)">
+    <parameter pid="0" symbol="MIXER_GAIN1" label="Gain 1" type="cont" units="%" min="0" max="100">
+      <summary>Sets the linear input gain (0% true infinite mute to 100% unity) for the stereo signal entering from Grid Row 1.</summary>
+      <technical>Linear-taper digital amplitude multiplier spanning 0.0 % (-infinity dB true mute) to 100.0 % (0.0 dB unity, no boost; 0.1 % step, raw 0.0..1.0) on channel 1 of the Mixer, hard-wired to horizontal Grid Row 1 of the immediately preceding column regardless of which row the Mixer sits on. Key linear reference points: 70.7 % ≈ -3.0 dB (equal-power midpoint for uncorrelated signals), 50.0 % = -6.02 dB (equal-amplitude midpoint for correlated signals), 25.0 % = -12.04 dB, and 10.0 % = -20.0 dB.</technical>
+      <functional>Leave at 100.0 % when Row 1 carries a primary dry or top-row amp chain; dial 50–75 % when blending Row 1 simultaneously against a parallel Row 2 amp/drive, or set to 0.0 % to silence Row 1 completely in specific Mixer Channels (A–D) for seamless dual-amp scene switching. Attach an Expression Pedal modifier (100% to 0%, Mid ≈ 70%) paired inversely with Gain 2 for smooth constant-power crossfading.</functional>
+      <interdependencies>Paired with Pan 1 (MIXER_PAN1) and Delay 1 (MIXER_DELAY1) on Grid Row 1; sums with Gain 2–6 upstream of Mode (MIXER_MODE), Master (MIXER_MASTER), and master Pan (MIXER_PAN). Inactive if no cable enters directly from Row 1 or if Row 1 merges into another row upstream. Because Gain 1 tops out at 100% (0 dB), use Master (MIXER_MASTER) for gain boost or to trim +3 to +6 dB multi-row summing buildup. Stored per Channel (A–D); bypassed at unity if the Mixer is bypassed in THRU mode.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="MIXER_GAIN2" label="Gain 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets the linear input gain (0% true infinite mute to 100% unity) for the stereo signal entering from Grid Row 2.</summary>
+      <technical>Linear-taper digital amplitude multiplier spanning 0.0 % (-infinity dB true mute) to 100.0 % (0.0 dB unity; 0.1 % step, raw 0.0..1.0) on channel 2 of the Mixer, hard-wired to horizontal Grid Row 2 of the column immediately to the Mixer's left. Linear voltage scaling places -3 dB at 70.7 %, -6 dB at 50.0 %, and -20 dB at 10.0 %.</technical>
+      <functional>In standard FM9 layouts where Row 2 hosts the primary dry In 1 -&gt; Amp -&gt; Cab chain, keep Gain 2 anchored at 100.0 % as your dry reference; in Row 1 / Row 2 dual-amp or Amp+NAM rigs, blend between 50 % and 100 %, silence cleanly at 0.0 % across Channels A–D, or sweep inversely (0% to 100%, Mid ≈ 70%) against Gain 1 via an Expression Pedal for continuous tone morphing.</functional>
+      <interdependencies>Paired with Pan 2 (MIXER_PAN2) and Delay 2 (MIXER_DELAY2) on Grid Row 2; sums into Mode (MIXER_MODE), Master (MIXER_MASTER), and master Pan (MIXER_PAN). Inactive unless Row 2 connects directly to the Mixer's input face. Compensate combined summing gain (+3 to +6 dB when blending two hot rows) via Gain 1/2 trim or MIXER_MASTER. Stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="MIXER_GAIN3" label="Gain 3" type="cont" units="%" min="0" max="100">
+      <summary>Sets the linear input gain (0% true infinite mute to 100% unity) for the stereo signal entering from Grid Row 3.</summary>
+      <technical>Linear-taper digital amplitude multiplier spanning 0.0 % (-infinity dB true mute) to 100.0 % (0.0 dB unity; 0.1 % step, raw 0.0..1.0) on channel 3 of the Mixer, hard-wired to horizontal Grid Row 3 of the column immediately to the Mixer's left.</technical>
+      <functional>Keep at 100.0 % when Row 3 hosts a main center-grid dry path, or dial 20.0–50.0 % (-14 to -6 dB) when Row 3 serves as a parallel 100%-wet Delay, Chorus, or Pitch Detune return beneath a Row 2 dry chain. Set to 0.0 % in dry rhythm channels (A–D) to mute Row 3 completely with zero bleed.</functional>
+      <interdependencies>Paired with Pan 3 (MIXER_PAN3) and Delay 3 (MIXER_DELAY3) on Grid Row 3. For parallel time-FX rows, set upstream blocks to Mix = 100 % (or Kill Dry = ON) so Gain 3 blends purely wet signal without +6 dB dry doubling. Spillover caveat: dropping Gain 3 to 0 % sits downstream of the effect and cuts off decaying tails abruptly—to keep natural spillover trails, mute the upstream effect's input (Bypass Mode = MUTE FX IN / MUTE IN) instead. Stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="MIXER_GAIN4" label="Gain 4" type="cont" units="%" min="0" max="100">
+      <summary>Sets the linear input gain (0% true infinite mute to 100% unity) for the stereo signal entering from Grid Row 4.</summary>
+      <technical>Linear-taper digital amplitude multiplier spanning 0.0 % (-infinity dB true mute) to 100.0 % (0.0 dB unity; 0.1 % step, raw 0.0..1.0) on channel 4 of the Mixer, hard-wired to horizontal Grid Row 4 of the column immediately to the Mixer's left.</technical>
+      <functional>Commonly controls a secondary parallel 100%-wet ambient return (Reverb, Plex Delay, or Shimmer parallel to a Row 3 Delay, typically 15.0–45.0 % / -16.5 to -7 dB), a second Amp/NAM lane in spread-out layouts, or an acoustic piezo/body-IR feed (60–100 %). Attach an Expression Pedal modifier (0% heel to 60% toe) for silent-at-heel ambient pad swells.</functional>
+      <interdependencies>Paired with Pan 4 (MIXER_PAN4) and Delay 4 (MIXER_DELAY4) on Grid Row 4; sums with all active rows into Mode (MIXER_MODE), Master (MIXER_MASTER), and master Pan (MIXER_PAN). Unlike the Output block's -20 dB row-level floor, 0.0 % delivers dead silence, though pulling Gain 4 down dynamically scales decaying upstream Reverb/Delay tails along with incoming ambience. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="MIXER_GAIN5" label="Gain 5" type="cont" units="%" min="0" max="100">
+      <summary>Sets the linear input gain (0% true infinite mute to 100% unity) for the stereo signal entering from Grid Row 5.</summary>
+      <technical>Linear-taper digital amplitude multiplier spanning 0.0 % (-infinity dB true mute) to 100.0 % (0.0 dB unity; 0.1 % step, raw 0.0..1.0) on channel 5 of the Mixer, hard-wired to horizontal Grid Row 5 of the column immediately to the Mixer's left.</technical>
+      <functional>Well suited to lower-grid specialty paths in dense FM9 presets—such as Synth drones, MultiTap/Crystal ambient beds (10.0–40.0 %), or auxiliary Input 2/3 feeds—visually separated from upper guitar rows and cleanly muted at 0.0 % in channels where the texture is inactive.</functional>
+      <interdependencies>Paired with Pan 5 (MIXER_PAN5) and Delay 5 (MIXER_DELAY5) on Grid Row 5; sums into MIXER_MODE, MIXER_MASTER, and MIXER_PAN. Inactive unless Row 5 connects directly into the Mixer's left input column; stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="MIXER_GAIN6" label="Gain 6" type="cont" units="%" min="0" max="100">
+      <summary>Sets the linear input gain (0% true infinite mute to 100% unity) for the stereo signal entering from Grid Row 6.</summary>
+      <technical>Linear-taper digital amplitude multiplier spanning 0.0 % (-infinity dB true mute) to 100.0 % (0.0 dB unity; 0.1 % step, raw 0.0..1.0) on channel 6 of the Mixer, hard-wired to horizontal Grid Row 6 (the bottom row of the FM9's 14x6 grid) immediately to the Mixer's left.</technical>
+      <functional>Typically reserved for bottom-row Feedback Return (Return) chains, dedicated Looper playback lanes, parallel sub-octave bass layers, or ambient beds dialed from 15.0 to 100.0 % while keeping utility paths uncluttered and fully mutable (0.0 %) per channel.</functional>
+      <interdependencies>Paired with Pan 6 (MIXER_PAN6) and Delay 6 (MIXER_DELAY6) on Grid Row 6; sums into MIXER_MODE, MIXER_MASTER, and MIXER_PAN. Inactive unless Row 6 terminates directly into the Mixer block; stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="MIXER_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) for the signal entering from Grid Row 1.</summary>
+      <technical>Linear-taper stereo balance control spanning -100.0 (full Left; Right channel attenuated to silence) through 0.0 (center unity L=R, default) to +100.0 (full Right; Left channel attenuated to silence; 0.2 step) on Grid Row 1's stereo input strip. Behaves like a conventional panpot on mono-centered rows while acting as a Left/Right side-isolation balance control on true stereo rows.</technical>
+      <functional>Leave at 0 for centered mono or full stereo paths. In dual-amp or dual-NAM stereo rigs, pan Row 1 left (-50 to -100) opposite Row 2 (+50 to +100) for wide double-tracked separation, or hard-pan -100 to isolate Row 1 exclusively onto the Left stereo bus (e.g., routing Electric Left and Piezo Right into a shared stereo Cab or Output).</functional>
+      <interdependencies>Paired with Gain 1 (MIXER_GAIN1) and Delay 1 (MIXER_DELAY1) on Row 1; stacks upstream of Mode (MIXER_MODE), master Pan (MIXER_PAN), and downstream block Input Select settings. Opposing extremes (Pan 1 = -100 with master Pan = +100) cancel Row 1 to silence, and any downstream LEFT-only block or Global Copy L-&gt;R Output Mode will drop hard-right (+100) audio. Stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="MIXER_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) for the signal entering from Grid Row 2.</summary>
+      <technical>Linear-taper stereo balance control spanning -100.0 (full Left; Right silenced) through 0.0 (center unity, default) to +100.0 (full Right; Left silenced; 0.2 step) on Grid Row 2's stereo input strip prior to the Mixer summing bus.</technical>
+      <functional>Keep centered at 0 when Row 2 holds your primary core guitar tone. In dual-amp stereo presets, pan opposite Row 1 (+50 to +100 against Row 1's -50 to -100) for expansive stereo width, or pair +85 with a subtle Delay 2 micro-ITD offset (25–45 samples) for a wide dual-mono stage image.</functional>
+      <interdependencies>Paired with Gain 2 (MIXER_GAIN2) and Delay 2 (MIXER_DELAY2) on Row 2; stacks upstream of MIXER_MODE and master Pan (MIXER_PAN). Ensure any shared downstream Cab, Delay, or Reverb maintains discrete stereo routing (e.g., Cab Input Mode = Stereo) so Row 1 / Row 2 panning is not collapsed back to mono. Stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="MIXER_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) for the signal entering from Grid Row 3.</summary>
+      <technical>Linear-taper stereo balance control spanning -100.0 (full Left; Right silenced) through 0.0 (center unity, default) to +100.0 (full Right; Left silenced; 0.2 step) on Grid Row 3's stereo input strip prior to the Mixer summing bus.</technical>
+      <functional>Keep centered at 0 for stereo Delay or Reverb returns so ping-pong echoes stay balanced. Offset ±40 to ±80 to place a mono parallel delay opposite a Row 4 reverb/detune layer, or hard-pan -100 on a wide stereo Chorus/Delay row feeding a Mode = MONO stage-monitor sub-mix to extract Left-only audio and eliminate stereo-collapse phase cancellation.</functional>
+      <interdependencies>Paired with Gain 3 (MIXER_GAIN3) and Delay 3 (MIXER_DELAY3) on Row 3; stacks upstream of MIXER_MODE and MIXER_PAN. Exploiting Pan 3 = -100 before Mode = MONO is a clean DSP workaround for phase-opposed stereo modulation in mono monitors. Inactive unless Row 3 connects directly to the Mixer; supports LFO or Expression Pedal modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="MIXER_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) for the signal entering from Grid Row 4.</summary>
+      <technical>Linear-taper stereo balance control spanning -100.0 (full Left; Right silenced) through 0.0 (center unity, default) to +100.0 (full Right; Left silenced; 0.2 step) on Grid Row 4's stereo input strip prior to the Mixer summing bus.</technical>
+      <functional>Leave at 0 for full-width stereo Reverb, Plex, or Shimmer parallel returns on Row 4; offset opposite Row 3 (e.g., +60 vs. Row 3 at -60) to separate two mono parallel effects (such as slapback delay and micro-pitch) around a center dry guitar on Row 2.</functional>
+      <interdependencies>Paired with Gain 4 (MIXER_GAIN4) and Delay 4 (MIXER_DELAY4) on Row 4; stacks upstream of MIXER_MODE and MIXER_PAN. Inactive unless Row 4 connects directly into the Mixer; stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="MIXER_PAN5" label="Pan 5" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) for the signal entering from Grid Row 5.</summary>
+      <technical>Linear-taper stereo balance control spanning -100.0 (full Left; Right silenced) through 0.0 (center unity, default) to +100.0 (full Right; Left silenced; 0.2 step) on Grid Row 5's stereo input strip prior to the Mixer summing bus.</technical>
+      <functional>Leave centered at 0 for stereo Synth pads, auxiliary returns, or ambient layers on Row 5, or pan ±35 to ±100 to carve spatial breathing room away from center-panned guitar or isolate a mono cue/utility stem onto one side of a stereo bus.</functional>
+      <interdependencies>Paired with Gain 5 (MIXER_GAIN5) and Delay 5 (MIXER_DELAY5) on Row 5; stacks upstream of MIXER_MODE and MIXER_PAN. Active only when Row 5 connects directly into the Mixer; stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="MIXER_PAN6" label="Pan 6" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) for the signal entering from Grid Row 6.</summary>
+      <technical>Linear-taper stereo balance control spanning -100.0 (full Left; Right silenced) through 0.0 (center unity, default) to +100.0 (full Right; Left silenced; 0.2 step) on Grid Row 6's stereo input strip prior to the Mixer summing bus.</technical>
+      <functional>Keep centered at 0 for stereo Looper, Feedback Return (Return), or bottom-row ambient washes, or hard-pan -100 / +100 to dedicate a bottom-row mono cue, click, or sub-octave voice strictly to one leg of a split-mono downstream bus.</functional>
+      <interdependencies>Paired with Gain 6 (MIXER_GAIN6) and Delay 6 (MIXER_DELAY6) on Row 6; stacks upstream of MIXER_MODE and MIXER_PAN. Active only when Row 6 terminates directly into the Mixer; stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="MIXER_MASTER" label="Master" type="cont" units="dB" min="-80" max="20">
+      <summary>Master post-summing output level trim (-80 dB effective mute to +20 dB boost) for the entire Mixer block.</summary>
+      <technical>Linear-taper digital output gain stage spanning -80.0 dB (effective full mute) through 0.0 dB (unity, default) to +20.0 dB (clean digital boost) in 0.1 dB increments, applied uniformly to the combined 6-row output after per-row Gain, Pan, Delay, and Stereo/Mono summing.</technical>
+      <functional>Keep at 0.0 dB for single-row unity routing. When summing multiple hot parallel rows (dual amps, wet/dry blends), trim Master by -2.0 to -6.0 dB to offset +3 to +6 dB summing buildup and hold the FM9 Preset Leveling VU meter at 0 dB. Also excels as a single master ambience fader on a dedicated wet-only Mixer sub-bus, or as a tone-transparent +3.0 dB per-channel (A–D) solo boost mid-grid.</functional>
+      <interdependencies>Stacks multiplicatively on top of the summed Gain 1–6 rows; because Gain 1–6 cap at 100% (0 dB), MIXER_MASTER is the Mixer's only boost control (+20 dB max). Ignored if the Mixer is bypassed (THRU passes unity; MUTE silences output). Stored independently per Channel (A–D) and accepts Modifiers (e.g., Expression Pedal wet-bus swell).</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="MIXER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Master post-summing stereo balance control (-100 full left to +100 full right) for the Mixer's combined output.</summary>
+      <technical>Linear-taper post-summing stereo balance stage spanning -100.0 (full Left; Right silenced) through 0.0 (unity Left &amp; Right, default) to +100.0 (full Right; Left silenced; 0.2 step), acting on the composite output exiting the Mixer block.</technical>
+      <functional>Leave centered at 0 for almost all stereo and mono rigs. Apply subtle offsets (±5 to ±15) to rebalance an asymmetric dual-amp stereo blend without adjusting every individual row, or set hard -100 / +100 to route an entire multi-row sub-mix strictly onto one channel of a downstream stereo Cab or Output pair.</functional>
+      <interdependencies>Stacks downstream of all six per-row Pan 1–6 controls: opposing extremes (such as Pan 1 = -100 combined with master Pan = +100) cancel that row completely to silence. Also interacts with Mode (MIXER_MODE), downstream mono-input blocks, and Global Setup &gt; I/O &gt; Audio Output Mode (Copy L-&gt;R drops +100 Right audio). Stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="MIXER_MODE" label="Mode" type="enum">
+      <summary>Selects whether the Mixer outputs a discrete stereo image (STEREO) or sums Left and Right to mono (MONO).</summary>
+      <technical>Two-state output summing mode selector switching the Mixer's post-row bus between discrete two-channel stereo operation (STEREO) and summed L+R dual-mono downmixing (MONO), operating independently of Global I/O Output Mode.</technical>
+      <functional>Use STEREO for stereo rigs, dual-amp wide panning, and stereo FX buses; switch to MONO to collapse a dedicated stage-monitor/backline sub-mix (e.g., Mixer 2 -&gt; Out 2) safely to mono without affecting stereo FOH Out 1, or toggle MONO temporarily as an instant phase-coherence check while sweeping Delay 1–6.</functional>
+      <interdependencies>Interacts directly with Pan 1–6 and Delay 1–6: in MONO, summing wide stereo effects (Chorus, Ping-Pong Delay, Enhancer) or latency-mismatched parallel rows exposes comb filtering immediately—fix latency mismatches via Delay 1–6, or hard-pan a wide stereo FX row to Pan N = -100 to grab Left-only audio before mono summing. Stored independently per Channel (A–D).</interdependencies>
+      <types>
+        <value ordinal="0" painted="STEREO">
+          <technical>Preserves completely discrete Left and Right stereo buses from all six inputs through the summing network and master output (Out_L = sum of L_1..6, Out_R = sum of R_1..6), maintaining full stereo separation and per-row Pan 1–6 imaging.</technical>
+          <functional>Default choice for stereo FOH, studio recording, IEMs/headphones, wide dual-amp spreads, and any mid-grid Mixer feeding stereo Delay, Reverb, or Cab blocks.</functional>
+        </value>
+        <value ordinal="1" painted="MONO">
+          <technical>Sums the combined Left and Right mixer buses down to a single mono signal (L+R) routed identically to both Left and Right output legs of the block.</technical>
+          <functional>Choose when feeding a mono stage wedge, backline guitar cab, or mono downstream block without altering Global Output Mode—or engage temporarily as a precision mono phase-audit tool while dialing Delay 1–6 on parallel Amp/NAM/Piezo rows. Hard-pan wide stereo FX rows to Pan N = -100 before MONO summing to prevent stereo phase cancellation.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="15" symbol="MIXER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the Mixer sums incoming rows straight through at unity (THRU) or silences output completely (MUTE).</summary>
+      <technical>Two-state bypass routing selector (strictly THRU or MUTE in FW 13.00 hardware, with no Mute FX In/Out variants) controlling signal behavior whenever the Mixer block's bypass state (MIXER_BYPASS, pid=16) is engaged via Scene, footswitch, MIDI, or modifier.</technical>
+      <functional>For normal preset routing, leave the Mixer engaged across scenes and switch Channels A–D (using Gain 1–6 = 0% to mute unwanted rows) rather than bypassing the block. Whenever a Mixer acts as a switchable parallel wet-only FX sub-bus or preset mute switch, always choose MUTE so bypassing silences the bus cleanly without dumping muted rows through at unity.</functional>
+      <interdependencies>Critical whenever any row relies on Gain N = 0% muting or Master attenuation: bypassing in THRU immediately overrides all row Gains, Pans, Delays, Mode, and Master settings, causing sudden volume jumps or dry doubling. Note that while older Fractal Blocks Guides state the Mixer cannot be bypassed on the front panel, FW 13.00 firmware actively exposes MIXER_BYPASSMODE and MIXER_BYPASS.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Disengages all Mixer gain, balance, micro-delay, stereo/mono mode, and master level processing, passing all connected incoming grid rows straight through summed at unity gain like a raw grid junction.</technical>
+          <functional>Safe only on simple single-row unity paths where bypassing should act like a transparent shunt. Never use THRU when the Mixer mutes alternate rows (Gain N = 0%) or sums a parallel wet-only sub-bus, as bypassing unleashes all muted lanes at full unity.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both Left and Right outputs of the Mixer block completely (-infinity dB) whenever bypassed, blocking audio from all six incoming rows.</technical>
+          <functional>Mandatory whenever a Mixer serves as a switchable parallel wet-return sub-bus (killing total wet ambience cleanly with zero dry bleed) or functions as a dedicated silent kill-switch / break-mute scene utility.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="MIXER_DELAY1" label="Delay 1" type="cont" min="0" max="64">
+      <summary>Applies 0.0 to 64.0 samples (0.000 to 1.333 ms at 48 kHz) of fractional-sample micro-delay to Grid Row 1 for phase and latency alignment.</summary>
+      <technical>High-resolution fractional-sample delay line spanning 0.0 to 64.0 samples (0.1-sample step, linear taper; unitless in raw catalog, physically samples at the FM9's fixed 48 kHz DSP clock: 1 sample = 20.833 microseconds, 0.1 sample = 2.08 microseconds, 64 samples = 1.333 ms ≈ 45.7 cm acoustic travel) inserted on Grid Row 1 prior to summing. Introduced in FM9 FW 12.00 / FW 13.00.</technical>
+      <functional>Leave at 0.0 when Row 1 is the sole active row or the slower/higher-latency reference path. Raise (1.0–64.0 samples) when Row 1 arrives slightly earlier than a parallel Row 2–6 lane—such as aligning a clean dry shunt against a parallel Drive/Compressor, or delaying a faster Amp 1 row to phase-lock with a NAM Player capture or acoustic IR on Row 2—eliminating 1–3 kHz comb-filter hollowing and restoring tight low-end punch.</functional>
+      <interdependencies>Paired with Gain 1 (MIXER_GAIN1) and Pan 1 (MIXER_PAN1) on Grid Row 1. Phase alignment only matters when Row 1 blends with another correlated active row; flip Mode (MIXER_MODE) temporarily to MONO to hear comb-filter nulls and phase-lock peaks clearly, checking upstream Amp/NAM/Cab Polarity (NORMAL/INVERT) for 180-degree flips. Because 64 samples caps at 1.333 ms, use Enhancer or Delay blocks for wider 10–25 ms Haas stereo effects. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="MIXER_DELAY2" label="Delay 2" type="cont" min="0" max="64">
+      <summary>Applies 0.0 to 64.0 samples (0.000 to 1.333 ms at 48 kHz) of fractional-sample micro-delay to Grid Row 2 for phase alignment or subtle ITD stereo offset.</summary>
+      <technical>High-resolution fractional-sample delay line spanning 0.0 to 64.0 samples (0.1-sample step; 0.000 to 1.333 ms at 48 kHz, 2.08 microseconds per 0.1-sample increment; default 0.0) inserted on Grid Row 2 prior to Mixer summing.</technical>
+      <functional>Leave at 0.0 in single-row presets. Sweep 1.0–64.0 samples on Row 2 to latency-align a dry Row 2 guitar path against a parallel Row 1/3 Drive, NAM, or Piezo lane, to sculpt virtual mic-distance phase coloration between two cabs (5–25 samples ≈ 3.5–18 cm mic offset), or to dial 25–64 samples (0.52–1.33 ms) on a hard-panned Row 2 amp opposite Row 1 for a natural interaural-time-difference (ITD) stereo offset without heavy doubling.</functional>
+      <interdependencies>Paired with Gain 2 (MIXER_GAIN2) and Pan 2 (MIXER_PAN2) on Grid Row 2. Audit any phase alignment or intentional ITD offset by briefly flipping Mode (MIXER_MODE) to MONO to confirm mono-PA compatibility and check upstream block polarity. For full 10–25 ms Haas stereo widening beyond 1.333 ms, use an Enhancer or 100%-wet Delay block instead. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="MIXER_DELAY3" label="Delay 3" type="cont" min="0" max="64">
+      <summary>Applies 0.0 to 64.0 samples (0.000 to 1.333 ms at 48 kHz) of fractional-sample micro-delay to Grid Row 3 for phase and latency alignment.</summary>
+      <technical>High-resolution fractional-sample delay line spanning 0.0 to 64.0 samples (0.1-sample step; 0.000 to 1.333 ms at 48 kHz; default 0.0) inserted on Grid Row 3 prior to Mixer summing.</technical>
+      <functional>Leave at 0.0 when Row 3 hosts conventional long parallel Delay or Reverb wet lanes. Use 1.0–64.0 samples when Row 3 carries a near-zero-latency parallel layer—such as parallel compression, parallel grit/fuzz, acoustic piezo, or a third cab/IR—to snap it into tight phase lock with Row 1 or Row 2.</functional>
+      <interdependencies>Paired with Gain 3 (MIXER_GAIN3) and Pan 3 (MIXER_PAN3) on Grid Row 3. Inactive unless Row 3 connects directly to the Mixer; flip Mode (MIXER_MODE) to MONO briefly while sweeping to pinpoint exact phase lock. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="MIXER_DELAY4" label="Delay 4" type="cont" min="0" max="64">
+      <summary>Applies 0.0 to 64.0 samples (0.000 to 1.333 ms at 48 kHz) of fractional-sample micro-delay to Grid Row 4 for phase and latency alignment.</summary>
+      <technical>High-resolution fractional-sample delay line spanning 0.0 to 64.0 samples (0.1-sample step; 0.000 to 1.333 ms at 48 kHz; default 0.0) inserted on Grid Row 4 prior to Mixer summing.</technical>
+      <functional>Leave at 0.0 for parallel Reverb, Plex, or Shimmer returns on Row 4; dial 1.0–64.0 samples when Row 4 carries a correlated parallel amp, NAM capture, acoustic piezo/IR, or direct tone layer requiring sub-millisecond timing alignment against upper rows.</functional>
+      <interdependencies>Paired with Gain 4 (MIXER_GAIN4) and Pan 4 (MIXER_PAN4) on Grid Row 4. Only audibly affects phase when blended with another correlated active row; audit coherence in Mode = MONO. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="MIXER_DELAY5" label="Delay 5" type="cont" min="0" max="64">
+      <summary>Applies 0.0 to 64.0 samples (0.000 to 1.333 ms at 48 kHz) of fractional-sample micro-delay to Grid Row 5 for phase and latency alignment.</summary>
+      <technical>High-resolution fractional-sample delay line spanning 0.0 to 64.0 samples (0.1-sample step; 0.000 to 1.333 ms at 48 kHz; default 0.0) inserted on Grid Row 5 prior to Mixer summing.</technical>
+      <functional>Leave at 0.0 for ambient synth pads or wet FX on Row 5; raise 1.0–64.0 samples when Row 5 carries a parallel compressor, EQ, DI bass blend, or low-latency external loop return that needs sub-millisecond alignment against upper rows. (External A/D+D/A loops exceeding 1.333 ms require delaying the internal path via a short 100%-wet Delay block.)</functional>
+      <interdependencies>Paired with Gain 5 (MIXER_GAIN5) and Pan 5 (MIXER_PAN5) on Grid Row 5. Audit phase coherence against active upper rows via Mode = MONO. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="MIXER_DELAY6" label="Delay 6" type="cont" min="0" max="64">
+      <summary>Applies 0.0 to 64.0 samples (0.000 to 1.333 ms at 48 kHz) of fractional-sample micro-delay to Grid Row 6 for phase and latency alignment.</summary>
+      <technical>High-resolution fractional-sample delay line spanning 0.0 to 64.0 samples (0.1-sample step; 0.000 to 1.333 ms at 48 kHz; default 0.0) inserted on Grid Row 6 prior to Mixer summing.</technical>
+      <functional>Leave at 0.0 for bottom-row Looper playback or long Feedback Return chains; apply 1.0–64.0 samples when Row 6 carries a correlated parallel clean sub-bass, distortion, or piezo blend requiring sample-accurate phase alignment against upper grid rows.</functional>
+      <interdependencies>Paired with Gain 6 (MIXER_GAIN6) and Pan 6 (MIXER_PAN6) on Grid Row 6. Audit phase alignment against upper active rows using Mode = MONO. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Parallel Wet-Only Sub-Mix Bus (Master Ambience Fader &amp; Clean Mute)</title>
+      <settings>Grid = Dry Amp+Cab on Row 2 straight to Out 1; 100%-wet Delay (Row 3), Reverb (Row 4), Plex (Row 5) into Mixer 1 -&gt; Out 1 (all upstream FX Bypass Mode = MUTE FX IN)
+Gain 1 = 0.0 %
+Gain 2 = 0.0 %
+Gain 3 = 65.0 %
+Gain 4 = 55.0 %
+Gain 5 = 35.0 %
+Gain 6 = 0.0 %
+Pan 3 = 0
+Pan 4 = 0
+Pan 5 = 0
+Mode = STEREO
+Master = -4.0 dB
+Pan = 0
+Bypass Mode = MUTE</settings>
+      <why>Summing all 100%-wet parallel FX lanes into a dedicated Mixer 1 sub-bus provides a single Master trim (or Expression Pedal target) to scale overall ambience across rooms and scenes without touching individual wet mixes, while Bypass Mode = MUTE lets one switch kill the entire wet bus with zero dry doubling.</why>
+    </protip>
+    <protip>
+      <title>Scene-Controlled Dual-Amp Morph &amp; Instant Isolation (Channels A–D)</title>
+      <settings>Grid = Amp 1+Cab 1 (Row 1) and Amp 2+Cab 2 (Row 2) into Mixer 1 -&gt; shared stereo Delay/Reverb -&gt; Out 1
+Ch A (Pure Amp 1): Gain 1 = 100.0 %, Gain 2 = 0.0 %, Pan 1 = 0, Pan 2 = 0, Mode = STEREO, Master = 0.0 dB
+Ch B (Wide Dual Blend): Gain 1 = 75.0 %, Gain 2 = 75.0 %, Pan 1 = -65, Pan 2 = 65, Mode = STEREO, Master = -2.5 dB
+Ch C (Pure Amp 2): Gain 1 = 0.0 %, Gain 2 = 100.0 %, Pan 1 = 0, Pan 2 = 0, Mode = STEREO, Master = 0.0 dB
+Ch D (Mono Wall): Gain 1 = 60.0 %, Gain 2 = 85.0 %, Pan 1 = 0, Pan 2 = 0, Mode = MONO, Master = -3.0 dB
+Bypass Mode = MUTE</settings>
+      <why>True 0.0 % per-row mute across Channels A–D delivers completely gapless amp switching and stereo/mono dual-amp blends while both amps stay continuously active upstream, feeding a single shared post-FX chain for uninterrupted Delay/Reverb spillover.</why>
+    </protip>
+    <protip>
+      <title>Expression Pedal Smooth Crossfade (Clean/Dry &lt;-&gt; Ambient Wash or Dual-Amp Morph)</title>
+      <settings>Grid = Core Dry/Clean on Row 1; Parallel Ambient Wash or Dirty Amp on Row 2 -&gt; Mixer 1
+Gain 1 = 100.0 % (Modifier: External 1 — Min 100.0 %, Max 0.0 %, Mid 70 %)
+Gain 2 = 0.0 % (Modifier: External 1 — Min 0.0 %, Max 100.0 %, Mid 70 %)
+Pan 1 = 0
+Pan 2 = 0
+Delay 1 = 0.0
+Delay 2 = 0.0
+Mode = STEREO
+Master = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Inversely mapping one Expression Pedal across Gain 1 and Gain 2 morphs seamlessly between rows with true 0.0 % silence at heel and toe; boosting both modifier Mid points to ~70 % approximates a constant-power (-3 dB / 70.7 %) crossfade so loudness does not dip halfway through the sweep.</why>
+    </protip>
+    <protip>
+      <title>Dual-Amp / NAM + Amp / Piezo + Mag Sub-Sample Phase Alignment</title>
+      <settings>Grid = Amp 1+Cab 1 (or Mag pickup) on Row 1; NAM Player (or Piezo+Body IR) on Row 2 -&gt; Mixer 1
+Gain 1 = 80.0 %
+Gain 2 = 80.0 %
+Pan 1 = 0
+Pan 2 = 0
+Delay 1 = 14.5 (sweep 0.0..64.0 samples on the faster row while auditing in Mode = MONO)
+Delay 2 = 0.0
+Mode = STEREO (return from MONO after locking phase)
+Master = -3.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Temporarily setting Mode = MONO exposes 1–3 kHz comb-filter hollowing caused by tiny parallel block latency mismatches (e.g., 12–20 samples / 0.25–0.42 ms); sweeping Delay 1 in 0.1-sample (2.08 us) steps snaps both waveforms into full, punchy phase coherence before restoring Mode = STEREO.</why>
+    </protip>
+    <protip>
+      <title>Dual-Mono Stereo Spread &amp; Micro-ITD Precedence Sub-Mixer</title>
+      <settings>Grid = Complementary mono Amp 1+Cab 1 (Row 1) and Amp 2+Cab 2 (Row 2) -&gt; Mixer 1 -&gt; stereo Reverb -&gt; Out 1
+Gain 1 = 90.0 %
+Gain 2 = 90.0 %
+Pan 1 = -85
+Pan 2 = 85
+Delay 1 = 0.0
+Delay 2 = 32.0 (≈ 0.67 ms ITD micro-offset; range 20.0..64.0)
+Mode = STEREO
+Master = -2.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Opposing panning separates two complementary amp/cab voicings wide across the stereo field, while 32.0 samples (0.67 ms, matching natural human interaural time difference) adds subtle acoustic room-offset spaciousness without hollow metallic doubling—use Enhancer for wider 10–25 ms Haas spreading.</why>
+    </protip>
+    <protip>
+      <title>Phase-Safe Mono Stage-Wedge Sub-Mix (Left-Side Stereo Isolation)</title>
+      <settings>Grid = Tap Row 2 (Dry Amp+Cab), Row 3 (wide stereo Chorus/Delay, 100% wet), Row 4 (stereo Reverb, 100% wet) into parallel Mixer 2 -&gt; Out 2 (leaving Out 1 stereo for FOH)
+Gain 2 = 100.0 %
+Gain 3 = 60.0 %
+Gain 4 = 50.0 %
+Pan 2 = 0
+Pan 3 = -100 (isolates Left leg of wide stereo FX prior to MONO sum)
+Pan 4 = 0
+Mode = MONO
+Master = -1.5 dB
+Pan = 0
+Bypass Mode = MUTE</settings>
+      <why>Mode = MONO collapses the stage-monitor branch on-grid without touching stereo FOH Out 1, while Pan 3 = -100 discards the phase-opposed Right leg of wide stereo modulation before summing—eliminating hollow comb-filtering in a single FRFR wedge.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems: Blocks Guide (Mixer Block)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio Systems: FM9 Owner's Manual"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Mixer_block" title="Fractal Audio Wiki: Mixer Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=CPU_usage" title="Fractal Audio Wiki: CPU Usage &amp; Routing"/>
+    <source url="https://www.fractalaudio.com/fm9-downloads/" title="Fractal Audio Systems: FM9 Firmware 12.00 / 13.00 Release Notes (Mixer Micro-Delay)"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum: Parallel Routing, Crossfading &amp; Phase Alignment Threads"/>
+  </sources>
+</blockdocs>

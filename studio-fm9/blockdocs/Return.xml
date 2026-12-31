@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Return" family="FBRETURN"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Return.md"/>
+  </meta>
+  <overview>The FM9 Return block (Return 1, Return 2; grid label Rtn; family FBRETURN; 2 instances, ~0.5% CPU or less) is the receiving half of the FM9's paired internal stereo grid-teleportation system, capturing full-bandwidth stereo audio wirelessly from its matching Send block (Send 1 -&gt; Return 1, Send 2 -&gt; Return 2) without consuming physical rear-panel inputs. Inside Return, the Retlevel-scaled virtual bus sums with any direct grid wire connected to Return's left side before passing through master Level (-80 to +20 dB), stereo Pan (-100 to +100), and a 3-mode Bypass switch (THRU, MUTE FX OUT, MUTE OUT). Reach for Return in two core roles: placed at Column 1 of a lower row with its left input unwired (Retlevel = 100%, Level = 0.0 dB) to wrap 28- to 42-block serial chains cleanly with zero direct bleed, or placed upstream of a Delay plus Pitch, Filter, Chorus, Phaser, or Reverb chain to close a custom external feedback loop (where Retlevel acts as the master loop-feedback knob). Retlevel defaults strictly to 0.0 % to prevent accidental runaway digital oscillation—always verify a Delay block sits inside any closed loop (avoiding 1-buffer ~0.67–1.33 ms metallic screeching) and bring Retlevel up slowly into 15–35 % first.</overview>
+  <tab name="Return (FBRETURN)">
+    <parameter pid="0" symbol="FDBKRET_RETLEVEL" label="Retlevel" type="cont" units="%" min="0" max="100">
+      <summary>Scales the stereo signal level (0 to 100 %, default 0 %) received invisibly from the paired Send block before output summation.</summary>
+      <technical>Linear-taper digital gain multiplier spanning 0.0 to 100.0 % (0.0 to 1.0 linear amplitude, 0.1 % step; factory default 0.0 % for runaway-feedback safety) scaling ONLY the stereo audio arriving over the internal virtual bus from Send 1 (into Return 1) or Send 2 (into Return 2). Applied prior to summing with any left-hand direct grid input and prior to Level (FDBKRET_LEVEL) and Pan (FDBKRET_PAN).</technical>
+      <functional>Defaults to 0.0 % so dropping a Send/Return pair onto a preset can never trigger instant runaway oscillation. Set to 100.0 % (unity) for lossless serial chain wrapping (Column 14 to Column 1) and clean parallel grid teleports. Inside custom creative feedback loops (Return upstream of Delay plus Pitch/Filter/Modulation/Reverb -&gt; Send), start at 0.0 % and raise cautiously into 15–35 % for 2–6 musical decaying repeats, 40–65 % for lush ambient trails and climbing shimmers, or 70–95 % (with loop EQ and sub-unity in-loop gain) for near-infinite freeze/dub oscillation.</functional>
+      <interdependencies>Multiplies with Send.Sendlevel (FDBKSEND_SENDLEVEL), Return.Level (FDBKRET_LEVEL), and every in-loop block gain: round-trip loop gain = (Sendlevel / 100) * (Retlevel / 100) * 10^(Return.Level / 20) * product(in-loop gains); values &gt;= 1.0 cause runaway clipping/oscillation. ALWAYS place a Delay block inside a closed feedback loop before raising Retlevel above 0 % so audio does not shriek at the 1-buffer (~0.67–1.33 ms) period. FW 13.00 has no separate Mix knob on Return: leave Return's left grid input unwired (e.g., at Column 1) for 100 % pure returned signal with zero direct bleed. Bypassing Return cuts Retlevel in all three Bypass Modes; supports Modifiers (Expression Pedal, Scene Controllers, Envelope).</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="FDBKRET_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Post-summation master output gain trim (-80 dB effective mute to +20 dB) for the Return block.</summary>
+      <technical>Linear-taper digital output fader spanning -80.0 dB (effective full mute) through 0.0 dB (unity, default) to +20.0 dB (0.1 dB step) applied to the combined stereo signal (Retlevel-scaled virtual return summed with any wired left-side direct grid input) exiting the Return block onto the grid.</technical>
+      <functional>Keep at 0.0 dB for transparent unity-gain serial chain wrapping (Sendlevel = 100 %, Retlevel = 100 %, Level = 0.0 dB) and inline feedback loops so dry loudness stays uniform and feedback math remains predictable. Use -18.0 to -3.0 dB to trim a non-recursive parallel teleport lane, or positive values (+1 to +20 dB) strictly for makeup gain on non-looping wraps—avoid positive Level inside closed feedback loops because gain compounds exponentially on every pass (+3 dB = 1.41x per cycle).</functional>
+      <interdependencies>Inside closed feedback loops, Level scales BOTH audible output and round-trip loop decay rate; keep Level = 0.0 dB inside loops, govern feedback exclusively via Retlevel, and trim overall wet balance downstream (e.g., at Out 1 Row Level) on parallel rows. Directly coupled with Bypass Mode (FDBKRET_BYPASSMODE): in MUTE FX OUT mode, Level remains active on the direct left-side pass-through path even while bypassed; in THRU mode, bypassing skips Level (causing level steps if non-zero); in MUTE OUT mode, bypassing silences output completely regardless of Level.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="FDBKRET_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 full left to +100 full right) of the Return block's output.</summary>
+      <technical>Linear-taper post-summation stereo balance stage spanning -100 (full Left; Right silenced) through 0 (centered unity Left &amp; Right, default) to +100 (full Right; Left silenced), 0.2 step, applied to the combined stereo output leaving the Return block.</technical>
+      <functional>Leave centered at 0 for serial chain wrapping and wide stereo feedback loops so stereo delays, choruses, and reverbs preserve balanced L/R imaging. Offset to ±40 to ±80 on a parallel Return lane carrying a mono delay, shimmer, or ambient loop to tuck the wet counterpoint off-center away from center-panned dry guitar, or modulate with an LFO for gentle stereo ambient sweeps.</functional>
+      <interdependencies>Inside true stereo closed feedback loops, offsetting Pan from 0 attenuates the opposite channel on every recirculation pass, progressively collapsing stereo ping-pong echoes to one speaker—keep Pan = 0 inside stereo loops unless intentional lateral drift is desired, and pan downstream at Out 1 Pan 1–6 instead. Stacks upstream of downstream Balance and Global Setup &gt; I/O &gt; Audio Output Mode (hard-right +100 vanishes under Copy L-&gt;R). Remains active on the direct pass-through path when bypassed in MUTE FX OUT mode.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="FDBKRET_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects how the direct left-side grid input and virtual Send return behave when the Return block is bypassed.</summary>
+      <technical>Three-state bypass routing switch (0 = THRU, 1 = MUTE FX OUT, 2 = MUTE OUT) governing Return's bypass behavior (FDBKRET_BYPASS, pid=5). Exposes only these 3 modes (no MUTE FX IN / MUTE IN) because cutting the virtual return bus inside an upstream Return block already opens the feedback loop cleanly while letting downstream in-loop Delays and Reverbs trail out naturally.</technical>
+      <functional>Because Send (FBSEND) cannot be bypassed in FW 13.00, bypassing Return is your primary footswitch/scene control to break a feedback loop or mute a wrapped path. Pick THRU for standard unity inline serial feedback loops, MUTE FX OUT for inline loops that need Level/Pan preserved on the direct pass-through signal during bypass, and MUTE OUT for ALL parallel wet-only Return rows (or as an instant hard-mute/panic kill-switch on standalone wrapped rows).</functional>
+      <interdependencies>Governs whether Level (FDBKRET_LEVEL) and Pan (FDBKRET_PAN) stay active on the direct path during bypass (active in MUTE FX OUT; bypassed in THRU; muted in MUTE OUT). CRITICAL PARALLEL RULE: Never use THRU (or MUTE FX OUT with a wired left dry input) on a parallel wet-only branch alongside a dry shunt—bypassing will leak a duplicate dry copy (+6 dB bump or comb filtering). Always select MUTE OUT on parallel Return rows.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Hard-bypasses the entire Return block like a unity shunt, disconnecting the virtual Send bus and bypassing Retlevel, Level, and Pan while passing any left-side direct grid input straight through unmodified.</technical>
+          <functional>Best choice for inline serial feedback loops (Dry -&gt; Return -&gt; Delay/FX -&gt; Send -&gt; Out) when Level = 0.0 dB and Pan = 0: bypassing Return instantaneously opens the feedback loop (allowing downstream delays to decay cleanly) while passing dry guitar transparently. Never use on a parallel wet-only row with a wired dry input, as it leaks a second +6 dB dry copy when bypassed.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences ONLY the virtual audio arriving from the paired Send block while keeping any left-side direct grid input routed through Return's Level (FDBKRET_LEVEL) and Pan (FDBKRET_PAN) output stage during bypass.</technical>
+          <functional>Choose for inline serial feedback loops where Return carries an intentional Level offset or Pan trim that must stay active on the direct pass-through tone when you turn the feedback loop off, avoiding level or stereo jumps on bypass while still opening the loop cleanly so downstream delays decay naturally. Avoid on parallel rows fed by dry audio.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Completely silences the entire stereo output of the Return block when bypassed—muting both the virtual returned signal from Send and any left-side direct grid input regardless of Retlevel, Level, or Pan.</technical>
+          <functional>Mandatory safe mode for parallel wet-only Return lanes (guaranteeing zero dry doubling or comb filtering on bypass) and ideal for standalone serial chain wraps (unwired left input at Column 1) when you want bypassing Return to act as an instant hard mute or runaway-feedback panic kill-switch.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Lossless 28-Block Serial Chain Wrap (Column 14 to Row 4 Column 1)</title>
+      <settings>Grid = Row 2 (... -&gt; Send 1 at Col 14, right output UNWIRED); Row 4 Return 1 at Col 1 (left input UNWIRED) -&gt; ... -&gt; Out 1
+Retlevel = 100.0 %
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT
+Send 1: Sendlevel = 100.0 %, Outlevel = -80.0 dB</settings>
+      <why>Keeping Return 1's left grid input unwired at Column 1 guarantees 100 % pure returned audio with zero direct bleed even without a Mix knob, while Retlevel = 100.0 % and Level = 0.0 dB preserve exact unity gain across a 28-block chain.</why>
+    </protip>
+    <protip>
+      <title>42-Block Dual-Pair Serial Chain (Return 1 + Return 2)</title>
+      <settings>Grid = Row 2 (... -&gt; Send 1 Col 14) -&gt; Row 4 (Return 1 Col 1 -&gt; ... -&gt; Send 2 Col 14) -&gt; Row 6 (Return 2 Col 1 -&gt; ... -&gt; Out 1); both Return left inputs and Send right outputs UNWIRED
+Retlevel = 100.0 %
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT</settings>
+      <why>Pairing both Return 1 and Return 2 at Column 1 of Rows 4 and 6 seamlessly chains three full 14-column rows (42 serial blocks) at unity gain and minimal CPU while leaving alternate rows open for localized parallel effects.</why>
+    </protip>
+    <protip>
+      <title>Safe Climbing-Octave Shimmer Feedback Loop (Delay + Pitch + Filter)</title>
+      <settings>Grid (Parallel Row 3, Out 1 Level 3 = -8.0 dB) = Return 1 -&gt; Delay (450 ms, Mix = 100 %, Feedback = 0 %) -&gt; Pitch (+12 st Dual Chromatic, Mix = 100 %, Level = -1.0 dB) -&gt; Filter (Low Cut 180 Hz, High Cut 4500 Hz) -&gt; Send 1 -&gt; Out 1
+Retlevel = 28.0 % (SAFETY: ALWAYS start at 0.0 % and raise slowly into 15-35 %)
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT
+Send 1: Sendlevel = 100.0 %, Outlevel = 0.0 dB</settings>
+      <why>Every 450 ms echo cycles back through the +12 st Pitch block to ascend octave by octave (+12, +24, +36 st) while the loop Filter tames shrill upper overtones, Retlevel = 28 % enforces smooth decay, and MUTE OUT prevents parallel dry doubling on bypass.</why>
+    </protip>
+    <protip>
+      <title>Psychedelic Dub Echo Loop (Delay + Phaser + Filter Inside Loop)</title>
+      <settings>Grid (Parallel Row 3) = Return 1 -&gt; Delay (Tape, 375 ms, Mix = 100 %, Feedback = 0 %, Drive = 1.5) -&gt; Phaser (Script 90, Rate = 0.45 Hz, Mix = 65 %) -&gt; Filter (Low Cut 200 Hz, High Cut 3200 Hz) -&gt; Send 1 -&gt; Out 1
+Retlevel = 42.0 % (start at 15-25 % and walk up carefully)
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT (use THRU if placed inline in series)
+Send 1: Sendlevel = 100.0 %, Outlevel = 0.0 dB</settings>
+      <why>Placing a Phaser and band-limiting Filter inside an external Send/Return delay loop makes every repeat progressively more phase-swept and lo-fi darkened, yielding evolving dub textures impossible with standard internal delay feedback.</why>
+    </protip>
+    <protip>
+      <title>Expression-Pedal Infinite Freeze / Controlled Self-Oscillation Cloud</title>
+      <settings>Grid (Parallel Row 4, Out 1 Level 4 = -7.0 dB) = Return 1 -&gt; Delay (Tape, 500 ms, Mix = 100 %, Feedback = 0 %, Drive = 2.0) -&gt; Reverb (Medium Room, Mix = 25 %, Time = 1.2 s) -&gt; PEQ (Low Cut 150 Hz, High Cut 3800 Hz) -&gt; Send 1 -&gt; Out 1
+Retlevel = 20.0 % to 88.0 % (Modifier: External 1 Expression Pedal, Min = 20.0 %, Max = 88.0 %, Damping = 30 ms)
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT</settings>
+      <why>Sweeping Retlevel from 20 % up to a calibrated 88 % ceiling swells chords into a warm, diffused, endlessly regenerating ambient cloud via the Tape Delay and loop PEQ while preserving instant MUTE OUT panic-kill safety.</why>
+    </protip>
+    <protip>
+      <title>Asymmetric Offset-Panned Ambient Counterpoint Return</title>
+      <settings>Grid (Parallel Row 4, mono Delay 340 ms + Chorus feedback loop via Send 2 -&gt; Return 2 opposite a Row 3 left-panned slapback)
+Retlevel = 32.0 %
+Level = -4.0 dB
+Pan = +65
+Bypass Mode = MUTE OUT
+Send 2: Sendlevel = 100.0 %, Outlevel = 0.0 dB</settings>
+      <why>Offsetting a mono-sourced modulated feedback loop to Pan = +65 and Level = -4.0 dB carves dedicated right-side stereo space away from center-panned dry guitar while MUTE OUT keeps the parallel lane completely silent when bypassed.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Send &amp; Return Blocks and Common Mix/Bypass Modes chapters (paired Send 1/2 &lt;-&gt; Return 1/2 routing, 0 % Return Level safety default, Level/Balance, and THRU/MUTE FX OUT/MUTE OUT bypass modes)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — 14x6 stereo grid layout, parallel wet-only bypass rules, CPU budgeting, and internal Return vs. physical In 2/3 loops"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Send_and_Return_blocks" title="Fractal Audio Wiki — Send and Return Blocks (serial grid extension, custom delay/effect feedback loops, runaway oscillation warnings, and 1-buffer backward latency)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Bypass_mode" title="Fractal Audio Wiki — Bypass Mode Reference (THRU vs. MUTE FX OUT vs. MUTE OUT behavior on serial and parallel paths)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki — FM9 Firmware Release Notes"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Cliff Chase, Yek, Leon Todd, Bakerman &amp; Cooper Carter threads on shimmer/phaser feedback loop gain staging, 1-buffer (~32/64 sample) DSP latency, parallel MUTE OUT safety, and expression-controlled oscillation"/>
+  </sources>
+</blockdocs>

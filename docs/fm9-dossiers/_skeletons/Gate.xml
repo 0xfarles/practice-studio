@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Gate" family="GATE"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="__FILL__" date="__FILL__" dossier="__FILL__"/>
+  </meta>
+  <overview>__FILL__</overview>
+  <tab name="Gate (GATE)">
+    <parameter pid="0" symbol="GATE_THRESH" label="Threshold" type="cont" units="dB" min="-100" max="0">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="GATE_ATTACK" label="Attack Time" type="cont" units="ms" min="0.1" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="GATE_HOLD" label="Hold Time" type="cont" units="ms" min="1" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="GATE_RELEASE" label="Release Time" type="cont" units="ms" min="1" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="GATE_RATIO" label="Ratio" type="cont" min="1" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="GATE_KEY" label="Sidechain Source" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="BLOCK L+R">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ROW 1">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="ROW 2">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="ROW 3">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="ROW 4">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="ROW 5">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="ROW 6">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="INPUT 1">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="INPUT 2">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="INPUT 3">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="10" painted="BLOCK L">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="11" painted="BLOCK R">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="6" symbol="GATE_LOWCUT" label="Low Cut" type="cont" units="Hz" min="10" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="GATE_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="GATE_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="GATE_PAN" label="Balance" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="GATE_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="14" symbol="GATE_TYPE" label="Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="Classic Expander">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="Classic Gate">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="Modern Gate">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="Modern Expander">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="15" symbol="GATE_RANGE" label="Range" type="cont" units="dB" min="-80" max="0">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="GATE_PEAKRMS" label="Detector Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="RMS">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="PEAK">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="GATE_KNEE" label="Knee Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="HARD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MED-HARD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="MEDIUM">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="MED-SOFT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="SOFT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>__FILL__</title>
+      <settings>__FILL__</settings>
+      <why>__FILL__</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="__FILL__" title="__FILL__"/>
+  </sources>
+</blockdocs>

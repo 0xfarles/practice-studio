@@ -1,0 +1,462 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="TenTap" family="TENTAP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/TenTap.md"/>
+  </meta>
+  <overview>The FM9 TenTap (Ten-Tap Delay, grid label "TenTap", abbreviation TTD) is a dedicated multi-tap delay engine hosting up to ten discrete, individually addressable echoes ("taps") with per-tap dB level control, a shared decay envelope, wet-path Low/High Cut filters, and shape-based stereo auto-panning. Descending from classic studio rack multi-tap/pan architectures (Lexicon PCM, AMS/TC 2290, Eventide H3000 MultiTap) and promoted from the legacy Axe-Fx II Multi Delay block, it provides 2 instances with 4 channels each on the FM9, supports preset Spillover, and does not support Global blocks. Unlike the standard feedback-driven Delay block, TenTap is fundamentally finite and deterministic — letting you choose the exact number of repeats, sculpt uneven custom rhythmic grooves, or sweep echoes across the stereo field without regenerating into mush. Reach for Ten-Tap Delay when you need an exact repeat count, swung/gallop cascades, or stereo ping-pong sweeps, and switch to Rhythm Tap Delay when you need custom unequal tap intervals, quantized "div" rhythms, front-panel Learn capture, or full-pattern Feedback.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Ten-Tap Delay">
+      <summary>Classic evenly-spaced multi-tap mode generating 1 to 10 deterministic echoes from a single uniform delay spacing (manual Delay Time or tempo subdivision) with odd-tap Shuffle, Stereo L/R time ratio (Offset), a shared Decay envelope instead of feedback, per-tap dB levels, and automated stereo Pan Shape sweeps — ideal for exact repeat counts, Edge-style dotted-eighth cascades, swung gallops, and ping-pong bounces.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Rhythm Tap Delay">
+      <summary>Custom rhythmic multi-tap mode sharing the same 10-tap DSP core, per-tap levels, and stereo pan engine, but replacing uniform Delay Time/Tempo and Shuffle with ten independent relative tap intervals (Time 1–10 in milliseconds or quantized musical "divs"), front-panel Learn capture (&lt;TAP ENTER&gt;), and pattern-wide Feedback that loops the entire programmed rhythm.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="TenTap (TENTAP)">
+    <parameter pid="0" symbol="TENTAP_TYPE" label="Type" type="enum">
+      <summary>Selects between the evenly-spaced Ten-Tap Delay and custom-rhythm Rhythm Tap Delay sub-types.</summary>
+      <technical>Two-state subtype selector sharing the same underlying 10-tap delay buffer, decay envelope, per-tap level bank (Rlevel 1–10), Low/High Cut filters, and stereo pan matrix, while switching how tap intervals are defined and whether pattern-wide Feedback is exposed.</technical>
+      <functional>Choose Ten-Tap Delay for metronomic bursts, exact repeat counts, swung grooves, and stereo sweeps from one time control; choose Rhythm Tap Delay when echoes must land on unequal, musically specific beats (clave, tresillo, custom riffs) or when you want the entire rhythmic figure to loop via Feedback.</functional>
+      <interdependencies>Gates subtype-specific controls: Ten-Tap Delay exposes Numtaps, uniform Delay Time/Rtempo, Shuffle, and Stereo L/R Offset (Ratio), whereas Rhythm Tap Delay removes those and exposes Feedback, Quantize, Learn, and individual Time1m–Time10m intervals.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Ten-Tap Delay">
+          <technical>Uniform multi-tap topology spacing 1–10 active taps evenly from a single master interval (manual or tempo-synced), with optional odd-tap Shuffle offset, Stereo L/R Offset (Ratio), and purely envelope-based Decay (no feedback path).</technical>
+          <functional>Reach for this whenever you need an exact number of repeats that stop cleanly, rhythmic dotted-eighth or swung bursts, or stereo-sweeping cascades without feedback buildup.</functional>
+        </value>
+        <value ordinal="1" painted="Rhythm Tap Delay">
+          <technical>Custom-interval multi-tap topology where Time1m–Time10m specify each tap's delay relative to the preceding tap (in ms or Quantize "divs", editable manually or captured via Learn) and Feedback routes the final tap back into the input to regenerate the entire pattern.</technical>
+          <functional>Reach for this for asymmetric rhythmic delay patterns (such as tresillo, clave, or riff-matched echoes), front-panel tap-captured rhythms, or hypnotic looping rhythmic cascades.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="TENTAP_STEREO" label="Stereo" type="enum">
+      <summary>Switches the TenTap engine between single-channel Mono processing and dual-channel Stereo processing.</summary>
+      <technical>Configures delay-memory allocation and stereo spatial processing. In MONO mode, the block sums to a single delay line and dedicates full tap buffer memory to one channel, doubling the maximum delay time available per tap; in STEREO mode, independent Left and Right paths enable stereo width, panning trajectories, and L/R time asymmetry.</technical>
+      <functional>Select STEREO for wide ambient washes, traveling stereo sweeps, golden-ratio L/R interplay, and alternating ping-pong bounces. Select MONO when you need maximum per-tap delay memory, run a mono rig, or require strictly centered, phase-coherent repeats for mono FOH summing.</functional>
+      <interdependencies>Master gate for the entire stereo spatial engine: Spread, Panshape, Panalpha, and Stereo L/R Offset (Ratio) are only active in STEREO mode and become inert in MONO mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="MONO">
+          <technical>Runs a single mono delay line with all tap buffer memory allocated to one channel, providing twice as much maximum delay time per tap while disabling stereo Spread, Pan Shape/Alpha, and L/R Offset.</technical>
+          <functional>Use for centered vintage-style multi-tap bursts, very long individual tap gaps, mono rigs, or preventing comb-filtering when outputs will be summed to mono.</functional>
+        </value>
+        <value ordinal="1" painted="STEREO">
+          <technical>Runs true dual-channel stereo processing across all ten taps, activating Spread, Panshape, Panalpha, and Stereo L/R Offset (Ratio) across the left and right channels.</technical>
+          <functional>Use for immersive wide stereo cascades, one-directional stereo sweeps, alternating left-right ping-pong patterns, and dense pseudo-reverb washes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="3" symbol="TENTAP_SUBDIV" label="Subdiv" type="enum">
+      <summary>Selects a tempo-linked rhythmic subdivision from the 79-option Fractal TempoType table (NONE for manual ms).</summary>
+      <technical>79-option rhythmic subdivision enum spanning NONE, straight, dotted, triplet, and odd fractional note divisions (1/64 TRIP through 4 bars and 63/64) exposed in the FW 13.00 parameter table immediately alongside the internal base delay time control. Selecting NONE leaves timing in manual milliseconds; choosing a note value derives the interval from active BPM.</technical>
+      <functional>Keep on NONE when dialing manual millisecond tap intervals (tight comb/flutter textures or fixed slapback). Select standard subdivisions such as 1/4, 1/8, 1/8 DOT (3/16), 1/8 TRIP, or 1/16 — or odd fractions like 5/16 — when locking tap spacing to preset or global tempo.</functional>
+      <interdependencies>Works within the block's tempo-sync timing system alongside Rtempo (Ten-Tap Delay Tempo), Quantize (Rhythm Tap division snapping), and Reftempo; any active subdivision overrides manual millisecond entry.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="TENTAP_QUANTIZE" label="Quantize" type="enum">
+      <summary>Switches Rhythm Tap Delay intervals between raw milliseconds (NONE) and tempo-locked rhythmic subdivisions ("Divs").</summary>
+      <technical>79-option TempoType enum (NONE, 1/64 TRIP through 4 bars and 63/64; default NONE) exclusive to Rhythm Tap Delay. When set to a note value, Time1m–Time10m change units from milliseconds to integer multiples ("divs") of that subdivision, and tap gaps entered or captured via Learn round to the nearest multiple of the chosen div based on the current tempo.</technical>
+      <functional>Leave on NONE for freeform millisecond rhythms or precisely measured non-grid spacing. Set Quantize to the finest rhythmic unit in your desired figure (e.g., 1/16 for a 3-3-2 tresillo or rock gallop, 1/8 TRIP for swung triplets) so manually entered gaps and Learn-captured taps snap cleanly to the musical grid.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Directly reinterprets Time1m–Time10m between milliseconds and integer divs and governs grid rounding during Learn (&lt;TAP ENTER&gt;). Note that Rhythm Tap quantizes times to the tempo active when tapped/quantized rather than continuously re-tracking live global tempo changes like a standard tempo-synced delay.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="TENTAP_RDECAY" label="Rdecay" type="cont" units="%" min="0" max="100">
+      <summary>Controls how rapidly the amplitude of successive taps falls off across taps 1 through 10 (0% to 100%).</summary>
+      <technical>Global tap-envelope attenuation parameter spanning 0.0% to 100.0% (default 50.0%) that replaces conventional recursive feedback on Ten-Tap Delay. Applies a progressive gain reduction curve across tap indices 1 through 10, multiplied with each tap's individual Rlevel setting.</technical>
+      <functional>At 0%, every tap sounds at its full programmed level — producing hard, equal-volume machine-gun bursts, rhythmic stutters, or gallops. Moderate values (30–60%) give controlled rhythmic tapering, while high values (60–95%) create smooth, organic echo trails that fade naturally across 6–10 taps without oscillating.</functional>
+      <interdependencies>Multiplies with individual tap levels (final tap gain = Rdecay envelope × Rlevel 1–10): set Rdecay to 0% to draw a completely custom dynamic contour or "faux-reverse" swell using Rlevel 1–10 alone. Interacts with Decaystyle, Numtaps (high Rdecay with 8–10 taps can make late taps nearly silent unless boosted), and Rhythm Tap Feedback (combining Rdecay = 0% with moderate Feedback repeats an even pattern that fades per full cycle).</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="TENTAP_DECAYSTYLE" label="Decaystyle" type="numeric_enum" min="0" max="1">
+      <summary>Binary selector (0 or 1) choosing between the block's two internal decay-envelope curve styles.</summary>
+      <technical>Two-state numeric enum (0 or 1, default 0) paired directly with Rdecay (TENTAP_RDECAY) in the FW 13.00 parameter table to select the attenuation envelope profile applied across taps 1–10. Detailed front-panel label documentation for this internal switch is not enumerated in the legacy Blocks Guide; leave at default 0 unless auditioning the alternate curve at 1.</technical>
+      <functional>Keep at 0 for standard Ten-Tap fade behavior; toggle to 1 when you want an alternate tap-to-tap attenuation taper across multi-tap decays.</functional>
+      <interdependencies>Only produces an audible change when Rdecay is above 0% and at least two taps are active (Numtaps &gt;= 2 or multiple Rhythm Tap Time slots enabled); scales alongside Rlevel 1–10.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="TENTAP_NUMTAPS" label="Numtaps" type="numeric_enum" min="1" max="10">
+      <summary>Sets the exact number of discrete delay repeats generated in Ten-Tap Delay mode (1 to 10).</summary>
+      <technical>Unitless integer selector from 1 to 10 (default 6) exclusive to the Ten-Tap Delay sub-type, explicitly enabling taps 1 through N and silencing taps above N.</technical>
+      <functional>Defines the finite, deterministic character of the block: use 1 for a crisp single slapback, 3–4 for articulate Edge-style rhythmic repeats that stop cleanly with zero muddy tail, 6–8 for rhythmic sweeps and bounces, and 10 for dense stereo cascades or reverb-like ambient washes.</functional>
+      <interdependencies>Active only on Ten-Tap Delay (Rhythm Tap Delay infers active tap count from how many Time1m–Time10m slots are active rather than OFF). Directly determines how many Rlevel 1–10 slots are heard, requires Numtaps &gt;= 2 for Shuffle to have an effect, and interacts with Rdecay (high decay on 10 taps attenuates later taps heavily).</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="TENTAP_SHUFFLE" label="Shuffle" type="cont" units="%" min="0" max="50">
+      <summary>Delays odd-numbered taps relative to even taps by 0% to 50% to impart a swing or shuffle groove.</summary>
+      <technical>Proportional timing-offset control spanning 0.0% to 50.0% (default 0.0%) exclusive to Ten-Tap Delay. Pushes odd-numbered taps later in time by a percentage of the base tap spacing while leaving even-numbered taps on the straight grid.</technical>
+      <functional>At 0% repeats are strictly straight and metronomic. Values of 10–25% add subtle humanized swing to rigid tempo-synced delays; 25–45% yields a chewy, triplet-flavored shuffle bounce suited to blues, funk, and groove-driven lead lines.</functional>
+      <interdependencies>Active only on Ten-Tap Delay (Rhythm Tap Delay creates swing by programming unequal Time1m–Time10m gaps directly). Offset scales proportionally with base delay spacing (Rtempo / Delay Time), requires Numtaps &gt;= 2, and has no effect on even-numbered taps.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="TENTAP_RTEMPO" label="Rtempo" type="enum">
+      <summary>Locks Ten-Tap Delay's uniform tap spacing to a musical subdivision of preset or global tempo (Delay Tempo).</summary>
+      <technical>79-option TempoType enum (NONE, 1/64 TRIP through 4 bars and fractional 64ths such as 5/16 and 63/64; default NONE) exclusive to Ten-Tap Delay. Any selection other than NONE computes tap spacing automatically from the active preset or global BPM (displaying Delay Time in parentheses on hardware); NONE restores manual millisecond entry.</technical>
+      <functional>Leave on NONE for fixed millisecond echoes (tight comb/chorus flutter, slapback, or song-independent leads). Pick 1/4 for one echo per beat, 1/8 DOT (3/16) for interlocking Edge-style rhythmic cascades over straight eighths, 1/8 TRIP for triplet grooves, 1/16 for tight gallops, or odd fractions like 5/16 for unusual polymetric textures.</functional>
+      <interdependencies>Active only on Ten-Tap Delay (absent on Rhythm Tap Delay). Any value other than NONE overrides and gates manual Delay Time; the computed spacing is still scaled proportionally by Shuffle (on odd taps) and by Stereo L/R Offset/Ratio (on the left channel).</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="TENTAP_SPREAD" label="Spread" type="cont" units="%" min="0" max="100">
+      <summary>Controls the maximum stereo width and left/right separation of wet taps in Stereo mode (0% to 100%).</summary>
+      <technical>Stereo separation scalar from 0.0% (repeats collapsed toward mono center) to 100.0% (default; left channel panned fully left and right channel fully right) active across both Ten-Tap Delay and Rhythm Tap Delay.</technical>
+      <functional>Keep at 100% for wide, enveloping ambient washes and hard ping-pong bounces; dial back to 30–70% to sit echoes tighter behind a dry guitar in a dense mix; lower toward 0% when feeding mono FOH systems to avoid phase cancellation and comb filtering.</functional>
+      <interdependencies>Only active when Stereo (TENTAP_STEREO) is set to STEREO (no effect in MONO). Sets the outer width boundary within which Panshape and Panalpha move taps, and works independently alongside Stereo L/R Offset (Ratio) timing skew and Mix-page Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="TENTAP_PANSHAPE" label="Panshape" type="enum">
+      <summary>Selects the spatial trajectory that tap pan positions trace across the stereo field from tap 1 to tap 10.</summary>
+      <technical>Six-option stereo panning-curve selector (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, SINE; default CONSTANT) evaluating pan placement as a function of tap index within the width boundary set by Spread.</technical>
+      <functional>Choose CONSTANT for stable, anchored stereo placement without movement; INCREASING or DECREASING for one-way echoes that travel smoothly across the stage; UP / DOWN or DOWN / UP for symmetric out-and-back or inverted return arcs; and SINE for gentle oscillating sway or — with Panalpha at 100% — textbook hard-alternating ping-pong bounces.</functional>
+      <interdependencies>Requires Stereo = STEREO and Spread &gt; 0% to be audible. Directly gates Panalpha's dynamic motion: Panalpha does not sweep taps dynamically when Panshape is set to CONSTANT, whereas SINE + Panalpha 100% yields alternating left/right ping-pong.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>Holds every tap at a uniform fixed pan position with no tap-to-tap panning progression.</technical>
+          <functional>Default setting for stable, anchored stereo repeats that stay cleanly placed without distracting side-to-side motion.</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>Progressively shifts tap pan positions in one direction across the stereo field as tap number increases from 1 toward 10.</technical>
+          <functional>Produces a directional stereo sweep where echoes appear to travel steadily across the soundstage from one speaker to the other.</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>Mirror progression of INCREASING, shifting tap pan positions progressively in the opposite direction as tap number increases.</technical>
+          <functional>Creates an opposite-direction stereo sweep; useful for contrasting left-to-right vs right-to-left trails or pairing two TenTap blocks in parallel.</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>Advances tap pan positions upward/outward in one direction through the earlier taps and reverses back downward across later taps.</technical>
+          <functional>Traces a single out-and-back spatial arc across the echo burst, giving rhythmic stereo movement that returns toward its origin by the tail.</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>Inverted mirror of UP / DOWN, sweeping tap pan positions downward/inward first and then reversing back upward/outward on later taps.</technical>
+          <functional>Produces an inverted V-shaped spatial bounce that pulls inward and expands back out across the tap sequence.</functional>
+        </value>
+        <value ordinal="5" painted="SINE">
+          <technical>Modulates tap pan positions along a sinusoidal back-and-forth trajectory as a function of tap number and Panalpha.</technical>
+          <functional>At low Panalpha adds an organic, swaying stereo motion; at Panalpha = 100% alternates successive taps hard left and right for the canonical Fractal bouncing-ball ping-pong effect.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="12" symbol="TENTAP_PANALPHA" label="Panalpha" type="cont" units="%" min="0" max="100">
+      <summary>Sets the rate and intensity of stereo pan movement across taps for the selected Pan Shape (0% to 100%).</summary>
+      <technical>Pan-trajectory intensity/rate scaling factor from 0.0% to 100.0% (default 50.0%) controlling how rapidly tap pan position changes per tap index under the active Panshape curve.</technical>
+      <functional>Low values (15–35%) produce subtle, slow stereo drift across taps; high values (75–100%) create wide, dramatic swings. Following Fractal's canonical manual tip, setting Panshape = SINE and Panalpha = 100% causes successive echoes to alternate hard left-to-right for classic ping-pong.</functional>
+      <interdependencies>Only audible when Stereo = STEREO, Spread &gt; 0%, and Panshape is a moving trajectory (INCREASING, DECREASING, UP / DOWN, DOWN / UP, or SINE); has no dynamic sweep effect when Panshape = CONSTANT.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="TENTAP_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>High-pass filter cutoff removing low frequencies from the wet delay taps (20 Hz to 2000 Hz).</summary>
+      <technical>Logarithmic-taper high-pass filter applied strictly to the wet TenTap echo path across 20 Hz to 2000 Hz (default 20.0 Hz), leaving the dry guitar signal completely unfiltered.</technical>
+      <functional>At 20 Hz passes full bass bandwidth; raising to 100–250 Hz clears sub-low mud so dense 6–10 tap rhythms never clash with bass guitar or kick drum; 300–600 Hz yields airy, vintage-voiced repeats that float cleanly behind heavy riffs or ambient chords.</functional>
+      <interdependencies>Pairs with High Cut (TENTAP_HIGHCUT) to band-pass the wet echo spectrum. Particularly important when running high Numtaps, low Rdecay, or active Rhythm Tap Feedback where stacked low-end repeats quickly muddy a mix.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="TENTAP_HIGHCUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filter cutoff softening high frequencies on the wet delay taps (200 Hz to 20000 Hz).</summary>
+      <technical>Logarithmic-taper low-pass filter applied strictly to the wet TenTap echo path across 200 Hz to 20000 Hz (default 20000 Hz), preserving full pick-attack clarity on the dry signal.</technical>
+      <functional>At 20000 Hz delivers pristine rack-digital crispness; lowering to 3500–6000 Hz rolls off harsh pick transients so rhythmic echoes sit naturally behind your dry playing; 1500–3000 Hz imparts warm analog/tape-like darkness ideal for lush ambient washes and pseudo-reverb trails.</functional>
+      <interdependencies>Works alongside Low Cut (TENTAP_LOWCUT) to carve a focused midrange pocket for wet repeats, preventing bright transient buildup during 8–10 tap cascades or high-Feedback Rhythm Tap loops.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="TENTAP_OFFSET" label="Offset" type="cont" units="%" min="0" max="100">
+      <summary>Adjusts left-channel delay time as a percentage of right-channel time in Stereo mode (Ratio, 0% to 100%).</summary>
+      <technical>Stereo L/R timing ratio control spanning 0.0% to 100.0% (default 100.0%), corresponding to the Ten-Tap Delay "Ratio" control in Fractal documentation. Scales left-channel tap spacing as a percentage of the right channel's delay time.</technical>
+      <functional>At 100% both sides align symmetrically. Lowering below 100% pulls left taps progressively earlier than right taps, creating tumbling stereo cross-rhythms and animated speaker interplay; setting ~61.8% (the golden ratio) produces lush, non-converging stereo trails ideal for pseudo-reverb washes.</functional>
+      <interdependencies>Active only in STEREO mode (no effect in MONO) on Ten-Tap Delay. Scales proportionally with the master delay spacing (Rtempo / Delay Time) and adds independent timing asymmetry alongside Spread (width) and Panshape/Panalpha (pan motion).</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="TENTAP_FEEDBACK" label="Feedback" type="cont" units="%" min="0" max="100">
+      <summary>Feeds the final repeat back into the input on Rhythm Tap Delay so the entire rhythmic pattern repeats (0% to 100%).</summary>
+      <technical>Pattern-regeneration loop gain spanning 0.0% to 100.0% (default 0.0%), exclusive to the Rhythm Tap Delay sub-type. Unlike a conventional delay where feedback repeats one echo, Rhythm Tap Feedback recirculates the full multi-tap sequence from the last active tap back into the delay buffer input.</technical>
+      <functional>At 0% (default) the programmed rhythm executes exactly once and stops cleanly. Moderate values (20–50%) repeat the entire rhythmic figure 1–3 extra times for density and groove continuity; high settings (60–90%+) build hypnotic, evolving Frippertronics-style washes approaching self-oscillation.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay (absent on Ten-Tap Delay). Combines with Rdecay to govern total tail length (e.g., Rdecay = 0% plus moderate Feedback makes every tap inside a cycle equal while each successive cycle decays quieter). Because summed multi-tap energy builds quickly under high Feedback, trim Rlevel 1–10 or Input Gain and shape with Low Cut/High Cut to prevent overload.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="TENTAP_TIME1M" label="Time1m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 1 delay time after the dry note in milliseconds (0–10000) or integer Quantize "divs" (0 = OFF).</summary>
+      <technical>Relative interval control for Tap 1 (0 to 10000; default 500 ms) exclusive to Rhythm Tap Delay. Measures the gap from the initial dry signal to the first repeat in milliseconds when Quantize is NONE, or in whole-number rhythmic subdivisions ("divs") when Quantize is active; 0 sets the tap OFF and ends the pattern.</technical>
+      <functional>Establishes the entry timing of your custom rhythmic pattern — keep short for tight slap/gallop starts, equal to Time2m–Time6m for even grids, or set in divs (e.g., 3 divs at 1/16) to anchor a tresillo or clave figure. When using Learn, note that the first front-panel ENTER tap represents the dry note and the interval to the second tap populates Time1m.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Units and grid snapping are controlled by Quantize; populated automatically by Learn (&lt;TAP ENTER&gt;) and manually editable afterward; loudness is governed by Rlevel 1 × Rdecay. Setting Time1m to 0 (OFF) disables all subsequent taps.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="TENTAP_TIME2M" label="Time2m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 2 delay gap relative to Tap 1 in milliseconds (0–10000) or integer Quantize "divs" (0 = OFF).</summary>
+      <technical>Relative interval control for Tap 2 (0 to 10000; default 500 ms) exclusive to Rhythm Tap Delay. Measures delay strictly after Tap 1 (not absolute time from the dry note) in milliseconds or integer Quantize divs; 0 sets Tap 2 OFF and terminates the pattern after Tap 1.</technical>
+      <functional>Shapes the second rhythmic interval of a custom echo figure — combine unequal gaps with Time1m (such as short-short-long or 3-3-2 divs) to build syncopated riffs, claves, or gallops impossible on an even grid.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Reinterpreted between ms and divs by Quantize, written by Learn, scaled in loudness by Rlevel 2 × Rdecay, and contributes to the total cycle length looped by Feedback.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="TENTAP_TIME3M" label="Time3m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 3 delay gap relative to Tap 2 in milliseconds (0–10000) or integer Quantize "divs" (0 = OFF).</summary>
+      <technical>Relative interval control for Tap 3 (0 to 10000; default 500 ms) exclusive to Rhythm Tap Delay. Measures time after Tap 2 in milliseconds (Quantize = NONE) or whole-number rhythmic divs (Quantize active); 0 sets Tap 3 OFF and stops the pattern after Tap 2.</technical>
+      <functional>Completes compact three-hit rhythmic patterns such as a 3-3-2 tresillo (set Time4m = 0/OFF) or continues building longer custom multi-tap grooves.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Units gated by Quantize, populated by Learn, loudness controlled by Rlevel 3 × Rdecay, and included in the total Rhythm Tap pattern cycled by Feedback.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="TENTAP_TIME4M" label="Time4m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 4 delay gap relative to Tap 3 in milliseconds (0–10000) or integer Quantize "divs" (0 = OFF).</summary>
+      <technical>Relative interval control for Tap 4 (0 to 10000; default 500 ms) exclusive to Rhythm Tap Delay. Specifies the gap after Tap 3 in milliseconds or Quantize divs; setting 0 (OFF) ends the pattern after Tap 3.</technical>
+      <functional>Defines the fourth hit in a custom rhythmic phrase (for example, closing a four-beat bar or four-hit riff pattern) or sets to 0 (OFF) to truncate a shorter 3-tap figure cleanly.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Gated in unit representation by Quantize, captured by Learn, paired with Rlevel 4 × Rdecay, and summed into the Feedback loop cycle.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="TENTAP_TIME5M" label="Time5m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 5 delay gap relative to Tap 4 in milliseconds (0–10000) or integer Quantize "divs" (0 = OFF).</summary>
+      <technical>Relative interval control for Tap 5 (0 to 10000; default 500 ms) exclusive to Rhythm Tap Delay. Specifies the gap after Tap 4 in milliseconds or Quantize divs; setting 0 (OFF) ends the pattern after Tap 4.</technical>
+      <functional>Extends custom Rhythm Tap patterns into 5-hit phrases (such as 5-tap clave grooves or multi-beat rhythmic cascades) or sets to 0 (OFF) when only 4 taps are desired.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Units controlled by Quantize, written by Learn, loudness set by Rlevel 5 × Rdecay, and summed into the Feedback loop period.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="TENTAP_TIME6M" label="Time6m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 6 delay gap relative to Tap 5 in milliseconds (0–10000) or integer Quantize "divs" (0 = OFF).</summary>
+      <technical>Relative interval control for Tap 6 (0 to 10000; default 500 ms) exclusive to Rhythm Tap Delay. Measures the gap after Tap 5 in milliseconds or Quantize divs and closes the default 6-tap Rhythm Tap pattern (since Time7m–Time10m default to OFF).</technical>
+      <functional>Completes standard 6-tap rhythmic patterns or acts as a bridge into longer 7–10 tap sequences once Time7m and above are turned on; set to 0 (OFF) to end at 5 taps.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Gated by Quantize, captured via Learn, loudness controlled by Rlevel 6 × Rdecay, and establishes the pattern end point for Feedback when Time7m is OFF.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="TENTAP_TIME7M" label="Time7m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 7 delay gap relative to Tap 6 in milliseconds (0–10000) or Quantize "divs" (defaults to 0 / OFF).</summary>
+      <technical>Relative interval control for Tap 7 (0 to 10000; default 0 / OFF) exclusive to Rhythm Tap Delay. Measures delay after Tap 6 in milliseconds or Quantize divs; inactive by default so default patterns stop after Tap 6.</technical>
+      <functional>Raise above 0 (or tap a 7th hit during Learn) to extend Rhythm Tap figures beyond six echoes into extended syncopated bars, dense cascades, or long ambient beds.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Units controlled by Quantize, written by Learn, enables Rlevel 7 when active, and extends the total pattern length looped by Feedback. Requires Time1m–Time6m to be active.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="TENTAP_TIME8M" label="Time8m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 8 delay gap relative to Tap 7 in milliseconds (0–10000) or Quantize "divs" (defaults to 0 / OFF).</summary>
+      <technical>Relative interval control for Tap 8 (0 to 10000; default 0 / OFF) exclusive to Rhythm Tap Delay. Measures delay after Tap 7 in milliseconds or integer Quantize divs; 0 keeps Tap 8 and higher taps off.</technical>
+      <functional>Enable for full 8-step rhythmic bars, complex two-bar syncopations, or dense ambient clusters where uneven spacing smears repeats into an atmospheric pad.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Gated by Quantize, populated by Learn, activates Rlevel 8 when non-zero, and extends the Feedback loop cycle. Requires Time7m to be active.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="TENTAP_TIME9M" label="Time9m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 9 delay gap relative to Tap 8 in milliseconds (0–10000) or Quantize "divs" (defaults to 0 / OFF).</summary>
+      <technical>Relative interval control for Tap 9 (0 to 10000; default 0 / OFF) exclusive to Rhythm Tap Delay. Measures delay after Tap 8 in milliseconds or Quantize divs; setting 0 terminates the pattern after Tap 8.</technical>
+      <functional>Enable when programming extended 9- or 10-hit rhythmic sequences or long fading spatial washes where late taps supply delicate tail texture.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Units gated by Quantize, written via Learn, activates Rlevel 9 when non-zero, and contributes to the total Feedback cycle. Requires Time8m to be active.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="TENTAP_TIME10M" label="Time10m" type="cont" min="0" max="10000">
+      <summary>Sets Rhythm Tap 10 delay gap relative to Tap 9 in milliseconds (0–10000) or Quantize "divs" (defaults to 0 / OFF).</summary>
+      <technical>Relative interval control for the tenth and final tap (0 to 10000; default 0 / OFF) exclusive to Rhythm Tap Delay. Measures delay after Tap 9 in milliseconds or Quantize divs; setting 0 stops the pattern at Tap 9.</technical>
+      <functional>Completes full 10-tap rhythmic figures or ambient cascades; in high-Feedback Frippertronics washes, also acts as a spacing buffer before the full pattern wraps back around.</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Gated by Quantize, populated via Learn, activates Rlevel 10 when non-zero, and sets the final wrap point for Feedback regeneration. Requires Time9m to be active.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="TENTAP_RLEVEL1" label="Rlevel 1" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 1 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 1 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active in both Ten-Tap Delay and Rhythm Tap Delay.</technical>
+      <functional>Anchors the first echo's loudness: leave at 0 dB for balanced cascades, push positive for a dramatic louder-than-dry hit, or pull to -80 dB to mute Tap 1 and insert an initial rhythmic rest or begin a swelling "faux-reverse" envelope.</functional>
+      <interdependencies>Multiplies with the global Rdecay curve (final tap level = Rdecay envelope × Rlevel 1). Set Rdecay to 0% when sculpting a fully custom level pattern across Rlevel 1–10.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="TENTAP_RLEVEL2" label="Rlevel 2" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 2 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 2 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types whenever at least 2 taps are enabled.</technical>
+      <functional>Accent or attenuate the second echo relative to Tap 1; pull to -80 dB to create a silent rest between Tap 1 and Tap 3 for galloping or gated stutter rhythms.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 2. Only audible when Numtaps &gt;= 2 (Ten-Tap Delay) or Time2m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="TENTAP_RLEVEL3" label="Rlevel 3" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 3 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 3 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types whenever at least 3 taps are enabled.</technical>
+      <functional>Use to emphasize downbeats or syncopated off-beats inside a 3–4 tap figure, shape alternating loud/quiet accents, or pull to -80 dB to create a rhythmic rest.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 3. Only audible when Numtaps &gt;= 3 (Ten-Tap Delay) or Time3m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="TENTAP_RLEVEL4" label="Rlevel 4" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 4 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 4 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types whenever at least 4 taps are enabled.</technical>
+      <functional>Shapes the fourth echo in a pattern — ideal for accenting a prominent beat (such as the 4th tap of a 16th-note pulse or the closing hit of a 4-repeat Edge cascade) or pulling to -80 dB for a rhythmic rest.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 4. Only audible when Numtaps &gt;= 4 (Ten-Tap Delay) or Time4m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="TENTAP_RLEVEL5" label="Rlevel 5" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 5 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 5 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types whenever at least 5 taps are enabled.</technical>
+      <functional>Sculpts mid-pattern accents, sustains a denser textural bed, compensates for steep global Rdecay attenuation, or mutes at -80 dB to carve syncopated gaps.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 5. Only audible when Numtaps &gt;= 5 (Ten-Tap Delay) or Time5m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="TENTAP_RLEVEL6" label="Rlevel 6" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 6 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 6 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types whenever at least 6 taps are enabled (the default active tap count in both modes).</technical>
+      <functional>Controls the final hit of the default 6-tap configuration — raise slightly to keep the closing repeat articulate under moderate Rdecay, pull down to smooth the tail, or set to -80 dB to rest.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 6. Only audible when Numtaps &gt;= 6 (Ten-Tap Delay) or Time6m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="TENTAP_RLEVEL7" label="Rlevel 7" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 7 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 7 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types once Tap 7 is enabled.</technical>
+      <functional>Boost above 0 dB to recover late-tap audibility under high Rdecay settings, shape extended 7–10 step rhythmic accent patterns, or set to -80 dB to create a silent rest.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 7. Only audible when Numtaps &gt;= 7 (Ten-Tap Delay) or Time7m is active rather than OFF (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="TENTAP_RLEVEL8" label="Rlevel 8" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 8 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 8 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types once Tap 8 is enabled.</technical>
+      <functional>Shapes the closing pulse of 8-tap rhythmic sequences (such as 8-step Euclidean/tresillo grids programmed via Rlevel accents/rests) or balances dense ambient cascades.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 8. Only audible when Numtaps &gt;= 8 (Ten-Tap Delay) or Time8m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="TENTAP_RLEVEL9" label="Rlevel 9" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 9 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for Tap 9 spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types once Tap 9 is enabled.</technical>
+      <functional>Adds subtle late-tail bloom for reverb-like washes, boosts late repeats that high Rdecay otherwise buries, or builds toward a dramatic final peak in swelling reverse-style envelopes.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 9. Only audible when Numtaps &gt;= 9 (Ten-Tap Delay) or Time9m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="TENTAP_RLEVEL10" label="Rlevel 10" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the individual output level of Tap 10 from -80 dB (muted rest) to +20 dB.</summary>
+      <technical>Per-tap output gain control for the tenth and final tap spanning -80.00 dB to +20.00 dB (default 0.00 dB), active across both sub-types once all 10 taps are enabled.</technical>
+      <functional>Controls the very last echo in a 10-tap sequence — keep subtle for natural fading trails, push up to +20 dB (with Rdecay = 0% and earlier taps quiet) for dramatic swelling climaxes, or mute at -80 dB.</functional>
+      <interdependencies>Final loudness equals Rdecay envelope × Rlevel 10. Only audible when Numtaps = 10 (Ten-Tap Delay) or Time10m is active (Rhythm Tap Delay).</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="TENTAP_REFTEMPO" label="Reftempo" type="cont" min="30" max="250">
+      <summary>Stores the reference tempo in BPM (30 to 250) associated with quantized tap timing.</summary>
+      <technical>Continuous tempo-reference parameter spanning 30 to 250 BPM exposed in the FW 13.00 parameter table (not presented as an independent front-panel Config knob in the standard Blocks Guide). Reflects the BPM basis used when quantizing rhythmic tap intervals.</technical>
+      <functional>Matches the song tempo used as the reference grid for quantized Rhythm Tap patterns. Remember Fractal's documented Rhythm Tap behavior: Rhythm Tap quantizes tap intervals to the active tempo when captured/quantized rather than continuously re-scaling on live global tempo drift.</functional>
+      <interdependencies>Relates to Quantize (TENTAP_QUANTIZE), Learn (TENTAP_LEARN), Rtempo (TENTAP_RTEMPO), and Subdiv (TENTAP_SUBDIV) whenever rhythmic divisions are used instead of raw milliseconds.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="TENTAP_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>Scales the level of audio fed into the TenTap wet delay engine without affecting dry signal level (0% to 100%).</summary>
+      <technical>Standard Mix-page wet-send input level spanning 0.0% to 100.0% (default 100.0%), behaving like a mixing console AUX send feeding the multi-tap buffer while leaving the dry pass-through unaltered.</technical>
+      <functional>Leave at 100% for normal operation, lower to tame hot signals or prevent clipping when high Rhythm Tap Feedback and many loud taps sum together, or attach an expression pedal/controller to smoothly swell audio into the taps while allowing existing echo trails to decay uninterrupted.</functional>
+      <interdependencies>Sits upstream of all 10 taps, Feedback, and Mix. Unlike lowering Mix, dropping Input Gain to 0% stops feeding new notes without cutting off ringing taps or shifting dry loudness.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="TENTAP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet/dry balance between the summed ten-tap echoes and the dry signal (0% to 100%).</summary>
+      <technical>Standard Fractal Mix-page blend control spanning 0.0% to 100.0% (default 20.0%): 0% passes dry only, 50% places dry and wet equally balanced, and 100% outputs pure wet taps with dry completely removed.</technical>
+      <functional>In series routing, dial 15–30% for supportive rhythmic echoes, 30–50% for prominent Edge-style cascades and ping-pong bounces, and 50–80%+ for dense ambient washes. On a parallel grid branch alongside a dry shunt, ALWAYS set Mix to 100% and adjust wet level with Level or Input Gain to avoid +6 dB dry doubling and comb filtering.</functional>
+      <interdependencies>Coupled with Level, Input Gain, and Bypass Mode. Parallel 100%-wet routing must pair Mix = 100% with Bypass Mode MUTE IN or MUTE FX IN (for spillover) or MUTE OUT (for hard cutoff) — never THRU.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="TENTAP_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the overall post-mix output trim of the TenTap block in decibels (-80 dB to +20 dB).</summary>
+      <technical>Post-mix output gain stage spanning -80.0 dB to +20.0 dB (default 0.0 dB), scaling the combined block output cleanly without altering internal tap ratios or Rhythm Tap Feedback headroom.</technical>
+      <functional>In series routing, use Level near 0 dB (or -1 to -4 dB when dense 8–10 tap cascades raise total perceived loudness) to level-match engaged vs bypassed scenes cleanly. On a 100%-wet parallel branch, Level serves as the primary wet-return fader (typically -14 to -6 dB).</functional>
+      <interdependencies>Interacts critically with Bypass Mode: in MUTE FX IN and MUTE FX OUT modes, Level still scales the dry pass-through signal while bypassed, so keep Level near 0 dB in series when using spillover bypass modes.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="TENTAP_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Controls the Mix-page stereo output Balance of the entire block (both wet and dry, -100 left to +100 right).</summary>
+      <technical>Standard Mix-page output stereo balance parameter spanning -100.0 (hard left, attenuating right) through 0.0 (default centered stereo) to +100.0 (hard right, attenuating left), affecting both wet and dry signals leaving the block.</technical>
+      <functional>Leave centered at 0.0 for normal serial stereo operation. Offset left or right when running two TenTap blocks in parallel panned opposite each other, or to compensate for asymmetric dual-path stereo rigs.</functional>
+      <interdependencies>Distinct from internal wet-only stereo controls (Spread, Panshape, Panalpha) and stacks with downstream block or Output Balance controls. Remains active on the dry pass-through path when Bypass Mode is MUTE FX IN or MUTE FX OUT.</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="TENTAP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry pass-through and wet multi-tap echo tails behave when the block is bypassed.</summary>
+      <technical>Five-state bypass routing topology selector governing whether input and/or output gates mute the dry signal, the wet delay buffer feed, or the wet output stage on bypass. TenTap supports preset and scene Spillover when configured with input-muting bypass modes.</technical>
+      <functional>Use MUTE FX IN for most serial TenTap setups so active taps decay smoothly on bypass/scene changes; use MUTE IN on 100%-wet parallel TenTap branches for natural spillover with zero dry bleed; use MUTE FX OUT or MUTE OUT for abrupt on-the-beat cutoffs; use THRU only in series when spillover is unwanted and NEVER on a parallel branch.</functional>
+      <interdependencies>Directly coupled with Mix, Level, and Pan (Balance): THRU on a parallel wet branch leaks a duplicate dry path (+6 dB boost and comb filtering), while MUTE FX IN and MUTE FX OUT keep Level and Pan active on the dry pass-through signal when bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes block input straight to output unprocessed on bypass, disconnecting the wet tap engine and bypassing Level and Pan immediately.</technical>
+          <functional>Cuts off wet multi-tap trails instantly with true unity dry pass-through. Safe for serial non-spillover use only; never use on a parallel wet-only branch.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences the wet delay tap output immediately on bypass while passing dry audio through at the block's Level and Pan settings.</technical>
+          <functional>Use in series when you want rhythmic echo patterns to stop cleanly on the beat with no spillover tail while maintaining dry level control.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Mutes both dry and wet block outputs instantaneously upon bypass.</technical>
+          <functional>Best for 100%-wet parallel TenTap branches when you want instant tail cutoff with zero risk of leaking dry audio. In series, silences the entire signal chain.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Cuts new audio entering the wet tap delay buffer on bypass while leaving the wet output open so active taps and Feedback cycles finish decaying; dry audio passes through at Level and Pan.</technical>
+          <functional>Standard spillover choice for serial TenTap placement, letting rhythmic cascades ring out cleanly into dry scenes without abrupt cutoffs.</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes both dry and wet inputs into the block upon bypass while keeping the wet output open so already-triggered taps decay naturally.</technical>
+          <functional>Ideal spillover mode for 100%-wet parallel TenTap branches (Mix = 100%), preserving natural multi-tap decay while guaranteeing zero dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="46" symbol="TENTAP_LEARN" label="Learn" type="enum">
+      <summary>Momentary Rhythm Tap Delay trigger that captures a tapped rhythm from the front-panel ENTER button into Time 1–10.</summary>
+      <technical>Two-state momentary UI trigger (&lt;DONE&gt; / &lt;TAP ENTER&gt;) exclusive to Rhythm Tap Delay that holds no persistent tone value. Setting &lt;TAP ENTER&gt; arms rhythm capture on the hardware front-panel ENTER button (first tap marks the dry note; each subsequent tap records its relative gap into Time1m–Time10m); setting &lt;DONE&gt; exits capture mode.</technical>
+      <functional>Use to tap custom syncopated echo grooves directly into Rhythm Tap Delay against a metronome, then switch back to &lt;DONE&gt; and fine-tune Time1m–Time10m manually if needed. Note the hardware constraint confirmed by Fractal staff: tapping must be performed on the physical front-panel ENTER button (cannot be triggered by guitar strumming or reassigned to an external footswitch, though the Learn parameter itself can be selected via controller).</functional>
+      <interdependencies>Active only on Rhythm Tap Delay. Writes directly into Time1m–Time10m and works hand-in-glove with Quantize: when Quantize is set to a note value (e.g., 1/16), each tapped interval rounds to the nearest subdivision based on the current tempo.</interdependencies>
+      <types>
+        <value ordinal="0" painted="&lt;DONE&gt;">
+          <technical>Idle/terminated state of the Learn function; stops front-panel ENTER capture and retains all recorded Time1m–Time10m values for normal playback or manual editing.</technical>
+          <functional>Default resting state; return Learn to &lt;DONE&gt; immediately after tapping your rhythm so further ENTER presses do not overwrite the pattern.</functional>
+        </value>
+        <value ordinal="1" painted="&lt;TAP ENTER&gt;">
+          <technical>Arms front-panel rhythm capture mode so sequential presses of the FM9 ENTER button measure relative inter-tap intervals (starting from tap 1 as the dry note) and write them into Time1m–Time10m.</technical>
+          <functional>Select this when ready to tap a custom rhythmic echo pattern on the front-panel ENTER button (ideally with Quantize enabled and a metronome running), then switch back to &lt;DONE&gt; once finished.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Edge-Style Dotted-Eighth Cascade</title>
+      <settings>Type = Ten-Tap Delay
+Stereo = STEREO
+Rtempo = 1/8 DOT
+Numtaps = 4
+Rdecay = 80%
+Spread = 100%
+Panshape = CONSTANT
+Low Cut = 150 Hz
+High Cut = 4500 Hz
+Mix = 30%
+Bypass Mode = MUTE FX IN</settings>
+      <why>Dotted-eighth spacing (3/16, 75% of a beat) interlocks with straight-eighth picking to sound like twice the notes played, while a finite 4-tap count and rolled-off High Cut keep the cascade crisp and articulate instead of washing out.</why>
+    </protip>
+    <protip>
+      <title>Ping-Pong Bouncing-Ball Sweep</title>
+      <settings>Type = Ten-Tap Delay
+Stereo = STEREO
+Rtempo = 1/8
+Numtaps = 8
+Rdecay = 85%
+Spread = 100%
+Panshape = SINE
+Panalpha = 100%
+High Cut = 5500 Hz
+Mix = 30%
+Bypass Mode = MUTE FX IN</settings>
+      <why>Following Fractal's own manual tip, pairing Panshape = SINE with Panalpha = 100% swings successive echoes hard left-to-right for textbook alternating ping-pong, while 8 taps and 85% Rdecay create a smooth natural fade as the echoes bounce away.</why>
+    </protip>
+    <protip>
+      <title>Exact Repeat Count Stop (4 Clean Repeats)</title>
+      <settings>Type = Ten-Tap Delay
+Stereo = MONO
+Rtempo = 1/4
+Numtaps = 4
+Rdecay = 45%
+Rlevel 1 = 0.0 dB
+Rlevel 2 = 0.0 dB
+Rlevel 3 = 0.0 dB
+Rlevel 4 = 0.0 dB
+Mix = 25%
+Bypass Mode = MUTE FX IN</settings>
+      <why>TenTap's finite tap engine guarantees the echoes stop cleanly after the fourth repeat — the exact use case Fractal recommends Ten-Tap for when a conventional feedback delay trails too long or muddies tight rhythmic stops (set Rdecay = 0% for four equal machine-gun hits).</why>
+    </protip>
+    <protip>
+      <title>Custom Tresillo / Clave Rhythm via Quantized Learn</title>
+      <settings>Type = Rhythm Tap Delay
+Stereo = STEREO
+Quantize = 1/16
+Learn = &lt;TAP ENTER&gt; (tap rhythm on front-panel ENTER, then set &lt;DONE&gt;)
+Time1m = 3 (divs)
+Time2m = 3 (divs)
+Time3m = 2 (divs)
+Time4m = 0 (OFF)
+Rdecay = 0%
+Feedback = 25%
+Low Cut = 160 Hz
+High Cut = 5000 Hz
+Mix = 30%</settings>
+      <why>Quantizing to 1/16 turns Time1m–Time3m into integer sixteenth-note "divs" for an exact 3-3-2 tresillo pattern impossible with an even delay, while Rdecay = 0% with 25% Feedback keeps every hit inside the bar even as the full groove repeats and fades.</why>
+    </protip>
+    <protip>
+      <title>Chewy Swung Shuffle Burst</title>
+      <settings>Type = Ten-Tap Delay
+Stereo = STEREO
+Rtempo = 1/8
+Numtaps = 8
+Shuffle = 35%
+Rdecay = 70%
+Spread = 85%
+Panshape = INCREASING
+Panalpha = 35%
+High Cut = 4000 Hz
+Mix = 28%</settings>
+      <why>Pushing Shuffle to 35% offsets the odd-numbered taps late into a relaxed triplet-flavored groove, while a gentle Increasing pan sweep and 4000 Hz High Cut keep the swung echoes warm and moving across the stereo field.</why>
+    </protip>
+    <protip>
+      <title>Golden-Ratio Pseudo-Reverb &amp; Frippertronics Wash</title>
+      <settings>Type = Ten-Tap Delay (or Rhythm Tap Delay with Feedback = 45% for looping wash)
+Stereo = STEREO
+Numtaps = 10
+Offset = 61.8%
+Rdecay = 85%
+Spread = 100%
+Panshape = SINE
+Panalpha = 40%
+Low Cut = 250 Hz
+High Cut = 3000 Hz
+Mix = 45% (or 100% with Bypass Mode = MUTE IN on a parallel branch)</settings>
+      <why>Ten decaying taps combined with the 61.8% golden-ratio stereo L/R Offset prevent left and right echoes from re-aligning, blurring discrete repeats into a shimmering reverb-like bed that stays clear of the dry guitar thanks to aggressive Low/High Cut filtering.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Ten-Tap_Delay_block" title="Fractal Audio Wiki — Ten-Tap Delay block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems — Blocks Guide (Ten-Tap Delay, Rhythm Tap Delay, Common Mix/Level Parameters)"/>
+    <source url="https://www.manualslib.com/manual/1370891/Fractal-Audio-Axe-Fx-Iii.html?page=103" title="Fractal Audio Axe-Fx III Owner's Manual — p.103 The Ten-Tap Delay / Common Parameters"/>
+    <source url="https://www.manualslib.com/manual/1370891/Fractal-Audio-Axe-Fx-Iii.html?page=104" title="Fractal Audio Axe-Fx III Owner's Manual — p.104 Rhythm Tap Delay Parameters"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Multi_Delay_block_(legacy)" title="Fractal Audio Wiki — Multi Delay block (legacy)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Delay_block" title="Fractal Audio Wiki — Delay block (tempo, ratio, Input Gain trail-fade behavior)"/>
+    <source url="https://forum.fractalaudio.com/threads/rythm-tap-delay.122036/" title="Fractal Audio Forum — Rhythm Tap Delay (Learn/ENTER front-panel limitation)"/>
+    <source url="https://forum.fractalaudio.com/threads/delay-effect-elongation.197914/" title="Fractal Audio Forum — Delay Effect Elongation (staff: use Ten-Tap for exact repeat counts)"/>
+    <source url="https://forum.fractalaudio.com/threads/megatap-delay-and-tap-tempo.76662/" title="Fractal Audio Forum — Megatap delay and tap tempo (staff: Rhythm Tap quantization behavior)"/>
+    <source url="https://forum.fractalaudio.com/threads/the-edge-delay-preset.182222/" title="Fractal Audio Forum — The Edge Delay Preset"/>
+    <source url="https://forum.fractalaudio.com/threads/killer-combos-rhythm-tap-delay-slicer.153714/" title="Fractal Audio Forum — AFIII Killer Combos: Rhythm Tap Delay &amp; Slicer"/>
+  </sources>
+</blockdocs>

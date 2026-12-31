@@ -2,6 +2,7 @@ package com.studio.fm9;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import com.studio.fm9.Fm9Models.ChatMessage;
 import com.studio.fm9.Fm9Models.Fm9ApplyReport;
@@ -29,6 +30,23 @@ public interface Fm9ToneService extends AutoCloseable {
         return Optional.empty();
     }
 
+    /** The summary state and the full snapshot of the rig as of one read. */
+    record RigRead(Fm9RigState state, FullRigSnapshot full) {
+    }
+
+    /**
+     * Reads the rig once and returns both views of it. Callers that show the two side by side
+     * (scene pills next to the grid) must use this, so they never mix two different instants.
+     * The default falls back to two reads for services that cannot do better.
+     */
+    default RigRead fetchRig() {
+        Fm9RigState state = fetchState();
+        FullRigSnapshot full = state.connected()
+                ? fetchFullSnapshot().orElse(FullRigSnapshot.disconnected(""))
+                : FullRigSnapshot.disconnected(state.errorMessage());
+        return new RigRead(state, full);
+    }
+
     /** Optional direct hardware/simulator API for interactive grid &amp; inspector controls. */
     default Optional<Fm9RigApi> directRigApi() {
         return Optional.empty();
@@ -44,11 +62,26 @@ public interface Fm9ToneService extends AutoCloseable {
         return true;
     }
 
+    /** Short provider/model label (e.g. {@code "gemini · gemini-4-carbon"}), or {@code ""} if unavailable. */
+    default String llmDisplayLabel() {
+        return "";
+    }
+
     /** Conversational tone discussion grounded in the live FM9 rig with zero hardware writes. */
     Fm9ChatReply chat(List<ChatMessage> messages);
 
+    /** Streaming conversational tone discussion; defaults to {@link #chat(List)}. */
+    default Fm9ChatReply chat(List<ChatMessage> messages, Consumer<Fm9StreamEvent> streamListener) {
+        return chat(messages);
+    }
+
     /** Generates a subtype-validated, human-reviewable FM9 change plan. */
     Fm9PlanProposal plan(String prompt, boolean wholeRig);
+
+    /** Streaming plan generation; defaults to {@link #plan(String, boolean)}. */
+    default Fm9PlanProposal plan(String prompt, boolean wholeRig, Consumer<Fm9StreamEvent> streamListener) {
+        return plan(prompt, wholeRig);
+    }
 
     /** Transmits a human-confirmed plan to the FM9 volatile edit buffer with 0x1F readback verification. */
     Fm9ApplyReport applyPlan(Fm9PlanProposal proposal);

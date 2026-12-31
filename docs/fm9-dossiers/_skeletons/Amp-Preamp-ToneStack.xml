@@ -1,0 +1,593 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Amp" family="AMP" split="preamp"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="__FILL__" date="__FILL__" dossier="__FILL__"/>
+  </meta>
+  <overview>__FILL__</overview>
+  <tab name="Amp — Preamp, Tone Stack, Boost, Bright &amp; Triode Clipping">
+    <parameter pid="10" symbol="DISTORT_TYPE" label="Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="DISTORT_DRIVE" label="Drive" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="DISTORT_BASS" label="Bass" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="DISTORT_MID" label="Mid" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="DISTORT_TREBLE" label="Treble" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="DISTORT_HPFREQ" label="Low Cut Freq" type="cont" units="Hz" min="10" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="DISTORT_TONEFREQ" label="Tonefreq" type="cont" units="Hz" min="200" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="DISTORT_BRIGHTCAP" label="Bright Cap" type="cont" units="pF" min="10" max="9999.9998">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="DISTORT_WSLPF" label="Wslpf" type="cont" units="Hz" min="400" max="40000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="DISTORT_TONELOC" label="Toneloc" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="MID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="END">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="PRE-MID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="27" symbol="DISTORT_OFFSET1" label="Offset 1" type="cont" min="-1" max="1">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="DISTORT_CLIPTYPE2" label="Cliptype 2" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="SOFT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="HARD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="CUBIC">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="ABS">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="TUBE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="QUARTIC">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="PUSH-PULL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="3/2 HARD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="3/2 SOFT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="10" painted="TRIODE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="11" painted="TRIODE+SAT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="12" painted="TRIODE+SAT1">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="36" symbol="DISTORT_DRIVETYPE" label="Drivetype" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="NORMAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="DUAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="JUMPED HIWATT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="JUMPED BASSMAN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="JUMPED TWEED">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="TWEED">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="GANGED">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="JUMPED PLEXI">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="38" symbol="DISTORT_WSHPF" label="Wshpf" type="cont" units="Hz" min="2" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="DISTORT_CFCLIP" label="Cfclip" type="cont" min="0" max="1">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="DISTORT_TONETYPE" label="Tonetype" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="DISTORT_BRIGHT" label="Bright" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="46" symbol="DISTORT_BOOST" label="Boost" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="48" symbol="DISTORT_OFFSET2" label="Offset 2" type="cont" min="-1" max="1">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="DISTORT_CUT" label="Cut" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="53" symbol="DISTORT_TRIM" label="Trim" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="DISTORT_HARDNESS2" label="Hardness 2" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="60" symbol="DISTORT_SATSWITCH" label="Saturation Switch" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="ON (IDEAL)">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="75" symbol="DISTORT_PRETUBETYPE" label="Pretubetype" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="12AX7A SYL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ECC83">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="7025">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="12AX7A JJ">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="ECC803S">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="EF86">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="12AX7A RCA">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="12AX7A">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="12AX7B">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="76" symbol="DISTORT_CLARITY" label="Clarity" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="80" symbol="DISTORT_DRIVE2" label="Overdrive" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="DISTORT_FAT" label="Fat" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="85" symbol="DISTORT_DEFINITION" label="Definition" type="cont" min="-10.0001" max="10.0001">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="DISTORT_CFTHRESH" label="Cfthresh" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="87" symbol="DISTORT_CFGRID" label="Cfgrid" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="DISTORT_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="95" symbol="DISTORT_TREMFREQ" label="Tremfreq" type="cont" units="Hz" min="0.2" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="96" symbol="DISTORT_TREMDEPTH" label="Tremdepth" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="99" symbol="DISTORT_CBRATIO" label="Cbratio" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="100" symbol="DISTORT_CBTIME" label="Cbtime" type="cont" units="ms" min="1" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="103" symbol="DISTORT_HITREBLE" label="Hitreble" type="cont" units="dB" min="-12" max="12">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="105" symbol="DISTORT_INDYNAMICS" label="Indynamics" type="cont" min="-10" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="111" symbol="DISTORT_SATDRIVE" label="Saturation Drive" type="cont" min="1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="112" symbol="DISTORT_TRIODE2RATIO" label="Triode2ratio" type="cont" units="%" min="0" max="200">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="113" symbol="DISTORT_TRIODE2EXTIME" label="Triode2extime" type="cont" units="ms" min="0.1" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="114" symbol="DISTORT_TRIODE2RECTIME" label="Triode2rectime" type="cont" units="ms" min="0.2" max="200">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="117" symbol="DISTORT_PRECOMPTYPE" label="Precomptype" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="AUTHENTIC">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="IDEAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="118" symbol="DISTORT_TRIODE1RATIO" label="Triode1ratio" type="cont" units="%" min="-200" max="200">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="119" symbol="DISTORT_CFHARDNESS" label="Cfhardness" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="128" symbol="DISTORT_BOOSTLVL" label="Boost Level" type="cont" units="dB" min="0" max="24">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="129" symbol="DISTORT_BOOSTTYPE" label="Boost Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="NEUTRAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="T808">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="T808 MOD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="SUPER OD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="FULL OD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="AC BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="SHIMMER">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="FAS BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="GRINDER">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="TREBLE BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="10" painted="MID BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="11" painted="CC BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="12" painted="SHRED BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="13" painted="RCB BOOST">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="14" painted="JP IIC+ SHRED">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="137" symbol="DISTORT_PREPRESENCE" label="Prepresence" type="cont" min="0" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="143" symbol="DISTORT_PLATEDIODE" label="Platediode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>__FILL__</title>
+      <settings>__FILL__</settings>
+      <why>__FILL__</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="__FILL__" title="__FILL__"/>
+  </sources>
+</blockdocs>

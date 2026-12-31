@@ -1,0 +1,1140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="MultiTap" family="MULTITAP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="__FILL__" date="__FILL__" dossier="__FILL__"/>
+  </meta>
+  <overview>__FILL__</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Quad-Tap Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="1" name="Quad Parallel Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="2" name="Quad Series Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="3" name="Quad Diffusor">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="4" name="Quad Tape Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="5" name="Quad Tap Band Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="6" name="Ambient Quad Tape">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="7" name="Ambient Tape Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="8" name="Circular Delays">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="9" name="Comb Filter Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="10" name="Filtered Mod Band Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="11" name="Quad Chorus">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="12" name="Pealing Bells">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="13" name="Rhythmic Bands">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="14" name="MD Chorus">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="15" name="Mono Diffuser">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="16" name="1210">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="17" name="Aerosol">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="18" name="PCM Circular">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="19" name="PCM Pan">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="20" name="A.H. Clean Short">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="21" name="A.H. Clean Long">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="22" name="A.H. Lead Short">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="23" name="A.H. Lead Long">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="24" name="A.H. Swell Short">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="25" name="A.H. Swell Long">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="26" name="Ya-Ya Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="27" name="L-C-R-C">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="28" name="Space Tape">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="29" name="Shadows Taps">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="30" name="Stereo Shadows">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="31" name="Swing Ping">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="32" name="Dub Echo">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="33" name="Aurora Delay">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="34" name="Kilimanjaro">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="35" name="Camera Obscura">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="36" name="Strange Things">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="37" name="Matterhorn">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="38" name="Centaurus X-3">
+      <summary>__FILL__</summary>
+    </subtype>
+  </subtypes>
+  <tab name="MultiTap (MULTITAP)">
+    <parameter pid="0" symbol="MULTITAP_BASETYPE" label="Algorithm Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="Quad-Tap Delay">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="Quad Parallel Delay">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="Quad Series Delay">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="Diffusor">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="Quad Tape Delay">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="Quad-Tap Band Delay">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="MULTITAP_TIME1" label="Time 1" type="cont" units="ms" min="1" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="MULTITAP_TIME2" label="Time 2" type="cont" units="ms" min="1" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="MULTITAP_TIME3" label="Time 3" type="cont" units="ms" min="1" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="MULTITAP_TIME4" label="Time 4" type="cont" units="ms" min="1" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="MULTITAP_TEMPO1" label="Tempo 1" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="MULTITAP_TEMPO2" label="Tempo 2" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="MULTITAP_TEMPO3" label="Tempo 3" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="MULTITAP_TEMPO4" label="Tempo 4" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="MULTITAP_LEVEL1" label="Level 1" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="MULTITAP_LEVEL2" label="Level 2" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="MULTITAP_LEVEL3" label="Level 3" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="MULTITAP_LEVEL4" label="Level 4" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="MULTITAP_FEEDBACK1" label="Feedback 1" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="MULTITAP_FEEDBACK2" label="Feedback 2" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="MULTITAP_FEEDBACK3" label="Feedback 3" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="MULTITAP_FEEDBACK4" label="Feedback 4" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="MULTITAP_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="MULTITAP_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="MULTITAP_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="MULTITAP_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="MULTITAP_RATE1" label="Rate 1" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="MULTITAP_RATE2" label="Rate 2" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="MULTITAP_DEPTH1" label="Depth 1" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="MULTITAP_DEPTH2" label="Depth 2" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="MULTITAP_LFOTYPE1" label="LFO 1 Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="26" symbol="MULTITAP_LFOTYPE2" label="LFO 2 Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="27" symbol="MULTITAP_LFOTEMPO1" label="LFO 1 Tempo" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="MULTITAP_LFOTEMPO2" label="LFO 2 Tempo" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="MULTITAP_LFOPHASE1" label="LFO 1 Phase" type="cont" units="deg" min="0" max="180">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="MULTITAP_LFOPHASE2" label="LFO 2 Phase" type="cont" units="deg" min="0" max="180">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="MULTITAP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="MULTITAP_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="MULTITAP_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="MULTITAP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="36" symbol="MULTITAP_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="MULTITAP_DIFFMIX" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="MULTITAP_DIFFTIME" label="Diffusion Time" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="MULTITAP_THRESH" label="Threshold" type="cont" units="dB" min="-80" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="MULTITAP_MSTRTIME" label="Mstrtime" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="MULTITAP_MSTRLVL" label="Mstrlvl" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="MULTITAP_MSTRPAN" label="Mstrpan" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="44" symbol="MULTITAP_MSTRFREQ" label="Mstrfreq" type="cont" min="0.3162" max="3.162">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="MULTITAP_MSTRQ" label="Mstrq" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="46" symbol="MULTITAP_MSTRFDBK" label="Mstrfdbk" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="47" symbol="MULTITAP_MSTRRATE" label="Mstrrate" type="cont" units="%" min="1" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="48" symbol="MULTITAP_MSTRDEPTH" label="Mstrdepth" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="49" symbol="MULTITAP_FREQ1" label="Frequency 1" type="cont" units="Hz" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="50" symbol="MULTITAP_FREQ2" label="Frequency 2" type="cont" units="Hz" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="MULTITAP_FREQ3" label="Frequency 3" type="cont" units="Hz" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="52" symbol="MULTITAP_FREQ4" label="Frequency 4" type="cont" units="Hz" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="53" symbol="MULTITAP_Q1" label="Q 1" type="cont" min="0.01" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="MULTITAP_Q2" label="Q 2" type="cont" min="0.01" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="MULTITAP_Q3" label="Q 3" type="cont" min="0.01" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="56" symbol="MULTITAP_Q4" label="Q 4" type="cont" min="0.01" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="MULTITAP_ATTEN" label="Atten" type="cont" units="dB" min="0" max="80">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="MULTITAP_SPEED" label="Speed" type="cont" min="0.5" max="2">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="MULTITAP_FBKSEND" label="Fbksend" type="cont" min="0" max="3">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="61" symbol="MULTITAP_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="62" symbol="MULTITAP_HIGHCUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="MULTITAP_FEEDBACK" label="Feedback" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="64" symbol="MULTITAP_RELEASE" label="Release" type="cont" units="ms" min="1" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="65" symbol="MULTITAP_DRIVE" label="Drive" type="cont" min="5" max="5000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="MULTITAP_FLTRATE" label="Filter LFO Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="MULTITAP_FLTDEPTH" label="Filter LFO Depth" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="68" symbol="MULTITAP_FLTTYPE" label="Filter LFO Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="69" symbol="MULTITAP_FLTTEMPO" label="Filter LFO Tempo" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="MULTITAP_FLTPHASE" label="Filter LFO Phase" type="cont" units="deg" min="0" max="180">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="71" symbol="MULTITAP_ENVTHRESH" label="Envthresh" type="cont" units="dB" min="-100" max="0">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="72" symbol="MULTITAP_ENVATTACK" label="Envattack" type="cont" units="ms" min="10" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="73" symbol="MULTITAP_ENVRELEASE" label="Envrelease" type="cont" units="ms" min="1" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="74" symbol="MULTITAP_MSTRCOMBTIME" label="Mstrcombtime" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="75" symbol="MULTITAP_MSTRCOMBGAIN" label="Mstrcombgain" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="76" symbol="MULTITAP_COMBTYPE" label="Combtype" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="FEEDBACK">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="FEEDFORWARD">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="77" symbol="MULTITAP_COMBTIME1" label="Combtime 1" type="cont" units="ms" min="0" max="40">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="78" symbol="MULTITAP_COMBTIME2" label="Combtime 2" type="cont" units="ms" min="0" max="40">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="79" symbol="MULTITAP_COMBTIME3" label="Combtime 3" type="cont" units="ms" min="0" max="40">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="80" symbol="MULTITAP_COMBTIME4" label="Combtime 4" type="cont" units="ms" min="0" max="40">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="81" symbol="MULTITAP_COMBGAIN1" label="Combgain 1" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="82" symbol="MULTITAP_COMBGAIN2" label="Combgain 2" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="83" symbol="MULTITAP_COMBGAIN3" label="Combgain 3" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="MULTITAP_COMBGAIN4" label="Combgain 4" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="85" symbol="MULTITAP_MSTRRINGFREQ" label="Mstrringfreq" type="cont" units="%" min="0" max="200">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="MULTITAP_MSTRRINGMIX" label="Mstrringmix" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="87" symbol="MULTITAP_RINGFREQ1" label="Ringfreq 1" type="cont" min="0" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="88" symbol="MULTITAP_RINGFREQ2" label="Ringfreq 2" type="cont" min="0" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="MULTITAP_RINGFREQ3" label="Ringfreq 3" type="cont" min="0" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="90" symbol="MULTITAP_RINGFREQ4" label="Ringfreq 4" type="cont" min="0" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="91" symbol="MULTITAP_RINGMIX1" label="Ringmix 1" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="92" symbol="MULTITAP_RINGMIX2" label="Ringmix 2" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="93" symbol="MULTITAP_RINGMIX3" label="Ringmix 3" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="94" symbol="MULTITAP_RINGMIX4" label="Ringmix 4" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="95" symbol="MULTITAP_DRATE1" label="Drate 1" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="96" symbol="MULTITAP_DRATE2" label="Drate 2" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="97" symbol="MULTITAP_DRATE3" label="Drate 3" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="98" symbol="MULTITAP_DRATE4" label="Drate 4" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="99" symbol="MULTITAP_DDEPTH1" label="Ddepth 1" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="100" symbol="MULTITAP_DDEPTH2" label="Ddepth 2" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="101" symbol="MULTITAP_DDEPTH3" label="Ddepth 3" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="102" symbol="MULTITAP_DDEPTH4" label="Ddepth 4" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="103" symbol="MULTITAP_INPUTSELECT" label="Input Select" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="104" symbol="MULTITAP_MSTRDRATE" label="Mstrdrate" type="cont" units="%" min="1" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="105" symbol="MULTITAP_MSTRDDEPTH" label="Mstrddepth" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="106" symbol="MULTITAP_FILTER_TYPE" label="Filter Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="NULL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="LOWPASS">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="BANDPASS">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="HIGHPASS">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="LOWSHELF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="HIGHSHELF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="PEAKING">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="NOTCH">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="TILT EQ">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="107" symbol="MULTITAP_FREQ" label="Frequency" type="cont" units="Hz" min="100" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="108" symbol="MULTITAP_Q" label="Q" type="cont" min="0.01" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="109" symbol="MULTITAP_GAIN" label="Gain" type="cont" units="dB" min="-12" max="12">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="110" symbol="MULTITAP_LOWSLOPE" label="Low Cut Slope" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="30 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="36 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="111" symbol="MULTITAP_HIGHSLOPE" label="High Cut Slope" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="30 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="36 dB/OCT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="112" symbol="MULTITAP_DIFFRATE" label="Diffusion Mod Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="113" symbol="MULTITAP_DIFFDEPTH" label="Diffusion Mod Depth" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="114" symbol="MULTITAP_PRESETS" label="Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="116" symbol="MULTITAP_FEEDBACK12" label="Feedback 12" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="117" symbol="MULTITAP_FEEDBACK23" label="Feedback 23" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="118" symbol="MULTITAP_FEEDBACK34" label="Feedback 34" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="119" symbol="MULTITAP_FEEDBACK41" label="Feedback 41" type="cont" units="%" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="120" symbol="MULTITAP_KILLDRY" label="Kill Dry" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>__FILL__</title>
+      <settings>__FILL__</settings>
+      <why>__FILL__</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="__FILL__" title="__FILL__"/>
+  </sources>
+</blockdocs>

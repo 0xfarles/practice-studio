@@ -7,6 +7,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -21,23 +22,28 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.fm9.Fm9Models.Fm9Action;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 
 /**
- * Synced FM9 Tone &amp; Layout Architect chat + Human-in-Command Review Card panel
- * embedded in {@link Fm9RigTabPanel} (sharing state 100% with {@link com.studio.fm9.Fm9ToneDrawer}).
+ * Synced FM9 Tone &amp; Layout Architect chat + live Processing/Trace card +
+ * Human-in-Command Review Card panel embedded in {@link Fm9RigTabPanel}
+ * (sharing state 100% with {@link com.studio.fm9.Fm9ToneDrawer}).
  */
-public final class Fm9ToneChatPanel extends JPanel {
+public final class Fm9ToneChatPanel extends JPanel implements AutoCloseable {
 
     private final Fm9WorkbenchController controller;
+    private final Fm9WorkbenchController.StreamListener streamListener;
 
     private final JTextArea transcript = new JTextArea();
     private final CardLayout centerCards = new CardLayout();
     private final JPanel centerCardPanel = new JPanel(centerCards);
+    private final Fm9ProcessingStreamPanel processingPanel;
     private final JPanel reviewCard = new JPanel(new BorderLayout(0, 6));
+    private final JButton traceBtn = new JButton("Trace");
     private final JTextArea reviewText = new JTextArea();
     private final JButton confirmSendBtn = new JButton("✓ Confirm & Send");
     private final JButton discardPlanBtn = new JButton("✕ Discard");
@@ -49,10 +55,14 @@ public final class Fm9ToneChatPanel extends JPanel {
     private final JButton planToneBtn = new JButton("Plan Layout / Tone");
 
     private boolean syncingUi = false;
+    private boolean viewingTrace = false;
+    private Fm9PlanProposal lastReviewProposal;
+    private String activeCard = "TRANSCRIPT";
 
     public Fm9ToneChatPanel(Fm9WorkbenchController controller) {
         super(new BorderLayout(0, 6));
         this.controller = controller;
+        this.processingPanel = new Fm9ProcessingStreamPanel(controller, false, this::exitTraceView);
 
         setBackground(ThemeSupport.BG_CARD);
         setBorder(ThemeSupport.cardBorder());
@@ -60,6 +70,15 @@ public final class Fm9ToneChatPanel extends JPanel {
         add(buildQuickChipsBar(), BorderLayout.NORTH);
         add(buildCenter(), BorderLayout.CENTER);
         add(buildFooter(), BorderLayout.SOUTH);
+
+        this.streamListener = state -> {
+            if (SwingUtilities.isEventDispatchThread()) {
+                onStreamUpdated(state);
+            } else {
+                SwingUtilities.invokeLater(() -> onStreamUpdated(state));
+            }
+        };
+        controller.addStreamListener(streamListener);
 
         refresh();
     }
@@ -146,13 +165,28 @@ public final class Fm9ToneChatPanel extends JPanel {
         reviewHeader.setFont(reviewHeader.getFont().deriveFont(Font.BOLD, 10.5f));
         reviewHeader.setForeground(ThemeSupport.ACCENT_AMBER);
 
-        reviewCard.add(reviewHeader, BorderLayout.NORTH);
+        traceBtn.setFocusable(false);
+        traceBtn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
+        traceBtn.setForeground(ThemeSupport.TEXT_MUTED);
+        traceBtn.setMargin(new Insets(1, 6, 1, 6));
+        traceBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        traceBtn.setToolTipText("Inspect the model reasoning, drafted changes, and repair trace for this plan");
+        traceBtn.addActionListener(e -> openTraceView());
+        traceBtn.setVisible(false);
+
+        JPanel reviewTop = new JPanel(new BorderLayout(6, 0));
+        reviewTop.setOpaque(false);
+        reviewTop.add(reviewHeader, BorderLayout.WEST);
+        reviewTop.add(traceBtn, BorderLayout.EAST);
+
+        reviewCard.add(reviewTop, BorderLayout.NORTH);
         reviewCard.add(reviewScroll, BorderLayout.CENTER);
         reviewCard.add(reviewBtns, BorderLayout.SOUTH);
 
         centerCardPanel.add(transcriptScroll, "TRANSCRIPT");
+        centerCardPanel.add(processingPanel, "PROCESSING");
         centerCardPanel.add(reviewCard, "REVIEW");
-        centerCards.show(centerCardPanel, "TRANSCRIPT");
+        showCenterCard("TRANSCRIPT");
         return centerCardPanel;
     }
 
@@ -248,6 +282,63 @@ public final class Fm9ToneChatPanel extends JPanel {
         }
     }
 
+    private void onStreamUpdated(Fm9StreamViewState state) {
+        if (state != null && state.active()) {
+            viewingTrace = false;
+            processingPanel.updateState(state);
+            showCenterCard("PROCESSING");
+        } else if (!viewingTrace) {
+            processingPanel.updateState(Fm9StreamViewState.idle());
+            updateCenterCardForIdleState();
+        }
+    }
+
+    public void openTraceView() {
+        if (controller.isLlmStreaming() || !controller.hasStagedPlanTrace()) {
+            return;
+        }
+        viewingTrace = true;
+        processingPanel.updateState(controller.stagedPlanTrace());
+        showCenterCard("PROCESSING");
+    }
+
+    public void exitTraceView() {
+        viewingTrace = false;
+        if (controller.isLlmStreaming()) {
+            processingPanel.updateState(controller.streamViewState());
+            showCenterCard("PROCESSING");
+        } else {
+            processingPanel.updateState(Fm9StreamViewState.idle());
+            updateCenterCardForIdleState();
+        }
+    }
+
+    public String activeCardName() {
+        return activeCard;
+    }
+
+    public Fm9ProcessingStreamPanel processingPanel() {
+        return processingPanel;
+    }
+
+    public boolean isTraceButtonVisible() {
+        return traceBtn.isVisible();
+    }
+
+    private void showCenterCard(String card) {
+        this.activeCard = card;
+        centerCards.show(centerCardPanel, card);
+    }
+
+    private void updateCenterCardForIdleState() {
+        Fm9PlanProposal prop = controller.pendingProposal();
+        if (prop != null && prop.ok()) {
+            showCenterCard("REVIEW");
+        } else {
+            showCenterCard("TRANSCRIPT");
+        }
+    }
+
     public void refresh() {
         syncingUi = true;
         try {
@@ -261,23 +352,68 @@ public final class Fm9ToneChatPanel extends JPanel {
             }
 
             Fm9PlanProposal prop = controller.pendingProposal();
+            if (prop != lastReviewProposal) {
+                lastReviewProposal = prop;
+                viewingTrace = false;
+            }
+            String staleReason = controller.pendingPlanStaleReason();
+            boolean hasTrace = controller.hasStagedPlanTrace();
+            traceBtn.setVisible(hasTrace);
+
             if (prop != null && prop.ok()) {
-                reviewText.setText(formatProposalReview(prop));
-                reviewText.setCaretPosition(0);
-                centerCards.show(centerCardPanel, "REVIEW");
+                // Only touch the text when it changed: this runs on every poll, and resetting it would
+                // throw the reader back to the top of a long plan every couple of seconds.
+                String review = formatProposalReview(prop, staleReason);
+                if (!review.equals(reviewText.getText())) {
+                    reviewText.setText(review);
+                    reviewText.setCaretPosition(0);
+                }
+            }
+
+            if (controller.isLlmStreaming()) {
+                viewingTrace = false;
+                processingPanel.updateState(controller.streamViewState());
+                showCenterCard("PROCESSING");
+            } else if (viewingTrace && prop != null && prop.ok() && hasTrace) {
+                processingPanel.updateState(controller.stagedPlanTrace());
+                showCenterCard("PROCESSING");
+            } else if (prop != null && prop.ok()) {
+                viewingTrace = false;
+                showCenterCard("REVIEW");
             } else {
-                centerCards.show(centerCardPanel, "TRANSCRIPT");
+                viewingTrace = false;
+                showCenterCard("TRANSCRIPT");
             }
 
             boolean busy = controller.isBusy();
             askChatBtn.setEnabled(!busy);
             planToneBtn.setEnabled(!busy);
-            confirmSendBtn.setEnabled(!busy && prop != null && prop.ok() && !prop.hasBlockingErrors());
+            confirmSendBtn.setEnabled(controller.canConfirmPendingPlan());
+            confirmSendBtn.setToolTipText(staleReason.isEmpty()
+                    ? "Transmit reviewed changes to FM9 edit buffer & verify readback (⌘Enter)"
+                    : "Unavailable: " + staleReason + " since this plan was staged. Re-plan or Discard.");
             revalidate();
             repaint();
         } finally {
             syncingUi = false;
         }
+    }
+
+    @Override
+    public void close() {
+        controller.removeStreamListener(streamListener);
+        processingPanel.close();
+    }
+
+    /** Review text with a leading banner when the plan no longer matches the live rig. */
+    public static String formatProposalReview(Fm9PlanProposal prop, String staleReason) {
+        String body = formatProposalReview(prop);
+        if (staleReason == null || staleReason.isBlank()) {
+            return body;
+        }
+        return "⚠ OUT OF DATE: " + staleReason + " since this plan was staged.\n"
+                + "   Confirm is unavailable. Re-plan to review it against the current rig, or Discard.\n\n"
+                + body;
     }
 
     public static String formatProposalReview(Fm9PlanProposal prop) {

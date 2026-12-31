@@ -34,7 +34,7 @@ Empirical verification against real FM9 Firmware 13.00 SysEx capture `status-202
 - **Modified** `src/main/java/com/studio/fm9/sysex/Fm9MidiTransport.java` & `CoreMidiFm9Transport.java` — added `topologyCellPaceMillis()` (`45 ms` live, `0 ms` sim) and `postTopologySettleMillis()` (`220 ms` live, `0 ms` sim).
 - **Modified** `src/main/java/com/studio/fm9/sysex/SimFm9MidiTransport.java` — full stateful `6 × 14` cell/shunt/cable matrix (`0x01 0x32`, `0x01 0x35`, `0x01 0x2E`), `requireDistinctShuntIds` hardware-quirk toggle, `sceneRevertEnabled` simulation, explicit Preset 017 cables on `wireRow = 2`.
 - **Added** `src/main/java/com/studio/fm9/grid/Fm9GridModel.java` — immutable `6 × 14` graph (`GridCoord`, `CellState`, `CableEdge`, `Builder`, `toRawWireCells()`, `toAsciiDiagram()`, `fromSnapshot()`).
-- **Added** `src/main/java/com/studio/fm9/grid/Fm9TopologyDiffEngine.java` — minimal structural diff (`BlockDiff`, `ShuntDiff`, `WireCellOp`, `WireCableOp`, `Fm9GridDiff`) with `disconnects -> clears (breaking swap cycles) -> places -> connects` ordering and `ShuntIdAllocator` (`1024..1151`).
+- **Added** `src/main/java/com/studio/fm9/grid/Fm9TopologyDiffEngine.java` — minimal structural diff (`BlockDiff`, `ShuntDiff`, `WireCableOp`, `Fm9GridDiff`) with `disconnects -> clears (breaking swap cycles) -> places -> connects` ordering. Shunt IDs (`1024..1151`) are chosen at apply time by `Fm9DeviceClient.placeShuntCellLocked`; there is no separate allocator class.
 - **Added** `src/main/java/com/studio/fm9/grid/Fm9GridLayoutSolver.java` — deterministic `6 × 14` solver supporting coordinate-free `stages/lanes` + `main_chain/parallel_branches` alias + `extra_outputs` + `extra_inputs` (`FBSEND -> FBRETURN` row-wrap), auto-shunt padding of ragged parallel lanes, and surgical ops (`insert_block`, `remove_block`, `move_block`, `add_parallel_branch`).
 - **Modified** `src/main/java/com/studio/fm9/Fm9RigApi.java` — updated `FM9_GRID_ROWS = 6`, added `inRowMask` on `GridCell`, `allChannelsWire16` on `RawBlockBuffer`, `rawWireGrid` on `RawEditBufferSnapshot`, `TopologyApplyResult`, and `applyTargetGrid` / `placeBlockAt` / `placeShuntAt` / `deleteCell` / `setCable`.
 - **Modified** `src/main/java/com/studio/fm9/sysex/Fm9DeviceClient.java` — 5-phase glitch-safe `applyTargetGrid` (disconnects -> clears -> places w/ self-adapting `placeShuntCellLocked` -> connects -> settle + verify + 1 bounded retry -> restores moved-block 4-channel state if reset), lossless `6 × 14` + all-4-channel `captureSnapshot` / `restoreSnapshot`, `addBlock` delegated to `Fm9GridLayoutSolver`.
@@ -78,9 +78,9 @@ Empirical verification against real FM9 Firmware 13.00 SysEx capture `status-202
 - Caught during visual screenshot audit: when Row 3 (`SPINE_ROW`) carries serial `Cab 1 -> Delay 1 -> Reverb 1 -> Output 1` and Row 2 branches off in parallel with `MultiTap 1 -> Plex 1 -> Output 1`, graph-theoretically *both* rows are parallel between `Cab 1` and `Output 1`. Forcing Row 3's `Delay 1`/`Reverb 1` to `Mix = 100%` would mute 100% of the player's dry guitar!
 - Resolved with a sharp graph rule: a `parallelWetCapable` block `target` is forced wet-only iff an upstream split ancestor `anc` (`outDegree >= 2`) has either **(a)** an alternate **pure-dry path** (crossing zero wet-capable blocks, e.g., a shunt bypass) to a shared `OUTPUT`, **or (b)** `target.row() != anc.row()` (meaning `target` branched onto an off-spine parallel row while `anc.row()` continues the main dry spine).
 
-### 3.3 Glitch-Safe Topology Diff & Self-Adapting `ShuntIdAllocator`
+### 3.3 Glitch-Safe Topology Diff & Self-Adapting Shunt ID Selection
 - `Fm9TopologyDiffEngine.diff` emits operations in strict order: `disconnects` (eliminating transient audio paths) → `clears` (vacating deleted/moved source cells and breaking swap cycles so no two instances collide on `0x01 0x32`) → `places` (blocks + shunts) → `connects`.
-- Because FM9 firmware's exact shunt-ID reuse policy (`1024` repeated vs distinct `1024..1151`) has not yet been live-probed on this unit, `Fm9DeviceClient.placeShuntCellLocked` probes `0x01 0x32` reply status (`flag == 0x00`) and automatically falls back from `1024` to distinct IDs from `ShuntIdAllocator` if hardware rejects reuse.
+- Because FM9 firmware's exact shunt-ID reuse policy (`1024` repeated vs distinct `1024..1151`) has not yet been live-probed on this unit, `Fm9DeviceClient.placeShuntCellLocked` probes `0x01 0x32` reply status (`flag == 0x00`) and automatically falls back from `1024` to the next IDs in `1024..1151` if hardware rejects reuse.
 
 ### 3.4 Shared Controller & EDT Discipline (`Fm9WorkbenchController`)
 - Single-thread `worker` + `poller` serves both `Fm9ToneDrawer` and `Fm9RigTabPanel`; all state mutations happen on EDT (`onEdt`), and both views invoke `syncFromController()` synchronously if already on EDT to prevent stale frame ticks.
@@ -91,7 +91,7 @@ Empirical verification against real FM9 Firmware 13.00 SysEx capture `status-202
 ## 4. Specific Items for Fable to Scrutinize
 
 1. **SysEx Protocol & Hardware Edge Cases (`Fm9SysexProtocol`, `Fm9DeviceClient`, `SimFm9MidiTransport`):**
-   - Double-check `buildGridCable` / `parseGridCableCommand` (`0x01 0x35`) nibble/row encoding against Fractal's wire convention (especially `srcRow`/`dstRow` 0..5 ordering, column indexing, and disconnect flag `0x00` vs connect `0x01`).
+   - Double-check `buildGridCable` / `parseGridCableCommand` (`0x01 0x35`) nibble/row encoding against Fractal's wire convention (especially `srcRow`/`dstRow` 0..5 ordering, column indexing, and disconnect flag `0x02` vs connect `0x01`).
    - Verify `Fm9DeviceClient.applyTargetGrid` when a block is **moved** to a different cell: does `0x01 0x32` clear + place preserve or reset its 4-channel parameter buffer on real FM9 hardware, and does `applyTargetGrid`'s post-topology restoration of moved blocks' `allChannelsWire16` cover active channel + bypass + channels A–D cleanly without leaving the active channel shifted?
    - Check `Fm9DeviceClient.restoreSnapshot`: if the live grid has a different block set than the snapshot (e.g., undoing an `add_block` / `remove_block` / `set_topology`), verify the topology restore completes and settles **before** `0x01 0x0E` raw block buffer writes run, and verify `captureSnapshot` captures all 4 channels cleanly without leaving any block on the wrong channel afterward.
    - Audit `Fm9WireGuard` to confirm zero paths can emit `0x01 0x26`, `0x19`, or `effectId == 1` writes during topology diffing, manual grid clicks, or profile restore.
@@ -124,9 +124,50 @@ mvn -f /Users/farles/git/practice-studio/pom.xml -pl studio-app exec:exec -Dstud
 
 When physical FM9 hardware is connected via USB (with `FM9-Edit` closed):
 ```sh
+# 0. Read-only: read the whole rig 20 times and report read time and any lost reply. Run this first,
+#    idle and again with tap tempo flashing; continue only when it prints "RESULT: clean".
+mvn -f /Users/farles/git/practice-studio/pom.xml -pl studio-app exec:exec -Dstudio.mainClass=com.studio.fm9.cli.Fm9LiveHardwareAudit -Dstudio.args="--probe-reads"
+
 # 1. Read-only live 6x14 grid & cable probe
 mvn -f /Users/farles/git/practice-studio/pom.xml -pl studio-app exec:exec -Dstudio.mainClass=com.studio.fm9.cli.Fm9LiveHardwareAudit -Dstudio.args="--probe-topology"
 
 # 2. Volatile edit-buffer round-trip verification (shunt + block + cable + lossless Undo; never sends 0x01 0x26 STORE)
 mvn -f /Users/farles/git/practice-studio/pom.xml -pl studio-app exec:exec -Dstudio.mainClass=com.studio.fm9.cli.Fm9LiveHardwareAudit -Dstudio.args="--verify-topology"
 ```
+
+---
+
+## 6. Review Outcome (2026-12-31)
+
+The review found two defects that broke the safety guarantees above and eight that gave wrong or unsafe results in normal use. All ten are fixed in the working tree and covered by regression tests built from the cases that showed each defect. Sections 1 to 4 describe the code as it was handed over; where they differ from this section, this section is current.
+
+**What changed**
+
+| Area | Before | Now |
+|---|---|---|
+| Grid read (`Fm9DeviceClient`, `CoreMidiFm9Transport`) | A missed `0x01 0x2E` reply read as an empty grid: the next edit wiped the rig, and Undo, A/B and profiles saved the empty grid. | A rig read is all or nothing. Requests are retried, an unread grid is reported as unreadable, every writer stops, and nothing is armed or saved from it. Only a frame that answers the request can shorten the reply wait. |
+| Confirm (`NativeFm9ToneEngine`, `Fm9WorkbenchController`) | The plan-time target grid was applied to whatever the rig had become. | A plan records the grid, preset and scene it was built on. Confirm is refused once any of them differ, and manual edits are disabled while a plan is staged. |
+| Place and shunt handling | A missing ACK counted as success; a block was placed straight onto an occupied cell on the assumption that the unit replaces it; the shunt ID walk was unpaced and failed silently. | A missing ACK is checked against the grid, occupied cells are cleared first, the walk is paced and reports failure. |
+| Wet-only guard (`Fm9TopologyValidator.decideWetOnly`) | Could force every lane wet, treated an amp lane as the dry reference, and rewrote blocks the plan never touched. | One dry carrier per split, amp and cab lanes are never forced wet, settings are filled in only for blocks the plan places, and a plan that leaves no dry path is refused. |
+| `insert_block` / `move_block` | Landed on the first free shunt in a window, up to seven columns from the anchor. | Directly after or before the anchor, shifting the row when needed. An insert of a block that is already elsewhere on the grid is refused with `move_block` guidance. |
+| Block tokens | `"DELAY 2"` without an `instance` field targeted DELAY 1. | Instance comes from the field, else the token, else 1. A disagreement is a blocking error. |
+| `add_parallel_branch` | Dropped blocks it could not allocate and left a bare shunt lane. | Fails with the allocator's message. |
+| Undo, A/B, profile restore | No preset guard, false success on empty reads, slot B re-captured after a failed restore, no firmware stamp on profiles. | Undo and A/B are refused across a preset change, and a failed swap is reported and keeps both slots. Profiles carry the firmware version, are checked before anything is written, and the transcript names the preset a saved rig is written onto. |
+| Workbench threading | Polls ran beside worker operations, bundles could land out of order, `busy` could stick. | One device thread, polls are queued and coalesced, bundles are sequence-stamped, every task clears `busy` and reports its error. One rig read per poll. |
+| Block inspector | The edit bar outlived a block change and wrote the prepared value to the newly selected block. | The edit bar is bound to one block and parameter and clears when either changes. Nothing can be applied to a proposed block or while a plan is staged. |
+| Failed topology apply | Left a partly updated grid and reported it as a plain failure. | The grid is put back from the pre-apply snapshot, or the report says it may be partly updated and Undo stays armed. |
+| Protocol (`Fm9SysexProtocol`, `Fm9WireGuard`) | Builders masked out-of-range cells; `parseGridRead` could rewrite an effect ID through a mod-128 guess. | Builders and the guard refuse cells and cables outside the grid; effect IDs are taken exactly as read. |
+| Validation baseline | A fault that was already on the rig blocked every topology plan. | For surgical plans, a fault that was there before and is not made worse is a warning. |
+
+**One existing assertion was changed on purpose.** `Fm9SysexProtocolTest` expected the mod-128 alias to turn effect ID 50 into 178. That guess could rewrite a real Graphic EQ 1 (ID 50) into Plex 1, so the test now expects IDs to be returned exactly as read.
+
+**Verification:** `mvn -o clean test` over the full reactor passes with **239 tests, 0 failures, 0 errors, 0 skipped** (`studio-events` 11, `studio-roulette` 10, `studio-harmonic` 54, `studio-fm9` 120, `studio-app` 44). The three screenshot runs above still render.
+
+**Still open**
+
+- Nothing has run against a real FM9. The hardware assumptions in Section 4.1 are now handled defensively but remain unconfirmed: the shunt ID pool, the place ACK flag offset, whether placing onto an occupied cell replaces it, and whether delete and place keeps a moved block's channels and per-scene state.
+- New blocks go live at default parameters before the plan's own writes reach them, and the wet-only settings are written last.
+- Mix is tracked per block, not per channel, during plan validation.
+- `Fm9WireGuard` is called by each transport rather than wrapped around them.
+- The poller runs whether or not an FM9 view is visible.
+- The catalog labels `REVERB_MIX` (pid 0) "Echo Mix"; whether pid 0 is the block Mix needs the unit.

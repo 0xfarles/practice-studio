@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="NamPlayer" family="NAMPLAYER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/NamPlayer.md"/>
+  </meta>
+  <overview>Introduced in Fractal Audio FM9 Firmware 13.00, the NamPlayer (NAMPLAYER; grid label NAM, up to 2 simultaneous mono-core instances with 4 channels A–D each) natively plays open-source Neural Amp Modeler (NAM) A2 captures directly on the grid—supporting DI amp-only captures into a Fractal Cab block, full-rig amp+cab captures with the Cab block bypassed, or overdrive/fuzz/preamp pedal captures placed ahead of a Fractal Amp block. On the FM9, NAM 1 shares the dedicated Amp 1 DSP core and NAM 2 shares the Amp 2 core (allowing two Amps, two NAMs, Amp 1 + NAM 2, or NAM 1 + Amp 2 per preset at roughly ~14% grid CPU overhead), executing NAM A2-Full on FM9 Turbo and NAM A2-Lite on non-Turbo FM9 units across 50 persistent user capture slots integrated with FM9-Edit's TONE3000 browser. Unlike static capture players limited to generic post-EQ, Fractal wraps the neural core in input gain calibration trim (-20 to +20 dB), pre-capture Bright and Bright Cap voicing (10 to 10000 pF), 12 normalized circuit-modeled analog/active tone stacks placeable Pre, Post, or Off, a post-capture 8-Band or Mesa Mark 5-Band Graphic EQ, output Polarity invert for phase-coherent parallel dual rigs, stereo panning, and THRU/MUTE bypass routing.</overview>
+  <tab name="NamPlayer (NAMPLAYER)">
+    <parameter pid="1" symbol="NAMPLAYER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Transparently trims the NamPlayer block's final post-capture output volume (-80 to +20 dB) without altering capture saturation or tone.</summary>
+      <technical>Linear-tapered digital output gain control spanning -80 to +20 dB (0.1 dB step) positioned at the very end of the NamPlayer internal chain—strictly downstream of Input Gain, Bright, the NAM A2 neural core, Tone Stack, and Graphic EQ. Scales output amplitude cleanly with zero effect on harmonic clipping, dynamics, or frequency response.</technical>
+      <functional>The sole clean unity-gain and preset/scene leveling control inside the NamPlayer block. Because third-party NAM captures vary widely in native loudness, calibrate each channel's Level while strumming firmly so peaks hover near 0 dB on the FM9 Preset Leveling VU meter (typical range -18.0 to +6.0 dB). Add +2.5 to +4.0 dB on a Lead channel/scene for a clean solo lift, or lower each lane -3.0 to -6.0 dB when summing parallel dual-rig presets (Amp 1 + NAM 2 or NAM 1 + NAM 2).</functional>
+      <interdependencies>Strictly downstream of Input Gain, Bass/Mid/Treble, and EQ Band 1..8—neither the Tone Stack nor Graphic EQ applies automatic make-up gain, so always re-verify unity volume here after EQ or Input Gain adjustments. Ignored when bypassed in THRU mode and silenced completely when bypassed in MUTE mode.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="NAMPLAYER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Pans the mono NamPlayer output left or right across the stereo grid bus (-100 Left to +100 Right).</summary>
+      <technical>Linear-tapered mono-to-stereo panner spanning -100 (hard Left) through 0 (center, equal L/R) to +100 (hard Right) in 0.2 steps (default 0). Because the NAM A2 neural engine processes audio strictly in mono, Pan distributes the mono output across the stereo grid bus by attenuating the opposite channel toward silence.</technical>
+      <functional>Leave centered at 0 for standalone single-NAM presets so downstream stereo effects and Cab blocks receive balanced dual-mono feed. In dual-rig stereo presets (Amp 1 + NAM 2 or NAM 1 + NAM 2), pan Lane 1 to -100 and Lane 2 to +100 for wide wall-of-guitars stereo separation, or use moderate spreads (-40/+40 to -65/+65) for a cohesive live stereo image.</functional>
+      <interdependencies>Requires downstream blocks to preserve stereo: when hard-panning a DI capture (e.g., NAM 2 at +100) alongside Amp 1 (-100) into a shared Cab block, set Cab Input Mode to Stereo and pan Cab IR/Dyna-Cab 1 Left and 2 Right—otherwise a Left-only Cab silences the +100 lane or an L+R sum collapses stereo back to mono. For a Full-Rig (CAB) NAM capture paired with Amp 1 -&gt; Cab 1, keep the parallel lanes separate until merging downstream of Cab 1. Stacks with downstream Balance controls and is ignored when bypassed in THRU mode.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="NAMPLAYER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects whether bypassing the NamPlayer block passes unprocessed dry audio straight through (THRU) or silences the lane completely (MUTE).</summary>
+      <technical>Two-state bypass routing selector (THRU or MUTE) governing audio flow whenever the block is bypassed via footswitch, Scene change, or MIDI. Like the Amp block, NamPlayer has no wet/dry Mix control or spillover tails, exposing only hard pass-through and hard mute modes.</technical>
+      <functional>Use THRU in serial chains—essential when running a Pedal/Overdrive NAM capture ahead of a Fractal Amp block so bypassing behaves like a true-bypass stompbox passing clean guitar into the amp. Always use MUTE on both lanes of any parallel dual-rig preset (NAM 1 + NAM 2 or Amp 1 + NAM 2) so bypassing one rig removes it cleanly without leaking raw dry DI guitar into the mix.</functional>
+      <interdependencies>Critical in parallel dual-rig topologies: leaving an inactive parallel NamPlayer on THRU injects raw unprocessed dry guitar alongside the active amp, causing thin phase artifacts, treble fizz, and volume jumps. In THRU mode, Level, Pan, Polarity, and all EQ stages are bypassed; pair MUTE with Scenes for gapless dual-rig A/B switching.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes incoming audio straight from block input to output unprocessed at unity gain when bypassed, bypassing Input Gain, neural processing, Tone Stack, Graphic EQ, Polarity, Level, and Pan.</technical>
+          <functional>Required for Pedal/Overdrive NAM captures placed in series in front of an Amp block, and standard for single-NAM serial presets where bypassing exposes a clean/acoustic/external path. Never use on a parallel dual-rig lane.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences the block's output completely (-infinity dB) whenever bypassed, blocking all dry and processed audio transmission on that lane.</technical>
+          <functional>Mandatory for parallel dual-rig A/B switching (Amp 1 vs. NAM 2 or NAM 1 vs. NAM 2) and toggleable parallel layering—guarantees zero dry DI bleed and can also serve as a clean kill switch in serial presets.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="10" symbol="NAMPLAYER_TYPE" label="Type" type="enum">
+      <summary>Selects the active NAM A2 neural capture from the FM9's 50 onboard user slots (plus trailing blank/audition slot).</summary>
+      <technical>51-option enum (ordinals 0–50) selecting which loaded Neural Amp Modeler A2 capture executes in this NamPlayer channel (A–D). Ordinals 0–49 address the FM9's 50 persistent user capture slots (managed via FM9-Edit v1.04+ and integrated TONE3000 cloud browsing, with unoccupied slots shown as &lt;EMPTY&gt;), and ordinal 50 represents the trailing blank/unassigned slot alongside FM9-Edit's TEMP audition workflow. Runs NAM A2-Full on FM9 Turbo and NAM A2-Lite on non-Turbo FM9 units; legacy NAM A1 models are not supported.</technical>
+      <functional>Your capture library selector—choose DI/amp-only captures (such as Amalgam Audio DI models) to pair with Fractal Dyna-Cabs/IRs, Full-Rig captures (tagged CAB) for complete baked-in amp+speaker+mic snapshots, or Pedal/Overdrive captures to drive an Amp block. Load up to four complementary captures (e.g., Clean, Edge, Crunch, Lead) into Channels A–D of a single NAM block for instant Scene switching.</functional>
+      <interdependencies>Dictates surrounding grid topology: pair DI captures with an active downstream Cab block, bypass/omit the Cab block for Full-Rig (CAB) captures to avoid muddy double cab filtering, and place Pedal captures ahead of an Amp block on the opposite DSP core (NAM 1 + Amp 2 or Amp 1 + NAM 2). Captures carrying input_level_dbu calibration metadata automatically align to the FM9 analog instrument input; uncalibrated captures or varying loudness profiles should be trimmed via Input Gain and calibrated to 0 dB VU via Level.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="NAMPLAYER_INGAIN" label="Input Gain" type="cont" units="dB" min="-20" max="20">
+      <summary>Scales the input signal level (-20 to +20 dB) driving the front of the neural capture for pickup matching, calibration offset, and gain adjustment.</summary>
+      <technical>Linear-tapered pre-capture digital gain control spanning -20 to +20 dB (0.1 dB step, default 0.0 dB) placed immediately upstream of the neural inference core. Operates atop NAM A2 input_level_dbu calibration metadata (automatically matched to the FM9's fixed Hi-Z analog instrument input headroom), scaling input voltage into the trained neural model without modifying internal amp-circuit topology.</technical>
+      <functional>Unlike a modeled Amp block's Input Drive knob, Input Gain acts physically like adjusting guitar volume, swapping pickup output strength, or adding a flat clean boost before the captured amp/pedal. Leave at 0.0 dB for accurate calibrated capture playback; trim -3.0 to -10.0 dB to tame hot active pickups, uncalibrated over-hot captures, or clean up edge-of-breakup tones; push +2.0 to +8.0 dB to drive single-coils into crunch or push rhythm captures into lead sustain. Extreme boosts (+12 to +20 dB) drive models far beyond their training envelope and may introduce artifacts on some third-party captures.</functional>
+      <interdependencies>Stacks directly with pre-capture Bright/Bright Cap emphasis and Pre-placed Tone Stack boosts (Toneloc = PRE) to determine how hard the neural network saturates. Because neural compression responds nonlinearly to input level changes, always re-check unity output loudness at Level after adjusting Input Gain. Also ensure FM9 global Instrument Input Pad prevents A/D clipping ahead of the block.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="NAMPLAYER_POLARITY" label="Polarity" type="enum">
+      <summary>Keeps normal waveform polarity (NORMAL) or flips output phase 180 degrees (INVERT) for coherent dual-amp and parallel rig blending.</summary>
+      <technical>Two-state output polarity switch (NORMAL = +1 / 0 degrees; INVERT = -1 / 180 degrees) placed at the block's output stage. Purely inverts sample sign with zero tonal coloration on a solo mono signal.</technical>
+      <functional>Essential whenever combining a NamPlayer capture in parallel with a Fractal Amp block, a second NamPlayer block, or a dry lane—real amps and third-party capture chains (DI boxes, reamp transformers, mic preamps) frequently differ by an odd number of inverting stages, causing hollow, thin, bass-starved cancellation when blended. Temporarily sum your dual rig to mono and toggle NORMAL vs. INVERT: keep whichever setting delivers fuller, punchier low end and midrange weight.</functional>
+      <interdependencies>Audibly transparent on a standalone single-lane serial preset; critical whenever two coherent paths combine (parallel Amp 1 + NAM 2, dual NAM 1 + NAM 2, or wet/dry pedal blends). Even when hard-panned Left/Right (Pan -100/+100), always check Polarity summed to mono to protect mono live PA translation.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NORMAL">
+          <technical>Passes the neural capture's native output waveform polarity unchanged (0 degrees phase shift, default).</technical>
+          <functional>Default choice for standalone single-rig presets and parallel blends whose signal paths already sum coherently with strong bass.</functional>
+        </value>
+        <value ordinal="1" painted="INVERT">
+          <technical>Inverts the output waveform polarity by 180 degrees (multiplying output samples by -1).</technical>
+          <functional>Engage whenever blending NamPlayer alongside an Amp block, second NAM block, or dry shunt sounds thin, hollow, or loses low-end punch—instantly restoring full-bodied phase alignment.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="13" symbol="NAMPLAYER_TONELOC" label="Toneloc" type="enum">
+      <summary>Places the modeled 3-band tone stack before the neural capture (PRE), after the capture (POST), or bypasses it completely (OFF).</summary>
+      <technical>Three-state routing selector (PRE, POST, OFF) determining where the circuit-modeled 3-band tone stack (Tonetype, Bass, Mid, Treble) sits in the NamPlayer internal chain relative to the NAM A2 neural network.</technical>
+      <functional>Pick PRE to reshape distortion texture, pick feel, and low-end tightness before clipping (cutting Bass to 2.0–4.0 cures flubby palm-mutes without thinning speaker weight, and boosting Mid thickens lead sustain); pick POST to sculpt overall tonal balance with authentic amp-stack curves without changing how the capture distorts; pick OFF for pure uncolored capture playback or A/B auditing.</functional>
+      <interdependencies>Master gate and topology switch for Tonetype, Bass, Mid, and Treble (all four have zero effect when Toneloc = OFF). In PRE mode, tone-stack boosts drive Input Gain saturation harder; in POST mode, shaping acts linearly ahead of the post-capture Graphic EQ (EQ Band 1..8) and Level. Independent of pre-capture Bright and Bright Cap.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>Inserts the selected 3-band Tonetype circuit directly upstream of the NAM A2 neural capture engine.</technical>
+          <functional>Alters distortion feel and string tightness—ideal for tightening loose high-gain bass before saturation, boosting vocal mids into singing lead sustain, or emulating pre-gain Fender/Mark IV/Dumble stacks.</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>Inserts the selected 3-band Tonetype circuit directly downstream of the NAM A2 neural capture engine (ahead of the post-capture Graphic EQ).</technical>
+          <functional>Sculpts final tonal balance with authentic amp EQ curves while leaving the capture's core breakup and dynamics untouched—best for live room tweaks and Marshall/Vox/Recto post-gain feel.</functional>
+        </value>
+        <value ordinal="2" painted="OFF">
+          <technical>Cleanly bypasses the modeled 3-band tone stack completely while retaining stored Tonetype, Bass, Mid, and Treble values.</technical>
+          <functional>Choose for 100% raw, unaltered NAM capture tone (especially on Pedal captures or mix-ready studio profiles) or to A/B check your tone-stack adjustments.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="14" symbol="NAMPLAYER_TONETYPE" label="Tonetype" type="enum">
+      <summary>Selects the 3-band tone-stack circuit blueprint from 12 curated models (Active plus 11 classic tube-amp passive tone stacks).</summary>
+      <technical>Twelve-state enum choosing between a transparent non-interactive 3-band active EQ (ACTIVE) and 11 authentic Fractal circuit-modeled passive tube-amplifier tone stacks (BROWNFACE, BLACKFACE, BASSGUY, TOP BOOST, PLEXI, USA MARK IV, USA PRE LD2, RECTO ORANGE, RECTO RED, SKYLINE, PVH 6160). Normalized so noon (5.0 / 5.0 / 5.0) starts flat without duplicating the capture's baked-in mid-scoop, while delivering true circuit frequency centers and passive knob interactivity away from noon.</technical>
+      <functional>Match the stack to your capture's real-world lineage (e.g., BLACKFACE on Fender cleans, PLEXI on Marshalls, TOP BOOST on Vox, PVH 6160 on 5150s) so Bass/Mid/Treble react like the hardware front panel, or graft a contrasting stack onto a capture for instant custom mods (such as SKYLINE for boutique Dumble mids or ACTIVE for surgical independent EQ moves).</functional>
+      <interdependencies>Gated by Toneloc != OFF. Governs the exact frequency bands, mid-notch placement, and band-to-band interaction of Bass, Mid, and Treble (passive stacks exhibit interactive Treble/Bass/Mid loading, whereas ACTIVE keeps all three bands independent).</interdependencies>
+      <types>
+        <value ordinal="0" painted="ACTIVE">
+          <technical>Non-interactive 3-band active equalizer (flat at 5.0/5.0/5.0) providing independent Bass, Mid, and Treble boosts and cuts without passive impedance loading or mid-notch shifting.</technical>
+          <functional>Choose for clean, predictable studio-style 3-band adjustments—especially effective at Toneloc = PRE for surgical pre-gain bass cuts or mid boosts without passive cross-band interaction.</functional>
+        </value>
+        <value ordinal="1" painted="BROWNFACE">
+          <technical>Models the vintage early-1960s Fender Brownface (6G3/6G6 era) passive tone stack with a warmer midrange contour and thicker lower-mid transition than later Blackface circuits.</technical>
+          <functional>Ideal for vintage American crunch, Brownface/Tweed Deluxe captures, and roots/blues tones seeking warm lower-mid body and smooth highs rather than glassy scoop.</functional>
+        </value>
+        <value ordinal="2" painted="BLACKFACE">
+          <technical>Models the classic Fender AB763 Blackface (Twin/Deluxe/Super Reverb) passive tone stack with its signature ~400–500 Hz midrange scoop character and sparkling treble response.</technical>
+          <functional>Gold standard for bell-like American cleans, surf, funk, country, and edge-of-breakup blues captures—delivering crisp glassiness and sculpted low-mids (especially authentic at Toneloc = PRE).</functional>
+        </value>
+        <value ordinal="3" painted="BASSGUY">
+          <technical>Models the Fender 5F6-A Tweed Bassman cathode-follower-driven passive tone stack—the historical predecessor of early Marshall JTM45 tone stacks, featuring fuller upper-bass and punchier mids.</technical>
+          <functional>Natural partner for Tweed, JTM45, and vintage blues-rock captures needing woody midrange bark, warm punch, and muscular chord authority.</functional>
+        </value>
+        <value ordinal="4" painted="TOP BOOST">
+          <technical>Models the highly interactive Vox AC30 Top Boost passive Treble/Bass network (with Mid providing supplemental midrange shaping alongside the classic push-pull Treble/Bass curve).</technical>
+          <functional>Essential for Vox, Matchless, and Bad Cat chime captures—raising Treble simultaneously tightens bass for jangly British cut, while backing Treble down thickens the voice into chewy rock crunch.</functional>
+        </value>
+        <value ordinal="5" painted="PLEXI">
+          <technical>Models the iconic Marshall 1959/1987 Plexi and JCM800 cathode-follower passive tone stack with forward ~500–800 Hz upper-midrange focus and tight low-end taper.</technical>
+          <functional>Go-to choice for Marshall, Friedman, and classic British rock/hard-rock captures—adding unmistakable arena-rock bark, lively chord cut, and punchy POST (or tightening PRE) response.</functional>
+        </value>
+        <value ordinal="6" painted="USA MARK IV">
+          <technical>Models the Mesa/Boogie Mark IV pre-distortion Fender-derived passive tone stack voiced to feed cascaded high-gain lead stages with tight bass control and prominent treble-led gain character.</technical>
+          <functional>Superb at Toneloc = PRE on high-gain captures: dialing Bass low (2.0–3.5) and Treble higher (6.0–7.5) recreates classic tight, fluid Mark-series articulation ahead of a post-capture 5 Band V-curve.</functional>
+        </value>
+        <value ordinal="7" painted="USA PRE LD2">
+          <technical>Models the Mesa/Boogie Triaxis Lead 2 preamp tone stack, tailored from Mark IIC+/IV lineage for tight rack-preamp midrange focus and singing harmonic lead projection.</technical>
+          <functional>Ideal for progressive metal and fluid high-gain lead captures—especially effective at Toneloc = PRE to keep fast alternate picking crisp while sustaining effortlessly.</functional>
+        </value>
+        <value ordinal="8" painted="RECTO ORANGE">
+          <technical>Models the Mesa/Boogie Dual Rectifier Channel 2 Orange (Vintage) passive tone stack featuring warmer midrange body, smoother upper-treble roll-off, and fuller vintage-rock low end.</technical>
+          <functional>Great for muscular alt-rock, grunge, and thick high-gain lead captures when you want warm midrange punch and big lows without aggressive scooped fizz.</functional>
+        </value>
+        <value ordinal="9" painted="RECTO RED">
+          <technical>Models the Mesa/Boogie Dual Rectifier Channel 3 Red (Modern) passive tone stack featuring deep midrange scooping capability, massive sub-low weight, and aggressive upper-treble bite.</technical>
+          <functional>Built for heavy modern-metal rhythm walls and drop-tuned captures—delivers instant scooped aggression and biting presence at Toneloc = POST.</functional>
+        </value>
+        <value ordinal="10" painted="SKYLINE">
+          <technical>Models the celebrated Dumble Overdrive Special Skyline passive tone stack, voiced for rich lower-mid girth, vocal upper-mid push, and silky refined treble.</technical>
+          <functional>Elevates clean, edge-of-breakup, and fusion/blues overdrive captures into lush, three-dimensional boutique tones with expressive vocal midrange sustain.</functional>
+        </value>
+        <value ordinal="11" painted="PVH 6160">
+          <technical>Models the Peavey 5150 / 6505 post-preamp passive tone stack tuned for fierce high-gain grind, snarling upper-midrange projection, and tight metal low-end punch.</technical>
+          <functional>Natural match for 5150/6505/EVH and modern high-gain rock/metal captures—delivering cutting upper-mid snarl and authoritative palm-mute punch at Toneloc = POST (or tight front-end grind at PRE).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="15" symbol="NAMPLAYER_BASS" label="Bass" type="cont" min="0" max="10">
+      <summary>Adjusts the low-frequency band (0 to 10; normalized flat at 5.0) of the selected modeled Tone Stack.</summary>
+      <technical>Linear-tapered tone-stack low-frequency control spanning 0.00 to 10.00 (0.01 step, normalized neutral at 5.00), driving the Bass potentiometer of the active Tonetype circuit at Toneloc.</technical>
+      <functional>At 5.00, preserves the capture's unaltered low end. At Toneloc = PRE, lowering Bass (1.5–4.0) tightens loose, flubby low-E/B/F# palm-mutes before neural clipping without hollowing out speaker weight, while raising it (6.0–8.0) fattens thin single-coils into thick vintage overdrive. At Toneloc = POST, adds warm chest-thump (5.5–7.5) or trims cabinet boom (2.5–4.5) cleanly without changing gain feel.</functional>
+      <interdependencies>Gated by Toneloc != OFF; low-frequency corner and cross-band loading follow Tonetype (high Treble settings reduce apparent Bass range on passive stacks like BLACKFACE, TOP BOOST, and USA MARK IV). Works alongside post-capture EQ Band 1/2 (63/125 Hz or 80/240 Hz).</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="NAMPLAYER_MID" label="Mid" type="cont" min="0" max="10">
+      <summary>Adjusts the midrange band (0 to 10; normalized flat at 5.0) of the selected modeled Tone Stack.</summary>
+      <technical>Linear-tapered tone-stack midrange control spanning 0.00 to 10.00 (0.01 step, normalized neutral at 5.00), controlling the mid-notch resistance of passive Tonetype circuits or independent mid-band gain in ACTIVE mode.</technical>
+      <functional>At 5.00, leaves the capture's stock midrange untouched. Pushing 6.0–8.0 at Toneloc = PRE focuses pick attack and vocal sustain like a subtle overdrive mid-hump; pushing 6.0–7.5 at POST makes leads cut cleanly over dense live mixes; pulling 2.0–4.0 at POST scoops boxy mids for glassy cleans (BLACKFACE) or modern metal aggression (RECTO RED, PVH 6160).</functional>
+      <interdependencies>Gated by Toneloc != OFF; notch center and interactive taper follow Tonetype (PLEXI, SKYLINE, and BASSGUY emphasize vocal push, while BLACKFACE and RECTO RED carve deeper scoops). Complements post-capture Graphic EQ Band 3/4/5 (notably 750 Hz in 5 Band mode).</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="NAMPLAYER_TREBLE" label="Treble" type="cont" min="0" max="10">
+      <summary>Adjusts the high-frequency band (0 to 10; normalized flat at 5.0) of the selected modeled Tone Stack.</summary>
+      <technical>Linear-tapered tone-stack high-frequency control spanning 0.00 to 10.00 (0.01 step, normalized neutral at 5.00), driving the Treble potentiometer of the active Tonetype circuit at Toneloc. In passive FMV/Fender/Marshall/Vox circuits, Treble also weights the balance between the treble branch and the bass/mid branch.</technical>
+      <functional>At 5.00, preserves stock top-end voicing. Raising to 6.0–8.0 at POST adds glassy sparkle, pick snap, or wakes up dark ribbon-mic full-rig captures; raising to 6.5–8.5 at PRE (especially on USA MARK IV or USA PRE LD2) adds upper-harmonic bite and articulation before clipping; pulling down to 2.5–4.5 smooths harsh close-mic sizzle or warms bright single-coils.</functional>
+      <interdependencies>Gated by Toneloc != OFF; circuit taper and interactive bass/mid loading follow Tonetype (strongest on TOP BOOST and USA MARK IV). Complements pre-capture Bright/Bright Cap (which remain available even when Toneloc = POST or OFF) and post-capture Graphic EQ upper bands.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="NAMPLAYER_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Chooses whether the mono NamPlayer core processes Left, Right, or summed L+R from the incoming stereo grid bus.</summary>
+      <technical>Three-state stereo-to-mono input selector (LEFT, RIGHT, SUM L+R) positioned at the entry of the NamPlayer block ahead of Input Gain and the mono NAM A2 neural engine.</technical>
+      <functional>Leave on SUM L+R (default) for conventional mono guitar chains. Select LEFT on lane 1 and RIGHT on lane 2 for discrete stereo dual-rig routing after pre-amp stereo FX or dual-instrument splits, or select a single side (LEFT or RIGHT) on a mono NAM block to avoid hollow phase cancellation when a stereo chorus, rotary, or delay sits upstream.</functional>
+      <interdependencies>Audibly matters only when upstream blocks produce distinct Left and Right signals. Summing two correlated parallel paths via SUM L+R can add up to +6 dB (driving Input Gain harder unless compensated), while summing opposing stereo phases causes comb filtering. Pairs cleanly with Pan (LEFT + Pan -100 on lane 1; RIGHT + Pan +100 on lane 2) for true stereo dual-rig chains.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LEFT">
+          <technical>Feeds exclusively the Left channel of the incoming stereo grid bus into the mono NAM core, discarding the Right channel.</technical>
+          <functional>Choose for lane 1 in a discrete stereo dual-rig preset (paired with Amp 2 or NAM 2 = RIGHT), to isolate a Left-panned instrument, or to prevent phase cancellation after a pre-capture stereo modulation block.</functional>
+        </value>
+        <value ordinal="1" painted="RIGHT">
+          <technical>Feeds exclusively the Right channel of the incoming stereo grid bus into the mono NAM core, discarding the Left channel.</technical>
+          <functional>Choose for lane 2 in a discrete stereo dual-rig preset (paired with Amp 1 or NAM 1 = LEFT) or to tap exclusively the Right side of a hard-panned stereo split.</functional>
+        </value>
+        <value ordinal="2" painted="SUM L+R">
+          <technical>Combines incoming Left and Right grid channels into a single mono stream entering the NamPlayer input stage (factory default).</technical>
+          <functional>Standard default for mono guitar chains and mono pre-capture pedal routing; avoid when feeding opposing-phase stereo effects ahead of the block or watch for +6 dB summing level buildup from parallel lanes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="NAMPLAYER_BRIGHT" label="Bright" type="cont" min="-10" max="10">
+      <summary>Brightens (+0.02 to +10) or darkens (-10 to -0.02) the pre-capture input high-frequency spectrum around the Bright Cap breakpoint (neutral at 0).</summary>
+      <technical>Bipolar linear-tapered pre-capture high-frequency emphasis/de-emphasis control spanning -10 to +10 (0.02 step, neutral = 0.00). Operates on the input spectrum ahead of the NAM A2 neural model, simulating bright-capacitor high-frequency bypass (positive values) or complementary high-frequency roll-off (negative values) at the corner frequency set by Bright Cap.</technical>
+      <functional>Reshapes pick attack, harmonic sparkle, and upper-midrange aggression before nonlinear neural saturation. Leave at 0.00 for pure capture response; dial +1.5 to +5.0 to restore Fender chime, Vox sparkle, or Marshall pick snap on dark humbuckers or backed-off Input Gain settings (+6.0 to +10.0 yields aggressive treble-booster bite); dial -1.5 to -5.0 to tame ice-pick single-coils or brittle captures before highs turn into harsh preamp fizz (-6.0 to -10.0 gives warm rolled-off jazz/woman-tone smoothness).</functional>
+      <interdependencies>Master gate for Bright Cap (Bright Cap has zero audible effect when Bright = 0.00). Operates pre-capture independently of Toneloc (so you can brighten or darken input feel even when the Tone Stack is POST or OFF). Stacks with Input Gain to drive upper-mid harmonics harder when positive.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="NAMPLAYER_BRIGHTCAP" label="Bright Cap" type="cont" units="pF" min="10" max="10000">
+      <summary>Sets the virtual bright capacitor value (10 to 10000 pF) governing the corner frequency affected by the Bright control.</summary>
+      <technical>Log-tapered capacitance parameter spanning 10 to 10000 pF (picofarads) defining the RC corner frequency (f_c = 1 / 2*pi*R*C) of the pre-capture Bright emphasis/de-emphasis network. Smaller values restrict action to extreme high treble, whereas larger values extend the affected band progressively downward into the upper-midrange.</technical>
+      <functional>Voices the Bright knob after classic amplifier circuits: 10–120 pF (Fender Blackface range) targets airy top-end sparkle or gentle fizz roll-off; 250–1000 pF (Marshall JCM800/Plexi range) targets upper-midrange pick snap and punchy crunch bite; 2000–5000 pF (1959 Super Lead giant bright-cap range) extends deep into the mids for aggressive rock bark and forward drive; 5000–10000 pF tilts broadly across the upper guitar presence spectrum.</functional>
+      <interdependencies>Strictly gated by Bright—completely inaudible whenever Bright = 0.00. Increasing Bright Cap while Bright is positive injects more midrange energy into the neural capture, audibly raising perceived drive and compression alongside Input Gain.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="NAMPLAYER_EQ1" label="EQ Band 1" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 1 (-12 to +12 dB: 63 Hz in 8 Band mode or 80 Hz in 5 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (displayed in dB, 0.025 step, default 0.00) positioned downstream of the NAM A2 core and POST Tone Stack. Active in both EQ Types: centered at 63 Hz (8 Band) or 80 Hz (5 Band).</technical>
+      <functional>Controls sub-bass rumble and chest-thumping low end. Cut -3.0 to -6.0 at 63 Hz (8 Band) to clear live FOH kick-drum mud and booming full-rig (CAB) captures cleanly; boost +2.5 to +5.5 at 80 Hz (5 Band) for thunderous, tight Mesa Mark palm-mute weight.</functional>
+      <interdependencies>Center frequency follows EQ Type. Strictly post-capture (use Toneloc = PRE with Bass to tighten pre-distortion low-end flub). Applies no automatic make-up gain—re-verify unity loudness at Level after heavy boosts.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="NAMPLAYER_EQ2" label="EQ Band 2" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 2 (-12 to +12 dB: 125 Hz in 8 Band mode or 240 Hz in 5 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) for Band 2 of the Graphic EQ. Active in both EQ Types: centered at 125 Hz (8 Band) or 240 Hz (5 Band).</technical>
+      <functional>Shapes lower-midrange fullness and closed-back cab resonance. Cut -1.5 to -3.5 at 125 Hz (8 Band) to de-boom muddy 4x12 full-rig captures or lift +1.5 to +3.0 to warm thin cleans; keep 240 Hz (5 Band) restrained (-1.0 to +2.0) to preserve punch without woofiness.</functional>
+      <interdependencies>Center frequency tracks EQ Type. Stacks downstream of POST Tone Stack Bass/Mid settings; compensate cumulative boosts at Level.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="NAMPLAYER_EQ3" label="EQ Band 3" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 3 (-12 to +12 dB: 250 Hz mud control in 8 Band mode or iconic 750 Hz mid lever in 5 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) for Band 3 of the Graphic EQ. Active in both EQ Types: centered at 250 Hz (8 Band) or 750 Hz (5 Band).</technical>
+      <functional>Role shifts dramatically by EQ Type: in 8 Band mode (250 Hz), cutting -1.5 to -4.0 clears boxy cardboard mud and lifts a blanket off dark full-rig captures; in 5 Band mode (750 Hz), scooping -4.5 to -9.5 unleashes classic Mesa Mark V-curve metal roar, while lifting +1.5 to +3.5 builds thick, singing lead midrange projection.</functional>
+      <interdependencies>Frequency and musical function jump sharply when switching EQ Type (always re-audit Band 3 after changing layouts). Deep 750 Hz scoops reduce perceived loudness and band cut—re-balance at Level.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="NAMPLAYER_EQ4" label="EQ Band 4" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 4 (-12 to +12 dB: 500 Hz in 8 Band mode or 2.2 kHz upper-mid bite in 5 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) for Band 4 of the Graphic EQ. Active in both EQ Types: centered at 500 Hz (8 Band) or 2200 Hz (5 Band).</technical>
+      <functional>In 8 Band mode (500 Hz), balances woody midrange warmth (+1.0 to +2.5) against nasal honk (-1.5 to -3.0). In 5 Band mode (2.2 kHz), delivers biting upper-mid aggression and pick clarity—boosting +2.0 to +4.5 completes the Mark V-curve so scooped 750 Hz tones slice cleanly through dense mixes.</functional>
+      <interdependencies>Shifts over two octaves (500 Hz vs. 2.2 kHz) depending on EQ Type; compensate cumulative boosts with Level.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="NAMPLAYER_EQ5" label="EQ Band 5" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 5 (-12 to +12 dB: 1 kHz mix cut in 8 Band mode or 6.6 kHz top-end sizzle in 5 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) for Band 5 of the Graphic EQ. Active in both EQ Types: centered at 1 kHz (8 Band) or 6600 Hz (5 Band, highest active band in 5 Band mode).</technical>
+      <functional>In 8 Band mode (1 kHz), acts as the premier FOH band-mix projection and solo-lift slider (+1.5 to +3.0 pushes leads forward; -1.5 to -3.0 relaxes aggressive bark). In 5 Band mode (6.6 kHz), dials top-end presence, metallic shimmer (+1.0 to +3.5), or tames bright full-rig sizzle (-2.0 to -5.0).</functional>
+      <interdependencies>Frequency jumps dramatically (1 kHz vs. 6.6 kHz) when toggling EQ Type; serves as the top active band in 5 Band mode (where Bands 6–8 are disabled). Re-trim loudness at Level after boosts.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="NAMPLAYER_EQ6" label="EQ Band 6" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 6 at 2 kHz (-12 to +12 dB; active only in 8 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) centered at 2000 Hz when EQ Type = 8 Band, and completely inactive when EQ Type = 5 Band.</technical>
+      <functional>Sculpts upper-midrange pick bite, chord articulation, and vocal presence—lift +1.0 to +2.5 to wake up dark captures in a band mix, or trim -1.5 to -3.5 to ease fatiguing upper-mid glare at loud stage volumes.</functional>
+      <interdependencies>Strictly gated by EQ Type = 8 Band (zero audible effect in 5 Band mode). Stacks downstream of POST Tone Stack Treble and complements EQ Band 7 (4 kHz).</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="NAMPLAYER_EQ7" label="EQ Band 7" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 7 at 4 kHz (-12 to +12 dB; active only in 8 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) centered at 4000 Hz when EQ Type = 8 Band, and completely inactive when EQ Type = 5 Band.</technical>
+      <functional>Primary close-mic harshness and Fletcher-Munson ear-fatigue tamer. Cutting -2.0 to -4.5 at 4 kHz strips away ice-pick SM57/V30 bite on loud FRFR monitors and PA systems without dulling core guitar clarity; lifting +1.0 to +2.5 restores crisp snap on dark ribbon-mic captures.</functional>
+      <interdependencies>Strictly gated by EQ Type = 8 Band (inert in 5 Band mode). Essential for taming upper-mid sizzle on Full-Rig (CAB) captures where no downstream Cab block High Cut is present.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="NAMPLAYER_EQ8" label="EQ Band 8" type="cont" min="-12" max="12">
+      <summary>Adjusts post-capture Graphic EQ Band 8 at 8 kHz (-12 to +12 dB; active only in 8 Band mode).</summary>
+      <technical>Linear-tapered post-capture band gain slider spanning -12 to +12 (dB, 0.025 step, default 0.00) centered at 8000 Hz when EQ Type = 8 Band, and completely inactive when EQ Type = 5 Band.</technical>
+      <functional>Controls extreme top-end air, clean sparkle (+1.0 to +2.5), and high-gain fizz/hiss (-2.5 to -6.0 on Full-Rig CAB captures). Subtler on DI captures feeding a downstream Cab block low-passed around 6–7 kHz.</functional>
+      <interdependencies>Strictly gated by EQ Type = 8 Band (inert in 5 Band mode). On DI captures, interacts strongly with the downstream Cab block's High Cut filter.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="NAMPLAYER_EQTYPE" label="EQ Type" type="enum">
+      <summary>Switches the post-capture Graphic EQ between an 8-Band octave layout (63 Hz–8 kHz) and a Mesa Mark-style 5-Band layout (80 Hz–6.6 kHz).</summary>
+      <technical>Two-state enum (8 Band or 5 Band) configuring the filter-bank center frequencies and active slider count of the post-capture Graphic EQ (always post-capture, cleanly flat whenever active sliders are at 0.00, with no separate EQ On/Off switch).</technical>
+      <functional>Pick 8 Band for full-spectrum surgical studio and FOH mix cleanup (especially on Full-Rig CAB captures needing 63 Hz sub-cut and 4k/8k Hz fizz control); pick 5 Band for iconic Mesa/Boogie Mark V-curve rhythm sculpting or thick 750 Hz solo mid-lifts on any amp capture.</functional>
+      <interdependencies>Remaps the frequency centers of EQ Band 1..5 and directly gates EQ Band 6, EQ Band 7, and EQ Band 8 (inactive in 5 Band mode). Always audit or reset sliders after switching EQ Type, and re-balance output loudness at Level after major boosts.</interdependencies>
+      <types>
+        <value ordinal="0" painted="8 Band">
+          <technical>Activates all 8 post-capture graphic EQ bands (EQ Band 1..8) at standard octave centers: 63 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, and 8 kHz (+/-12 dB each).</technical>
+          <functional>Best all-around post-capture problem solver for live FOH and studio mixes—precisely trims sub-rumble (63 Hz), boxiness (250 Hz), and ear-fatigue fizz (4k/8k Hz) while boosting 1k–2k Hz clarity.</functional>
+        </value>
+        <value ordinal="1" painted="5 Band">
+          <technical>Activates 5 post-capture graphic EQ bands (EQ Band 1..5; EQ Band 6..8 inactive) at classic Mesa/Boogie Mark-series center frequencies: 80 Hz, 240 Hz, 750 Hz, 2200 Hz, and 6600 Hz (+/-12 dB each).</technical>
+          <functional>Fastest musical amp-EQ shaper—drop 750 Hz (-5 to -9) while pushing 80 Hz (+3 to +5) and 2.2k/6.6k Hz (+2 to +4) for massive scooped metal rhythm authority, or lift 750 Hz (+2 to +3.5) for singing leads.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>DI High-Gain Amp Capture into Fractal Dyna-Cab (Tight Modern Metal)</title>
+      <settings>Type = DI High-Gain Capture (e.g., Archean LD Gain BAL2 or Euro Uber II Gain BAL)
+Input Select = SUM L+R
+Input Gain = +1.5 dB
+Bright = +2.0
+Bright Cap = 1000 pF
+Toneloc = PRE
+Tonetype = USA MARK IV
+Bass = 3.00
+Mid = 5.80
+Treble = 6.20
+EQ Type = 5 Band
+EQ Band 1 = +3.5 (80 Hz)
+EQ Band 2 = +0.5 (240 Hz)
+EQ Band 3 = -6.0 (750 Hz)
+EQ Band 4 = +3.0 (2.2 kHz)
+EQ Band 5 = +2.0 (6.6 kHz)
+Polarity = NORMAL
+Pan = 0
+Bypass Mode = THRU
+Level = calibrated to 0 dB VU
+Companion Rig: Downstream Cab block active (Dyna-Cab 4x12 V30, Low Cut 80 Hz, High Cut 7500 Hz)</settings>
+      <why>Placing the USA MARK IV stack PRE with Bass trimmed to 3.00 clears flubby low strings before neural clipping, Bright +2.0 at 1000 pF sharpens pick attack, and the post-capture 5 Band Mark V-curve restores thunderous 80 Hz punch and 2.2 kHz cut into your Fractal Dyna-Cab.</why>
+    </protip>
+    <protip>
+      <title>Full-Rig (Amp+Cab) Capture with Pre-EQ Tightening &amp; Post 8-Band FOH Polish</title>
+      <settings>Type = Full-Rig Capture with embedded Cab (e.g., SLDN SL100 NR Drive WRM5 CAB or MRSH JT100 I Crunch BAL3 CAB2)
+Input Select = SUM L+R
+Input Gain = 0.0 dB
+Bright = -1.5
+Bright Cap = 250 pF
+Toneloc = PRE
+Tonetype = ACTIVE
+Bass = 3.50
+Mid = 5.50
+Treble = 5.00
+EQ Type = 8 Band
+EQ Band 1 = -4.5 (63 Hz)
+EQ Band 2 = -1.5 (125 Hz)
+EQ Band 3 = -2.0 (250 Hz)
+EQ Band 4 = 0.0 (500 Hz)
+EQ Band 5 = +2.0 (1 kHz)
+EQ Band 6 = +1.0 (2 kHz)
+EQ Band 7 = -2.5 (4 kHz)
+EQ Band 8 = -3.5 (8 kHz)
+Polarity = NORMAL
+Pan = 0
+Bypass Mode = THRU
+Level = calibrated to 0 dB VU
+Companion Rig: Cab block bypassed/omitted on this lane to avoid double speaker filtering</settings>
+      <why>Bypassing the Cab block avoids muddy double cabinet filtering on full-rig captures, while PRE Active Bass = 3.50 tightens low-end feel before saturation and the post-capture 8 Band EQ carves out FOH sub-rumble (63 Hz), boxiness (250 Hz), and close-mic fizz (4k–8k Hz) while pushing 1k–2k Hz band projection.</why>
+    </protip>
+    <protip>
+      <title>Pedal / Overdrive NAM Capture Driving a Fractal Cygnus X-4 Amp Block</title>
+      <settings>Routing: NAM 1 (Amp 1 core) -&gt; Amp 2 (Amp 2 core) -&gt; Cab 1
+Type = Overdrive / Boost / Fuzz Pedal NAM A2 Capture
+Input Select = SUM L+R
+Input Gain = 0.0 dB (offset -3.0 to +4.0 dB for pickup strength)
+Bright = +1.0
+Bright Cap = 500 pF
+Toneloc = POST
+Tonetype = ACTIVE
+Bass = 4.20
+Mid = 6.00
+Treble = 5.20
+EQ Type = 8 Band (all 0.00, or EQ Band 1 = -3.0 to tighten sub-lows into Amp 2)
+Polarity = NORMAL
+Pan = 0
+Bypass Mode = THRU
+Level = +3.0 dB (or unity + desired boost push into Amp 2)</settings>
+      <why>Pairing NAM 1 on the Amp 1 core with Amp 2 on the Amp 2 core honors FM9 core-sharing while injecting authentic captured boutique stompbox saturation into Cygnus X-4 tube modeling; Bypass Mode = THRU ensures bypassing NAM 1 acts like a true-bypass pedal feeding clean guitar into Amp 2.</why>
+    </protip>
+    <protip>
+      <title>Dual Hybrid Stereo Rig: Fractal Amp 1 + NAM Player 2 (with Polarity Check)</title>
+      <settings>Amp 1 (Amp 1 core): Pan = -100, Bypass Mode = MUTE, Level = -3.0 dB below single-amp 0 dB VU unity
+NAM 2 (Amp 2 core, DI Amp Capture):
+Type = Complementary DI Capture (e.g., Class-A 30W TB Crunch BAL or Brit JM45-RS I Crunch BAL2)
+Input Select = SUM L+R (or RIGHT after stereo pre-FX)
+Input Gain = 0.0 dB
+Bright = +1.5
+Bright Cap = 470 pF
+Toneloc = POST
+Tonetype = PLEXI (or TOP BOOST)
+Bass = 4.80
+Mid = 5.80
+Treble = 5.40
+EQ Type = 8 Band (EQ Band 1 = -3.0, EQ Band 7 = -2.0; others 0.00)
+Polarity = INVERT (audition NORMAL vs. INVERT summed to mono; keep whichever yields fuller low end)
+Pan = +100
+Bypass Mode = MUTE
+Level = -3.0 dB below single-amp 0 dB VU unity
+Shared Cab: Input Mode = Stereo (IR/Dyna-Cab 1 Left, IR/Dyna-Cab 2 Right)</settings>
+      <why>Blending a component-modeled Amp 1 hard-left with a neural NAM 2 hard-right across FM9's two amp cores yields a huge stereo guitar wall; verifying Polarity in mono prevents 180-degree phase cancellation on mono PA fold-downs, and MUTE Bypass Mode eliminates dry DI bleed when switching lanes.</why>
+    </protip>
+    <protip>
+      <title>Boutique Clean / Edge-of-Breakup DI Capture with Vintage Tone Stack &amp; Bright Cap</title>
+      <settings>Type = Clean / Edge DI Capture (e.g., Deluxe Verb Clean BAL2 or Super Verb VB Edge WRM2)
+Input Select = SUM L+R
+Input Gain = -2.5 dB (hot humbuckers) or +2.5 dB (vintage single-coils)
+Bright = +3.5
+Bright Cap = 120 pF
+Toneloc = POST
+Tonetype = SKYLINE (or BLACKFACE for scooped glassiness)
+Bass = 4.70
+Mid = 6.20
+Treble = 5.60
+EQ Type = 8 Band
+EQ Band 1 = -2.5 (63 Hz)
+EQ Band 3 = -1.5 (250 Hz)
+EQ Band 8 = +1.5 (8 kHz)
+Polarity = NORMAL
+Pan = 0
+Bypass Mode = THRU
+Level = calibrated to 0 dB VU
+Companion Rig: Open-back 1x12 or 2x12 Dyna-Cab downstream</settings>
+      <why>Tuning Input Gain dials the exact edge-of-breakup threshold for your pickups, a small 120 pF Fender-style Bright Cap with +3.5 Bright adds sparkling attack without midrange harshness, and the normalized SKYLINE post-stack adds Dumble-like vocal midrange bloom without double-scooping the capture.</why>
+    </protip>
+    <protip>
+      <title>Gapless Dual-NAM Parallel Clean/Lead A/B Switching (NAM 1 + NAM 2)</title>
+      <settings>Scene 1 (Clean): NAM 1 Active, NAM 2 Bypassed | Scene 2 (Lead): NAM 1 Bypassed, NAM 2 Active
+NAM 1 (Clean DI): Input Select = SUM L+R, Input Gain = 0.0 dB, Toneloc = OFF, EQ Type = 8 Band (all 0.00), Polarity = NORMAL, Pan = 0, Bypass Mode = MUTE, Level = 0 dB VU
+NAM 2 (Lead DI): Input Select = SUM L+R, Input Gain = +2.0 dB, Bright = +1.5, Bright Cap = 1000 pF, Toneloc = PRE, Tonetype = PLEXI, Bass = 3.50, Mid = 6.50, Treble = 5.50, EQ Type = 5 Band (EQ Band 1 = +1.0, EQ Band 3 = +2.5, EQ Band 4 = +2.0, EQ Band 5 = -1.5), Polarity = NORMAL, Pan = 0, Bypass Mode = MUTE, Level = +2.5 dB above Clean unity</settings>
+      <why>Parallel NAM 1 and NAM 2 blocks across both FM9 amp cores with Bypass Mode = MUTE deliver instant, gapless Clean-to-Lead Scene switching with zero dry DI bleed and uninterrupted downstream delay/reverb tails, while PRE bass tightening and a post-capture 5 Band 750 Hz/2.2 kHz mid push guarantee effortless solo cut.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/fm9-downloads/" title="Fractal Audio FM9 Firmware 13.00 Release Notes &amp; FM9-Edit v1.04+ — NAM Player Block, Amp 1/NAM 1 &amp; Amp 2/NAM 2 Core Sharing, Turbo A2-Full vs. Non-Turbo A2-Lite, and TONE3000 Integration"/>
+    <source url="https://www.fractalaudio.com/axe-fx-iii-downloads/" title="Fractal Audio Axe-Fx III Firmware 33.x Release Notes — NAM Player Architecture, Normalized Modeled Analog Tone Stacks, Bright/Bright Cap, Polarity, and 8-Band/5-Band Graphic EQ"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Systems Forum — Cliff Chase &amp; Community Technical Discussions on FM9 FW 13.00 / Axe-Fx III FW 33 NAM Player Core Allocation, Calibration, Tone Stacks, and Dual-Rig Polarity"/>
+    <source url="https://www.tone3000.com/" title="TONE3000 x Fractal Audio — NAM A2 Full/Lite Architecture, Direct Editor API Integration, Amalgam Audio Starter Captures, and Modeled Analog Tone Stack Shaping"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Amp_block" title="Fractal Audio Wiki — Amp Block (Circuit Lineage of Fractal Tone Stacks: Brownface, Blackface, Bassguy, Top Boost, Plexi, USA Mark IV, USA Pre LD2, Recto Orange/Red, Skyline, PVH 6160)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Graphic_EQ_block" title="Fractal Audio Wiki — Graphic EQ Block (8-Band 63 Hz–8 kHz Octave Centers and Mesa/Boogie Mark 5-Band 80/240/750/2200/6600 Hz Frequency Layouts)"/>
+    <source url="https://neural-amp-modeler.readthedocs.io/" title="Neural Amp Modeler (NAM) Documentation — Input Calibration Metadata (input_level_dbu) and Analog-to-Digital Gain Staging"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Stereo Grid Conventions, Stereo Cab Routing, Parallel MUTE Bypass Mode, and 0 dB VU Preset Leveling"/>
+  </sources>
+</blockdocs>

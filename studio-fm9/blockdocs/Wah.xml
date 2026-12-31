@@ -1,0 +1,414 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Wah" family="WAH"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Wah.md"/>
+  </meta>
+  <overview>The FM9 Wah block ("Wah", family WAH; 2 instances, 4 channels each, 9 FW 13.00 models) is a component-modeled resonant sweep filter emulating classic inductor-based, inductorless Twin-T, electro-optical, dual-potentiometer, and custom bandpass wah pedals. Beyond simple frequency sweeping, it models input coupling-capacitor low cut (Hpf), potentiometer sweep curves (Taper), frequency-dependent Q roll-off (Track), virtual inductor saturation and DC offset (Drive + Bias), dry-signal blending up to 50/50 (Mix, labeled "Fat" on the hardware UI), and an integrated post-wah 8-band Graphic EQ (Eqon + EQ Band 1–8) for rack-wah tone sculpting. Inputs sum L+R to mono before processing and pan back to stereo via Pan, and placing Wah first after Input 1 (Input Impedance = AUTO) physically switches the FM9's analog pickup-loading circuitry to match classic wah impedance. Reach for it ahead of Drive and Amp blocks for expressive vocal rock/blues leads, crisp funk rhythm chucking via Auto-Engage expression pedal, parked "cocked wah" midrange lead boosts, or hands-free Envelope/LFO auto-wah sweeps.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="FAS Wah">
+      <summary>Fractal Audio's original custom bandpass wah algorithm — clean, symmetrical, articulate, and free of vintage inductor quirks, making it an ideal neutral foundation for modern rock/metal precision, studio filtering, or custom rack-wah sculpting.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Clyde">
+      <summary>Component model of an original 1967 Vox Clyde McCoy Halo-inductor wah — warm, woody, intensely vocal midrange sweep with classic organic Q tracking that rounds off top-end harshness; the benchmark classic-rock, blues, and vintage-funk go-to.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Cry Babe">
+      <summary>Component model of a classic Dunlop Cry Baby (GCB95 / Thomas Organ lineage) — punchier and more assertive in the upper midrange than Clyde, with a sharper nasal cry and biting treble sweep built to slice through dense hard-rock and metal distortion.</summary>
+    </subtype>
+    <subtype ordinal="3" name="VX846">
+      <summary>Component model of a hand-wired Vox V846-HW wah — slightly glassier, brighter, and more open on top than Clyde while preserving crisp low-end clarity; excels on Hendrix and SRV single-coil blues-rock rigs and classic fuzz pairings.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Color-Tone">
+      <summary>Model of the Sola Sound Colorsound inductorless single-transistor Twin-T active wah — delivers an exceptionally wide, open, non-congested sweep from deep lows to airy highs, suited to 1970s funk, Jerry Garcia-style jam leads, and dramatic envelope sweeps.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Funk Wah">
+      <summary>Voiced after the iconic Theme from Shaft funk wah sound (Maestro Boomerang-era character) — deep, wide, throaty, and percussively snappy, tailored for clean 16th-note muted funk chucking and expressive auto-wah grooves.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Mortal">
+      <summary>Model of a Morley electro-optical wah/volume pedal — wide, smooth, modern sweep with broader resonance and far less traditional Cry Baby midrange honk, excelling on high-gain shred, 7-/8-string guitars, bass, and silky pedal filter swells.</summary>
+    </subtype>
+    <subtype ordinal="7" name="VX845">
+      <summary>Model of the modern Vox V845 wah pedal — delivers classic British Vox vocal character with a smoother, more restrained treble peak that tames easily in live mixes and shines for Michael Schenker-style parked "cocked wah" lead tones.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Paragon">
+      <summary>Model of the rare 1970s Tycobrahe Parapedal op-amp dual-gang-pot wah (added in Axe-Fx III FW 21.01, iconic on Tony Iommi and Geezer Butler Black Sabbath tracks) — massive, dark, cavernous sweep reaching down toward 100 Hz for doom riffs, heavy fuzz solos, downtuned guitars, and bass.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Wah (WAH)">
+    <parameter pid="0" symbol="WAH_TYPE" label="Type" type="enum">
+      <summary>Selects which of the 9 modeled vintage, boutique, or custom wah circuits drives the Wah block.</summary>
+      <technical>Nine-state circuit-model selector (ordinals 0–8) that swaps the underlying filter topology and resets model-dependent defaults (Fstart, Fstop, Q, Track, Taper, Hpf, Drive, and Bias) to the chosen pedal's measured blueprint.</technical>
+      <functional>Pick Clyde or VX846 for organic classic rock and blues, Cry Babe for cutting hard-rock and metal leads, Funk Wah or Color-Tone for wide percussive clean funk and jam sweeps, Mortal for smooth low-honk optical sweep, VX845 for controlled British rock or cocked-wah leads, Paragon for deep Sabbath/doom or bass weight, and FAS Wah as a neutral custom bandpass canvas.</functional>
+      <interdependencies>Changing Type resets Fstart, Fstop, Q, Track, Taper, Hpf, Drive, and Bias to the selected model's defaults — always select Type first before fine-tuning parameters. Use Channels A–D to compare or switch up to four models per block.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FAS Wah">
+          <technical>Fractal Audio's custom neutral bandpass wah algorithm without vintage inductor quirks or asymmetric resonance coloration.</technical>
+          <functional>Choose when you want a pristine, predictable, highly customizable modern sweep for studio filtering, shred leads, or custom rack-wah sculpting.</functional>
+        </value>
+        <value ordinal="1" painted="Clyde">
+          <technical>Component model of a 1967 Vox Clyde McCoy Halo-inductor circuit featuring strong frequency-dependent Q roll-off toward toe-down.</technical>
+          <functional>Choose as the all-around benchmark vintage wah for warm, woody, vocal blues, classic rock, and smooth funk without ear-fatiguing treble spikes.</functional>
+        </value>
+        <value ordinal="2" painted="Cry Babe">
+          <technical>Component model of a classic Dunlop Cry Baby (GCB95 / Thomas Organ lineage) inductor wah with punchier upper-mid resonant peak emphasis.</technical>
+          <functional>Choose for aggressive hard-rock, 1980s/1990s metal, Slash/Petrucci/Hammett leads, and high-gain solos that must cut decisively through dense mixes.</functional>
+        </value>
+        <value ordinal="3" painted="VX846">
+          <technical>Component model of a hand-wired Vox V846-HW wah tuned for glassier upper-register harmonics and crisp passive-pickup interaction.</technical>
+          <functional>Choose for Hendrix and SRV single-coil blues-rock tones where Clyde feels slightly dark and Cry Babe feels too harsh.</functional>
+        </value>
+        <value ordinal="4" painted="Color-Tone">
+          <technical>Model of the Sola Sound Colorsound inductorless single-transistor Twin-T active filter wah topology.</technical>
+          <functional>Choose for an exceptionally wide, open, non-nasal sweep on 1970s funk, Jerry Garcia jam leads, clean arpeggios, or wide Envelope auto-wahs.</functional>
+        </value>
+        <value ordinal="5" painted="Funk Wah">
+          <technical>Deep, wide-ranging resonant wah model voiced after the classic Theme from Shaft (Maestro Boomerang-era) sweep curve.</technical>
+          <functional>Choose for snappy 16th-note muted funk rhythm chucking, R&amp;B/disco grooves, and dramatic vocal Envelope-follower quack.</functional>
+        </value>
+        <value ordinal="6" painted="Mortal">
+          <technical>Model of a Morley electro-optical wah/volume filter exhibiting a broad, clean resonance contour and wide sweep without traditional inductor midrange honk.</technical>
+          <functional>Choose for modern high-gain shred, 7-/8-string guitars, bass guitar, and smooth, un-congested tone swells.</functional>
+        </value>
+        <value ordinal="7" painted="VX845">
+          <technical>Model of the modern Vox V845 wah circuit with classic British midrange focus and a smoother, tamer high-frequency peak.</technical>
+          <functional>Choose for classic rock rhythms, controlled live sweeps, and Michael Schenker-style parked "cocked wah" fixed lead boosts.</functional>
+        </value>
+        <value ordinal="8" painted="Paragon">
+          <technical>Model of the vintage 1970s Tycobrahe Parapedal op-amp dual-gang-pot filter circuit with deep sub-mid frequency extension down toward 100 Hz.</technical>
+          <functional>Choose for Tony Iommi/Geezer Butler Black Sabbath tones, stoner/doom riffs, heavy fuzz solos, baritone/downtuned guitars, and bass wah.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="WAH_FSTART" label="Fstart" type="cont" units="Hz" min="100" max="1000">
+      <summary>Sets the lowest heel-down sweep frequency (100 to 1000 Hz; UI: Minimum Freq) when Control is at 0.</summary>
+      <technical>Log-tapered lower frequency boundary spanning 100 Hz to 1000 Hz (displayed as Minimum Freq / Min Freq on the FM9 UI and Blocks Guide), establishing the resonant filter's center frequency at Control = 0 (heel-down).</technical>
+      <functional>Determines heel-down depth and throatiness. Dial 100–250 Hz for subterranean Paragon/doom, bass, or JP95 growl; keep around 300–420 Hz for classic warm guitar sweeps; raise to 450–650 Hz to keep fast muted funk or high-gain metal riffs crisp and mud-free even at full heel-down.</functional>
+      <interdependencies>Pairs with Fstop to define total sweep width and works through Taper to set how quickly the filter climbs away from the heel. Avoid setting Hpf (Low Cut) above Fstart unless you intentionally want heel-down volume and weight to drop off. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="WAH_FSTOP" label="Fstop" type="cont" units="Hz" min="500" max="5000">
+      <summary>Sets the highest toe-down sweep frequency (500 to 5000 Hz; UI: Maximum Freq) when Control is at 10.</summary>
+      <technical>Log-tapered upper frequency boundary spanning 500 Hz to 5000 Hz (displayed as Maximum Freq / Max Freq on the FM9 UI and Blocks Guide), establishing the resonant filter's center frequency at Control = 10 (toe-down).</technical>
+      <functional>Primary tool for controlling toe-down bite and taming high-gain ice-pick harshness. Pull down to 1300–1700 Hz for warm, vocal Slash/Petrucci/Hendrix distorted leads; set 1800–2400 Hz for classic Cry Baby cut and bright clean funk snap; push 2800–5000 Hz for aggressive synth-like filter sweeps.</functional>
+      <interdependencies>Pairs with Fstart to set sweep span and interacts heavily with Q and Track — high Fstop combined with high Q and low Track produces shrill treble peaks, so lower Fstop or increase Track to keep toe-down musical. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="WAH_Q" label="Q" type="cont" min="20" max="200">
+      <summary>Controls the sharpness and resonant peak intensity (20 to 200 catalog scale; UI: Resonance) of the wah filter.</summary>
+      <technical>Linear filter quality-factor control spanning 20 to 200 in the FW 13.00 catalog (raw Q 2.0 to 20.0 scaled by 10.0; displayed as Resonance / Resonance Q on the FM9 UI and Blocks Guide), setting bandpass narrowness and resonant gain emphasis at the active sweep frequency.</technical>
+      <functional>Low values (20–50, raw Q 2.0–5.0) yield a broad, gentle, Morley-style tilt; mid values (55–95, raw Q 5.5–9.5) deliver classic Clyde, VX846, and Cry Baby vocal vowels; high values (100–150, raw Q 10.0–15.0) carve a sharp, singing Petrucci-style horn peak or snappy funk quack; extreme settings (160–200) whistle aggressively near self-oscillation.</functional>
+      <interdependencies>Inversely scaled at higher sweep frequencies by Track (Q Tracking). High Q boosts peak level into downstream Drive/Amp stages and pushes internal Drive/Bias inductor saturation harder; balance excess peak loudness with Level or restore body via Mix ("Fat"). Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="WAH_TRACK" label="Track" type="cont" min="0" max="10">
+      <summary>Reduces filter resonance automatically as sweep frequency rises (0 to 10; UI: Tracking / Q Tracking), mimicking vintage wah circuits.</summary>
+      <technical>Linear Q-tracking coefficient spanning 0 to 10 (UI/Blocks Guide: Tracking / Q Tracking) that scales effective filter Q downward as instantaneous sweep frequency climbs from Fstart toward Fstop, modeling frequency-dependent inductor damping in classic analog wah pedals.</technical>
+      <functional>At 0, resonance stays constant across the full treadle throw for a sharp, modern hi-fi top end. Raising Track into the 3.0–6.5 sweet spot keeps heel and midrange vowels thick and vocal while automatically smoothing brittle toe-down treble spikes; high settings (8.0–10.0) make toe-down wide and open while concentrating intense resonance near the bottom half of the sweep.</functional>
+      <interdependencies>Directly modulates Q as a function of sweep position between Fstart and Fstop. Inaudible when Control is parked at 0 (heel-down), and most impactful on wide sweeps with medium-to-high Q. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="WAH_CONTROL" label="Control" type="cont" min="0" max="10">
+      <summary>Virtual pedal treadle position (0 heel-down to 10 toe-down) and primary target for Expression, Envelope, or LFO modifiers.</summary>
+      <technical>Linear control input spanning 0.00 (Fstart, full heel-down) to 10.00 (Fstop, full toe-down), routed through the selected Taper curve to compute the active filter center frequency. Primary modifier-assignable parameter of the Wah block.</technical>
+      <functional>Assign an external expression pedal (External 1 / Pedal 1) for real-time foot control; leave unlinked and park around 4.5–7.0 for a fixed "cocked wah" midrange boost (Schenker/Zappa/Homme); attach the Envelope controller for dynamic touch-wah funk; or attach a tempo-synced LFO/Sequencer for rhythmic filter motion.</functional>
+      <interdependencies>Transformed by Taper between Fstart and Fstop. When attaching an expression pedal via Modifier, enable Auto-Engage (Fast/Med/Slow Pos or Fast/Med/Slow Spd, with Off Val ~5% heel-down or ~95% toe-down and Damping ~50–100 ms) for switchless hands-free activation, and keep the Modifier curve linear while testing Taper options.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="WAH_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Master post-filter, post-EQ output gain trim in dB (-80 to +20 dB) for unity matching or lead boosting.</summary>
+      <technical>Mix-page output level stage calibrated in decibels (-80.0 dB to +20.0 dB, default 0.0 dB), placed after the wah filter, Fat dry blend (Mix), and integrated 8-band Graphic EQ.</technical>
+      <functional>Because bandpass filtering strips energy outside its resonant peak, raising Level to +1.0 to +3.5 dB often restores perceived unity loudness in a live band mix, or intentionally pushes an Amp/Drive block harder like a JP95/535Q lead boost (+2.5 to +4.5 dB for solos or cocked-wah scenes). On parallel wet-only lanes, pull Level down (-12 to -3 dB) to blend the wah subtly beneath the dry row.</functional>
+      <interdependencies>Compensates for cumulative boosts or cuts from EQ Band 1–8 (when Eqon = ON), high Q peaks, and Mix ("Fat") dry additions. Completely bypassed when Bypass Mode = THRU and silenced when Bypass Mode = MUTE.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="WAH_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Positions the processed mono wah output across the stereo field (-100 hard left to +100 hard right; UI: Balance).</summary>
+      <technical>Mix-page stereo pan/balance control (UI: Balance) spanning -100 (left) through 0 (center, default) to +100 (right). Because the Wah block sums stereo inputs (L+R) to mono before filtering, Pan places that mono processed output onto the stereo grid bus.</technical>
+      <functional>Leave centered at 0 for all standard pre-Drive/pre-Amp mono guitar chains. Use off-center or hard-panned settings (-100/+100) only in specialized post-amp stereo designs, such as two parallel Wah blocks panned left and right with opposite-phase LFOs or complementary frequency ranges.</functional>
+      <interdependencies>Follows mono input summing and Level; completely bypassed when Bypass Mode = THRU (restoring full stereo pass-through on bypass). Avoid placing Wah downstream of stereo modulation, delay, or reverb unless intentional mono collapse is wanted.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="WAH_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects whether bypassing the Wah passes unprocessed audio straight through (THRU) or silences the block output (MUTE).</summary>
+      <technical>Two-state Mix-page bypass routing switch (THRU or MUTE). Spillover modes (Mute FX In / Mute FX Out) are omitted because the Wah filter generates no time-based decay tails.</technical>
+      <functional>Always leave on THRU for series presets and Auto-Engage pedal setups so bypassing transparently reconnects the guitar chain. Switch to MUTE whenever placing a Wah on a parallel grid row alongside a dry shunt so bypassing silences that lane cleanly without leaking a +6 dB duplicate dry signal.</functional>
+      <interdependencies>Directly governs Auto-Engage disengage behavior on Control, as well as whether Level, Pan, and filtering pass straight through (THRU) or cut to silence (MUTE) on bypass.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Disengages all Wah filtering, Drive/Bias, Fat blend, 8-band GEQ, Level, and Pan on bypass, connecting input directly to output like a stereo shunt.</technical>
+          <functional>Standard mandatory choice for series signal paths and Auto-Engage rigs; never use on a parallel wet-only row beside a dry shunt.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both left and right outputs completely whenever the Wah block is bypassed.</technical>
+          <functional>Required for parallel grid routing (e.g., dual stereo wah lanes or parallel cocked-wah layering) so bypassing removes the parallel leg without dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="9" symbol="WAH_MIX" label="Mix" type="cont" min="0" max="10">
+      <summary>Blends dry signal back into the wah sweep up to 50/50 (0 = 100% wet wah, 10 = 50/50 dry/wet; UI: Fat).</summary>
+      <technical>Parallel dry-signal blend control spanning 0.00 to 10.00 — labeled "Fat" on the FM9 front panel, FM9-Edit, and Blocks Guide despite the internal catalog symbol WAH_MIX ("Mix"). At 0, output is 100% wet traditional wah; increasing toward 10 adds unprocessed dry guitar back alongside the resonant filter up to a maximum 50/50 dry/wet balance.</technical>
+      <functional>Restores low-end fundamental weight, pick attack, and note clarity whenever a full-wet wah sounds thin or buried. Keep at 0 for authentic vintage Cry Baby, Clyde, and Shaft funk contrast; dial 1.0–3.0 on high-gain solos, cocked-wah boosts, or bass guitar to retain body underneath the vocal sweep; push 5.0–10.0 for thick, subtle wah coloration.</functional>
+      <interdependencies>Unlike standard Delay/Reverb Mix controls, 0 is full wet (not dry). Counteracts low-end thinning from high Q or high Hpf, feeds ahead of the 8-band GEQ and Level, and may slightly raise perceived loudness at higher values — re-check Level for unity gain.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="WAH_DRIVE" label="Drive" type="cont" min="0.1" max="10">
+      <summary>Overdrives the virtual wah transistor stage and inductor core (0.1 to 10) for analog grit and harmonic bloom.</summary>
+      <technical>Linear internal circuit-drive gain spanning 0.1 to 10.0, controlling how hard the input signal pushes the active transistor amplifier and virtual magnetic inductor inside the modeled wah topology.</technical>
+      <functional>Keep low (0.1–1.5) for pristine, transparent clean funk chucking and studio sweeps; set moderately (1.5–3.5) for the warm harmonic sheen and vocal compression of a classic hot Vox or Cry Baby hit by humbuckers; push high (4.5–10.0) for gritty, fuzzy inductor snarl that sings even into a clean amp.</functional>
+      <interdependencies>Strongly coupled to Bias (Coil Bias): Bias shifts the virtual inductor's DC offset, so higher Drive dramatically reveals Bias's asymmetric even-order harmonic warmth. Also interacts with Q (higher resonant peaks saturate the virtual inductor harder) and upstream pickup/Compressor gain. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="WAH_TAPER" label="Taper" type="enum">
+      <summary>Selects one of 6 potentiometer sweep curves (LINEAR through LOG 5A; UI: Control Taper) governing pedal feel.</summary>
+      <technical>Six-position potentiometer taper emulation (UI/Blocks Guide: Control Taper) translating Control (0–10) onto the sweep between Fstart and Fstop. In LOG XXA options, the number indicates the approximate percentage of full sweep reached at 50% pedal travel, emulating classic ICAR, Hot Potz, and audio-taper hardware pots.</technical>
+      <functional>Tunes where the vocal midrange sweet spot sits under your foot. Use LINEAR for Envelope/LFO modulation or custom modifier curves; use LOG 30A or LOG 20A for classic balanced Vox/Cry Baby travel; use LOG 15A–LOG 5A to expand heel-to-mid vocal dwell and concentrate upper treble into a snappy toe-down flare.</functional>
+      <interdependencies>Shapes Control between Fstart and Fstop. Stacks with any non-linear curve (Mid/Slope) configured in the Control Modifier menu — leave the Modifier curve linear (Mid = 50%) while selecting Taper so the sweep doesn't become overly bunched at toe-down. Reset when changing Type.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LINEAR">
+          <technical>Straight 1:1 linear mapping (50% pedal travel equals 50% of the logarithmic sweep span from Fstart to Fstop).</technical>
+          <functional>Best for Envelope auto-wahs, LFO sweeps, and players shaping pedal response exclusively inside the Modifier graph.</functional>
+        </value>
+        <value ordinal="1" painted="LOG 30A">
+          <technical>Gentle logarithmic audio-pot taper reaching roughly 30% of full sweep at 50% pedal travel.</technical>
+          <functional>Smooth, natural feel with slightly stretched low-mid control and a relaxed transition toward toe-down; great for expressive blues and VX846/Clyde sweeps.</functional>
+        </value>
+        <value ordinal="2" painted="LOG 20A">
+          <technical>Classic medium-audio wah potentiometer curve reaching roughly 20% of full sweep at 50% pedal travel (close to traditional ICAR / classic Cry Baby pot feel).</technical>
+          <functional>The quintessential analog wah treadle feel for classic rock, blues, and funk — generous vocal midrange control with an assertive toe-down bite.</functional>
+        </value>
+        <value ordinal="3" painted="LOG 15A">
+          <technical>Moderately steep logarithmic pot curve reaching roughly 15% of full sweep at 50% pedal travel.</technical>
+          <functional>Expands fine precision in the throaty lower-mid range while making upper-register toe-down accents snap quickly; ideal for Cry Babe and Paragon high-gain solos.</functional>
+        </value>
+        <value ordinal="4" painted="LOG 10A">
+          <technical>Steep classic 10% audio-taper pot curve reaching roughly 10% of full sweep at 50% pedal travel.</technical>
+          <functional>Provides wide, slow heel/low-mid vocal phrasing followed by a dramatic upper-frequency flare in the final third of pedal travel.</functional>
+        </value>
+        <value ordinal="5" painted="LOG 5A">
+          <technical>Extreme logarithmic taper reaching only roughly 5% of full sweep at 50% pedal travel, compressing most upper travel into the top quarter of throw.</technical>
+          <functional>Specialized choice when you want prolonged dark/midrange dwell across most of the treadle and an explosive, almost switch-like bright snap at toe-down.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="13" symbol="WAH_BIAS" label="Bias" type="cont" min="0" max="10">
+      <summary>Adjusts the DC magnetic offset of the virtual wah inductor (0 to 10; UI: Coil Bias / Inductor Bias) for asymmetric vintage warmth.</summary>
+      <technical>Linear virtual-inductor DC bias control spanning 0.00 to 10.00 (UI/Blocks Guide: Coil Bias / Inductor Bias), shifting the modeled inductor's quiescent operating point to introduce asymmetric hysteresis and even-order harmonic nonlinearity.</technical>
+      <functional>Adds subtle 3D vocal chewiness and vintage Halo/Fasel-coil character. Leave near 0 for clean, symmetrical modern sweeps; dial 2.0–5.0 for organic warmth, soft compression, and singing lead bloom; push 6.0–10.0 for pronounced asymmetric vintage grit and reactive pick-dynamic saturation.</functional>
+      <interdependencies>Works directly with Drive: at very low Drive (&lt;1.0), Bias stays subtle because the virtual inductor remains linear; raise Drive (1.5–4.0+) to unlock Bias's full harmonic richness. Amplified by high Q and hot pickups. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="WAH_HPF" label="Hpf" type="cont" units="Hz" min="20" max="2000">
+      <summary>Input high-pass filter cutoff (20 to 2000 Hz; UI: Low Cut) emulating analog wah input coupling capacitors.</summary>
+      <technical>Log-tapered input high-pass filter spanning 20 Hz to 2000 Hz (UI/Blocks Guide: Low Cut / Low Cut Frequency), modeling the low-frequency roll-off introduced by the input coupling capacitor ahead of the resonant stage in hardware wah circuits.</technical>
+      <functional>Tightens sub-bass before the wah filter and downstream gain stages. Keep low (20–50 Hz) for bass guitar or full-weight Paragon doom sweeps; set 70–130 Hz on electric guitar into high-gain amps to eliminate heel-down mud and palm-mute flub; raise to 200–400 Hz for tight, lean disco/funk rhythm strumming; push 500–2000 Hz for lo-fi telephone/radio filtering.</functional>
+      <interdependencies>Sits upstream of the wah filter and Drive/Bias saturation. Setting Hpf higher than Fstart attenuates heel-down fundamentals before the resonant peak can boost them, causing a noticeable heel-down drop; complements post-wah EQ Band 1 (80 Hz). Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="WAH_EQON" label="Eqon" type="enum">
+      <summary>Master enable switch (OFF/ON; UI: EQ ON/OFF) gating the Wah block's integrated post-wah 8-band Graphic EQ.</summary>
+      <technical>Two-state bypass toggle (UI/Blocks Guide: EQ ON/OFF) that inserts or bypasses the internal 8-band post-wah Graphic EQ (EQ Band 1–8, ±12 dB per band) ahead of Level and Pan.</technical>
+      <functional>Leave OFF when the chosen wah model and core sweep parameters already hit your target tone. Switch ON to build Dunlop JP95 / DCR-2SR rack-wah curves, tame persistent high-gain toe-down fizz, or add a targeted wah-only mid boost that automatically engages and bypasses with Auto-Engage.</functional>
+      <interdependencies>Strictly gates all eight Graphic EQ sliders (EQ Band 1 through EQ Band 8): when OFF, adjustments to any EQ Band have zero audible effect. When ON, compensate significant net EQ boosts or cuts using Level.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Bypasses the internal 8-band Graphic EQ stage completely, routing the wah + Fat blend directly to Level and Pan.</technical>
+          <functional>Default choice for classic purist wah setups requiring no extra post-wah spectral sculpting.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Activates the integrated 8-band post-wah Graphic EQ (EQ Band 1–8, ±12 dB per band) in series ahead of Output Level.</technical>
+          <functional>Enable to replicate rack-wah / signature-pedal EQ contours (such as Petrucci JP95 or DCR-2SR) or surgically polish wah-only highs and lows without spending an extra GEQ block.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="16" symbol="WAH_EQ1" label="EQ Band 1" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 1 gain (-12 to +12 dB) controlling the lowest sub-bass shelf band (80 Hz).</summary>
+      <technical>First slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of shelving cut/boost centered at 80 Hz in Fractal's 8-band GEQ frequency layout (80, 160, 320, 640, 1.25k, 2.5k, 5k, 10k Hz).</technical>
+      <functional>Shapes low-end sub weight and cabinet thump exclusively while the wah is engaged. Cut -2 to -6 dB on high-gain patches to keep heel-down palm-mutes tight and focused, or boost +2 to +4 dB on bass guitar or lean single-coil funk tones to preserve bottom weight.</functional>
+      <interdependencies>Strictly gated by Eqon (inaudible unless Eqon = ON). Stacks post-filter with pre-filter Hpf (Low Cut) and Mix ("Fat"); large cuts/boosts affect overall output ahead of Level.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="WAH_EQ2" label="EQ Band 2" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 2 gain (-12 to +12 dB) shaping low-bass warmth and fundamental guitar body (160 Hz).</summary>
+      <technical>Second slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of peaking cut/boost centered at 160 Hz.</technical>
+      <functional>Controls lower-string fullness and resonance warmth. Cut -1.5 to -4 dB to clear wooly 4x12 boominess at heel-down positions; boost +1.5 to +3 dB to thicken thin pickups or high-Fstart sweeps without adding sub-80 Hz rumble.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Interacts closely with low Fstart settings (100–250 Hz, such as Paragon and JP95 voicings) and precedes Level.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="WAH_EQ3" label="EQ Band 3" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 3 gain (-12 to +12 dB) sculpting low-mid body and heel-down clarity (320 Hz).</summary>
+      <technical>Third slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of peaking cut/boost centered at 320 Hz.</technical>
+      <functional>Sits directly over the classic heel-down zone of Clyde, Cry Babe, and VX846 wahs. Dip -1.5 to -3.5 dB to strip cardboard boxiness and muddy low-mid buildup under heavy distortion (classic rack-wah move); boost +1.5 to +3 dB for thick, woody vintage throat.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Strongly affects classic guitar Fstart ranges (300–400 Hz) and operates upstream of Level.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="WAH_EQ4" label="EQ Band 4" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 4 gain (-12 to +12 dB) shaping core vocal midrange punch and honk (640 Hz).</summary>
+      <technical>Fourth slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of peaking cut/boost centered at 640 Hz.</technical>
+      <functional>Anchors the heart of the wah's vocal vowel formant. Boost +1.5 to +4 dB to make mid-sweep rock/metal solos and cocked-wah leads command dense mixes; dip -1 to -3 dB if high Q feels overly nasal or congested on rhythm chords.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Interacts directly with Q and mid-treadle Control sweet spots (4.0–6.5); balance strong boosts at Level.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="WAH_EQ5" label="EQ Band 5" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 5 gain (-12 to +12 dB) tuning upper-midrange vocal cry and solo cut (1.25 kHz).</summary>
+      <technical>Fifth slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of peaking cut/boost centered at 1.25 kHz (1250 Hz).</technical>
+      <functional>Sits squarely in the defining upper-vocal cry zone of rock, metal, and funk wahs. Boost +1.5 to +3.5 dB for singing Petrucci/Slash solo cut and crisp funk quack; trim -1.5 to -3 dB if upper mids feel overly forward through bright V30 speaker IRs.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Heavily shapes upper sweeps around typical 1.2–1.8 kHz lead Fstop ceilings; sits ahead of Level.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="WAH_EQ6" label="EQ Band 6" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 6 gain (-12 to +12 dB) controlling pick bite and toe-down presence (2.5 kHz).</summary>
+      <technical>Sixth slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of peaking cut/boost centered at 2.5 kHz (2500 Hz).</technical>
+      <functional>Governs pick-attack edge and upper toe-down aggressiveness. Cut -1.5 to -4 dB to smooth harsh, ear-fatiguing toe-down spikes while keeping Fstop open; boost +1 to +2.5 dB for crystalline clean funk snap or added lead articulation.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Works alongside Fstop and Track as a surgical toe-down brightness control ahead of Level.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="WAH_EQ7" label="EQ Band 7" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 7 gain (-12 to +12 dB) managing upper treble sparkle and distortion fizz (5 kHz).</summary>
+      <technical>Seventh slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of peaking cut/boost centered at 5 kHz (5000 Hz).</technical>
+      <functional>Tames upper-treble sizzle or adds string shimmer. Cut -2 to -5 dB when pairing high Drive or bright Cry Babe/VX846 sweeps with high-gain amps to keep top-end smooth and fizz-free; boost +1 to +2.5 dB on dark clean patches for extra wide-sweep sparkle.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Complements Drive and Bias by polishing upper harmonic distortion generated inside the wah circuit ahead of Level.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="WAH_EQ8" label="EQ Band 8" type="cont" min="-12" max="12">
+      <summary>Post-wah Graphic EQ Band 8 gain (-12 to +12 dB) shaping top-octave air and high-frequency hiss shelf (10 kHz).</summary>
+      <technical>Eighth and highest slider of the integrated post-wah 8-band Graphic EQ, providing -12.0 to +12.0 dB (default 0.0 dB) of shelving cut/boost centered at 10 kHz (10000 Hz).</technical>
+      <functional>Controls top-octave air and pre-amp noise floor above normal guitar-cabinet roll-off. Leave flat (0 dB) or cut -2 to -6 dB on high-gain patches to suppress pre-amp hiss and brittle overtones; gentle boosts (+1 to +3 dB) apply mainly to full-range acoustic/piezo or post-cab experimental filtering.</functional>
+      <interdependencies>Strictly gated by Eqon = ON. Largely rolled off downstream by dark vintage amp/cab combinations, but still cleans up ultrasonic noise entering high-gain preamps ahead of Level.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Classic Shaft / Clyde Funk Rhythm (Auto-Engage)</title>
+      <settings>Type = Funk Wah
+Fstart = 360 Hz
+Fstop = 1950 Hz
+Q = 70
+Track = 5.0
+Taper = LOG 20A
+Mix = 0
+Drive = 0.8
+Bias = 1.5
+Hpf = 110 Hz
+Eqon = OFF
+Level = 1.0 dB
+Pan = 0
+Bypass Mode = THRU
+Control Modifier = External 1 (Auto-Engage = Med Pos, Off Val = 5%, Damping = 50 ms)</settings>
+      <why>Full-wet Mix = 0 ("Fat" off) and Hpf = 110 Hz keep muted 16th-note single-coil chucks crisp and free of low-end thud into a clean amp, while LOG 20A taper and Track = 5.0 deliver classic vintage vocal contrast without harsh toe-down spikes (swap Type to Clyde for warmer woody midrange).</why>
+    </protip>
+    <protip>
+      <title>Cocked-Wah Midrange Lead Honk (Schenker / Zappa / Homme)</title>
+      <settings>Type = VX845
+Fstart = 300 Hz
+Fstop = 1500 Hz
+Q = 95
+Track = 3.0
+Control = 6.2
+Taper = LINEAR
+Mix = 1.5
+Drive = 2.0
+Bias = 3.0
+Hpf = 100 Hz
+Eqon = OFF
+Level = 2.5 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Leaving Control unlinked and parked at 6.2 locks a singing nasal vocal peak inside the Marshall midrange sweet spot, while subtle dry Fat blend (Mix = 1.5) and +2.5 dB output boost preserve note girth and sustain for scene-switched solo boosts.</why>
+    </protip>
+    <protip>
+      <title>Petrucci High-Gain Rack / JP95 Lead Wah (with 8-Band GEQ)</title>
+      <settings>Type = Cry Babe
+Fstart = 240 Hz
+Fstop = 1500 Hz
+Q = 110
+Track = 4.5
+Taper = LOG 15A
+Mix = 1.0
+Drive = 1.5
+Bias = 2.0
+Hpf = 90 Hz
+Eqon = ON
+EQ Band 1 = -2.0
+EQ Band 2 = 0.0
+EQ Band 3 = -1.5
+EQ Band 4 = 2.5
+EQ Band 5 = 3.0
+EQ Band 6 = 1.5
+EQ Band 7 = -1.5
+EQ Band 8 = -3.0
+Level = 3.5 dB
+Pan = 0
+Bypass Mode = THRU
+Control Modifier = External 1 (Auto-Engage = Med Pos, Off Val = 95% toe-down or 5% heel-down)</settings>
+      <why>Replicates the Dunlop JP95 / DCR-2SR rack-wah blueprint: a deep 240 Hz start, clamped 1500 Hz ceiling, high Q = 110, and +3.5 dB boost make high-gain Mark-series leads scream without ice-pick harshness, while the internal 8-band GEQ trims mud (80/320 Hz), pushes vocal mids (640 Hz / 1.25 kHz), and rolls off fizz (5/10 kHz) automatically only while the wah is active.</why>
+    </protip>
+    <protip>
+      <title>Slash Warm Classic-Rock Lead Wah (SC95 Style)</title>
+      <settings>Type = Cry Babe
+Fstart = 340 Hz
+Fstop = 1650 Hz
+Q = 75
+Track = 5.5
+Taper = LOG 20A
+Mix = 1.5
+Drive = 2.2
+Bias = 4.0
+Hpf = 70 Hz
+Eqon = OFF
+Level = 1.5 dB
+Pan = 0
+Bypass Mode = THRU
+Control Modifier = External 1 (Auto-Engage = Med Pos, Off Val = 5%, Damping = 70 ms)</settings>
+      <why>Matching the Dunlop SC95's 340 Hz–1.65 kHz sweep with high Track = 5.5 and warm inductor Drive/Bias (2.2 / 4.0) delivers thick, vocal red-Fasel sustain that sings effortlessly on Les Paul neck pickups into crunchy Marshall amps.</why>
+    </protip>
+    <protip>
+      <title>Hendrix / SRV Vocal Blues-Rock Sweep (Hand-Wired V846)</title>
+      <settings>Type = VX846
+Fstart = 320 Hz
+Fstop = 1450 Hz
+Q = 60
+Track = 6.0
+Taper = LOG 30A
+Mix = 0.5
+Drive = 2.5
+Bias = 4.5
+Hpf = 60 Hz
+Eqon = OFF
+Level = 0.5 dB
+Pan = 0
+Bypass Mode = THRU
+Grid Placement = Input 1 (Input Impedance = AUTO) -&gt; Wah -&gt; Fuzz/Drive -&gt; Amp
+Control Modifier = External 1 (Auto-Engage = Slow Pos, Off Val = 5%, Damping = 80 ms)</settings>
+      <why>Placing VX846 directly after Input 1 triggers the FM9's hardware auto-impedance loading on passive single-coils, while moderate Q = 60, generous Track = 6.0, and warm virtual inductor Drive/Bias create a wet, woody, singing 1960s blues sweep.</why>
+    </protip>
+    <protip>
+      <title>Sabbath / Doom Deep Parapedal Sweep (Tony Iommi / Geezer Butler)</title>
+      <settings>Type = Paragon
+Fstart = 140 Hz
+Fstop = 1600 Hz
+Q = 85
+Track = 4.0
+Taper = LOG 15A
+Mix = 2.0
+Drive = 3.0
+Bias = 3.5
+Hpf = 40 Hz
+Eqon = OFF
+Level = 1.0 dB
+Pan = 0
+Bypass Mode = THRU
+Control Modifier = External 1 (Auto-Engage = Med Pos, Off Val = 5%)</settings>
+      <why>Unlocks the Tycobrahe Parapedal's cavernous low-end extension down to 140 Hz with an open 40 Hz Hpf and Mix = 2.0 dry Fat blend so downtuned doom riffs, fuzz solos, and bass intros retain thunderous low-end grunt throughout the sweep.</why>
+    </protip>
+    <protip>
+      <title>Hands-Free Dynamic Auto-Wah / Touch Funk (Envelope Modifier)</title>
+      <settings>Type = Color-Tone
+Fstart = 280 Hz
+Fstop = 2200 Hz
+Q = 90
+Track = 3.5
+Taper = LINEAR
+Mix = 1.0
+Drive = 1.2
+Bias = 1.5
+Hpf = 80 Hz
+Eqon = OFF
+Level = 1.5 dB
+Pan = 0
+Bypass Mode = THRU
+Control Modifier = Envelope (Attack = 10 ms, Release = 140 ms, Threshold = -35 dB, Gain = 2.5)</settings>
+      <why>Combining Color-Tone's wide inductorless Twin-T sweep and LINEAR taper with a responsive Envelope follower converts pick dynamics directly into rhythmic vowel quack — soft ghost notes stay dark near 280 Hz while accented stabs snap brightly toward 2.2 kHz without touching a pedal.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Wah_block" title="Fractal Audio Wiki — Wah block (models, parameters, Auto-Engage, Envelope/LFO modulation, and expression pedal workflow)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Wahwah block parameter definitions (Taper, Resonance Q, Q Tracking, Drive, Coil Bias, Low Cut, Fat, 8-band Graphic EQ) and GEQ band tables"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Wah Modifier assignment, Auto-Engage (Pos/Spd &amp; Off Val), and Input 1 AUTO Input Impedance"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Firmware 21.01 Paragon (Tycobrahe Parapedal) release notes, Cliff Chase virtual inductor Coil Bias/Drive &amp; Q Tracking discussions, and Leon Todd / Yek artist wah presets"/>
+    <source url="https://www.jimdunlop.com/" title="Jim Dunlop Technical Specifications — JP95 John Petrucci Signature Cry Baby, DCR-2SR Rack Wah (6-band EQ voicing), and SC95 Slash Cry Baby sweep specs"/>
+    <source url="https://www.beavisaudio.com/" title="Beavis Audio Research — Analog Wah Topologies (Inductor Vox/Cry Baby vs. Colorsound Twin-T, Morley Optical, and Tycobrahe Parapedal circuits)"/>
+  </sources>
+</blockdocs>

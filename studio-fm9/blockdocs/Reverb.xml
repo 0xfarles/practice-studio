@@ -1,0 +1,697 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Reverb" family="REVERB"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Reverb.md"/>
+  </meta>
+  <overview>The FM9 Reverb block is a dual-instance, four-channel reverberator running on a dedicated DSP core (a CPU meter warns above 75%, with 80% as the recommended ceiling) so long, studio-grade tails impose minimal load on the main effects processor. Its architecture combines a maximally circulant modified Feedback Delay Network (Hadamard decorrelation with Householder unitary feedback, perceptually informed by Dr. David Griesinger's Lexicon 224 philosophy) with three specialized engines: a classic Lexicon/Eventide-style Studio engine, a wave-dispersion-modeled Plate engine (including EMT 140/240 and Sun-style plates), and a digital-waveguide Spring engine with scattering nodes (modeling Fender 6G15, Vibro-King, and Accutronics Type 8 and Type 4/9 tanks). Across 79 named sub-types grouped under nine family prefixes (Chamber, Cloud, Echo, Hall, Huge, Plate, Room, SFX, Spring), it also integrates a tempo-syncable Pre-Delay Echo engine, a dual-voice Pitch Shifter for shimmer washes, dynamic ducking, tail modulation, and a wet-only parametric EQ. The wet path sums to mono, reverberates, and re-spreads to stereo on output — except Spring types, which are mono and best placed before the Amp for authentic amp-colored drip; place all other reverbs after the Cab to preserve stereo width, with full support for Global blocks, spillover, and global Rev Mix.</overview>
+  <tab name="Reverb (REVERB)">
+    <parameter pid="0" symbol="REVERB_MIX" label="Echo Mix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the master wet/dry blend between the reverberated signal and the direct dry signal (0% dry only to 100% wet only).</summary>
+      <technical>Block-level Mix-page wet/dry blend spanning 0% to 100% using Fractal Audio's Mix law: from 0% to 50% dry stays at unity (0 dB) while wet rises to unity; at 50% dry and wet are equal; above 50% dry attenuates to silence at 100% (wet only). Although scraped catalog metadata labels pid 0 "Echo Mix", this parameter is the main Reverb block Mix control — distinct from the Pre-Delay echo mix (REVERB_PREDLYMIX, pid 66) and the Pitch Shifter mix (REVERB_PITCHMIX, pid 55).</technical>
+      <functional>In series routing, stay below 50% to preserve dry pick attack and punch: 10–18% glues live rhythm rooms (such as Recording Studio C), 20–25% hits classic surf/Fender spring depth, 25–40% suits lush plates and concert halls, and 45–60%+ pushes ambient Cloud, Huge, or Ice Castle textures forward. On a parallel grid branch alongside a dry shunt, set Mix to 100% (or engage Kill Dry) and balance reverb volume with Level or Gain (Input Gain).</functional>
+      <interdependencies>Tightly coupled with Kill Dry (REVERB_KILLDRY), Level (REVERB_LEVEL), Gain (REVERB_GAIN), Bypass Mode (REVERB_BYPASSMODE), and the FM9's global Rev Mix master offset. On a parallel branch, leaving Mix below 100% with Kill Dry OFF leaks a duplicate dry path causing +6 dB level jumps and comb filtering; pair Mix = 100% with Bypass Mode MUTE IN or MUTE FX IN.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="REVERB_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the overall post-mix output trim of the Reverb block in decibels (-80 dB to +20 dB).</summary>
+      <technical>Post-effect master output gain control spanning -80.0 dB to +20.0 dB (default 0.0 dB). Scales the combined block output cleanly without changing internal FDN decay, spring Dwell splash, ducking threshold detection, or pitch-shifter headroom.</technical>
+      <functional>In series routing, keep near 0 dB or pull back -1 to -3 dB if dense, long-decay halls or high-mix ambient pads push overall scene loudness above dry rhythm scenes. On a 100%-wet parallel branch, Level becomes your primary wet-return fader (typically -14 to -6 dB).</functional>
+      <interdependencies>Interacts directly with Bypass Mode: in MUTE FX IN and MUTE FX OUT modes, Level continues to scale the dry signal passing through the block when bypassed, so avoid using Level as a reverb-depth trim in series spillover presets. Pairs with Mix = 100% or Kill Dry = ON in parallel wet routing.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="REVERB_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Adjusts the Mix-page stereo output balance/panning of the block (-100 hard left to +100 hard right).</summary>
+      <technical>Block output stereo balance control spanning -100 (attenuates right channel completely) through 0 (centered stereo) to +100 (attenuates left channel completely). Applies at the block output stage after the wet/dry mix.</technical>
+      <functional>Leave centered at 0 for normal serial stereo operation. Offset strongly (75 to 100 to one side) on a parallel plate branch for classic EVH-style Sun Plate slap ambience, or hard-pan two parallel Reverb instances opposite each other (-100 and +100, e.g., North Church left and South Church right) for a massive decorrelated studio bed.</functional>
+      <interdependencies>Stacks with Spread (REVERB_SPREAD), Width / Mic-Pickup Spacing (REVERB_WIDTH), and downstream block or Output Balance controls. In MUTE FX IN and MUTE FX OUT bypass modes, Pan continues to affect the dry pass-through signal when bypassed.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="REVERB_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects how dry pass-through and decaying reverb tails behave when the Reverb block is bypassed.</summary>
+      <technical>Five-state bypass routing selector governing whether input and/or output gates cut the dry path, the wet reverb engine input, or the wet output stage upon bypass. Directly determines whether reverb tails spill over naturally on scene changes or bypass toggles.</technical>
+      <functional>Use MUTE FX IN for almost all serial reverbs so lush tails decay smoothly without cutting off abruptly; use MUTE IN on 100%-wet parallel reverb branches for natural spillover with zero dry doubling; use THRU only in series when you want an abrupt tail cutoff and pure unity dry pass-through — never on a parallel wet branch.</functional>
+      <interdependencies>Directly coupled with Mix (REVERB_MIX), Kill Dry (REVERB_KILLDRY), Level (REVERB_LEVEL), and Pan (REVERB_PAN). Using THRU on a parallel branch alongside a dry shunt doubles dry volume (+6 dB) and creates phase cancellation when bypassed; using MUTE FX IN or MUTE FX OUT keeps Level and Pan active on dry pass-through while bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes block input straight to output unaltered on bypass, disconnecting the wet reverb engine and bypassing Level and Pan immediately.</technical>
+          <functional>Truncates reverb tails abruptly upon bypass. Appropriate only in series when you explicitly want dry unity pass-through with instant tail cutoff; never use on a parallel wet-only branch.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences the wet reverb output immediately on bypass while passing dry signal through at the block's Level and Pan settings.</technical>
+          <functional>Use in series when you want tight, rhythmic stops that chop the reverb tail cleanly on the beat while maintaining consistent dry gain via the block's Level control.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Cuts the entire block output (both dry and wet signals) instantaneously upon bypass.</technical>
+          <functional>Best on parallel wet-only reverb branches when you want instant tail cutoff with zero dry bleed. Do not use in series unless bypassing is intended to mute the signal chain.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Mutes new audio entering the reverb engine on bypass while leaving the wet output open so existing tails decay naturally; dry audio continues through at the block's Level and Pan.</technical>
+          <functional>The standard spillover choice for serial reverbs, letting concert halls, plates, and shimmer tails bloom out seamlessly when switching into dry rhythm scenes.</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes both dry and wet inputs into the block on bypass while leaving the wet output open so already-reverberating tails decay to silence.</technical>
+          <functional>The ideal spillover mode for 100%-wet parallel reverb branches (Mix = 100% or Kill Dry = ON), preserving smooth natural decay while guaranteeing zero dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="7" symbol="REVERB_KILLDRY" label="Kill Dry" type="numeric_enum" min="0" max="1">
+      <summary>Removes the internal dry pass-through signal completely regardless of the Mix knob (0 = Off, 1 = On).</summary>
+      <technical>Binary routing switch (0 = OFF, 1 = ON) that mutes the internal dry path inside the Reverb block, converting Mix (REVERB_MIX) into a pure wet-signal level control.</technical>
+      <functional>Set to 1 (ON) whenever placing Reverb on a parallel grid branch alongside a dedicated dry path so duplicate dry audio can never leak into the rejoin node even if Mix is pulled below 100%. Keep at 0 (OFF) for standard series placement.</functional>
+      <interdependencies>Overrides the dry portion of Mix (REVERB_MIX). Pair Kill Dry = 1 with Bypass Mode MUTE IN (for spillover) or MUTE OUT (for abrupt cutoff) to build comb-filter-free parallel reverb routings.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="REVERB_TYPE" label="Type" type="enum">
+      <summary>Selects one of the 79 named FM9 Reverb sub-types across nine acoustic, studio, ambient, shimmer, and spring families.</summary>
+      <technical>79-option voiced model selector (ordinals 0–78) organized by nine prefix families: Room (12: Ambience, Small/Medium/Large/Huge Room, Drum Room, Hallway, Large Tiled/Wooden Room, Recording Studio A/C, Studio), Hall (21: Small/Medium/Large/Large Deep/Wide/Chorus/Concert/Symphony/Music/Marble/Mechanic's Hall, Opera House, Colosseum, Tunnel, Asylum, Nashville/North/South Church, St. George's Church, St. Albans/York Minster Cathedral), Chamber (4: Small/Medium/Large/Deep Chamber), Plate (7: Small/Medium/Large/Vocal/London/Gold/Sun Plate), Huge (7: Cavern, Stone Quarry, Gymnasium, Deep Space, Ice Castle, Mausoleum, Warehouse), Cloud (4: Cirrocumulus, Stratocumulus, Nimbostratus, Cumulonimbus), Echo (5: Echo Room/Hall/Plate/Pitch Plate, Fields of Pyrite), SFX (9: Pegasus, Ursa Major, Pleiades, Gemini, Andromeda, Aquarius, Capricorn, Centaurus, Sagittarius), and Spring (10: Small/Medium/Large/Deluxe/Lush/Tube/British/Studio Spring, Vibra-King, Vibra-King Custom). Selecting a Type loads the underlying DSP architecture (REVERB_BASETYPE — modified FDN, Studio, Plate dispersion, or waveguide Spring) and hardware-matched defaults.</technical>
+      <functional>Choose the family by musical intent first, then pick the voicing: Spring (mono, placed pre-amp) for vintage Fender 6G15 surf drip (Tube Spring, Vibra-King/Custom, Medium Spring) or smoother Accutronics Type 8 parallel tanks (British/Studio Spring); Plate for smooth studio sheen (London Plate = EMT 140 bright/low-CPU, Gold Plate = EMT 240 darker/denser foil flavor, Sun Plate = bright slap plate, Vocal Plate = smooth midrange); Room for invisible band glue (Recording Studio C, Medium Room, Ambience, Tiled vs. Wooden A/B); Chamber for bright, lively vocal/snare bounce; Hall/Huge for epic sustain and venues (North/South Church inspired by Bricasti M7; York Minster Cathedral reflecting its real-world 5.4 s T30; Asylum/Cavern for stadium washes; Ice Castle for bright lightly pitched acoustic sparkle); Cloud for Strymon BigSky-style ambient pads (Stratocumulus as the in-block Plex Verb alternative); Echo for integrated rhythmic echo-verbs; and SFX for built-in shimmer (Pegasus for lushest octave wash, Ursa Major for articulate attack, Pleiades for wide space).</functional>
+      <interdependencies>Configures REVERB_BASETYPE and REVERB_TONETYPE automatically and determines which parameter sets are active: Spring types are mono, disable Quality and Tail Modulation (Depth/Rate/LFO Phase), and expose Dwell, Tune, Drip, No. of Springs, Tank Type, and Scattering; Plate types expose Plate Diffusion, Dispersion, and Pickup Spacing while omitting Early Reflection controls and PitchShift Position; FDN space types expose the full Early/Late reflection matrix and three-position Pitch Shifter.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="REVERB_TIME" label="Time" type="cont" units="ms" min="0.1" max="100">
+      <summary>Sets the master mid-band RT60 decay duration of the reverb tail from 0.1 to 100 seconds.</summary>
+      <technical>Controls the mid-band reverberation time (RT60 — time for the tail to decay by 60 dB) spanning 0.1 to 100.0 seconds on hardware (note: although the scraped catalog metadata tags the unit attribute as "ms", the physical unit on the FM9 Reverb block is seconds). Governs only the mid-frequency band directly; low-band and high-band decay times scale off this value via their respective multipliers.</technical>
+      <functional>The primary control for how long the space hangs behind your playing: 0.1–0.6 s creates tight ambience or slap; 0.8–1.5 s glues guitar cleanly into a live mix without washing out; 2.0–4.0 s provides lush vocal, lead, and classic guitar-amp spring decay (real amp springs sit around 2.75–4.0 s); and 8.0–12.0 s+ (up to 100 s) generates cathedral, stadium, and pad-like ambient washes.</functional>
+      <interdependencies>Directly multiplied by Low Decay (REVERB_LFTIME) below Crossover Frequency (REVERB_LFXOVER) and by High Decay (REVERB_HFRATIO) for HF absorption. Overridden to infinity whenever Stack/Hold (REVERB_HOLD) is set to STACK or HOLD. Never syncs to Tempo (Tempo syncs Pre-Delay only). Interacts strongly with Size (REVERB_SIZE) to balance smoothness versus grain, and with Low Cut (REVERB_LOWCUT) to keep long tails free of bass buildup.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="REVERB_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Wet-only low-pass filter on the Reverb EQ page that removes upper frequencies from 200 Hz to 20,000 Hz.</summary>
+      <technical>Static low-pass filter applied strictly to the wet reverberated signal across 200 Hz to 20,000 Hz, with selectable 6 dB/OCT (1st-order) or 12 dB/OCT (2nd-order resonant) slope. Distinct from High Decay (REVERB_HFRATIO), which attenuates highs progressively over the duration of the tail rather than statically at all times.</technical>
+      <functional>The primary "darken/warm" static tone control for keeping reverb from competing with cymbals or dry pick brilliance: 20,000 Hz leaves bright plates completely wide open (e.g., EVH Sun Plate), 10–15 kHz gently smooths digital air, 3.5–6 kHz delivers warm modern studio glue, and 2.5–3.5 kHz achieves dark vintage analog/plate tones.</functional>
+      <interdependencies>Coupled with High Slope (REVERB_HIGHSLOPE) and High Q (REVERB_HIGHQ), where High Q has an audible effect only when High Slope is set to 12 dB/OCT. Complements High Decay (REVERB_HFRATIO) for frequency-dependent damping and Pitch High Cut (REVERB_PITCHLPF) when shimmer voices are active.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="REVERB_HFRATIO" label="Hfratio" type="cont" min="0.01" max="1">
+      <summary>Sets High Decay as a unitless multiplier (0.01 to 1.00) scaling how rapidly high frequencies decay relative to Time.</summary>
+      <technical>Unitless high-frequency decay ratio (labeled "High Decay" on FM9-Edit ReverbBasic1/2 and Spring ReverbAdvanced3 tabs) ranging from 0.01 to 1.00. Multiplies the mid-band Time (REVERB_TIME) to model air and surface high-frequency absorption inside the virtual space: 1.00 means zero extra high-frequency damping (highs decay at the same RT60 as mids), while lower ratios make highs die out proportionally faster than the mid-band tail.</technical>
+      <functional>The primary "air vs. natural absorption" control: values around 0.10–0.35 produce natural, warm rooms and studio spaces where pick brightness blooms initially and then melts into a smooth dark tail (most factory defaults sit here); 0.50–0.80 keeps halls and plates airy; 1.00 produces bright, hard-walled stone/tile or icy ambient tails.</functional>
+      <interdependencies>Scales directly off Time (REVERB_TIME), so changing Time scales the absolute high-frequency decay time proportionally. Complements static High Cut (REVERB_HICUT) on the Reverb EQ page: High Cut trims bright initial splash immediately, while Hfratio (High Decay) darkens the tail progressively as it fades.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="REVERB_DIFFUSION" label="Plate Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Controls how quickly reverb tail density builds (Wall Diffusion, Plate Diffusion, or Series-Parallel Spring Scattering, 0–100%).</summary>
+      <technical>Engine-adaptive internal feedback/reflection buildup control spanning 0% to 100%: on FDN space types (ReverbAdvanced1) it acts as Wall Diffusion, using internal feedback to set how rapidly late echo density builds; on Plate types (ReverbBasic2) it acts as Plate Diffusion, governing sheen density across the metal sheet; and on Series-Parallel Spring types (ReverbBasic4) it acts as Scattering, controlling reflection off the mechanical junction between coupled springs.</technical>
+      <functional>At 100%, FDN and Plate tails smooth out instantaneously into a lush, dense wash; lowering Wall or Plate Diffusion exposes discrete early-to-late bounce buildup and flutter for audible room-shape or vintage-plate effects. On Series-Parallel springs, higher Scattering recreates the dense, complex junction reflections of vintage Accutronics Type 4/9 tanks, while lower values yield cleaner modern tank behavior.</functional>
+      <interdependencies>On FDN rooms, lowering Wall Diffusion alongside Pre-Delay = 0 ms, higher Early Level, and lower Late Level creates a realistic amp-in-the-room early-reflection profile. On Springs, Scattering is active only when Tank Type (REVERB_SPRINGTYPE) is set to SERIES-PARALLEL (it is unused in PARALLEL Type 8 tanks). Works alongside Input Diffusion (REVERB_INPDIFF) and Echo Density (REVERB_DENSITY) to define tail texture.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="REVERB_SIZE" label="Size" type="cont" min="1" max="100">
+      <summary>Scales the physical dimensions and echo bounce spacing of the modeled room, plate, or spring tank (1 to 100).</summary>
+      <technical>Dimension scalar from 1.0 to 100.0 that stretches the internal delay-line lengths (echo spacing) and sets a minimum internal pre-delay inside the reverberator. Larger virtual dimensions also introduce slightly more high-frequency absorption and wider modal spacing.</technical>
+      <functional>Smaller values (1–30) tighten echo spacing to smooth out the reverb — very small values produce tight metallic/boxy resonance useful for claustrophobic rooms or short studio glue (e.g., Size 27 on Recording Studio C). Larger values (60–100) widen the perceived enclosure, making the tail grainier, grander, and slightly darker — push to 100 for cavernous stadium and cathedral washes (e.g., Asylum).</functional>
+      <interdependencies>Do NOT attach real-time modifiers or automate Size while playing — modulating delay-line lengths causes pronounced audible artifacts ("always has," per Cliff Chase). Works closely with Time (REVERB_TIME) to trade smooth density against spacious grain, and with Low Cut (REVERB_LOWCUT) to tame low-end resonance on small rooms or long tails.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="REVERB_REVERBDELAY" label="Reverbdelay" type="cont" units="ms" min="0" max="250">
+      <summary>Delays the onset of the late reverberant tail independently from the early reflections (0 to 250 ms).</summary>
+      <technical>Internal tail-delay offset (historically termed Tail Delay / Reverb Delay) spanning 0.0 ms to 250.0 ms. Inserts a dedicated delay specifically before the late reverberation generator after/independent of early reflections, distinct from master Pre-Delay (REVERB_PREDELAY, pid 19, 0–1000 ms) which precedes the block engine and drives the Echo-Verb echo line. Configured automatically by each Type preset (not surfaced on standard FM9-Edit tabs, though addressable directly via parameter ID).</technical>
+      <functional>Short values (0–25 ms) fuse early reflections seamlessly into the late tail for intimate rooms and plates; longer values (40–150+ ms) simulate large halls or open-air spaces where nearby wall bounces arrive distinctly before the main diffuse wash blooms.</functional>
+      <interdependencies>Stacks temporally after Pre-Delay (REVERB_PREDELAY) on the late-reverb path while leaving Early Reflections (Early Level, Early Decay) anchored to Pre-Delay. Overwritten when changing Type (REVERB_TYPE).</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="REVERB_EARLYLEVEL" label="Early Level" type="cont" units="dB" min="-40" max="10">
+      <summary>Sets the output volume of the early reflections generator in decibels (-40 dB to +10 dB).</summary>
+      <technical>Dedicated gain trim spanning -40.0 dB to +10.0 dB for the early-reflection tap cluster on FDN space algorithms (ReverbAdvanced1: Room, Hall, Chamber, Huge, Cloud, SFX, and non-Plate Echo types). Not exposed on Plate or Spring models, whose early acoustics are modeled intrinsically by the plate dispersion or waveguide spring engine.</technical>
+      <functional>Controls perceived proximity and "room shape": raising Early Level while pulling Late Level down places the guitar inside a tangible, close-miked room ("amp-in-the-room" realism); lowering Early Level toward -40 dB strips away room walls to isolate a pure, disembodied diffuse tail.</functional>
+      <interdependencies>Forms the core early-vs-late spatial balance with Late Level (REVERB_REVERBLEVEL) and Wall Diffusion (REVERB_DIFFUSION). Shaped internally by Earlydiff (REVERB_EARLYDIFF), Early Diff Time (REVERB_EARLYDIFFTIME), Early Decay (REVERB_EARLYDECAY), and Width / Mic Spacing (REVERB_WIDTH). Feeds the late tail decorrelator when Late Input Mix (REVERB_EARLYSEND) is raised in High/Ultra-High quality.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="REVERB_REVERBLEVEL" label="Late Level" type="cont" units="dB" min="-40" max="10">
+      <summary>Sets the output volume of the late reverberant tail in decibels (-40 dB to +10 dB).</summary>
+      <technical>Dedicated gain trim spanning -40.0 dB to +10.0 dB for the FDN late-reverb tail generator on ReverbAdvanced1 space algorithms. Independent of Early Level (REVERB_EARLYLEVEL) and master Mix (REVERB_MIX).</technical>
+      <functional>Leave near 0 dB for balanced natural spaces, raise slightly to emphasize lush trailing ambience, or pull down near -40 dB to effectively defeat the late tail and turn the block into a pure early-reflections room simulator.</functional>
+      <interdependencies>Directly balances against Early Level (REVERB_EARLYLEVEL) to control room proximity versus wash depth. Interacts with Late Input Mix (REVERB_EARLYSEND) in High/Ultra-High quality and with master Mix (REVERB_MIX).</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="REVERB_PREDELAY" label="Pre-Delay" type="cont" units="ms" min="0" max="1000">
+      <summary>Sets the initial time gap before the reverb onset and doubles as the delay time for the built-in Echo-Verb line (0 to 1000 ms).</summary>
+      <technical>Delay buffer spanning 0.0 ms to 1000.0 ms placed at the reverb front end, expanded in current FM9 firmware into an integrated echo section with Tempo sync, Feedback (REVERB_PREDLYFDBK), Echo Mix (REVERB_PREDLYMIX), and Tap point (REVERB_PREDLYTAP).</technical>
+      <functional>At 0 ms, the reverb glues immediately to the dry note — essential for authentic room simulation and vintage spring tanks. Dialing 20–50 ms separates dry pick articulation from the wet wash on leads and vocals (45–50 ms is the sweet spot for EVH-style Sun Plate slap); 60–120 ms creates dramatic studio separation; and longer values paired with Feedback and Echo Mix build rhythmic Echo-Verb repeats without spending a separate Delay block.</functional>
+      <interdependencies>Overridden whenever Tempo (REVERB_PREDLYTEMPO) is set to any note division other than NONE — set Tempo to NONE to regain manual ms control. Interacts directly with Predlyfdbk (REVERB_PREDLYFDBK), Predlymix (REVERB_PREDLYMIX), and Tap (REVERB_PREDLYTAP): Tap = OUTPUT produces the classic delayed reverb gap, whereas Tap = INPUT removes the initial gap on the reverb for a more natural Echo-Verb.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="REVERB_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>Wet-only high-pass filter on the Reverb EQ page that clears low-end mud from 20 Hz to 2000 Hz.</summary>
+      <technical>Static high-pass filter applied exclusively to the wet reverb output across 20.0 Hz to 2000 Hz, with selectable 6 dB/OCT or 12 dB/OCT slope. Operates independently of the frequency-dependent Low Decay (REVERB_LFTIME) and Crossover Frequency (REVERB_LFXOVER) decay controls.</technical>
+      <functional>Your primary anti-mud tool in full-band mixes: leave near 20–80 Hz only for huge orchestral/solo ambient weight, and raise to 110–400 Hz (especially with small Size or long Time settings) to keep palm-mutes, bass guitar, and kick drums clean and punchy.</functional>
+      <interdependencies>Coupled with Low Slope (REVERB_LOWSLOPE) and Low Q (REVERB_LOWQ), where Low Q takes effect only when Low Slope is set to 12 dB/OCT. Complements Low Decay (REVERB_LFTIME) by cutting low energy statically rather than shortening its decay time.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="REVERB_DEPTH" label="Depth" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation LFO depth applied to the internal reverb delay lines (0% to 100%, non-Spring types).</summary>
+      <technical>Modulation depth scalar spanning 0% to 100% on the DuckAndMod1 tab, sweeping internal delay-line read taps to pitch-modulate and decorrelate the reverberant tail. Present on all FDN, Studio, and Plate types; completely removed/inactive on Spring types (DuckAndMod2) because modulation is incompatible with the digital-waveguide spring engine.</technical>
+      <functional>Adds chorus-like animation that fills out the stereo soundstage and prevents static ringing on sustained chords and pitched instruments: 0% defeats modulation for dry acoustic realism; 10–35% creates lush, subtle studio shimmer; 50–100% produces overt detuned/seasick modulation (as heard on Chorus Hall).</functional>
+      <interdependencies>Gates Rate (REVERB_RATE) and LFO Phase (REVERB_LFOPHASE) — both have no audible effect when Depth = 0%. Stacks with the extra internal tail modulation automatically added when Quality (REVERB_QUALITY) is switched to ULTRA-HIGH. Inactive on all Spring sub-types.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="REVERB_RATE" label="Rate" type="cont" units="Hz" min="0.01" max="1">
+      <summary>Sets the LFO speed of the reverb tail modulation from 0.01 Hz to 1.00 Hz (non-Spring types).</summary>
+      <technical>Low-frequency oscillator rate spanning 0.010 Hz to 1.000 Hz driving tail delay-line modulation on DuckAndMod1 (all non-Spring sub-types).</technical>
+      <functional>Very slow settings (0.05–0.25 Hz) produce gentle, organic drift that enriches sustained pads without sounding overtly chorused; moderate to fast settings (0.40–1.00 Hz) create obvious vintage chorus warble and shimmer movement in the tail.</functional>
+      <interdependencies>Audible only when Depth (REVERB_DEPTH) is greater than 0%. Stereo movement direction and width depend on LFO Phase (REVERB_LFOPHASE). Inactive on Spring types.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="REVERB_GAIN" label="Gain" type="cont" units="%" min="0" max="100">
+      <summary>Controls the pre-effect Input Gain feeding the wet reverb engine without altering the dry path (0% to 100%).</summary>
+      <technical>Mix-page wet-send input level control (displayed as Input Gain on the Mix tab) spanning 0.0% to 100.0%. Scales signal entering the reverb processor before Pre-Delay and the FDN/Plate/Spring engines, functioning like an auxiliary send on a mixing console while leaving dry pass-through untouched.</technical>
+      <functional>Keep at 100% for normal operation, or attach an expression pedal or scene controller to sweep smoothly into lush ambient swells and mute new sends on demand without chopping off already-ringing reverb tails (unlike automating Mix).</functional>
+      <interdependencies>Acts upstream of Pre-Delay, Ducking, and Mix (REVERB_MIX): dropping Gain to 0% stops new audio from entering the reverb while allowing active tails to decay naturally, mimicking Bypass Mode MUTE FX IN continuously under pedal control.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="REVERB_DENSITY" label="Echo Density" type="numeric_enum" min="4" max="8">
+      <summary>Sets the reflection density of the late reverb tail from 4 (sparser, lower CPU) to 8 (smoothest, densest).</summary>
+      <technical>Discrete five-step density selector (integers 4, 5, 6, 7, 8; default 8) on ReverbBasic1 and ReverbBasic2 governing the density of active recirculating reflection paths inside the reverb tail. Not exposed on Spring types.</technical>
+      <functional>Leave at 8 for maximum studio smoothness and seamless decay; dial down to 4–6 to introduce slightly grainier, discrete vintage-digital texture or as a primary CPU-saving lever on busy live presets (reducing density trims DSP load significantly with minimal audible loss in a live band mix).</functional>
+      <interdependencies>Not gated by Quality (REVERB_QUALITY) — the historical bug where non-8 density squealed in High quality was resolved in firmware 16.04. Pairs with Quality (REVERB_QUALITY) as one of the two main DSP load levers, and works with Input Diffusion (REVERB_INPDIFF) and Wall/Plate Diffusion (REVERB_DIFFUSION) to shape tail smoothness.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="REVERB_INPDIFF" label="Input Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Controls diffusion smearing audio entering the late reverb matrix (0–100%; labeled Diffusion on Spring types).</summary>
+      <technical>Input diffuser intensity spanning 0.0% to 100.0% on ReverbAdvanced1 and ReverbAdvanced2 (formerly called "Late Diffusion") and labeled simply "Diffusion" on Spring ReverbAdvanced3. Uses all-pass diffusion stages at the engine input to smear sharp transients before they circulate in the tail.</technical>
+      <functional>High values (75–100%) create a glassy, seamless, velvety tail ideal for vocals, ambient pads, and taming metallic ring on Spring reverbs; low values (0–40%) leave sharp transient edges intact for a grainier, "mirror-like walls" character with audible discrete reflections.</functional>
+      <interdependencies>Directly paired with Indifftime (REVERB_INDIFFTIME), which sets the diffuser delay spacing, and works alongside Wall/Plate Diffusion (REVERB_DIFFUSION) and Echo Density (REVERB_DENSITY) to define overall tail texture.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="REVERB_INDIFFTIME" label="Indifftime" type="cont" units="%" min="0" max="100">
+      <summary>Scales the delay time of the input diffusers to tune tail smear grain size (0–100%; Diffusion Time on Springs).</summary>
+      <technical>Percentage scalar spanning 0.0% to 100.0% controlling the delay lengths of the input all-pass diffusion stages on ReverbAdvanced1/2 ("Input Diff Time") and Spring ReverbAdvanced3 ("Diffusion Time").</technical>
+      <functional>Tunes the temporal grain size of input smearing: shorter times keep the initial wash tight and compact, while longer times spread transients over a wider window for a bigger, more enveloping feel.</functional>
+      <interdependencies>Pairs directly with Input Diffusion (REVERB_INPDIFF) — if Input Diffusion is set to 0%, changing Indifftime has no audible impact.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="REVERB_NUMSPRINGS" label="No. of Springs" type="numeric_enum" min="2" max="6">
+      <summary>Selects the number of virtual springs inside the waveguide spring tank (2 to 6 springs, Spring types only).</summary>
+      <technical>Discrete integer selector (2, 3, 4, 5, or 6) available exclusively on Spring sub-types (ReverbBasic3 and ReverbBasic4), setting how many parallel or series-parallel digital waveguide spring models run inside the virtual tank (defaults: 3 on typical parallel tanks, 4 on series-parallel Fender-style tanks, 6 on Studio Spring).</technical>
+      <functional>A genuine sonic character control, not merely a CPU toggle: fewer springs (2–3) accentuate the distinct percussive "drip," metallic flutter, and surf-guitar boing; more springs (4–6) blend into a denser, fuller, smoother wash (Studio Spring models a hypothetical six-long-spring parallel tank for lush studio usability).</functional>
+      <interdependencies>Works in concert with Tank Type (REVERB_SPRINGTYPE — Parallel vs. Series-Parallel), Drip (REVERB_DISPERSION), Dwell (REVERB_DRIVE), and Scattering (REVERB_DIFFUSION). Lower spring counts also slightly decrease CPU usage since Spring types have no Quality selector.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="REVERB_TONE" label="Tune" type="cont" min="0" max="10">
+      <summary>Shapes the tonal voicing and resonant tuning of the virtual spring tank (0.00 to 10.00, Spring types only).</summary>
+      <technical>Continuous spring-tank tuning/tone parameter spanning 0.00 to 10.00 on ReverbBasic3 and ReverbBasic4 (default ~5.50 on series-parallel tanks; formerly referred to as Spring Tone). On Tube Spring, models the authentic physical tone potentiometer circuit of the Fender 6G15 outboard reverb unit.</technical>
+      <functional>Lower values (1.0–4.0) warm and darken the spring splash so it tucks gracefully under jazz or blues cleans; mid-to-high settings (5.5–8.5+) bring out bright, tense metallic shimmer and classic surf-rock snap.</functional>
+      <interdependencies>Active only on Spring sub-types, with its underlying filter curve determined by REVERB_TONETYPE per chosen Type. Works alongside ReverbEQ Low/High Cut and High Decay (REVERB_HFRATIO) on ReverbAdvanced3 for deeper tonal tailoring.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="REVERB_WIDTH" label="Width" type="cont" min="0" max="200">
+      <summary>Sets virtual stereo microphone spacing (Early Reflections) or plate pickup spacing from 0 to 200 cm.</summary>
+      <technical>Physical distance control spanning 0.0 to 200.0 (displayed in centimeters on FM9-Edit): acts as Mic Spacing on ReverbAdvanced1 (distance between the stereo pair of virtual pickup microphones capturing early reflections in FDN rooms/halls) and as Pickup Spacing on ReverbBasic2 (physical separation between the stereo transducers mounted on the virtual metal plate).</technical>
+      <functional>Low values narrow the early reflection field or plate stereo image toward focused center/mono; increasing toward 100–200 cm widens stereo localization and ambient spaciousness dramatically.</functional>
+      <interdependencies>Shapes spatial width before the block output stage and stacks with Mix-page Spread (REVERB_SPREAD) and Pan (REVERB_PAN). On FDN rooms, audible impact scales directly with Early Level (REVERB_EARLYLEVEL). Unused on mono Spring types.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="REVERB_FREQ1" label="Freq 1" type="cont" units="Hz" min="20" max="2000">
+      <summary>Sets the center frequency of wet-only Reverb EQ parametric Band 1 from 20 Hz to 2000 Hz.</summary>
+      <technical>Center frequency control (20.0 Hz to 2000 Hz) for the first peaking parametric filter on the ReverbEQ page, applied strictly to the wet reverberated signal on all 79 sub-types.</technical>
+      <functional>Targets low-end weight and lower-midrange boxiness: sweep between 150–450 Hz with a cut on Gain 1 to remove boxy room buildup or cabinet mud from the reverb tail, or gently boost 120–250 Hz to add orchestral body to thin halls.</functional>
+      <interdependencies>Audible only when Gain 1 (REVERB_GAIN1) is non-zero; bandwidth is governed by Q1 (REVERB_Q1). Operates in series with Low Cut, Band 2, and High Cut on the wet path.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="REVERB_FREQ2" label="Freq 2" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the center frequency of wet-only Reverb EQ parametric Band 2 from 100 Hz to 10,000 Hz.</summary>
+      <technical>Center frequency control (100.0 Hz to 10,000 Hz) for the second peaking parametric filter on the ReverbEQ page, operating strictly on the wet signal across all 79 sub-types.</technical>
+      <functional>Targets midrange clarity, presence, and harsh resonances: notch out nasal spring/plate ringing around 800 Hz–3.5 kHz with a narrow Q2 and negative Gain 2, or gently lift 2–5 kHz to help a plate or vocal hall float over a dense mix.</functional>
+      <interdependencies>Audible only when Gain 2 (REVERB_GAIN2) is non-zero; bandwidth is set by Q2 (REVERB_Q2). Complements High Cut (REVERB_HICUT) and High Decay (REVERB_HFRATIO).</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="REVERB_Q1" label="Q1" type="cont" min="0.1" max="10">
+      <summary>Controls the bandwidth (resonance sharpness) of wet-only Reverb EQ Band 1 from 0.1 (very wide) to 10 (surgical).</summary>
+      <technical>Quality factor (Q = center frequency / bandwidth) ranging from 0.100 to 10.000 for ReverbEQ parametric Band 1.</technical>
+      <functional>Use low values (0.4–1.2) for broad, musical warmth boosts or wide low-mid scoops; use high values (3.0–10.0) to surgically notch a specific resonant room frequency or boomy note without thinning the rest of the tail.</functional>
+      <interdependencies>Has an audible effect only when Gain 1 (REVERB_GAIN1) is set away from 0 dB, centered at Freq 1 (REVERB_FREQ1).</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="REVERB_Q2" label="Q2" type="cont" min="0.1" max="10">
+      <summary>Controls the bandwidth (resonance sharpness) of wet-only Reverb EQ Band 2 from 0.1 (very wide) to 10 (surgical).</summary>
+      <technical>Quality factor (Q) spanning 0.100 to 10.000 for ReverbEQ parametric Band 2.</technical>
+      <functional>Dial low (0.5–1.2) for smooth, musical presence or midrange tailoring; push high (4.0–10.0) to carve out sharp metallic plate overtones, spring ping, or harsh upper-mid sibilance.</functional>
+      <interdependencies>Audible only when Gain 2 (REVERB_GAIN2) is non-zero, centered at Freq 2 (REVERB_FREQ2).</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="REVERB_GAIN1" label="Gain 1" type="cont" units="dB" min="-12" max="12">
+      <summary>Boosts or cuts wet-only Reverb EQ Band 1 by up to +/-12 dB at Freq 1.</summary>
+      <technical>Peaking filter gain spanning -12.00 dB to +12.00 dB (0.00 dB = bypassed/flat) for Band 1 on the wet-only ReverbEQ page.</technical>
+      <functional>Cut -2 to -6 dB around 200–400 Hz to declutter muddy rooms and large halls behind distorted guitars; boost +2 to +4 dB around 150–300 Hz to give lean plates or springs warmer low-mid body.</functional>
+      <interdependencies>Gates the audible effect of Freq 1 (REVERB_FREQ1) and Q1 (REVERB_Q1); at 0 dB Band 1 is transparent. Works alongside Low Cut (REVERB_LOWCUT) and Low Decay (REVERB_LFTIME).</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="REVERB_GAIN2" label="Gain 2" type="cont" units="dB" min="-12" max="12">
+      <summary>Boosts or cuts wet-only Reverb EQ Band 2 by up to +/-12 dB at Freq 2.</summary>
+      <technical>Peaking filter gain spanning -12.00 dB to +12.00 dB (0.00 dB = flat) for Band 2 on the wet-only ReverbEQ page.</technical>
+      <functional>Cut -2 to -5 dB in the 1.5–4 kHz range to tuck bright reverb tails smoothly behind vocals or lead guitar; boost gently (+1.5 to +3 dB) around 3–6 kHz to add silky studio shimmer without raising overall Mix.</functional>
+      <interdependencies>Gates the audible effect of Freq 2 (REVERB_FREQ2) and Q2 (REVERB_Q2); at 0 dB Band 2 is flat. Complements High Cut (REVERB_HICUT) and High Decay (REVERB_HFRATIO).</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="REVERB_DRIVE" label="Drive" type="cont" min="0.1" max="10">
+      <summary>Sets Spring Dwell — how hard the input drives the virtual spring tank, auto-compensated for level (0.1 to 10).</summary>
+      <technical>Spring-tank input drive control (labeled "Dwell" on ReverbBasic3/4; formerly "Drive" or "Spring Drive") spanning 0.10 to 10.00 (default 10.00 on series-parallel Fender-style tanks). Models the tube/transformer driver feeding the spring transducer and is internally auto-compensated so overall wet mix loudness stays constant while splash and transient excitation change.</technical>
+      <functional>Lower values (1.0–4.5) produce subtle, polite spring ambience suited to country and jazz; higher values (7.0–10.0) drive the springs hard for signature surf-rock "splash," lively attack bloom, and animated tank clatter without needing to turn Mix back down.</functional>
+      <interdependencies>Active only on Spring sub-types. Auto-compensated against Mix (REVERB_MIX) so Dwell adds splash rather than volume. Pairs directly with Drip (REVERB_DISPERSION), No. of Springs (REVERB_NUMSPRINGS), and pre-amp block placement for classic Fender 6G15 surf tones.</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="REVERB_LFTIME" label="Lftime" type="cont" min="0.02" max="2">
+      <summary>Sets Low Decay as a unitless multiplier (0.02 to 2.00) scaling low-frequency decay relative to mid-band Time.</summary>
+      <technical>Unitless low-frequency decay multiplier (labeled "Low Decay" on ReverbBasic1/2 and Spring ReverbAdvanced3) spanning 0.02 to 2.00. Multiplies mid-band Time (REVERB_TIME) for frequencies below Crossover Frequency (REVERB_LFXOVER): e.g., at 2.00, lows decay twice as long as mids; at 0.50, lows decay in half the mid-band RT60.</technical>
+      <functional>Push above 1.00 (1.15–1.60) for warm, enveloping concert halls, churches, and studio glue where bass naturally lingers longer than mids; pull below 1.00 (0.40–0.85) to tighten low-end boom on high-gain rigs or cavernous presets without thinning the initial bass attack like a high Low Cut would.</functional>
+      <interdependencies>Scales directly off Time (REVERB_TIME) and operates exclusively on frequencies below Crossover Frequency (REVERB_LFXOVER). Distinct from static Low Cut (REVERB_LOWCUT) on the ReverbEQ page.</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="REVERB_LFXOVER" label="Lfxover" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the Crossover Frequency (100 Hz to 10,000 Hz) separating Low Decay from mid-band Time.</summary>
+      <technical>Band-splitting crossover frequency spanning 100.0 Hz to 10,000 Hz (labeled "Crossover Frequency" on ReverbBasic1/2 and Spring ReverbAdvanced3). Defines the upper boundary of the low-frequency decay band governed by Low Decay (REVERB_LFTIME); frequencies above this point decay at the primary mid-band Time (REVERB_TIME) and High Decay (REVERB_HFRATIO).</technical>
+      <functional>Set low (200–400 Hz) to restrict Low Decay strictly to true bass fundamentals so midrange clarity remains crisp; raise higher (500–800+ Hz) when you want lower-midrange guitar body to follow the longer or shorter low-band decay time (e.g., ~580 Hz with Low Decay 1.2 on Recording Studio C).</functional>
+      <interdependencies>Directly gates which frequencies Low Decay (REVERB_LFTIME) affects — if Low Decay is set to 1.00, moving Crossover Frequency produces no decay-time difference. Completely separate from the static ReverbEQ filters.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="REVERB_SPREAD" label="Spread" type="cont" units="%" min="-200" max="200">
+      <summary>Controls the overall stereo width and channel polarity of the wet reverb output (-200% to +200%).</summary>
+      <technical>Mix-page Stereo Spread processor spanning -200% to +200% applied to the wet reverberant field while leaving dry pass-through unchanged. At 0% the wet reverb collapses to dead mono; 100% is standard stereo; -100% swaps left and right stereo imaging; and values beyond +/-100% (up to +/-200%) apply psychoacoustic stereo widening.</technical>
+      <functional>Leave at 100% for natural stereo spaces, narrow toward 0–50% to focus a reverb tightly behind a mono-panned guitar part in a dense mix, set to -100% to flip stereo room reflections, or push past 100% (120–160%) on Cloud/Huge pads for hyper-wide enveloping ambience (checking mono compatibility when exceeding 100%).</functional>
+      <interdependencies>Stacks with Width / Mic-Pickup Spacing (REVERB_WIDTH) and output Pan (REVERB_PAN). Note that Spring sub-types are inherently mono.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="REVERB_ATTEN" label="Attenuation" type="cont" units="dB" min="0" max="80">
+      <summary>Sets the fixed amount of ducking gain reduction applied to the wet reverb while playing (0 dB to 80 dB).</summary>
+      <technical>Wet-signal ducker attenuation depth spanning 0.0 dB to 80.0 dB (DuckAndMod1 and DuckAndMod2 — available on all 79 types including Springs, where default Attenuation is 80 dB). Once input exceeds Threshold (REVERB_THRESH), the wet reverb drops by this fixed dB amount regardless of how far above threshold the input climbs.</technical>
+      <functional>At 0 dB ducking is bypassed. Subtle values (5–10 dB) keep big concert halls or shimmers clear behind busy lead picking without sounding pumped; aggressive values (20–80 dB) silence the wet splash while playing fast surf or rhythm lines and let lush drip or massive tails bloom dramatically during rests.</functional>
+      <interdependencies>Gated by Threshold (REVERB_THRESH) and recovers at the speed set by Release Time (REVERB_RELEASE). Setting Attenuation to 0 dB completely disables the ducker.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="REVERB_THRESH" label="Threshold" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the input signal level above which the reverb ducker engages (-80 dB to +20 dB).</summary>
+      <technical>Sidechain trigger threshold spanning -80.0 dB to +20.0 dB monitoring dry input entering the Reverb block (DuckAndMod1 and DuckAndMod2). When input level crosses Threshold, wet output is reduced by Attenuation (REVERB_ATTEN).</technical>
+      <functional>Lower thresholds (-55 to -35 dB) duck the reverb almost continuously during normal picking so only pauses bloom; higher thresholds (-25 to -10 dB) let soft arpeggios swim in reverb while ducking hard accents and power chords.</functional>
+      <interdependencies>Audible only when Attenuation (REVERB_ATTEN) is greater than 0 dB. Works with Release Time (REVERB_RELEASE) to define how naturally the reverb swells back between phrases.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="REVERB_RELEASE" label="Release Time" type="cont" units="ms" min="1" max="1000">
+      <summary>Controls how quickly the ducked reverb recovers to full level after playing stops (1 ms to 1000 ms).</summary>
+      <technical>Ducker release envelope duration spanning 1.0 ms to 1000.0 ms (DuckAndMod1 and DuckAndMod2; Spring defaults start at 1000 ms). Sets the ramp-up time for wet reverb level once input falls back below Threshold (REVERB_THRESH).</technical>
+      <functional>Fast times (50–150 ms) pop the tail back immediately between staccato notes (can sound slightly pumped at high Attenuation); moderate to slow times (250–800 ms) produce a smooth, natural studio bloom at the end of vocal phrases or surf licks.</functional>
+      <interdependencies>Operates exclusively when Attenuation (REVERB_ATTEN) is greater than 0 dB and input drops below Threshold (REVERB_THRESH).</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="REVERB_EARLYDIFF" label="Earlydiff" type="cont" units="%" min="0" max="100">
+      <summary>Controls the diffusion smoothness applied specifically to the early reflections cluster (0% to 100%).</summary>
+      <technical>Early-reflection all-pass diffusion amount spanning 0.0% to 100.0% on ReverbAdvanced1 (FDN space sub-types). Independent of Input Diffusion (REVERB_INPDIFF) and Wall Diffusion (REVERB_DIFFUSION).</technical>
+      <functional>Lower values (0–35%) preserve sharp, crisp, discrete early slaps ideal for tiled rooms, gymnasiums, and clear room-wall definition; higher values (60–100%) smear early reflections into a fuzzier, softer initial bloom that blends seamlessly into the tail (e.g., 48% on Recording Studio C).</functional>
+      <interdependencies>Directly paired with Early Diff Time (REVERB_EARLYDIFFTIME), which sets the diffuser delay scaling, and scaled in audibility by Early Level (REVERB_EARLYLEVEL). Unused on Plate and Spring algorithms.</interdependencies>
+    </parameter>
+    <parameter pid="44" symbol="REVERB_EARLYDIFFTIME" label="Early Diff Time" type="cont" units="%" min="0" max="100">
+      <summary>Scales the delay times of the early-reflection diffusers to match room size and character (0% to 100%).</summary>
+      <technical>Percentage delay-time scalar (0.0% to 100.0%) for the early-reflection diffuser network on ReverbAdvanced1 (FDN space types).</technical>
+      <functional>Lower percentages keep early diffusion tight and compact for small booths and tracking rooms; higher percentages stretch the early smear to evoke larger halls and wider walls.</functional>
+      <interdependencies>Pairs directly with Earlydiff (REVERB_EARLYDIFF) and Early Level (REVERB_EARLYLEVEL); if Earlydiff is at 0% or Early Level is near -40 dB, Early Diff Time has little to no audible impact.</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="REVERB_EARLYDECAY" label="Early Decay" type="cont" units="%" min="0" max="100">
+      <summary>Sets the decay rate of early reflections, where higher values make the initial reflections die out faster (0–100%).</summary>
+      <technical>Early-reflection damping/decay-rate control spanning 0.0% to 100.0% on ReverbAdvanced1 (FDN space types). Note the inverted musical sense compared to Time: higher values yield faster decay of the early reflection cluster, completely independent of the late tail's Time (REVERB_TIME).</technical>
+      <functional>Raise Early Decay to make the initial room slap disappear rapidly before the late wash takes over (cleaner transition on long halls); lower Early Decay to let early room reflections linger longer for a boxy, close-room presence.</functional>
+      <interdependencies>Audible impact scales with Early Level (REVERB_EARLYLEVEL). Independent of mid-band Time (REVERB_TIME).</interdependencies>
+    </parameter>
+    <parameter pid="46" symbol="REVERB_EARLYSEND" label="Earlysend" type="cont" units="%" min="0" max="100">
+      <summary>Controls Late Input Mix — how much early-reflection signal feeds the late reverb decorrelator (0–100%, High Quality).</summary>
+      <technical>Cross-routing mix (labeled "Late Input Mix" on ReverbAdvanced1) spanning 0.0% to 100.0%. Blends between the (optionally diffused) direct input and the early-reflection cluster feeding the late FDN reverb via Fractal's proprietary decorrelation technique to eliminate metallic ringing. Active only when Quality (REVERB_QUALITY) is set to HIGH (or ULTRA-HIGH); at 0% the late feed behaves identically to NORMAL quality.</technical>
+      <functional>Raising Late Input Mix (typically 40–70%, e.g., 62% on Recording Studio C) produces extraordinarily smooth, non-metallic, three-dimensional studio tails where the early room fuses organically into the late wash; lowering toward 0% tightens attack clarity and matches Normal-mode routing.</functional>
+      <interdependencies>Gated by Quality (REVERB_QUALITY): present and active only in High/Ultra-High quality modes (inert in Economy and Normal). Draws from the early-reflection network shaped by Earlydiff, Early Diff Time, and Early Decay.</interdependencies>
+    </parameter>
+    <parameter pid="47" symbol="REVERB_QUALITY" label="Quality" type="enum">
+      <summary>Selects the reverb processing fidelity and DSP load tier across Economy, Normal, High, and Ultra-High (non-Spring types).</summary>
+      <technical>Four-state DSP fidelity selector (ECONOMY, NORMAL, HIGH, ULTRA-HIGH) on ReverbBasic1 and ReverbBasic2 governing internal decorrelation density, Late Input Mix availability, and extra tail modulation. Absent/unused on Spring sub-types.</technical>
+      <functional>Choose ECONOMY for CPU-tight live presets (most live listeners cannot tell the difference); NORMAL as the balanced everyday workhorse; HIGH for world-class studio clarity with zero metallic ring; and ULTRA-HIGH when you want the lushest, most animated ambient or recording tails and have dedicated-core CPU headroom to spare.</functional>
+      <interdependencies>HIGH unlocks Late Input Mix (REVERB_EARLYSEND); ULTRA-HIGH adds extra internal tail modulation atop Depth/Rate. Echo Density (REVERB_DENSITY) is NOT gated by Quality in current firmware (the old non-8/High squeal bug was fixed in fw 16.04) — both serve as independent CPU levers. Note that importing an FM9 preset to an FM3 automatically forces ECONOMY quality.</interdependencies>
+      <types>
+        <value ordinal="0" painted="ECONOMY">
+          <technical>Lowest-CPU reverb engine tier with simplified internal late-reverb processing and Late Input Mix inactive.</technical>
+          <functional>Best for CPU-constrained live presets or dual-reverb rigs where stage acoustics mask fine tail nuance; also the forced mode when sharing FM9 presets to FM3.</functional>
+        </value>
+        <value ordinal="1" painted="NORMAL">
+          <technical>Standard balanced DSP tier (equivalent to High quality with Late Input Mix at 0%).</technical>
+          <functional>The everyday workhorse default offering clean, musical halls, rooms, and plates at moderate dedicated-core CPU usage.</functional>
+        </value>
+        <value ordinal="2" painted="HIGH">
+          <technical>Expanded DSP fidelity tier consuming noticeably more CPU while unlocking Late Input Mix (REVERB_EARLYSEND) and its proprietary early-to-late decorrelator.</technical>
+          <functional>Delivers world-class, studio-rack transparency free of metallic artifacts — ideal for recording, solo ambient work, and exposed clean tones.</functional>
+        </value>
+        <value ordinal="3" painted="ULTRA-HIGH">
+          <technical>Highest fidelity tier adding increased internal tail modulation atop the High-quality engine at a modest additional CPU increment.</technical>
+          <functional>Produces the lushest, deepest, most smoothly animated tails available in the FM9 for flagship studio ballads, pads, and expansive halls.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="48" symbol="REVERB_HOLD" label="Stack/Hold" type="enum">
+      <summary>Freezes the reverb tail infinitely (HOLD) or continuously layers new notes onto an infinite pad (STACK).</summary>
+      <technical>Three-state freeze controller (OFF, STACK, HOLD) available across all Reverb families (ReverbBasic1–4). Engaging HOLD mutes new audio entering the wet reverb engine and forces decay Time to infinity; engaging STACK forces Time to infinity while keeping the wet input open so new phrases accumulate onto the sustained drone.</technical>
+      <functional>Map to a footswitch or expression pedal (Heel = OFF, Mid = STACK, Toe = HOLD) to capture an instant chord pad in HOLD and solo cleanly over it, or build layered orchestral chords in STACK before locking into HOLD.</functional>
+      <interdependencies>Overrides Time (REVERB_TIME) to infinity while active. Watch dedicated-core CPU load: engaging Stack/Hold near the 80% CPU ceiling can occasionally produce a brief click.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Normal reverberation mode where wet input feeds the engine and tails decay according to Time, Low Decay, and High Decay.</technical>
+          <functional>Standard playing mode; switching from HOLD or STACK back to OFF releases the frozen drone smoothly at the configured decay Time.</functional>
+        </value>
+        <value ordinal="1" painted="STACK">
+          <technical>Sets decay Time to infinity while keeping the wet reverb input open so incoming guitar signal layers cumulatively onto the sustained tail.</technical>
+          <functional>Use to stack multiple notes, harmonies, or swells into a rich evolving ambient pad; avoid over-feeding loud chords continuously or the buffer will saturate.</functional>
+        </value>
+        <value ordinal="2" painted="HOLD">
+          <technical>Mutes the wet input feed to the reverb engine and forces decay Time to infinity, freezing the current reverberant buffer indefinitely.</technical>
+          <functional>Creates an instant clean backing drone you can solo over freely without adding new dry notes into the frozen wash.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="49" symbol="REVERB_BASETYPE" label="Algorithm Type" type="numeric_enum" min="0" max="8">
+      <summary>Internal selector identifying the underlying core DSP reverb architecture (0 to 8), set automatically by Type.</summary>
+      <technical>Nine-state internal engine index (0–8) automatically configured when choosing any of the 79 voiced REVERB_TYPE presets, switching among the modified FDN space architectures (rooms, chambers, halls, huge spaces, clouds, echoes, SFX), the Lexicon/Eventide-style Studio engine, the wave-dispersion Plate algorithm, and the digital-waveguide Spring engine. Not surfaced as a user knob on FM9-Edit.</technical>
+      <functional>Switch core reverb topology by choosing a voiced sub-type via Type (REVERB_TYPE) rather than modifying Algorithm Type directly, since Type loads matching default EQ, dispersion, early reflection, and tank configurations together.</functional>
+      <interdependencies>Governed by Type (REVERB_TYPE) and dictates which engine-specific parameters (Plate Dispersion, Spring Dwell/Tune/Tank Type/No. of Springs, Early Reflections, Tail Modulation, Quality) are active or bypassed.</interdependencies>
+    </parameter>
+    <parameter pid="50" symbol="REVERB_LFOPHASE" label="LFO Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the left/right phase offset of the tail modulation LFO from 0 to 180 degrees (non-Spring types).</summary>
+      <technical>Stereo phase offset (0.0 deg to 180.0 deg; default 90 deg) between left and right modulation LFO channels on DuckAndMod1 (all non-Spring sub-types).</technical>
+      <functional>Keep near 90 degrees for wide, smooth rotating stereo chorus motion across the tail; moving to 0 degrees or 180 degrees collapses stereo sweep motion into in-phase or inverted linear modulation.</functional>
+      <interdependencies>Audible only when Depth (REVERB_DEPTH) is above 0% and Rate (REVERB_RATE) is active. Inactive on mono Spring types.</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="REVERB_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Selects whether the Reverb engine is fed by summed L+R stereo input, Left only, or Right only.</summary>
+      <technical>Mix-page input source routing selector (L+R, LEFT, RIGHT) feeding the block's processing input (note that the Reverb wet path sums to mono internally before stereo re-spreading, while dry pass-through remains true stereo).</technical>
+      <functional>Leave on L+R for standard single-chain and stereo presets; choose LEFT or RIGHT when running hard-panned dual-amp or split stereo paths and you want this Reverb instance to process only one side.</functional>
+      <interdependencies>Makes an audible difference only when upstream blocks deliver distinct left and right stereo audio into the Reverb block.</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>Sums incoming left and right input channels equally to feed the reverb engine while passing stereo dry audio unaltered.</technical>
+          <functional>Default choice for standard mono and stereo rigs so both sides of upstream stereo effects (chorus, dual delay, dual cabs) feed the space equally.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Feeds only the left input channel into the reverb engine and ignores the right input channel.</technical>
+          <functional>Use to isolate the left side of a hard-panned dual-amp rig or stereo split chain.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Feeds only the right input channel into the reverb engine and ignores the left input channel.</technical>
+          <functional>Use to isolate the right side of a hard-panned dual-amp rig or stereo split chain.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="52" symbol="REVERB_DISPERSION" label="Dispersion" type="cont" units="%" min="0" max="100">
+      <summary>Controls physical wave dispersion — Plate Dispersion on Plate types and Spring Drip on Spring types (0–100%).</summary>
+      <technical>Engine-adaptive all-pass wave-dispersion control spanning 0.0% to 100.0%: on Plate sub-types (ReverbBasic2) it models frequency-dependent bending-wave dispersion across a suspended steel/gold sheet (the classic "Star Wars laser" chirp); on Spring sub-types (ReverbBasic3/4, labeled "Drip", default 50%) it models helical spring wave dispersion governing the percussive surf "drip" and boing.</technical>
+      <functional>On Plates, 25–50% matches authentic studio plates (London Plate uses low dispersion for tight clarity; higher values exaggerate metallic laser-like zing). On Springs, 50% gives classic amp-tank drip, 65–100% pushes surf-rock "drip over 9000" splash, and lower values (0–30%) smooth the tank toward a cleaner studio reverb.</functional>
+      <interdependencies>Active on Plate and Spring sub-types only. Lowering Dispersion/Drip directly reduces CPU usage on both Plate (London Plate is the lightest Plate) and Spring types (where Quality is absent). On Springs, interacts strongly with Dwell (REVERB_DRIVE) and No. of Springs (REVERB_NUMSPRINGS).</interdependencies>
+    </parameter>
+    <parameter pid="53" symbol="REVERB_LOWSLOPE" label="Low Slope" type="enum">
+      <summary>Selects the filter steepness (6 dB/OCT or 12 dB/OCT) of the wet-only Reverb EQ Low Cut filter.</summary>
+      <technical>Filter order selector on the ReverbEQ page choosing between a 1st-order (6 dB/OCT) and 2nd-order resonant (12 dB/OCT) high-pass response at Low Cut (REVERB_LOWCUT).</technical>
+      <functional>Use 6 dB/OCT for gentle, natural acoustic roll-off; switch to 12 dB/OCT for tighter bass clearing on high-gain or massive-decay presets, or when you want to shape the cutoff corner with Low Q.</functional>
+      <interdependencies>Gates Low Q (REVERB_LOWQ): Low Q affects the frequency response ONLY when Low Slope is set to 12 dB/OCT.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>First-order high-pass filter rolling off below Low Cut at 6 dB per octave with fixed non-resonant shoulder (Low Q bypassed).</technical>
+          <functional>Produces the gentlest, most transparent low-end thinning with natural warm transition.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>Second-order high-pass filter rolling off at 12 dB per octave below Low Cut and enabling variable resonance via Low Q.</technical>
+          <functional>Provides steeper, cleaner mud removal for dense band mixes and unlocks resonant corner shaping via Low Q.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="54" symbol="REVERB_HIGHSLOPE" label="High Slope" type="enum">
+      <summary>Selects the filter steepness (6 dB/OCT or 12 dB/OCT) of the wet-only Reverb EQ High Cut filter.</summary>
+      <technical>Filter order selector on the ReverbEQ page switching High Cut (REVERB_HICUT) between a 1st-order (6 dB/OCT) and 2nd-order resonant (12 dB/OCT) low-pass slope.</technical>
+      <functional>Use 6 dB/OCT for smooth, vintage-console treble softening; choose 12 dB/OCT for decisive high-frequency containment on bright shimmers, plates, or distorted leads, and to activate High Q.</functional>
+      <interdependencies>Gates High Q (REVERB_HIGHQ): High Q has an audible effect ONLY when High Slope is set to 12 dB/OCT.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>First-order low-pass filter rolling off above High Cut at 6 dB per octave without corner resonance (High Q inactive).</technical>
+          <functional>Delivers gentle, natural analog-style darkening that lets subtle air survive above the cutoff.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>Second-order low-pass filter rolling off at 12 dB per octave above High Cut with corner resonance controlled by High Q.</technical>
+          <functional>Carves off harsh fizz and shimmer brightness decisively and allows subtle resonant sheen via High Q.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="55" symbol="REVERB_PITCHMIX" label="Pitchmix" type="cont" units="%" min="0" max="100">
+      <summary>Blends the two built-in pitch-shifted shimmer voices into the reverb engine (0% to 100%).</summary>
+      <technical>Pitch-shifter wet blend (labeled "Mix" on PitchShift1 and PitchShift2 tabs) spanning 0.0% to 100.0%. Active on all FDN space, Cloud, SFX, Echo, and Plate types (unused on Springs); distinct from master Reverb Mix (REVERB_MIX, pid 0) and Pre-Delay Echo Mix (REVERB_PREDLYMIX, pid 66).</technical>
+      <functional>At 0%, the pitch shifter is completely defeated for pure reverb; dial 15–35% for subtle ethereal halo behind clean arpeggios; push 40–70% for full octave-stacked shimmer pads (as used in Pegasus, Ursa Major, Pleiades, and Echo Pitch Plate).</functional>
+      <interdependencies>Gates all other PitchShift parameters (Shift 1/2, Pitchbal, Pitchfdbk, Pitchdir, Pitchtime, Position, Pitchmod, Pitchlpf) — at 0% none of them are heard. Insertion point is governed by Position (REVERB_PITCHPOS) on PitchShift1 types.</interdependencies>
+    </parameter>
+    <parameter pid="56" symbol="REVERB_SHIFT1" label="Shift 1" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch-shift interval of internal shimmer Voice 1 in semitones (-24 to +24).</summary>
+      <technical>Integer semitone interval selector (-24 to +24 semitones, covering two octaves down to two octaves up) for Voice 1 of the Reverb block's integrated dual-voice granular pitch shifter (PitchShift1 and PitchShift2).</technical>
+      <functional>Set to +12 for classic octave-up angel shimmer, +7 for lush fifth-up organ pads, 0 (with Modulation up) for thick micro-detuned chorus tails, or -12 for dark gothic/cinematic sub-octave swells.</functional>
+      <interdependencies>Audible only when Pitchmix (REVERB_PITCHMIX) &gt; 0% and Pitchbal (REVERB_PITCHBAL) is below +100%. Pairs with Shift 2 (REVERB_SHIFT2), Pitchdir (REVERB_PITCHDIR), and Pitchbal (REVERB_PITCHBAL).</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="REVERB_SHIFT2" label="Shift 2" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch-shift interval of internal shimmer Voice 2 in semitones (-24 to +24).</summary>
+      <technical>Integer semitone interval selector (-24 to +24 semitones) for Voice 2 of the integrated dual-voice pitch shifter (PitchShift1 and PitchShift2).</technical>
+      <functional>Pair +24 alongside Voice 1 at +12 for soaring octave + double-octave ethereal shimmer, combine -12 with +12 for wide organ-like octaves, or set to +7 with Voice 1 at +12 for rich harmonic pads.</functional>
+      <interdependencies>Audible only when Pitchmix (REVERB_PITCHMIX) &gt; 0% and Pitchbal (REVERB_PITCHBAL) is above -100%. Relative volume against Voice 1 is controlled by Pitchbal (REVERB_PITCHBAL), and direction pairing by Pitchdir (REVERB_PITCHDIR).</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="REVERB_PITCHFDBK" label="Pitchfdbk" type="cont" units="%" min="0" max="100">
+      <summary>Sets feedback regeneration around the pitch shifter for cascading multi-octave shimmer (0% to 100%).</summary>
+      <technical>Pitch-shifter feedback path level spanning 0.0% to 100.0% (PitchShift1 and PitchShift2), re-feeding pitch-shifted grains back through the shifter so each pass shifts upward or downward another interval.</technical>
+      <functional>At 0%, notes shift cleanly once to the chosen Voice 1/2 intervals; raising gently (10–30% in INPUT position) adds cascading ascending sparkle; higher values create dramatic self-escalating pitch spirals.</functional>
+      <interdependencies>CRITICAL stability rule: keep Pitchfdbk very low or at 0% whenever Position (REVERB_PITCHPOS) is set to MATRIX or FEEDBACK, because the reverb matrix itself already recirculates shifted audio and high Pitchfdbk will spiral quickly into runaway saturation. Active only when Pitchmix &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="REVERB_PITCHDIR" label="Pitchdir" type="enum">
+      <summary>Sets forward or reverse grain playback direction for Pitch Shifter Voice 1 and Voice 2.</summary>
+      <technical>Four-state grain-read direction selector (FORWARD, REVERSE, FOR/REV, REV/FOR) controlling whether the pitch shifter's dual delay grains play forward or backward in time.</technical>
+      <functional>Choose FORWARD for articulate, note-following shimmer (similar to Ursa Major); choose REVERSE for dreamy, swelling backwards-tape washes that erase pick attack; choose FOR/REV or REV/FOR to pair a defined forward octave with an ambient reversed second voice.</functional>
+      <interdependencies>Works closely with Pitchtime / Splice Time (REVERB_PITCHTIME), which sets the length of the reversed or forward grain snippets, and Pitchbal (REVERB_PITCHBAL), which determines which voice dominates in mixed FOR/REV or REV/FOR modes. Audible only when Pitchmix &gt; 0%.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FORWARD">
+          <technical>Both Pitch Voice 1 and Pitch Voice 2 read their granular shift buffers forward in time.</technical>
+          <functional>Delivers the cleanest, tightest rhythmic tracking and immediate pitched attack for articulate shimmer and octave-double pads.</functional>
+        </value>
+        <value ordinal="1" painted="REVERSE">
+          <technical>Both Pitch Voice 1 and Pitch Voice 2 play their granular shift buffers backward in time.</technical>
+          <functional>Softens note attacks into lush, backwards-tape swells — Fractal's recommended starting point (with Splice Time ~600 ms) for classic cascading ambient shimmer.</functional>
+        </value>
+        <value ordinal="2" painted="FOR/REV">
+          <technical>Voice 1 reads forward in time while Voice 2 reads backward in time.</technical>
+          <functional>Blends a clear, grounded forward shift (e.g., V1 at +12) with an ethereal reversed swell (e.g., V2 at +24) for complex layered motion.</functional>
+        </value>
+        <value ordinal="3" painted="REV/FOR">
+          <technical>Voice 1 reads backward in time while Voice 2 reads forward in time.</technical>
+          <functional>Mirrors FOR/REV when your chosen Shift 1/Shift 2 intervals and Pitchbal favor a reversed primary voice paired with a forward secondary harmonic.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="60" symbol="REVERB_PITCHTIME" label="Pitchtime" type="cont" units="ms" min="10" max="2000">
+      <summary>Sets the Splice Time (grain window length) of the built-in pitch shifter (10 to 2000 ms).</summary>
+      <technical>Granular crossfade/splice buffer duration (labeled "Splice Time" on PitchShift1 and PitchShift2) spanning 10.0 ms to 2000.0 ms in the FW 13.00 catalog (FM9-Edit PitchShift tabs typically work in the 10–1000 ms sweet-spot range). Larger grain windows reduce crossfade modulation artifacts at the cost of higher tracking latency.</technical>
+      <functional>Short times (25–120 ms) track fast lines tightly with a slightly textured/granular edge; long times (400–800 ms, with 600 ms as the classic shimmer starting point) yield ultra-smooth, glassy ambient pads and long backward swells when Direction is set to REVERSE.</functional>
+      <interdependencies>Strongly interacts with Pitchdir (REVERB_PITCHDIR — longer splice times create longer backwards swells in REVERSE) and Pitchmix (REVERB_PITCHMIX — inert at 0%).</interdependencies>
+    </parameter>
+    <parameter pid="61" symbol="REVERB_PITCHPOS" label="Position" type="enum">
+      <summary>Chooses where in the reverb signal path the pitch shifter sits (INPUT, MATRIX, or FEEDBACK; non-Plate/non-Spring).</summary>
+      <technical>Three-state routing selector on PitchShift1 (FDN space, Cloud, SFX, Hall, Room, Chamber, Huge, and non-Plate Echo types) placing the dual-voice pitch engine before the reverb, inside the FDN matrix, or inside the matrix feedback loop. Not present on PitchShift2 (Plate types).</technical>
+      <functional>Pick INPUT for clean, single-pass, predictable pitch shifting into the reverb; pick MATRIX for dense, dramatic shimmer that "sticks" closely to played notes; pick FEEDBACK for slower-building, soaring, cascading octave washes.</functional>
+      <interdependencies>Governs safe Pitchfdbk (REVERB_PITCHFDBK) limits: in MATRIX and FEEDBACK modes, keep Pitchfdbk low or at 0% because the reverb matrix already recirculates shifted audio. Audible only when Pitchmix &gt; 0%; unavailable on Plate (PitchShift2) and Spring types.</interdependencies>
+      <types>
+        <value ordinal="0" painted="INPUT">
+          <technical>Inserts the pitch shifter directly at the reverb block input prior to the FDN reverb matrix.</technical>
+          <functional>Cleanest and most stable behavior — notes shift once (plus any explicit Pitchfdbk) and then reverberate normally without harmonic runaway.</functional>
+        </value>
+        <value ordinal="1" painted="MATRIX">
+          <technical>Embeds the pitch shifter inside the FDN reverb matrix itself, coupling pitch shifting directly into circulating reflections.</technical>
+          <functional>Produces richer, more intense shimmer that "sticks" tightly to the played notes with immediate lushness; keep Pitchfdbk low or zero.</functional>
+        </value>
+        <value ordinal="2" painted="FEEDBACK">
+          <technical>Places the pitch shifter inside the FDN matrix feedback loop so successive decay passes shift progressively upward or downward.</technical>
+          <functional>Builds slightly slower than MATRIX for gorgeous, cascading celestial swells that bloom behind sustained chords; keep Pitchfdbk low or zero.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="62" symbol="REVERB_PITCHMOD" label="Pitchmod" type="cont" units="%" min="0" max="100">
+      <summary>Adds detune/chorus modulation to the pitch-shifted shimmer voices for richer thickness (0% to 100%).</summary>
+      <technical>Modulation depth scalar (labeled "Modulation" on PitchShift1 and PitchShift2) spanning 0.0% to 100.0%, applying pitch-detune/chorus movement exclusively to the two pitch-shifter voices.</technical>
+      <functional>0% keeps pitched intervals pure and static; moderate values (~20–30%, with 22.5% as Fractal's classic shimmer recipe starting point) thicken octave voices into a choir-like orchestral halo; higher values add dreamy pitch drift.</functional>
+      <interdependencies>Audible only when Pitchmix (REVERB_PITCHMIX) &gt; 0%. Independent of the main reverb tail modulation (Depth/Rate/LFO Phase).</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="REVERB_PITCHBAL" label="Pitchbal" type="cont" units="%" min="-100" max="100">
+      <summary>Balances the relative output level between Pitch Voice 1 (-100%) and Pitch Voice 2 (+100%).</summary>
+      <technical>Voice-to-voice crossfader (labeled "Voice Balance" on PitchShift1 and PitchShift2) spanning -100.0% (100% Voice 1, Voice 2 muted) through 0.0% (equal level for both voices) to +100.0% (100% Voice 2, Voice 1 muted).</technical>
+      <functional>Leave at 0% for balanced dual-interval harmonies, bias negative (-25% to -60%) to let an octave-up Voice 1 (+12) anchor a subtler double-octave Voice 2 (+24), or set to -100%/+100% to audition or isolate a single shimmer voice.</functional>
+      <interdependencies>Audible only when Pitchmix (REVERB_PITCHMIX) &gt; 0%; directly weights the intervals set in Shift 1 (REVERB_SHIFT1) and Shift 2 (REVERB_SHIFT2) as well as the directions set in Pitchdir (REVERB_PITCHDIR).</interdependencies>
+    </parameter>
+    <parameter pid="64" symbol="REVERB_PREDLYTEMPO" label="Tempo" type="enum">
+      <summary>Locks Pre-Delay time to a musical note subdivision of global BPM (79 options; NONE restores manual ms).</summary>
+      <technical>79-option musical-subdivision tempo selector (NONE plus 1/64 through whole-note straight, dotted, and triplet divisions) on ReverbBasic1 and ReverbBasic2. Synchronizes ONLY Pre-Delay (REVERB_PREDELAY) — never mid-band decay Time (REVERB_TIME). Unavailable on Spring types.</technical>
+      <functional>Leave on NONE for standard acoustic pre-delay times in milliseconds (0–50 ms); select a subdivision (such as 1/8 DOT, 1/4, or 1/8) alongside raised Predlyfdbk and Predlymix to turn the Reverb block into a tempo-locked rhythmic Echo-Verb that tracks song BPM automatically.</functional>
+      <interdependencies>HARD OVERRIDE: whenever Tempo is set to anything other than NONE, it overrides the manual Pre-Delay (REVERB_PREDELAY) millisecond value (shown parenthesized on hardware) until Tempo is returned to NONE. Pairs with Predlyfdbk (REVERB_PREDLYFDBK), Predlymix (REVERB_PREDLYMIX), and Tap (REVERB_PREDLYTAP).</interdependencies>
+    </parameter>
+    <parameter pid="65" symbol="REVERB_PREDLYFDBK" label="Predlyfdbk" type="cont" units="%" min="0" max="100">
+      <summary>Sets regeneration feedback on the Pre-Delay line to create repeating Echo-Verb echoes (0% to 100%).</summary>
+      <technical>Feedback gain control (labeled "Feedback" on ReverbBasic1 and ReverbBasic2) spanning 0.0% to 100.0% around the Pre-Delay buffer, turning the static pre-delay tap into a regenerating delay line feeding the reverb engine.</technical>
+      <functional>At 0%, Pre-Delay acts as a classic single slap gap before the reverb tail; raising to 20–50% builds rhythmic dub, U2, or ambient Echo-Verb repeats directly inside the Reverb block without needing an extra Delay block.</functional>
+      <interdependencies>Meaningful only when Pre-Delay (REVERB_PREDELAY) &gt; 0 ms or Tempo (REVERB_PREDLYTEMPO) is active (not NONE). Prominence of the repeats is controlled by Predlymix (REVERB_PREDLYMIX), and whether the reverb starts before or after the first echo is controlled by Tap (REVERB_PREDLYTAP).</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="REVERB_PREDLYMIX" label="Predlymix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the prominence of the Pre-Delay echoes blended alongside the reverb tail (0% to 100%).</summary>
+      <technical>Pre-Delay echo blend control (labeled "Echo Mix" on ReverbBasic1 and ReverbBasic2 tabs; distinct from master block Mix REVERB_MIX, pid 0) spanning 0.0% to 100.0%. Routes the Pre-Delay echo output directly around the reverb matrix to blend discrete repeats with the wet tail (at 0% only pure reverb is heard; at 100% discrete pre-delay echoes dominate).</technical>
+      <functional>Keep at 0% for traditional pure reverb; raise to 25–45% (factory Echo types default near 38%) for cohesive Echo-Verb hybrids like Echo Plate, Echo Hall, and Echo Room where rhythmic repeats sit organically inside a lush wash.</functional>
+      <interdependencies>Works as a self-contained echo section alongside Pre-Delay (REVERB_PREDELAY), Tempo (REVERB_PREDLYTEMPO), Predlyfdbk (REVERB_PREDLYFDBK), and Tap (REVERB_PREDLYTAP). Audible only when Pre-Delay &gt; 0 ms (or Tempo != NONE).</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="REVERB_PITCHLPF" label="Pitchlpf" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filter dedicated to darkening or brightening only the pitch-shifted shimmer voices (200 to 20,000 Hz).</summary>
+      <technical>Dedicated low-pass filter (labeled "Pitch High Cut" on PitchShift1 and PitchShift2) spanning 200.0 Hz to 20,000 Hz placed strictly on the pitch-shifter voice output prior to or alongside the reverb mix, independent of the master wet ReverbEQ High Cut (REVERB_HICUT).</technical>
+      <functional>Pull down to 3,000–7,000 Hz to turn piercing +12/+24 octave shimmer into silky, warm orchestral strings that never fight high-hat cymbals or harsh guitar presence; leave open (12,000–20,000 Hz) for crystalline, icy sparkle.</functional>
+      <interdependencies>Audible only when Pitchmix (REVERB_PITCHMIX) &gt; 0%. Complements master High Cut (REVERB_HICUT) by taming shimmer fizz without dulling the underlying reverb tail.</interdependencies>
+    </parameter>
+    <parameter pid="68" symbol="REVERB_SPRINGTYPE" label="Tank Type" type="enum">
+      <summary>Selects the virtual mechanical spring wiring topology: PARALLEL (Type 8) or SERIES-PARALLEL (Type 4/9).</summary>
+      <technical>Two-state physical tank topology selector on Spring sub-types (ReverbBasic3 and ReverbBasic4) choosing between parallel-wired springs (Accutronics Type 8 architecture) and series-coupled spring pairs wired in parallel (Accutronics Type 4/9 architecture).</technical>
+      <functional>Use PARALLEL for leaner, brighter UK-style amp springs (British Spring) or ultra-smooth six-spring studio washes (Studio Spring); use SERIES-PARALLEL for authentic American Fender combo and 6G15 outboard tank depth, complex junction bounce, and surf drip (Tube Spring, Vibra-King, Deluxe/Medium Spring).</functional>
+      <interdependencies>Active only on Spring sub-types. Directly gates Scattering (REVERB_DIFFUSION): junction-reflection Scattering is exposed and active ONLY when Tank Type is set to SERIES-PARALLEL. Pairs with No. of Springs (REVERB_NUMSPRINGS) and Drip (REVERB_DISPERSION).</interdependencies>
+      <types>
+        <value ordinal="0" painted="PARALLEL">
+          <technical>Wires all modeled waveguide springs independently in parallel (Accutronics Type 8 topology) with no inter-spring coupling junctions (Scattering inactive).</technical>
+          <functional>Default for British Spring and Studio Spring; yields a cleaner, brighter, more uniform spring decay with fewer chaotic mid-tank bounce reflections.</functional>
+        </value>
+        <value ordinal="1" painted="SERIES-PARALLEL">
+          <technical>Connects pairs of modeled waveguide springs in series and wires those pairs in parallel (Accutronics Type 4/9 topology), introducing physical junction reflections controlled by Scattering.</technical>
+          <functional>Default for Fender-lineage tanks (Tube, Vibra-King, Vibra-King Custom, Deluxe, Small/Medium/Large/Lush Spring); delivers classic vintage complexity, lively flutter, and authentic surf-tank splash.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="69" symbol="REVERB_TONETYPE" label="Tonetype" type="numeric_enum" min="0" max="3">
+      <summary>Internal four-state tone-circuit selector (0 to 3) loaded automatically by Type to voice spring and reverb tone curves.</summary>
+      <technical>Internal discrete voicing index (0–3) automatically configured by REVERB_TYPE to select the underlying tone-shaping filter topology (for example, engaging the authentic Fender 6G15 passive tone circuit response on Tube Spring versus standard spring/reverb tank tone curves). Not exposed as a standalone front-panel control in FM9-Edit.</technical>
+      <functional>Select the desired tonal hardware lineage through Type (REVERB_TYPE) — such as Tube Spring for the 6G15 tone response or Vibra-King/Custom for Fender Vibro-King blackface tube voicing — and then shape brightness with Tune (REVERB_TONE) and the ReverbEQ page.</functional>
+      <interdependencies>Set automatically by Type (REVERB_TYPE) and defines the response character of Tune (REVERB_TONE) on Spring models.</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="REVERB_PREDLYTAP" label="Tap" type="enum">
+      <summary>Selects whether the reverb engine taps audio before (INPUT) or after (OUTPUT) the Pre-Delay echo line.</summary>
+      <technical>Two-state signal-routing tap selector (INPUT, OUTPUT) on ReverbBasic1 and ReverbBasic2 governing where the main reverb engine draws its feed relative to the Pre-Delay buffer.</technical>
+      <functional>Choose OUTPUT for classic pre-delay behavior where the entire reverb waits behind the dry attack for separation; choose INPUT when building rhythmic Echo-Verbs so the reverb begins naturally with zero initial gap while discrete pre-delay echoes repeat smoothly alongside it.</functional>
+      <interdependencies>Meaningful only when Pre-Delay (REVERB_PREDELAY) &gt; 0 ms or Tempo (REVERB_PREDLYTEMPO) is active. Works closely with Predlyfdbk (REVERB_PREDLYFDBK) and Predlymix (REVERB_PREDLYMIX).</interdependencies>
+      <types>
+        <value ordinal="0" painted="INPUT">
+          <technical>Taps the reverb engine feed directly at the Pre-Delay input so the reverb begins immediately with no initial delay gap while the Pre-Delay echo line runs in parallel/alongside.</technical>
+          <functional>Produces a smoother, more natural "Echo-Verb" blend where dry notes bloom immediately into space while rhythmic repeats dance within the tail.</functional>
+        </value>
+        <value ordinal="1" painted="OUTPUT">
+          <technical>Taps the reverb engine feed from the output of the Pre-Delay buffer (legacy pre-delay routing), delaying the entire reverb onset by the Pre-Delay/Tempo duration.</technical>
+          <functional>Standard studio pre-delay choice for cleanly separating dry guitar or vocal articulation from the start of the wet wash (e.g., 45–50 ms EVH plate slap).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="71" symbol="REVERB_LOWQ" label="Low Q" type="cont" min="0.1" max="10">
+      <summary>Controls the corner resonance/steepness of the Reverb EQ Low Cut filter (0.1 to 10; active only at 12 dB/OCT).</summary>
+      <technical>Second-order filter Q factor spanning 0.100 to 10.000 for the wet-only ReverbEQ high-pass filter centered at Low Cut (REVERB_LOWCUT). Completely bypassed/inert when Low Slope (REVERB_LOWSLOPE) is 6 dB/OCT.</technical>
+      <functional>At 0.707 (Butterworth), 12 dB/OCT Low Cut transitions cleanly with zero bump; lower values soften the knee gradually, while higher values (1.2–3.0+) add a resonant low-end thump just above Low Cut for stylized cab-like body.</functional>
+      <interdependencies>STRICTLY GATED by Low Slope (REVERB_LOWSLOPE): has zero audible effect unless Low Slope is set to 12 dB/OCT. Anchored at Low Cut (REVERB_LOWCUT).</interdependencies>
+    </parameter>
+    <parameter pid="72" symbol="REVERB_HIGHQ" label="High Q" type="cont" min="0.1" max="10">
+      <summary>Controls the corner resonance/steepness of the Reverb EQ High Cut filter (0.1 to 10; active only at 12 dB/OCT).</summary>
+      <technical>Second-order filter Q factor spanning 0.100 to 10.000 for the wet-only ReverbEQ low-pass filter centered at High Cut (REVERB_HICUT). Completely bypassed/inert when High Slope (REVERB_HIGHSLOPE) is 6 dB/OCT.</technical>
+      <functional>Keep near 0.707 for transparent, flat 12 dB/OCT treble damping; dial slightly higher (1.0–2.0) to introduce a subtle vintage-analog brilliance peak right below High Cut, or go extreme for cocked-filter ambient effects.</functional>
+      <interdependencies>STRICTLY GATED by High Slope (REVERB_HIGHSLOPE): has zero audible effect unless High Slope is set to 12 dB/OCT. Anchored at High Cut (REVERB_HICUT).</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Authentic Surf / Fender '63 Drip (Pre-Amp Tube Spring)</title>
+      <settings>Grid Placement = Before Amp block (mono)
+Type = Spring: Tube Spring
+Echo Mix = 22 %
+Time = 3.2 s
+Pre-Delay = 0 ms
+Drive = 8.5
+Dispersion = 65 %
+Tune = 6.5
+No. of Springs = 3
+Tank Type = SERIES-PARALLEL
+Plate Diffusion = 60 %
+Attenuation = 14 dB
+Threshold = -36 dB
+Release Time = 280 ms
+Bypass Mode = MUTE FX IN</settings>
+      <why>Placing the mono Fender 6G15-modeled Tube Spring before the Amp lets the amp's preamp saturation and tone stack color the splash authentically; reducing No. of Springs to 3 while pushing auto-compensated Dwell (Drive) and Drip (Dispersion) maximizes percussive surf boing, and moderate ducking keeps rapid staccato picking from getting buried by the wash.</why>
+    </protip>
+    <protip>
+      <title>EVH-Style Bright Studio Plate Slap (Sun Plate)</title>
+      <settings>Type = Plate: Sun Plate
+Echo Mix = 24 %
+Time = 2.4 s
+Pre-Delay = 48 ms
+Tempo = NONE
+Tap = OUTPUT
+High Cut = 20000 Hz
+Low Cut = 160 Hz
+Dispersion = 35 %
+Pan = 85
+Quality = HIGH
+Bypass Mode = MUTE FX IN</settings>
+      <why>A 48 ms pre-delay with Tap = OUTPUT cleanly separates dry picked attack from the bright, wide-open 20 kHz Sun Plate splash, while panning hard to one side mirrors the classic Van Halen studio chamber image opposite a dry or opposing-panned guitar track.</why>
+    </protip>
+    <protip>
+      <title>One-Block Cascading Shimmer Wash (Pegasus / Custom SFX)</title>
+      <settings>Type = SFX: Pegasus (or Hall: Medium Hall)
+Time = 5.5 s
+Size = 65
+Pitchmix = 45 %
+Shift 1 = 12
+Shift 2 = 24
+Pitchbal = -15 %
+Pitchtime = 600 ms
+Pitchdir = REVERSE
+Position = FEEDBACK
+Pitchmod = 22.5 %
+Pitchfdbk = 0 %
+Pitchlpf = 6500 Hz
+Low Cut = 180 Hz
+Quality = HIGH
+Echo Mix = 35 %</settings>
+      <why>Feeding octave (+12) and double-octave (+24) reversed 600 ms pitch grains into the matrix FEEDBACK loop produces a seamless, note-sticking celestial shimmer in a single block; keeping Pitchfdbk at 0% prevents runaway spiraling while Pitchlpf at 6.5 kHz keeps the double-octave halo silky rather than piercing.</why>
+    </protip>
+    <protip>
+      <title>Stadium / Big-Arena Wash (Asylum)</title>
+      <settings>Type = Hall: Asylum
+Size = 100
+Time = 12.5 s
+Pre-Delay = 35 ms
+Hfratio = 0.28
+Lftime = 0.90
+Lfxover = 300 Hz
+Low Cut = 180 Hz
+Low Slope = 12 dB/OCT
+Low Q = 0.71
+High Cut = 4500 Hz
+Quality = HIGH
+Echo Mix = 32 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Maxing Size to 100 with a 12.5-second mid-band RT60 builds an enveloping stadium bloom, while the 12 dB/OCT Low Cut at 180 Hz, tightened Low Decay (0.90), and warm High Decay (0.28) prevent the huge tail from muddying chords or washing out pick articulation.</why>
+    </protip>
+    <protip>
+      <title>Amp-in-the-Room Early-Reflection Ambience (No Tail)</title>
+      <settings>Type = Room: Medium Room (or Room: Recording Studio C)
+Pre-Delay = 0 ms
+Tempo = NONE
+Early Level = 4.0 dB
+Late Level = -36.0 dB
+Plate Diffusion = 20 %
+Earlydiff = 35 %
+Early Decay = 45 %
+Width = 85
+Size = 28
+Echo Mix = 22 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Zero Pre-Delay glues reflections directly to the dry cabinet tone ("simulating a room"), while lifting Early Level, dropping Late Level near -36 dB, and backing off Wall Diffusion (Plate Diffusion) isolates crisp, tangible room boundaries without adding an obvious reverb tail.</why>
+    </protip>
+    <protip>
+      <title>Wide Bricasti-Inspired Dual-Church Parallel Bed</title>
+      <settings>Reverb 1: Type = Hall: North Church, Pan = -100, Echo Mix = 100 %, Kill Dry = 1, Level = -10 dB, Bypass Mode = MUTE IN
+Reverb 2: Type = Hall: South Church, Pan = 100, Echo Mix = 100 %, Kill Dry = 1, Level = -10 dB, Bypass Mode = MUTE IN
+Both: Time = 3.2 s, Low Cut = 140 Hz, High Cut = 6500 Hz, Quality = HIGH</settings>
+      <why>Running the two Bricasti M7-inspired North and South Church voicings in parallel panned hard left and hard right naturally decorrelates the stereo image into an ultra-wide studio bed, while Mix = 100%, Kill Dry = 1, and MUTE IN guarantee zero dry doubling and smooth spillover.</why>
+    </protip>
+    <protip>
+      <title>Live Mix Glue &amp; Low-CPU Stage Room (Recording Studio C)</title>
+      <settings>Type = Room: Recording Studio C
+Time = 1.10 s
+Size = 27
+Low Cut = 140 Hz
+High Cut = 3550 Hz
+Hfratio = 0.35
+Lftime = 1.20
+Lfxover = 580 Hz
+Earlydiff = 48 %
+Earlysend = 62 %
+Quality = HIGH (drop to NORMAL or ECONOMY and Echo Density = 6 if CPU is tight)
+Echo Mix = 12 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>A short 1.1-second, dark-damped studio room with High Cut around 3.5 kHz and modest 12% Mix glues rhythm and lead guitars seamlessly into a band mix without clutter; Late Input Mix (Earlysend = 62%) in High quality strips away any metallic ring, and dropping Quality or Echo Density recovers DSP cleanly on dense live presets.</why>
+    </protip>
+    <protip>
+      <title>Rhythmic Tempo-Synced Echo-Verb (Single-Block Delay + Plate)</title>
+      <settings>Type = Echo: Echo Plate
+Time = 2.8 s
+Tempo = 1/8 DOT
+Tap = INPUT
+Predlyfdbk = 38 %
+Predlymix = 38 %
+Dispersion = 30 %
+High Cut = 5500 Hz
+Low Cut = 150 Hz
+Echo Mix = 28 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Engaging Tempo = 1/8 DOT overrides manual Pre-Delay to lock rhythmic repeats to global BPM, while Tap = INPUT eliminates the initial reverb delay gap so notes bloom immediately into the smooth plate wash while dotted-eighth echoes dance naturally inside it — saving a dedicated Delay block.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Reverb_block" title="Fractal Audio Wiki — Reverb Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/blocks-guide/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Reverb Block Parameter &amp; Algorithm Reference"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://www.fractalaudio.com/fas-fx-reverb/" title="Fractal Audio Systems — FAS-FX Reverb Reference &amp; Shared FDN Architecture"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Community Forum — Reverb FDN Architecture, Plate Dispersion, Waveguide Spring Tanks, EVH Plate, Ice Castle &amp; Shimmer Threads (Cliff Chase &amp; Community)"/>
+    <source url="https://doi.org/10.3390/acoustics2010003" title="Álvarez-Morales, Lopez &amp; Álvarez-Corbacho (2020), 'The Acoustic Environment of York Minster's Chapter House', MDPI Acoustics 2(1), 13–36"/>
+  </sources>
+</blockdocs>

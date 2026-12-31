@@ -9,8 +9,14 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -28,19 +34,29 @@ import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
 import com.studio.fm9.Fm9RigApi;
+import com.studio.fm9.Fm9RigApi.Fm9LiveTelemetry;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.RawBlockBuffer;
 import com.studio.fm9.Fm9RigApi.RawEditBufferSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.Fm9RigApi.WriteVerificationResult;
+import com.studio.fm9.Fm9StreamEvent;
 import com.studio.fm9.Fm9TempoSyncConductor;
 import com.studio.fm9.Fm9ToneService;
+import com.studio.fm9.Fm9ToneService.RigRead;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.gain.Fm9AutoLevelCalculator.LevelRecommendation;
+import com.studio.fm9.gain.Fm9GainStagingAnalyzer;
+import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainAuditReport;
+import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainFinding;
+import com.studio.fm9.gain.Fm9NoiseGateCalibrator.GateRecommendation;
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.Fm9GridDiff;
+import com.studio.fm9.planner.Fm9PlanCodec.RawActionItem;
+import com.studio.fm9.planner.Fm9PlanStreamParser;
 import com.studio.fm9.sysex.Fm9DeviceClient;
 import com.studio.fm9.sysex.Fm9SysexProtocol;
 import com.studio.fm9.sysex.Fm9SysexProtocol.RawGridCell;
@@ -48,16 +64,33 @@ import com.studio.fm9.sysex.Fm9SysexProtocol.RawGridCell;
 /**
  * Shared UI state &amp; async I/O controller synchronizing the compact
  * {@link com.studio.fm9.Fm9ToneDrawer} (Tab 1: Performance) and the full-width
- * {@link Fm9RigTabPanel} (Tab 5: FM9 Rig) over one single worker + poller.
+ * {@link Fm9RigTabPanel} (Tab 5: FM9 Rig).
+ *
+ * <p>Threading: UI state lives on the EDT. Every device read and write runs on one worker
+ * thread, in the order it was requested; the poll timer only asks that worker for a read. Rig
+ * state therefore reaches the EDT in the order it was read, and a slow background poll can never
+ * overwrite the result of the operation that finished after it. LLM calls run on their own
+ * thread so a long plan does not hold up polling or scene changes.
  *
  * <p>Direct manual mouse/inspector edits apply immediately to the FM9 volatile edit
  * buffer (auto-arming {@code Undo} on the first edit if not yet armed). LLM plans
- * always stay gated behind explicit {@link #confirmPendingPlanAsync()}.
+ * always stay gated behind explicit {@link #confirmPendingPlanAsync()}, and a staged plan can
+ * only be confirmed while the rig still matches the state it was reviewed against.
  */
 public final class Fm9WorkbenchController implements AutoCloseable {
 
     public interface Listener {
         void onWorkbenchChanged(Fm9WorkbenchController controller);
+    }
+
+    /** Lightweight listener receiving coalesced live-stream snapshots without repainting the 6×14 grid. */
+    public interface StreamListener {
+        void onStreamUpdated(Fm9StreamViewState state);
+    }
+
+    /** Lightweight listener receiving live hardware meters (~12 Hz) without repainting the 6×14 grid. */
+    public interface TelemetryListener {
+        void onTelemetryUpdated(Fm9LiveTelemetry telemetry);
     }
 
     private final Fm9ToneService bridge;
@@ -66,18 +99,38 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private final Consumer<Boolean> onPersistSyncBpm;
     private final StudioEventBus bus;
 
+    private static final int MAX_TRANSCRIPT_ENTRIES = 400;
+    private static final int MAX_RAW_STREAM_CHARS = 65_536;
+    private static final long STREAM_COALESCE_MILLIS = 50L;
+    private static final long TELEMETRY_POLL_MILLIS = 80L;
+    private static final long CLOSE_GRACE_MILLIS = 4000L;
+    private static final Fm9SnapshotStatus NO_SNAPSHOTS = new Fm9SnapshotStatus(false, "", false, false);
+
+    /** The only thread that talks to the FM9: operations and polls run here, strictly in request order. */
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "studio-fm9-workbench-worker");
         t.setDaemon(true);
         return t;
     });
+    /** Plan and chat turns: slow, and no reason to hold the device thread while a model thinks. */
+    private final ExecutorService llm = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "studio-fm9-workbench-llm");
+        t.setDaemon(true);
+        return t;
+    });
+    /** Timer only: asks the worker for a poll, never reads the device itself. */
     private final ScheduledExecutorService poller = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "studio-fm9-workbench-poller");
         t.setDaemon(true);
         return t;
     });
+    private final AtomicBoolean pollQueued = new AtomicBoolean(false);
+    private final AtomicBoolean telemetryQueued = new AtomicBoolean(false);
+    private final AtomicLong bundleSequence = new AtomicLong();
 
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final List<StreamListener> streamListeners = new CopyOnWriteArrayList<>();
+    private final List<TelemetryListener> telemetryListeners = new CopyOnWriteArrayList<>();
     private final List<ChatMessage> chatHistory = new ArrayList<>();
     private final List<String> transcriptEntries = new ArrayList<>();
 
@@ -86,8 +139,25 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private Fm9GridModel liveGrid = Fm9GridModel.empty();
     private Fm9SnapshotStatus snapshotStatus = new Fm9SnapshotStatus(false, "", false, false);
     private double liveEstimatedCpuPct = 14.0;
+    private double liveHardwareCpuPct = -1.0;
+    private Fm9GainAuditReport gainAuditReport = Fm9GainAuditReport.empty();
+    private Fm9LiveTelemetry liveTelemetry = Fm9LiveTelemetry.disconnected();
+    private volatile boolean liveTelemetryEnabled = false;
+    private ScheduledFuture<?> telemetryTask;
+    private final java.util.concurrent.atomic.AtomicInteger telemetryCycleCounter = new java.util.concurrent.atomic.AtomicInteger(0);
+    private int seenAmpChannelsPresetNumber = -1;
+    private final Map<Integer, Integer> seenAmp1ChannelByScene = new LinkedHashMap<>();
 
     private Fm9PlanProposal pendingProposal;
+    /** Frozen stream/reasoning trace for the currently staged LLM plan (null when none or cleared). */
+    private Fm9StreamViewState stagedPlanTrace;
+    /** Why the staged plan no longer matches the live rig ({@code ""} while it does). */
+    private String pendingStaleReason = "";
+    private StreamAccumulator activeStream;
+    private volatile Future<?> activeLlmFuture;
+    private Fm9StreamViewState streamViewState = Fm9StreamViewState.idle();
+    private long lastAppliedBundleSequence = -1L;
+    private int busyDepth = 0;
     private String lastSuggestedBuildPrompt = "";
     private GridCoord selectedCoord;
     private boolean includeTrackContext = true;
@@ -147,18 +217,297 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         listeners.remove(listener);
     }
 
+    public void addStreamListener(StreamListener listener) {
+        if (listener != null) {
+            streamListeners.add(listener);
+        }
+    }
+
+    public void removeStreamListener(StreamListener listener) {
+        streamListeners.remove(listener);
+    }
+
+    public void addTelemetryListener(TelemetryListener listener) {
+        if (listener != null) {
+            telemetryListeners.add(listener);
+        }
+    }
+
+    public void removeTelemetryListener(TelemetryListener listener) {
+        telemetryListeners.remove(listener);
+    }
+
+    /** True when exact live hardware CPU % ({@code 0x01 0x37}) is available from the FM9. */
+    public boolean isHardwareCpuLive() {
+        return liveHardwareCpuPct >= 0.0 && liveHardwareCpuPct <= 100.0;
+    }
+
+    /** Exact hardware CPU % when connected &amp; supported, otherwise catalog estimate. */
+    public double displayedLiveCpuPct() {
+        return isHardwareCpuLive() ? liveHardwareCpuPct : liveEstimatedCpuPct;
+    }
+
+    public Fm9GainAuditReport gainAuditReport() {
+        return gainAuditReport;
+    }
+
+    public Fm9LiveTelemetry liveTelemetry() {
+        return liveTelemetry;
+    }
+
+    public boolean isLiveTelemetryEnabled() {
+        return liveTelemetryEnabled;
+    }
+
+    /**
+     * Enables or disables opt-in ~12 Hz passive live hardware metering ({@code 0x01 0x10} +
+     * {@code 0x01 0x37}) on the single-threaded device worker. Automatically pauses during busy
+     * operations or staged review and stops cleanly on disable/close.
+     */
+    public synchronized void setLiveTelemetryEnabled(boolean enabled) {
+        if (closed) {
+            return;
+        }
+        if (this.liveTelemetryEnabled == enabled) {
+            return;
+        }
+        this.liveTelemetryEnabled = enabled;
+        if (telemetryTask != null) {
+            telemetryTask.cancel(false);
+            telemetryTask = null;
+        }
+        if (enabled) {
+            telemetryCycleCounter.set(0);
+            try {
+                telemetryTask = poller.scheduleWithFixedDelay(
+                        this::requestTelemetrySample, 40L, TELEMETRY_POLL_MILLIS, TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException shuttingDown) {
+                this.liveTelemetryEnabled = false;
+            }
+        } else {
+            this.liveTelemetry = Fm9LiveTelemetry.disconnected();
+            onEdt(() -> notifyTelemetryListeners(this.liveTelemetry));
+        }
+        onEdt(this::notifyListeners);
+    }
+
+    /** Triggers one immediate live telemetry sample on the worker (used by tests &amp; UI). */
+    public void sampleTelemetryOnceAsync() {
+        if (closed || !rigState.connected()) {
+            return;
+        }
+        if (!telemetryQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            worker.execute(() -> {
+                telemetryQueued.set(false);
+                sampleTelemetryOnWorker();
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            telemetryQueued.set(false);
+        }
+    }
+
+    private void requestTelemetrySample() {
+        if (closed || !liveTelemetryEnabled || busy || pendingProposal != null || !rigState.connected()) {
+            return;
+        }
+        if (!telemetryQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            worker.execute(() -> {
+                telemetryQueued.set(false);
+                if (!closed && liveTelemetryEnabled) {
+                    sampleTelemetryOnWorker();
+                }
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            telemetryQueued.set(false);
+        }
+    }
+
+    private void sampleTelemetryOnWorker() {
+        Optional<Fm9RigApi> apiOpt = bridge.directRigApi();
+        if (apiOpt.isEmpty()) {
+            return;
+        }
+        // Decimate slow CPU + AMP dynamics reads to every 4th tick (~3.5 Hz) so fast IN 1 + OUT 1 L/R
+        // VU meters run at ~12 Hz (~63 ms round-trip on live FM9 FW 13.00 hardware).
+        boolean includeAmp = (telemetryCycleCounter.getAndIncrement() % 4) == 0;
+        Optional<Fm9LiveTelemetry> opt = apiOpt.get().readLiveTelemetry(true, includeAmp, false);
+        if (opt.isEmpty() || closed) {
+            return;
+        }
+        Fm9LiveTelemetry sample = opt.get();
+        onEdt(() -> {
+            if (closed) {
+                return;
+            }
+            Fm9LiveTelemetry merged = sample;
+            if (!includeAmp && this.liveTelemetry != null && this.liveTelemetry.connected()
+                    && this.liveTelemetry.hasAmpMonitors()) {
+                merged = new Fm9LiveTelemetry(
+                        true,
+                        sample.hasHardwareCpu() ? sample.hardwareCpuPct() : this.liveTelemetry.hardwareCpuPct(),
+                        sample.in1Linear(),
+                        sample.out1LeftLinear(),
+                        sample.out1RightLinear(),
+                        sample.out2LeftLinear(),
+                        sample.out2RightLinear(),
+                        this.liveTelemetry.ampVccMon(),
+                        this.liveTelemetry.ampGainMon(),
+                        this.liveTelemetry.ampInDynMon(),
+                        this.liveTelemetry.ampPlateLinear(),
+                        sample.timestampNanos());
+            }
+            this.liveTelemetry = merged;
+            if (merged.hasHardwareCpu()) {
+                this.liveHardwareCpuPct = merged.hardwareCpuPct();
+            }
+            notifyTelemetryListeners(merged);
+        });
+    }
+
+    /**
+     * True when another visited scene on the current preset shares the active {@code AMP 1}
+     * channel (so Scene Leveling should prefer {@code OUTPUT 1 OUTPUT_SCENE<N>} over {@code AMP 1 Level}).
+     */
+    public boolean isActiveAmp1ChannelSharedWithAnotherScene() {
+        if (fullSnapshot == null || !fullSnapshot.connected()) {
+            return false;
+        }
+        int activeScene = fullSnapshot.activeScene();
+        Integer curCh = seenAmp1ChannelByScene.get(activeScene);
+        if (curCh == null) {
+            return false;
+        }
+        for (Map.Entry<Integer, Integer> e : seenAmp1ChannelByScene.entrySet()) {
+            if (e.getKey() != activeScene && e.getValue().equals(curCh)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Stages deterministic static gain-staging fixes through the standard Human-in-Command Review Card. */
+    public void stageGainAuditFixes(List<Fm9GainFinding> findings) {
+        if (busy || closed) {
+            return;
+        }
+        Fm9PlanProposal prop = Fm9GainStagingAnalyzer.buildFixProposal(findings, fullSnapshot, catalog());
+        if (!prop.ok()) {
+            appendTranscriptOnEdt("⚠ Gain audit fix unavailable: " + prop.error());
+            return;
+        }
+        this.pendingProposal = prop;
+        this.stagedPlanTrace = null;
+        this.pendingStaleReason = "";
+        appendTranscriptOnEdt("Staged " + prop.actions().size()
+                + " gain-staging fix(es) — review and click ✓ Confirm & Send (⌘Enter).");
+    }
+
+    /** Stages a Strum-to-Target leveling recommendation on the Human-in-Command Review Card. */
+    public void stageLevelRecommendation(LevelRecommendation rec) {
+        if (busy || closed || rec == null || !rec.ok() || rec.withinTolerance()) {
+            return;
+        }
+        String raw = String.format(java.util.Locale.ROOT,
+                "{\"kind\":\"set_param\",\"block\":\"%s\",\"instance\":%d,\"param\":\"%s\",\"value\":%.2f,\"reason\":\"%s\"}",
+                rec.targetBlock(), rec.targetInstance(), rec.targetParam(), rec.proposedValueDb(),
+                rec.explanation().replace("\"", "'"));
+        RawActionItem item = new RawActionItem(
+                "set_param", rec.targetBlock(), rec.targetInstance(), rec.targetParam(),
+                rec.proposedValueDb(), "", "", null, "", null, null, "",
+                "Auto-level Scene " + rigState.activeScene() + " to "
+                        + String.format(java.util.Locale.ROOT, "%+.1f dB VU", rec.targetVuDb()),
+                raw);
+        Fm9GainFinding synthetic = new Fm9GainFinding(
+                Fm9GainStagingAnalyzer.Severity.INFO, "AUTO_LEVEL", 0,
+                rec.targetLabel(), rec.targetLabel(), rec.explanation(), List.of(item));
+        stageGainAuditFixes(List.of(synthetic));
+    }
+
+    /** Applies a Strum-to-Target leveling trim directly with Undo auto-armed and 0x1F readback verified. */
+    public void applyLevelRecommendationAsync(LevelRecommendation rec) {
+        if (rec == null || !rec.ok() || rec.withinTolerance()) {
+            return;
+        }
+        setParamAsync(rec.targetBlock(), rec.targetInstance(), rec.targetParam(), rec.proposedValueDb());
+    }
+
+    /** Applies a calibrated Input 1 noise-gate threshold with Undo auto-armed and 0x1F readback verified. */
+    public void applyNoiseGateRecommendationAsync(GateRecommendation rec) {
+        if (rec == null || !rec.ok()) {
+            return;
+        }
+        setParamAsync("INPUT", 1, "INPUT_THRESH", rec.recommendedThresholdDb());
+    }
+
+    /** True while an LLM {@code Plan} or {@code Ask} turn is actively running. */
+    public boolean isLlmStreaming() {
+        return streamViewState.active();
+    }
+
+    /** Current live stream view snapshot (or {@link Fm9StreamViewState#idle()} when not streaming). */
+    public Fm9StreamViewState streamViewState() {
+        return streamViewState;
+    }
+
+    /** Completed reasoning/repair trace belonging to the currently staged LLM plan, or {@code null}. */
+    public Fm9StreamViewState stagedPlanTrace() {
+        return stagedPlanTrace;
+    }
+
+    /** True when the currently staged plan has a completed reasoning/repair trace available to inspect. */
+    public boolean hasStagedPlanTrace() {
+        return pendingProposal != null
+                && pendingProposal.ok()
+                && stagedPlanTrace != null
+                && stagedPlanTrace.hasTraceContent();
+    }
+
+    /** Cancels an in-flight LLM Plan or Ask request cleanly without touching FM9 hardware writes. */
+    public void cancelActiveLlm() {
+        StreamAccumulator acc = this.activeStream;
+        if (acc != null) {
+            acc.markCancelRequested();
+        }
+        Future<?> f = this.activeLlmFuture;
+        if (f != null) {
+            f.cancel(true);
+        }
+    }
+
     public synchronized void startPolling(long intervalMillis) {
         if (pollingStarted || closed) {
             return;
         }
         pollingStarted = true;
         long period = Math.max(1000L, intervalMillis);
-        poller.scheduleWithFixedDelay(this::pollStateInBackground, 200L, period, TimeUnit.MILLISECONDS);
+        poller.scheduleWithFixedDelay(this::requestPoll, 200L, period, TimeUnit.MILLISECONDS);
     }
 
     public void refreshNowAsync() {
-        if (!closed) {
-            worker.execute(this::pollStateInBackground);
+        requestPoll();
+    }
+
+    /**
+     * Queues one rig read on the device worker. If one is already waiting there this is a no-op, so
+     * a slow device cannot pile up polls behind a long operation.
+     */
+    private void requestPoll() {
+        if (closed || !pollQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            worker.execute(() -> {
+                pollQueued.set(false);
+                pollStateOnWorker();
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            pollQueued.set(false);
         }
     }
 
@@ -184,6 +533,47 @@ public final class Fm9WorkbenchController implements AutoCloseable {
 
     public Fm9PlanProposal pendingProposal() {
         return pendingProposal;
+    }
+
+    /** True while a plan is staged for review (confirmable or not). */
+    public boolean isPlanStaged() {
+        return pendingProposal != null;
+    }
+
+    /**
+     * Why the staged plan can no longer be confirmed ({@code ""} when it still matches the live
+     * rig or nothing is staged). The reason is recomputed on every rig read, so it clears by
+     * itself if the rig returns to the state the plan was reviewed against.
+     */
+    public String pendingPlanStaleReason() {
+        return pendingProposal == null ? "" : pendingStaleReason;
+    }
+
+    /** The one place that decides whether ✓ Confirm &amp; Send is available. */
+    public boolean canConfirmPendingPlan() {
+        Fm9PlanProposal prop = pendingProposal;
+        return !busy && !closed
+                && prop != null && prop.ok() && !prop.hasBlockingErrors()
+                && rigState.connected()
+                && pendingStaleReason.isEmpty();
+    }
+
+    /**
+     * Why a direct edit from the grid or inspector is not accepted right now ({@code ""} when it is).
+     * While a plan is staged the workbench is in review: the views show proposed state, so a click
+     * would not act on what is drawn, and any change to the rig would invalidate the plan.
+     */
+    public String manualEditBlockedReason() {
+        if (closed) {
+            return "The FM9 workbench is closed.";
+        }
+        if (pendingProposal != null) {
+            return "A plan is staged for review. Confirm or Discard it before editing the rig by hand.";
+        }
+        if (busy) {
+            return "Busy: " + (busyMessage.isBlank() ? "working…" : busyMessage);
+        }
+        return "";
     }
 
     public Fm9GridModel proposedGrid() {
@@ -274,6 +664,13 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         return String.join("\n\n", transcriptEntries);
     }
 
+    private void addTranscriptEntry(String text) {
+        transcriptEntries.add(text);
+        while (transcriptEntries.size() > MAX_TRANSCRIPT_ENTRIES) {
+            transcriptEntries.remove(0);
+        }
+    }
+
     public String consumeSuggestedBuildPrompt() {
         String s = this.lastSuggestedBuildPrompt;
         this.lastSuggestedBuildPrompt = "";
@@ -295,24 +692,37 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         boolean wholeRig = this.wholeRigMode;
         String effectivePrompt = augmentWithTrackContext(raw);
         appendTranscriptOnEdt("You (Plan" + (wholeRig ? " · Whole Rig" : "") + "): " + raw);
-        setBusyOnEdt(true, "Planning FM9 changes...");
-        worker.execute(() -> {
-            Fm9PlanProposal prop = bridge.plan(effectivePrompt, wholeRig);
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                if (!prop.ok()) {
-                    appendTranscriptOnEdt("⚠ Plan error: " + prop.error());
-                    return;
-                }
-                this.pendingProposal = prop;
-                String topoTag = prop.hasTopologyChanges()
-                        ? (" [" + prop.gridDiff().humanSummary() + "]")
-                        : "";
-                appendTranscriptOnEdt("Proposed " + prop.actions().size()
-                        + " FM9 change(s)" + topoTag + " — review and click ✓ Confirm & Send (⌘Enter).");
-                notifyListeners();
-            });
-        });
+        runLlmStreamTask(
+                Fm9StreamViewState.Mode.PLAN,
+                raw,
+                "Planning FM9 changes...",
+                "Planning",
+                listener -> bridge.plan(effectivePrompt, wholeRig, listener),
+                (prop, completedTrace, cancelled) -> {
+                    if (cancelled) {
+                        appendTranscriptOnEdt("Plan cancelled.");
+                        return;
+                    }
+                    if (!prop.ok()) {
+                        if ("Plan cancelled.".equals(prop.error())) {
+                            appendTranscriptOnEdt("Plan cancelled.");
+                        } else {
+                            appendTranscriptOnEdt("⚠ Plan error: " + prop.error());
+                        }
+                        return;
+                    }
+                    this.pendingProposal = prop;
+                    this.stagedPlanTrace = completedTrace != null && completedTrace.hasTraceContent()
+                            ? completedTrace : null;
+                    this.pendingStaleReason = "";
+                    String topoTag = prop.hasTopologyChanges()
+                            ? (" [" + prop.gridDiff().humanSummary() + "]")
+                            : "";
+                    appendTranscriptOnEdt("Proposed " + prop.actions().size()
+                            + " FM9 change(s)" + topoTag + " — review and click ✓ Confirm & Send (⌘Enter).");
+                    // The plan read the rig itself; bring the views up to that read (or newer) as well.
+                    requestPoll();
+                });
     }
 
     public void submitChatAsync(String rawPrompt) {
@@ -324,25 +734,36 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             return;
         }
         String effective = augmentWithTrackContext(raw);
-        chatHistory.add(new ChatMessage("user", effective));
+        List<ChatMessage> snapshot = new ArrayList<>(chatHistory);
+        snapshot.add(new ChatMessage("user", effective));
+        List<ChatMessage> requestMessages = List.copyOf(snapshot);
         appendTranscriptOnEdt("You (Ask): " + raw);
-        List<ChatMessage> snapshot = List.copyOf(chatHistory);
-        setBusyOnEdt(true, "Thinking...");
-        worker.execute(() -> {
-            Fm9ChatReply reply = bridge.chat(snapshot);
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                if (!reply.ok()) {
-                    appendTranscriptOnEdt("⚠ Chat error: " + reply.error());
-                    return;
-                }
-                chatHistory.add(new ChatMessage("assistant", reply.reply()));
-                if (!reply.suggestedBuildPrompt().isBlank()) {
-                    this.lastSuggestedBuildPrompt = reply.suggestedBuildPrompt();
-                }
-                appendTranscriptOnEdt("Tone AI: " + reply.reply());
-            });
-        });
+        runLlmStreamTask(
+                Fm9StreamViewState.Mode.ASK,
+                raw,
+                "Thinking...",
+                "Chat",
+                listener -> bridge.chat(requestMessages, listener),
+                (reply, completedTrace, cancelled) -> {
+                    if (cancelled) {
+                        appendTranscriptOnEdt("Chat cancelled.");
+                        return;
+                    }
+                    if (!reply.ok()) {
+                        if ("Chat cancelled.".equals(reply.error())) {
+                            appendTranscriptOnEdt("Chat cancelled.");
+                        } else {
+                            appendTranscriptOnEdt("⚠ Chat error: " + reply.error());
+                        }
+                        return;
+                    }
+                    chatHistory.add(new ChatMessage("user", effective));
+                    chatHistory.add(new ChatMessage("assistant", reply.reply()));
+                    if (!reply.suggestedBuildPrompt().isBlank()) {
+                        this.lastSuggestedBuildPrompt = reply.suggestedBuildPrompt();
+                    }
+                    appendTranscriptOnEdt("Tone AI: " + reply.reply());
+                });
     }
 
     public void confirmPendingPlanAsync() {
@@ -350,26 +771,34 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (busy || closed || prop == null || !prop.ok() || prop.hasBlockingErrors()) {
             return;
         }
-        setBusyOnEdt(true, "Sending to FM9 & verifying readback...");
-        worker.execute(() -> {
-            Fm9ApplyReport report = bridge.applyPlan(prop);
-            StateBundle bundle = fetchBundleOnWorker();
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                this.pendingProposal = null;
-                applyStateBundleOnEdt(bundle);
-                StringBuilder sb = new StringBuilder();
-                sb.append(report.ok() ? "✓ " : "⚠ ").append(report.summary());
-                for (String line : report.details()) {
-                    sb.append("\n  ").append(line);
-                }
-                appendTranscriptOnEdt(sb.toString());
-            });
-        });
+        if (!pendingStaleReason.isEmpty()) {
+            appendTranscriptOnEdt("⚠ Not sent: " + pendingStaleReason
+                    + " since this plan was staged. Re-plan to review it against the current rig, or Discard.");
+            return;
+        }
+        runTask(worker, "Sending to FM9 & verifying readback...", true, "Apply",
+                () -> bridge.applyPlan(prop),
+                (report, bundle) -> {
+                    // A refusal before anything was sent leaves the rig untouched, so the plan stays staged
+                    // (the engine re-checks it against the live rig on every Confirm).
+                    if (report.transmitted() && this.pendingProposal == prop) {
+                        this.pendingProposal = null;
+                        this.stagedPlanTrace = null;
+                        this.pendingStaleReason = "";
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(report.ok() ? "✓ " : "⚠ ").append(report.summary());
+                    for (String line : report.details()) {
+                        sb.append("\n  ").append(line);
+                    }
+                    appendTranscriptOnEdt(sb.toString());
+                });
     }
 
     public void discardPendingPlan(String message) {
         this.pendingProposal = null;
+        this.stagedPlanTrace = null;
+        this.pendingStaleReason = "";
         if (message != null && !message.isBlank()) {
             appendTranscriptOnEdt(message);
         } else {
@@ -381,58 +810,48 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     // Scene, Undo, A/B, & Direct D6 Grid / Inspector Manual Edits
     // ------------------------------------------------------------------
 
+    /**
+     * Scene changes stay available at all times (they are a performance control, and the player can
+     * change scene on the unit anyway). They queue behind whatever the worker is doing; a staged plan
+     * is marked out of date until the rig is back on the scene it was reviewed in.
+     */
     public void selectSceneAsync(int scene1Based) {
         if (closed) {
             return;
         }
-        worker.execute(() -> {
-            boolean ok = bridge.setScene(scene1Based);
-            StateBundle bundle = fetchBundleOnWorker();
-            onEdt(() -> {
-                applyStateBundleOnEdt(bundle);
-                if (ok) {
-                    appendTranscriptOnEdt("→ Switched to Scene " + scene1Based
-                            + (bundle.rigState().activeSceneName().isBlank()
-                                    ? "" : " (" + bundle.rigState().activeSceneName() + ")"));
-                }
-            });
-        });
+        runTask(worker, null, true, "Scene change",
+                () -> bridge.setScene(scene1Based),
+                (ok, bundle) -> {
+                    if (ok) {
+                        String name = bundle == null ? "" : bundle.rigState().activeSceneName();
+                        appendTranscriptOnEdt("→ Switched to Scene " + scene1Based
+                                + (name.isBlank() ? "" : " (" + name + ")"));
+                    } else {
+                        appendTranscriptOnEdt("⚠ Scene " + scene1Based + " was not confirmed by the FM9.");
+                    }
+                });
     }
 
     public void undoAsync() {
         if (busy || closed) {
             return;
         }
-        setBusyOnEdt(true, "Restoring Undo snapshot...");
-        worker.execute(() -> {
-            boolean ok = bridge.undo();
-            StateBundle bundle = fetchBundleOnWorker();
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                applyStateBundleOnEdt(bundle);
-                appendTranscriptOnEdt(ok
+        runTask(worker, "Restoring Undo snapshot...", true, "Undo",
+                bridge::undo,
+                (ok, bundle) -> appendTranscriptOnEdt(ok
                         ? "↺ Restored previous FM9 6×14 edit-buffer snapshot."
-                        : "⚠ Undo refused or unavailable.");
-            });
-        });
+                        : "⚠ Undo refused or unavailable."));
     }
 
     public void toggleAbAsync() {
         if (busy || closed) {
             return;
         }
-        setBusyOnEdt(true, "Swapping A/B...");
-        worker.execute(() -> {
-            boolean ok = bridge.toggleAb();
-            StateBundle bundle = fetchBundleOnWorker();
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                applyStateBundleOnEdt(bundle);
-                appendTranscriptOnEdt(ok
+        runTask(worker, "Swapping A/B...", true, "A/B swap",
+                bridge::toggleAb,
+                (ok, bundle) -> appendTranscriptOnEdt(ok
                         ? "⇄ Swapped A/B edit-buffer state."
-                        : "⚠ A/B swap unavailable.");
-            });
-        });
+                        : "⚠ A/B swap unavailable."));
     }
 
     public void toggleBypassAsync(String block, int instance, boolean targetBypassed) {
@@ -510,31 +929,29 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (busy || closed) {
             return;
         }
+        if (pendingProposal != null) {
+            // Review mode: the views show the proposal, and any change here would invalidate it.
+            appendTranscriptOnEdt("⚠ " + undoSummary + " skipped: " + manualEditBlockedReason());
+            return;
+        }
         Optional<Fm9RigApi> apiOpt = bridge.directRigApi();
         if (apiOpt.isEmpty()) {
             return;
         }
         Fm9RigApi api = apiOpt.get();
-        setBusyOnEdt(true, undoSummary + "...");
-        worker.execute(() -> {
-            String note;
-            try {
-                // Auto-arm Undo on first manual edit if not yet armed (Decision D6)
-                if (api instanceof Fm9DeviceClient client && !client.snapshotStatus().undoAvailable()) {
-                    client.armPreApplyUndoSnapshot("Before manual edit: " + undoSummary);
-                }
-                note = op.apply(api);
-            } catch (Exception ex) {
-                note = "⚠ " + ex.getMessage();
-            }
-            StateBundle bundle = fetchBundleOnWorker();
-            String finalNote = note;
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                applyStateBundleOnEdt(bundle);
-                appendTranscriptOnEdt(finalNote);
-            });
-        });
+        runTask(worker, undoSummary + "...", true, undoSummary,
+                () -> {
+                    // Auto-arm Undo on first manual edit if not yet armed (Decision D6). Without a
+                    // complete Undo point the edit is not attempted: there would be nothing to return to.
+                    if (api instanceof Fm9DeviceClient client
+                            && !client.snapshotStatus().undoAvailable()
+                            && client.armPreApplyUndoSnapshot("Before manual edit: " + undoSummary).isEmpty()) {
+                        return "⚠ " + undoSummary + " skipped: could not capture an Undo point "
+                                + "(the FM9 rig was not read completely). Nothing was changed.";
+                    }
+                    return op.apply(api);
+                },
+                (note, bundle) -> appendTranscriptOnEdt(note));
     }
 
     // ------------------------------------------------------------------
@@ -567,11 +984,18 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                     blk.rawAllChannelsWire16()
             ));
         }
-        return new Fm9RigProfileSnapshot(
-                snap.presetNumber(), snap.presetName(), snap.activeScene(), snap.tempoBpm(), cells, blks);
+        Fm9RigProfileSnapshot saved = new Fm9RigProfileSnapshot(
+                snap.presetNumber(), snap.presetName(), snap.activeScene(), snap.tempoBpm(), cells, blks,
+                snap.firmwareVersion());
+        // Never store the one shape that would wipe the grid on restore (blocks listed, nothing placed).
+        return saved.hasUsableGrid() ? saved : null;
     }
 
-    /** Restores a saved {@link Fm9RigProfileSnapshot} purely into the FM9 volatile edit buffer (arming Undo first). */
+    /**
+     * Restores a saved {@link Fm9RigProfileSnapshot} purely into the FM9 volatile edit buffer.
+     * Nothing is written unless the saved rig is usable, was saved under the firmware the unit is
+     * running, and a complete Undo point for the live rig has been armed first.
+     */
     public void applyProfileSnapshotAsync(Fm9RigProfileSnapshot saved) {
         if (saved == null || saved.isEmpty() || closed) {
             return;
@@ -581,83 +1005,196 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             return;
         }
         Fm9RigApi api = apiOpt.get();
-        setBusyOnEdt(true, "Restoring profile FM9 volatile rig...");
-        worker.execute(() -> {
-            boolean ok = false;
-            try {
-                if (api instanceof Fm9DeviceClient client) {
-                    client.armPreApplyUndoSnapshot("Before loading profile FM9 rig (" + saved.presetName() + ")");
-                }
-                Map<Integer, RawBlockBuffer> blkMap = new LinkedHashMap<>();
-                for (SavedBlockState sb : saved.blocks()) {
-                    blkMap.put(sb.effectId(), new RawBlockBuffer(
-                            sb.effectId(), sb.bypassed(), sb.channelIndex(),
-                            sb.channelsSupported(), sb.allChannelsWire16(), sb.channelStride()));
-                }
-                RawGridCell[][] fullMat = new RawGridCell[Fm9SysexProtocol.WIRE_GRID_ROWS][Fm9SysexProtocol.WIRE_GRID_COLS];
-                for (int r = 0; r < Fm9SysexProtocol.WIRE_GRID_ROWS; r++) {
-                    for (int c = 0; c < Fm9SysexProtocol.WIRE_GRID_COLS; c++) {
-                        fullMat[r][c] = new RawGridCell(r, c, 0, false, 0);
-                    }
-                }
-                for (SavedGridCell sc : saved.occupiedCells()) {
-                    if (sc.wireRow() >= 0 && sc.wireRow() < Fm9SysexProtocol.WIRE_GRID_ROWS
-                            && sc.col() >= 0 && sc.col() < Fm9SysexProtocol.WIRE_GRID_COLS) {
-                        fullMat[sc.wireRow()][sc.col()] = new RawGridCell(
-                                sc.wireRow(), sc.col(), sc.effectId(), sc.shunt(), sc.inRowMask());
-                    }
-                }
-                List<RawGridCell> flat = new ArrayList<>(84);
-                for (int r = 0; r < Fm9SysexProtocol.WIRE_GRID_ROWS; r++) {
-                    for (int c = 0; c < Fm9SysexProtocol.WIRE_GRID_COLS; c++) {
-                        flat.add(fullMat[r][c]);
-                    }
-                }
-                RawEditBufferSnapshot snap = new RawEditBufferSnapshot(
-                        "Profile: " + saved.presetName(),
-                        saved.presetNumber(),
-                        saved.activeScene(),
-                        blkMap,
-                        flat,
-                        System.nanoTime());
-                ok = api.restoreSnapshot(snap);
-                if (ok && saved.tempoBpm() >= Fm9RigApi.MIN_TEMPO_BPM && saved.tempoBpm() <= Fm9RigApi.MAX_TEMPO_BPM) {
-                    api.setTempo(saved.tempoBpm());
-                }
-            } catch (Exception ignored) {
-                ok = false;
+        runTask(worker, "Restoring profile FM9 volatile rig...", true, "Profile FM9 rig restore",
+                () -> applyProfileSnapshotOnWorker(api, saved),
+                (note, bundle) -> appendTranscriptOnEdt(note));
+    }
+
+    private static String applyProfileSnapshotOnWorker(Fm9RigApi api, Fm9RigProfileSnapshot saved) {
+        String savedTag = describePreset(saved.presetNumber(), saved.presetName());
+        if (!saved.hasUsableGrid()) {
+            return "⚠ Saved FM9 rig (" + savedTag + ") not applied: it lists " + saved.blocks().size()
+                    + " block(s) but no grid, so it was not captured completely.";
+        }
+        FullRigSnapshot live = api.readFullRigSnapshot();
+        if (!live.connected()) {
+            return "⚠ Saved FM9 rig (" + savedTag + ") not applied: "
+                    + (live.errorMessage().isBlank() ? "the FM9 is not connected" : live.errorMessage()) + ".";
+        }
+        if (!saved.firmwareVersion().isBlank() && !saved.firmwareVersion().equals(live.firmwareVersion())) {
+            return "⚠ Saved FM9 rig (" + savedTag + ") not applied: it was saved under firmware "
+                    + saved.firmwareVersion() + " and the FM9 is running " + live.firmwareVersion()
+                    + ", so its stored parameter values may not line up.";
+        }
+        if (api instanceof Fm9DeviceClient client
+                && client.armPreApplyUndoSnapshot("Before loading profile FM9 rig (" + savedTag + ")", live).isEmpty()) {
+            return "⚠ Saved FM9 rig (" + savedTag + ") not applied: could not capture an Undo point for the live rig.";
+        }
+        boolean undoArmed = api instanceof Fm9DeviceClient;
+
+        Map<Integer, RawBlockBuffer> blkMap = new LinkedHashMap<>();
+        for (SavedBlockState sb : saved.blocks()) {
+            blkMap.put(sb.effectId(), new RawBlockBuffer(
+                    sb.effectId(), sb.bypassed(), sb.channelIndex(),
+                    sb.channelsSupported(), sb.allChannelsWire16(), sb.channelStride()));
+        }
+        RawGridCell[][] fullMat = new RawGridCell[Fm9SysexProtocol.WIRE_GRID_ROWS][Fm9SysexProtocol.WIRE_GRID_COLS];
+        for (int r = 0; r < Fm9SysexProtocol.WIRE_GRID_ROWS; r++) {
+            for (int c = 0; c < Fm9SysexProtocol.WIRE_GRID_COLS; c++) {
+                fullMat[r][c] = new RawGridCell(r, c, 0, false, 0);
             }
-            StateBundle bundle = fetchBundleOnWorker();
-            boolean finalOk = ok;
-            onEdt(() -> {
-                setBusyOnEdt(false, "");
-                applyStateBundleOnEdt(bundle);
-                appendTranscriptOnEdt(finalOk
-                        ? ("✓ Applied profile FM9 volatile rig (" + saved.presetName() + ") — Undo armed.")
-                        : "⚠ Could not apply saved FM9 volatile rig (check USB connection).");
-            });
-        });
+        }
+        for (SavedGridCell sc : saved.occupiedCells()) {
+            if (sc.wireRow() >= 0 && sc.wireRow() < Fm9SysexProtocol.WIRE_GRID_ROWS
+                    && sc.col() >= 0 && sc.col() < Fm9SysexProtocol.WIRE_GRID_COLS) {
+                fullMat[sc.wireRow()][sc.col()] = new RawGridCell(
+                        sc.wireRow(), sc.col(), sc.effectId(), sc.shunt(), sc.inRowMask());
+            }
+        }
+        List<RawGridCell> flat = new ArrayList<>(84);
+        for (int r = 0; r < Fm9SysexProtocol.WIRE_GRID_ROWS; r++) {
+            for (int c = 0; c < Fm9SysexProtocol.WIRE_GRID_COLS; c++) {
+                flat.add(fullMat[r][c]);
+            }
+        }
+        RawEditBufferSnapshot snap = new RawEditBufferSnapshot(
+                "Profile: " + saved.presetName(),
+                saved.presetNumber(),
+                saved.activeScene(),
+                blkMap,
+                flat,
+                System.nanoTime());
+        boolean ok = api.restoreSnapshot(snap);
+        if (ok && saved.tempoBpm() >= Fm9RigApi.MIN_TEMPO_BPM && saved.tempoBpm() <= Fm9RigApi.MAX_TEMPO_BPM) {
+            api.setTempo(saved.tempoBpm());
+        }
+
+        String liveTag = describePreset(live.presetNumber(), live.presetName());
+        String onto = saved.presetNumber() == live.presetNumber()
+                ? "(" + savedTag + ")"
+                : "from " + savedTag + " onto the loaded preset " + liveTag;
+        String undoNote = undoArmed ? " Undo returns to the rig as it was." : "";
+        return ok
+                ? "✓ Applied profile FM9 volatile rig " + onto + " — edit buffer only." + undoNote
+                : "⚠ Saved FM9 rig " + onto + " was only partly applied (some writes were not confirmed)."
+                        + undoNote;
+    }
+
+    private static String describePreset(int presetNumber, String presetName) {
+        String num = presetNumber >= 0 ? String.format(java.util.Locale.ROOT, "%03d", presetNumber) : "?";
+        return presetName == null || presetName.isBlank() ? num : (num + " " + presetName);
     }
 
     // ------------------------------------------------------------------
     // Internal Worker / EDT Helpers
     // ------------------------------------------------------------------
 
-    private record StateBundle(Fm9RigState rigState, FullRigSnapshot fullSnapshot, Fm9SnapshotStatus snapshots) {
+    /** One rig read: summary state, full snapshot and Undo status, stamped in the order it was taken. */
+    private record StateBundle(
+            long sequence,
+            Fm9RigState rigState,
+            FullRigSnapshot fullSnapshot,
+            Fm9SnapshotStatus snapshots,
+            String deviceNote
+    ) {
     }
 
+    @FunctionalInterface
+    private interface Work<T> {
+        T run() throws Exception;
+    }
+
+    /**
+     * Runs {@code work} off the EDT and delivers the outcome back on it.
+     *
+     * <p>Whatever happens in {@code work} (a result, an exception, an error, a rejected
+     * submission) the busy flag raised here is lowered again, so one failed call can never leave
+     * the workbench locked.
+     *
+     * @param busyNote        shown while running and marks the workbench busy; {@code null} runs without it
+     * @param refreshRigAfter read the rig once the work is done and apply it right after {@code onDone}
+     * @param failureLabel    names the operation in the transcript if it throws
+     */
+    private <T> void runTask(
+            ExecutorService executor,
+            String busyNote,
+            boolean refreshRigAfter,
+            String failureLabel,
+            Work<T> work,
+            BiConsumer<T, StateBundle> onDone
+    ) {
+        boolean marksBusy = busyNote != null;
+        if (marksBusy) {
+            setBusyOnEdt(true, busyNote);
+        }
+        try {
+            executor.execute(() -> {
+                T result = null;
+                String failure = null;
+                StateBundle bundle = null;
+                try {
+                    result = work.run();
+                } catch (Exception e) {
+                    failure = describe(e);
+                } catch (Error e) {
+                    failure = describe(e);
+                    throw e;
+                } finally {
+                    if (refreshRigAfter && !closed) {
+                        bundle = fetchBundleOnWorker();
+                    }
+                    T finalResult = result;
+                    String finalFailure = failure == null && result == null ? "no result" : failure;
+                    StateBundle finalBundle = bundle;
+                    onEdt(() -> {
+                        if (marksBusy) {
+                            setBusyOnEdt(false, "");
+                        }
+                        try {
+                            if (finalFailure != null) {
+                                appendTranscriptOnEdt("⚠ " + failureLabel + " failed: " + finalFailure);
+                            } else {
+                                onDone.accept(finalResult, finalBundle);
+                            }
+                        } finally {
+                            if (finalBundle != null && !closed) {
+                                applyStateBundleOnEdt(finalBundle);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            if (marksBusy) {
+                setBusyOnEdt(false, "");
+            }
+        }
+    }
+
+    private static String describe(Throwable t) {
+        String msg = t.getMessage();
+        return (msg == null || msg.isBlank()) ? t.getClass().getSimpleName() : msg;
+    }
+
+    /** Reads the rig once on the worker thread. Never throws: a failed read is an unplugged bundle. */
     private StateBundle fetchBundleOnWorker() {
-        Fm9RigState state = bridge.fetchState();
-        FullRigSnapshot full = state.connected()
-                ? bridge.fetchFullSnapshot().orElse(FullRigSnapshot.disconnected(""))
-                : FullRigSnapshot.disconnected(state.errorMessage());
-        Fm9SnapshotStatus snaps = state.connected()
-                ? bridge.fetchSnapshots()
-                : new Fm9SnapshotStatus(false, "", false, false);
-        return new StateBundle(state, full, snaps);
+        long sequence = bundleSequence.incrementAndGet();
+        try {
+            RigRead read = bridge.fetchRig();
+            Fm9SnapshotStatus snaps = read.state().connected() ? bridge.fetchSnapshots() : NO_SNAPSHOTS;
+            String deviceNote = bridge.directRigApi()
+                    .filter(Fm9DeviceClient.class::isInstance)
+                    .map(api -> ((Fm9DeviceClient) api).consumeLastSnapshotNote())
+                    .orElse("");
+            return new StateBundle(sequence, read.state(), read.full(), snaps, deviceNote);
+        } catch (RuntimeException e) {
+            String why = describe(e);
+            return new StateBundle(sequence, Fm9RigState.unplugged(why), FullRigSnapshot.disconnected(why),
+                    NO_SNAPSHOTS, "");
+        }
     }
 
-    private void pollStateInBackground() {
+    private void pollStateOnWorker() {
         if (closed) {
             return;
         }
@@ -670,6 +1207,11 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     }
 
     private void applyStateBundleOnEdt(StateBundle bundle) {
+        if (bundle.sequence() < lastAppliedBundleSequence) {
+            return; // an older read must never replace a newer one
+        }
+        lastAppliedBundleSequence = bundle.sequence();
+
         boolean wasConnected = this.lastConnected;
         this.lastConnected = bundle.rigState().connected();
         if (!wasConnected && bundle.rigState().connected()) {
@@ -681,6 +1223,20 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (this.fullSnapshot != null && this.fullSnapshot.connected()) {
             this.liveGrid = Fm9GridModel.fromSnapshot(this.fullSnapshot, catalog());
             this.liveEstimatedCpuPct = catalog().estimateDspLoadPct(this.liveGrid.occupiedBlockEffectIds(), Map.of());
+            this.liveHardwareCpuPct = this.fullSnapshot.hasHardwareCpu()
+                    ? this.fullSnapshot.hardwareCpuPct()
+                    : -1.0;
+            this.gainAuditReport = Fm9GainStagingAnalyzer.analyze(this.fullSnapshot, this.liveGrid, catalog());
+            if (this.fullSnapshot.presetNumber() != this.seenAmpChannelsPresetNumber) {
+                this.seenAmpChannelsPresetNumber = this.fullSnapshot.presetNumber();
+                this.seenAmp1ChannelByScene.clear();
+                this.telemetryCycleCounter.set(0);
+            }
+            this.fullSnapshot.blocks().stream()
+                    .filter(b -> "AMP".equals(b.family()) && b.instance() == 1 && !b.bypassed())
+                    .findFirst()
+                    .ifPresent(amp -> this.seenAmp1ChannelByScene.put(
+                            this.fullSnapshot.activeScene(), amp.channelIndex()));
             // Auto-select AMP 1 (or first playable block) if nothing selected yet
             if (this.selectedCoord == null) {
                 this.fullSnapshot.blocks().stream()
@@ -698,6 +1254,14 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         } else {
             this.liveGrid = Fm9GridModel.empty();
             this.liveEstimatedCpuPct = 0.0;
+            this.liveHardwareCpuPct = -1.0;
+            this.gainAuditReport = Fm9GainAuditReport.empty();
+            this.liveTelemetry = Fm9LiveTelemetry.disconnected();
+            notifyTelemetryListeners(this.liveTelemetry);
+        }
+        refreshPendingPlanStalenessOnEdt();
+        if (!bundle.deviceNote().isBlank()) {
+            addTranscriptEntry("ℹ " + bundle.deviceNote());
         }
 
         if (bus != null) {
@@ -715,6 +1279,37 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         notifyListeners();
     }
 
+    /**
+     * Compares the staged plan's baseline with the rig just read. Called for every bundle, so the
+     * plan goes out of date as soon as the rig moves and becomes confirmable again if it moves back.
+     */
+    private void refreshPendingPlanStalenessOnEdt() {
+        Fm9PlanProposal prop = this.pendingProposal;
+        if (prop == null) {
+            this.pendingStaleReason = "";
+            return;
+        }
+        FullRigSnapshot live = this.fullSnapshot;
+        if (live == null || !live.connected()) {
+            return; // unknown while the rig cannot be read; Confirm is unavailable for that reason alone
+        }
+        if (prop.baseline() != null && prop.baseline().isNewerThan(live)) {
+            return; // this read predates the plan's own read of the rig
+        }
+        String now = prop.driftAgainst(live, catalog()).orElse("");
+        if (now.equals(this.pendingStaleReason)) {
+            return;
+        }
+        boolean wasStale = !this.pendingStaleReason.isEmpty();
+        this.pendingStaleReason = now;
+        if (!now.isEmpty()) {
+            addTranscriptEntry("⚠ The staged plan is out of date: " + now
+                    + ". Confirm is unavailable until you re-plan (or the rig is back as it was).");
+        } else if (wasStale) {
+            addTranscriptEntry("✓ The rig matches the staged plan again. Confirm is available.");
+        }
+    }
+
     private String augmentWithTrackContext(String userPrompt) {
         if (!includeTrackContext) {
             return userPrompt;
@@ -726,18 +1321,112 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         return userPrompt + " (Active backing track context: " + ctx + ")";
     }
 
-    private void setBusyOnEdt(boolean b, String note) {
-        this.busy = b;
-        this.busyMessage = note == null ? "" : note;
-        if (note != null && !note.isBlank()) {
-            transcriptEntries.add("… " + note);
+    @FunctionalInterface
+    private interface StreamWork<T> {
+        T run(Consumer<Fm9StreamEvent> streamListener) throws Exception;
+    }
+
+    @FunctionalInterface
+    private interface StreamCompletion<T> {
+        void accept(T result, Fm9StreamViewState completedTrace, boolean cancelled);
+    }
+
+    /**
+     * Runs an LLM {@code Plan} or {@code Ask} turn on the dedicated {@link #llm} thread with
+     * coalesced live-stream callbacks delivered solely to {@link #streamListeners} so the 6×14
+     * grid canvas is never repainted mid-stream.
+     */
+    private <T> void runLlmStreamTask(
+            Fm9StreamViewState.Mode mode,
+            String promptPreview,
+            String busyNote,
+            String failureLabel,
+            StreamWork<T> work,
+            StreamCompletion<T> onDone
+    ) {
+        String initialStage = mode == Fm9StreamViewState.Mode.PLAN
+                ? "Reading live FM9 6×14 rig…"
+                : "Reading FM9 rig context…";
+        StreamAccumulator acc = new StreamAccumulator(
+                mode, promptPreview, bridge.llmDisplayLabel(), initialStage);
+        this.activeStream = acc;
+        this.streamViewState = acc.snapshot(true, false, 0L);
+        notifyStreamListeners(this.streamViewState);
+        setBusyOnEdt(true, busyNote, false);
+
+        try {
+            this.activeLlmFuture = llm.submit(() -> {
+                T result = null;
+                String failure = null;
+                try {
+                    result = work.run(acc::accept);
+                } catch (Exception e) {
+                    if (!acc.isCancelRequested()) {
+                        failure = describe(e);
+                    }
+                } catch (Error e) {
+                    failure = describe(e);
+                    throw e;
+                } finally {
+                    boolean cancelled = acc.isCancelRequested();
+                    String doneStage = cancelled
+                            ? (mode == Fm9StreamViewState.Mode.PLAN ? "Plan cancelled" : "Chat cancelled")
+                            : (failure != null ? (failureLabel + " failed") : "Completed");
+                    Fm9StreamViewState completedTrace = acc.finish(doneStage);
+                    T finalResult = result;
+                    String finalFailure = (!cancelled && failure == null && result == null) ? "no result" : failure;
+                    onEdt(() -> {
+                        if (this.activeStream == acc) {
+                            this.activeStream = null;
+                            this.activeLlmFuture = null;
+                            this.streamViewState = Fm9StreamViewState.idle();
+                            notifyStreamListeners(this.streamViewState);
+                        }
+                        setBusyOnEdt(false, "", false);
+                        if (finalFailure != null) {
+                            appendTranscriptOnEdt("⚠ " + failureLabel + " failed: " + finalFailure);
+                        } else {
+                            onDone.accept(finalResult, completedTrace, cancelled);
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            if (this.activeStream == acc) {
+                this.activeStream = null;
+                this.activeLlmFuture = null;
+                this.streamViewState = Fm9StreamViewState.idle();
+                notifyStreamListeners(this.streamViewState);
+            }
+            setBusyOnEdt(false, "", false);
         }
+    }
+
+    /** Busy is a depth, not a flag, so two overlapping tasks cannot clear each other's busy state. */
+    private void setBusyOnEdt(boolean b, String note) {
+        setBusyOnEdt(b, note, true);
+    }
+
+    private void setBusyOnEdt(boolean b, String note, boolean appendToTranscript) {
+        if (b) {
+            busyDepth++;
+            this.busyMessage = note == null ? "" : note;
+            if (appendToTranscript && note != null && !note.isBlank()) {
+                addTranscriptEntry("… " + note);
+            }
+        } else {
+            busyDepth = Math.max(0, busyDepth - 1);
+            if (busyDepth == 0) {
+                this.busyMessage = "";
+            }
+        }
+        this.busy = busyDepth > 0;
         notifyListeners();
     }
 
     private void appendTranscriptOnEdt(String text) {
         if (text != null && !text.isBlank()) {
-            transcriptEntries.add(text);
+            addTranscriptEntry(text);
         }
         notifyListeners();
     }
@@ -751,6 +1440,257 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         }
     }
 
+    private void notifyStreamListeners(Fm9StreamViewState state) {
+        for (StreamListener l : streamListeners) {
+            try {
+                l.onStreamUpdated(state);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    private void notifyTelemetryListeners(Fm9LiveTelemetry telemetry) {
+        for (TelemetryListener l : telemetryListeners) {
+            try {
+                l.onTelemetryUpdated(telemetry);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    /**
+     * Thread-safe accumulator receiving {@link Fm9StreamEvent} callbacks from the {@link #llm} thread
+     * and publishing coalesced {@link Fm9StreamViewState} snapshots onto the EDT.
+     */
+    private final class StreamAccumulator {
+        private final Fm9StreamViewState.Mode mode;
+        private final String promptPreview;
+        private final long startedEpochMs = System.currentTimeMillis();
+        private final Fm9PlanStreamParser planParser = new Fm9PlanStreamParser();
+        private final StringBuilder thinkingBuf = new StringBuilder();
+        private final StringBuilder summaryBuf = new StringBuilder();
+        private final List<String> draftedActions = new ArrayList<>();
+        private final List<String> repairLog = new ArrayList<>();
+        private final StringBuilder rawBuf = new StringBuilder();
+        private final AtomicBoolean delayedFlushQueued = new AtomicBoolean(false);
+        private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
+
+        private String modelLabel;
+        private String stageLabel;
+        private int pass = 1;
+        private int attempt = 0;
+        private int maxAttempts = 1;
+        private boolean firstTokenReceived = false;
+        private int charsReceived = 0;
+        private boolean finished = false;
+        private long lastDispatchNanos = 0L;
+
+        private StreamAccumulator(
+                Fm9StreamViewState.Mode mode,
+                String promptPreview,
+                String modelLabel,
+                String initialStage
+        ) {
+            this.mode = mode;
+            this.promptPreview = promptPreview == null ? "" : promptPreview;
+            this.modelLabel = modelLabel == null ? "" : modelLabel;
+            this.stageLabel = initialStage == null ? "" : initialStage;
+        }
+
+        void markCancelRequested() {
+            cancelRequested.set(true);
+            synchronized (this) {
+                if (finished) {
+                    return;
+                }
+                stageLabel = "Cancelling…";
+            }
+            dispatchToEdt(true);
+        }
+
+        boolean isCancelRequested() {
+            return cancelRequested.get();
+        }
+
+        void accept(Fm9StreamEvent event) {
+            if (event == null) {
+                return;
+            }
+            boolean immediate = false;
+            synchronized (this) {
+                if (finished) {
+                    return;
+                }
+                if (event instanceof Fm9StreamEvent.Stage st) {
+                    if (!st.label().isBlank()) {
+                        stageLabel = st.label();
+                        if (st.label().contains("Inspecting") || st.label().contains("Pass 2")) {
+                            repairLog.add("▸ " + st.label());
+                        }
+                    }
+                    immediate = true;
+                } else if (event instanceof Fm9StreamEvent.AttemptStarted as) {
+                    boolean retryOrNextPass = this.attempt > 0 || as.pass() > 1;
+                    this.pass = as.pass();
+                    this.attempt = as.attempt();
+                    this.maxAttempts = as.maxAttempts();
+                    if (!as.modelLabel().isBlank()) {
+                        this.modelLabel = as.modelLabel();
+                    }
+                    this.firstTokenReceived = false;
+                    if (retryOrNextPass) {
+                        planParser.reset();
+                        thinkingBuf.setLength(0);
+                        summaryBuf.setLength(0);
+                        draftedActions.clear();
+                        appendRaw("\n--- Pass " + as.pass() + " · Attempt " + as.attempt() + " ---\n");
+                        if (as.attempt() > 1) {
+                            repairLog.add("→ Requesting repair (Attempt " + as.attempt() + "/" + as.maxAttempts() + ")…");
+                        }
+                    }
+                    stageLabel = mode == Fm9StreamViewState.Mode.PLAN
+                            ? (retryOrNextPass ? "Waiting for repaired plan…" : "Waiting for model reasoning…")
+                            : "Waiting for reply…";
+                    immediate = true;
+                } else if (event instanceof Fm9StreamEvent.RawToken rt) {
+                    String chunk = rt.text();
+                    if (chunk.isEmpty()) {
+                        return;
+                    }
+                    boolean wasFirst = !firstTokenReceived;
+                    firstTokenReceived = true;
+                    charsReceived += chunk.length();
+                    appendRaw(chunk);
+                    if (mode == Fm9StreamViewState.Mode.PLAN) {
+                        Fm9PlanStreamParser.Delta delta = planParser.feed(chunk);
+                        if (!delta.thinkingDelta().isEmpty()) {
+                            thinkingBuf.append(delta.thinkingDelta());
+                        }
+                        if (!delta.summaryDelta().isEmpty()) {
+                            summaryBuf.append(delta.summaryDelta());
+                        }
+                        if (!delta.completedActions().isEmpty()) {
+                            draftedActions.addAll(delta.completedActions());
+                        }
+                        if (!draftedActions.isEmpty()) {
+                            int n = draftedActions.size();
+                            stageLabel = "Streaming plan (" + n + (n == 1 ? " action" : " actions")
+                                    + " drafted · " + charsReceived + " chars)…";
+                        } else if (thinkingBuf.length() > 0) {
+                            stageLabel = "Streaming design rationale (" + charsReceived + " chars)…";
+                        } else {
+                            stageLabel = "Streaming plan (" + charsReceived + " chars)…";
+                        }
+                    } else {
+                        thinkingBuf.append(chunk);
+                        stageLabel = "Streaming reply (" + charsReceived + " chars)…";
+                    }
+                    immediate = wasFirst;
+                } else if (event instanceof Fm9StreamEvent.AttemptRejected ar) {
+                    List<String> probs = ar.problems();
+                    repairLog.add("↻ Attempt " + ar.attempt() + " rejected (" + probs.size()
+                            + (probs.size() == 1 ? " issue):" : " issues):"));
+                    int shown = Math.min(6, probs.size());
+                    for (int i = 0; i < shown; i++) {
+                        repairLog.add("  • " + probs.get(i));
+                    }
+                    if (probs.size() > shown) {
+                        repairLog.add("  • … and " + (probs.size() - shown) + " more");
+                    }
+                    stageLabel = "Attempt " + ar.attempt() + " rejected — preparing repair…";
+                    immediate = true;
+                }
+            }
+            dispatchToEdt(immediate);
+        }
+
+        Fm9StreamViewState finish(String finalStage) {
+            synchronized (this) {
+                finished = true;
+                if (finalStage != null && !finalStage.isBlank()) {
+                    stageLabel = finalStage;
+                }
+                long elapsed = Math.max(0L, System.currentTimeMillis() - startedEpochMs);
+                return snapshot(false, true, elapsed);
+            }
+        }
+
+        synchronized Fm9StreamViewState snapshot(boolean active, boolean completed, long elapsedMillis) {
+            return new Fm9StreamViewState(
+                    active,
+                    completed,
+                    mode,
+                    promptPreview,
+                    modelLabel,
+                    startedEpochMs,
+                    elapsedMillis,
+                    stageLabel,
+                    pass,
+                    attempt,
+                    maxAttempts,
+                    firstTokenReceived,
+                    charsReceived,
+                    thinkingBuf.toString(),
+                    summaryBuf.toString(),
+                    List.copyOf(draftedActions),
+                    List.copyOf(repairLog),
+                    rawBuf.toString()
+            );
+        }
+
+        private void appendRaw(String s) {
+            int remaining = MAX_RAW_STREAM_CHARS - rawBuf.length();
+            if (remaining <= 0) {
+                return;
+            }
+            if (s.length() <= remaining) {
+                rawBuf.append(s);
+            } else {
+                rawBuf.append(s, 0, remaining);
+            }
+        }
+
+        private void dispatchToEdt(boolean immediate) {
+            if (closed) {
+                return;
+            }
+            long now = System.nanoTime();
+            long elapsedMs = (now - lastDispatchNanos) / 1_000_000L;
+            if (immediate || elapsedMs >= STREAM_COALESCE_MILLIS) {
+                lastDispatchNanos = now;
+                flushSnapshotToEdt();
+                return;
+            }
+            if (delayedFlushQueued.compareAndSet(false, true)) {
+                try {
+                    poller.schedule(() -> {
+                        delayedFlushQueued.set(false);
+                        lastDispatchNanos = System.nanoTime();
+                        flushSnapshotToEdt();
+                    }, STREAM_COALESCE_MILLIS, TimeUnit.MILLISECONDS);
+                } catch (RejectedExecutionException shuttingDown) {
+                    delayedFlushQueued.set(false);
+                }
+            }
+        }
+
+        private void flushSnapshotToEdt() {
+            Fm9StreamViewState snap;
+            synchronized (this) {
+                if (finished) {
+                    return;
+                }
+                snap = snapshot(true, false, Math.max(0L, System.currentTimeMillis() - startedEpochMs));
+            }
+            onEdt(() -> {
+                if (!closed && Fm9WorkbenchController.this.activeStream == this) {
+                    Fm9WorkbenchController.this.streamViewState = snap;
+                    notifyStreamListeners(snap);
+                }
+            });
+        }
+    }
+
     private static void onEdt(Runnable r) {
         if (SwingUtilities.isEventDispatchThread()) {
             r.run();
@@ -759,15 +1699,49 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         }
     }
 
-    /** Test helper waiting for pending background requests. */
+    /**
+     * Test helper: waits until the LLM thread, the device worker and the EDT hand-offs between them
+     * have run everything queued so far, including follow-up work one stage queues on another.
+     */
     public void awaitWorkerIdleForTest() throws Exception {
-        worker.submit(() -> { }).get(3, TimeUnit.SECONDS);
+        for (int round = 0; round < 3; round++) {
+            llm.submit(() -> { }).get(15, TimeUnit.SECONDS);
+            flushEdtForTest();
+            worker.submit(() -> { }).get(15, TimeUnit.SECONDS);
+            flushEdtForTest();
+        }
     }
 
+    private static void flushEdtForTest() throws Exception {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeAndWait(() -> { });
+        }
+    }
+
+    /**
+     * Stops polling and LLM work at once, but lets a device operation that is already running finish
+     * (within a grace period): cutting a grid update off half-way would leave the FM9 partly rewired.
+     */
     @Override
     public void close() {
         closed = true;
+        liveTelemetryEnabled = false;
+        synchronized (this) {
+            if (telemetryTask != null) {
+                telemetryTask.cancel(false);
+                telemetryTask = null;
+            }
+        }
         poller.shutdownNow();
-        worker.shutdownNow();
+        llm.shutdownNow();
+        worker.shutdown();
+        try {
+            if (!worker.awaitTermination(CLOSE_GRACE_MILLIS, TimeUnit.MILLISECONDS)) {
+                worker.shutdownNow();
+            }
+        } catch (InterruptedException ie) {
+            worker.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 }

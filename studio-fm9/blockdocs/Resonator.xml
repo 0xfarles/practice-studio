@@ -1,0 +1,493 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Resonator" family="RESONATOR"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Resonator.md"/>
+  </meta>
+  <overview>The Resonator block is a bank of four parallel resonant comb filters—each consisting of a short delay line with feedback paired with a frequency-matched bandpass filter—summed to a stereo output, drawing direct lineage from the TC Electronic FireworX Resonator and Resochord algorithms. It operates in two modes sharing the same DSP engine: Manual, where all four resonant frequencies are tuned independently (100–10,000 Hz), and Chordal, where a single root Frequency and Chord type automatically derive the four musical intervals. Five global Master controls act as multiplicative scalers across all four voices, while the default negative feedback polarity (-80%) emphasizes odd harmonics for a hollow, octave-down metallic or sympathetic ring. Reach for it to build key-locked harmonic pad shimmers, sitar-like sympathetic drones, acoustic-body realism, percussive comb patterns, or swept flanger and formant textures; the FM9 hosts up to two Resonator blocks (two channels each) and does not support Global blocks or true spillover bypass modes.</overview>
+  <tab name="Resonator (RESONATOR)">
+    <parameter pid="0" symbol="RESONATOR_MODE" label="Mode" type="enum">
+      <summary>Selects whether the four resonant voices are tuned independently (Manual) or automatically to musical intervals from a root frequency and chord type (Chordal).</summary>
+      <technical>Switches the frequency-assignment front end of the single four-voice parallel comb-and-bandpass DSP engine between independent per-voice frequency control (MANUAL) and interval-computed chord tuning (CHORDAL). Feedback, Q, bandpass filter placement, voice level, voice pan, all five Master scalers, and the mix/output stage operate identically in both modes.</technical>
+      <functional>Choose Manual for sound design, single-pitch drones, formant/vowel clusters, inharmonic metallic hits, or flanger sweeps; choose Chordal for instant key-locked harmonized shimmers, gamelan-like chords over percussion, or lush stereo pads.</functional>
+      <interdependencies>Gates frequency controls: MANUAL exposes Frequency 1–4 and ignores Chordal Frequency and Chord; CHORDAL hides/overrides Frequency 1–4 and activates Frequency and Chord. Masterfreq multiplies the active frequencies in both modes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="MANUAL">
+          <technical>Assigns each of the four parallel comb/bandpass voices its own user-defined center frequency via Frequency 1–4 across 100–10,000 Hz (factory defaults 200, 300, 400, and 600 Hz).</technical>
+          <functional>Use for non-chordal or custom tunings—stacking all four voices on one pitch for an intense drone, spacing vowel formants, creating inharmonic bell/bar timbres, or running swept fixed-flanger effects.</functional>
+        </value>
+        <value ordinal="1" painted="CHORDAL">
+          <technical>Computes all four parallel comb/bandpass frequencies automatically from the single root Frequency control (50–5,000 Hz) and the selected Chord interval template, gating out Frequency 1–4.</technical>
+          <functional>Use for Resochord-style musical harmonization that tracks a song's key—instantly turning transient attacks, percussion, or single notes into wide, pitched chord shimmers and ambient pads.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="RESONATOR_CHORD" label="Chord" type="enum">
+      <summary>Sets the chord voicing whose musical intervals tune the four parallel resonators when Mode is set to Chordal.</summary>
+      <technical>Selects one of nine chord-interval templates (Major, Major 6, Dominant 7, Major 7, Minor, Minor 6, Minor 7, Diminished, Augmented) used by the Chordal DSP calculator to derive the four comb-filter and bandpass center frequencies from the root Frequency. Default is MAJOR.</technical>
+      <functional>Defines the harmonic color of the resonant wash—from bright, consonant triads to jazzy sixths/sevenths and tense symmetrical diminished or augmented stacks. Rebalancing Level 1–4 lets you spotlight or tuck individual chord tones within the chosen voicing.</functional>
+      <interdependencies>Active only when Mode is set to CHORDAL; inactive in MANUAL mode. Works directly with Frequency (sets the root pitch) and Masterfreq (transposes the entire chord up or down by up to an octave while preserving intervals).</interdependencies>
+      <types>
+        <value ordinal="0" painted="MAJOR">
+          <technical>Tunes the four parallel resonators to the intervals of a major triad (root, major third, and perfect fifth voiced across the four filters) anchored on Frequency.</technical>
+          <functional>The default, brightest, and most stable harmonic bed—ideal for consonant pop/ambient pad shimmers and clear major-key drones behind dry guitar.</functional>
+        </value>
+        <value ordinal="1" painted="MAJOR 6">
+          <technical>Tunes the four parallel resonators to a major sixth chord (root, major third, perfect fifth, and major sixth) built above Frequency.</technical>
+          <functional>Produces a warm, open, slightly nostalgic or jazz-inflected shimmer that avoids the sharper leading-tone tension of a Major 7 voicing.</functional>
+        </value>
+        <value ordinal="2" painted="DOMINANT 7">
+          <technical>Tunes the four parallel resonators to a dominant seventh chord (root, major third, perfect fifth, and minor seventh) built above Frequency.</technical>
+          <functional>Adds bluesy grit and harmonic pull from the interior tritone between the major third and flat seventh; works well for funk, blues-rock drones, and forward-leaning tension.</functional>
+        </value>
+        <value ordinal="3" painted="MAJOR 7">
+          <technical>Tunes the four parallel resonators to a major seventh chord (root, major third, perfect fifth, and major seventh) built above Frequency.</technical>
+          <functional>Delivers a lush, floating, cinematic shimmer—a top choice for wide stereo ambient pads and gentle chordal blooms on clean picking.</functional>
+        </value>
+        <value ordinal="4" painted="MINOR">
+          <technical>Tunes the four parallel resonators to the intervals of a minor triad (root, minor third, and perfect fifth voiced across the four filters) anchored on Frequency.</technical>
+          <functional>Creates a darker, moody, melancholic harmonic halo suited to minor-key ambient passages, dramatic drones, and cinematic swells.</functional>
+        </value>
+        <value ordinal="5" painted="MINOR 6">
+          <technical>Tunes the four parallel resonators to a minor sixth chord (root, minor third, perfect fifth, and major sixth) built above Frequency.</technical>
+          <functional>Evokes noir, Dorian, and bittersweet jazz-minor resonance with a subtle, evocative color from the raised sixth against the minor third.</functional>
+        </value>
+        <value ordinal="6" painted="MINOR 7">
+          <technical>Tunes the four parallel resonators to a minor seventh chord (root, minor third, perfect fifth, and minor seventh) built above Frequency.</technical>
+          <functional>Produces a smooth, soulful, mellow minor pad that sits effortlessly under clean chords or single-note improvisation without sounding overly stark.</functional>
+        </value>
+        <value ordinal="7" painted="DIMINISHED">
+          <technical>Tunes the four parallel resonators to stacked minor thirds (root, minor third, diminished fifth, and diminished seventh/symmetrical voicing) anchored on Frequency.</technical>
+          <functional>Yields tense, eerie, metallic dissonance; also used in parallel dual-block setups offset by a semitone to fill the chromatic spectrum for dense experimental washes (similar to a Vongon Rosetones pedal).</functional>
+        </value>
+        <value ordinal="8" painted="AUGMENTED">
+          <technical>Tunes the four parallel resonators to stacked major thirds (root, major third, and augmented fifth voiced across the four filters) anchored on Frequency.</technical>
+          <functional>Generates a floating, surreal, whole-tone dreamlike resonance with no settled tonic—great for sci-fi soundscapes, psychedelic transitions, and unstable metallic shimmer.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="2" symbol="RESONATOR_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet-path signal level entering the four resonant comb filters without affecting the dry signal.</summary>
+      <technical>Aux-send-style linear level control (0% to 100%, default 100%) placed directly before the four parallel resonator input stages; leaves the dry path through Mix untouched.</technical>
+      <functional>Leave at 100% for maximum resonant bloom on normal guitar signals, or dial back when loud picking transients, high feedback, or narrow Q values drive the filters into harsh internal clipping or overload. Can also be attached to an expression pedal for smooth wet-send swells into ringing resonators.</functional>
+      <interdependencies>First line of defense in the overload chain alongside Fdbk 1–4, Masterfdbk, Q 1–4, Masterq, and Loc 1–4 (PRE filtering further reduces broadband energy entering the comb loops). Affects only the wet signal upstream of Mix.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="RESONATOR_FREQ" label="Frequency" type="cont" min="50" max="5000">
+      <summary>Sets the root pitch frequency (in Hz) from which Chordal mode calculates all four chord-tuned resonator frequencies.</summary>
+      <technical>Continuous root/key frequency control spanning 50 to 5,000 Hz (factory default 200 Hz). In CHORDAL mode, the DSP computes the four voice frequencies by multiplying this root by the selected Chord interval ratios.</technical>
+      <functional>Acts as the "what key is the shimmer in" control—set it to the tonic frequency of your song (for example, ~110 Hz or 220 Hz for A, ~164.8 Hz or 329.6 Hz for E). Lower settings add warm, woody low-mid resonance; higher settings produce crystalline, glassy overtones. Keep Q low if modulating it slowly for smooth register motion.</functional>
+      <interdependencies>Active only when Mode is CHORDAL (replaces Frequency 1–4). Works with Chord to establish the voicing and is scaled globally by Masterfreq (0.5x to 2.0x). Remember that negative feedback polarity shifts perceived pitch roughly an octave below the dialed frequency.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="RESONATOR_MASTERFREQ" label="Masterfreq" type="cont" min="0.5" max="2">
+      <summary>Global multiplicative scaler that transposes all four resonator frequencies together by up to an octave down or up.</summary>
+      <technical>Dimensionless frequency multiplier ranging from 0.5 (one octave down) to 2.0 (one octave up), with unity at 1.0. Simultaneously scales all four comb-filter delay lengths and paired bandpass center frequencies while preserving the exact pitch ratios between voices.</technical>
+      <functional>The block's primary performance and modulation target. Sweeping Masterfreq with an LFO or expression pedal turns the bank into a rich four-voice high flanger or auto-wah; driving it with an ADSR creates a sitar-like high-to-low pitch drop on every pick attack; stepping it with the Sequencer produces rhythmic MURF-style filtered melodies.</functional>
+      <interdependencies>Multiplies Frequency 1–4 (in MANUAL mode) or the Chordal root Frequency (in CHORDAL mode) with constant octave scaling across the range. Keep Q 1–4 and Masterq low (near 0.1–1.0) during sweeps to avoid whistling resonance spikes.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="RESONATOR_MASTERLVL" label="Masterlvl" type="cont" units="%" min="0" max="100">
+      <summary>Global multiplicative scaler that raises or lowers the wet output levels of all four resonator voices together.</summary>
+      <technical>Percentage scaler from 0% (all four wet voices muted) to 100% (unity, default 100%) that multiplies each voice's individual Level 1–4 setting prior to wet/dry summation at Mix.</technical>
+      <functional>Use as a quick master trim for the combined four-voice wet bank without disturbing carefully balanced individual chord-tone levels, or attach a modifier to fade the entire resonator cluster in and out.</functional>
+      <interdependencies>Multiplies Level 1–4 and sits upstream of Mix and the post-Mix dB Level control. Unlike dB Level, Masterlvl affects only the wet resonator sum.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="RESONATOR_MASTERPAN" label="Masterpan" type="cont" units="%" min="-100" max="100">
+      <summary>Global scaler for stereo spread across all four voices, narrowing to mono at 0% and reversing the left/right image below 0%.</summary>
+      <technical>Bipolar percentage multiplier from -100% to +100% (default +100% = full expression of per-voice pan settings) applied to Pan 1–4 inside the wet stereo sum. At 0%, all four voices collapse to center; negative values invert each voice's pan polarity across the stereo field.</technical>
+      <functional>Functions as a one-knob stereo width and L/R flip control for the wet resonators. Keep at +100% with the factory staggered voice pans for lush wide pads, pull down toward 20%–50% to tighten the stereo halo in a dense mix, set to 0% for mono focus, or modulate smoothly across zero for dramatic left-to-right voice rotation.</functional>
+      <interdependencies>Scales Pan 1–4 inside the wet bus only; distinct from the block output Pan control, which shifts the combined wet and dry output balance. Final stereo behavior also depends on Inputmode (MONO vs STEREO).</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="RESONATOR_MASTERFDBK" label="Masterfdbk" type="cont" units="%" min="-100" max="100">
+      <summary>Global multiplicative scaler for all four voices' feedback depth and polarity.</summary>
+      <technical>Bipolar percentage multiplier from -100% to +100% (default 100% = unity) that scales Fdbk 1–4 simultaneously. Because it accepts negative values, passing through 0% flips the feedback polarity of all four comb loops at once (for example, -100% applied to default -80% per-voice feedback yields effective +80% positive feedback).</technical>
+      <functional>The fastest one-knob control over overall resonance decay and intensity—move from subtle acoustic-chamber coloration near 20%–40% to sustained sympathetic drones near 90%–100%, or swing negative to switch globally between hollow odd-harmonic resonance and brighter full-harmonic resonance. Also serves as an emergency stability brake and an expressive swell-modulation target.</functional>
+      <interdependencies>Multiplies Fdbk 1–4 directly. Combines with Input Gain, Q 1–4, Masterq, and Loc 1–4 to determine internal gain and self-oscillation risk; reduce Masterfdbk or Input Gain immediately if the block runs away.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="RESONATOR_MASTERQ" label="Masterq" type="cont" min="0.1" max="10">
+      <summary>Global multiplicative scaler for the bandpass filter Q (bandwidth focus) across all four voices.</summary>
+      <technical>Dimensionless multiplier from 0.1 to 10 (default 1.0 = unity) that scales Q 1–4 simultaneously, narrowing (higher values) or widening (lower values) all four voice bandpass filters at once. At factory defaults (per-voice Q = 0.10, Masterq = 1.0), effective Q is 0.10.</technical>
+      <functional>Global focus and tone-tightening control: keep near 1.0 or lower for broad, warm, chord-friendly resonance and smooth frequency sweeps; push upward for nasal, vocal, whistling, or sharply metallic peaks across the entire bank.</functional>
+      <interdependencies>Multiplies Q 1–4; its sonic role is governed by Loc 1–4 (PRE shapes the bandwidth exciting each comb; POST shapes the comb output). High Masterq paired with high feedback increases resonant peak gain and overload potential.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="RESONATOR_FREQ1" label="Frequency 1" type="cont" min="100" max="10000">
+      <summary>Sets the resonant comb and bandpass center frequency for Voice 1 in Manual mode.</summary>
+      <technical>Continuous frequency control from 100 to 10,000 Hz (factory default 200 Hz) setting both the short delay period (1/f) of Comb 1 and the center frequency of Bandpass 1. Voice 1 receives the summed signal in MONO Inputmode or the Left channel in STEREO Inputmode.</technical>
+      <functional>Typically anchors the lowest voice of a custom Manual tuning (matching its 200 Hz default and hard-left -100 default pan). Tune to a song's root for a woody low-mid drone, match all four voices to one pitch for a reinforced single resonance, or set to a vowel formant or high flanger delay range.</functional>
+      <interdependencies>Active only when Mode is MANUAL; gated out and replaced by Frequency and Chord when Mode is CHORDAL. Scaled multiplicatively by Masterfreq (0.5x–2.0x). Negative Fdbk 1 polarity shifts perceived pitch roughly an octave below this frequency.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="RESONATOR_FREQ2" label="Frequency 2" type="cont" min="100" max="10000">
+      <summary>Sets the resonant comb and bandpass center frequency for Voice 2 in Manual mode.</summary>
+      <technical>Continuous frequency control from 100 to 10,000 Hz (factory default 300 Hz) setting the delay period of Comb 2 and center frequency of Bandpass 2. Voice 2 receives the summed signal in MONO Inputmode or the Left channel in STEREO Inputmode.</technical>
+      <functional>By default sits a fifth above Voice 1 (300 Hz vs 200 Hz) panned mid-left (-50). Use it to build custom intervals, mid-range vowel formants, slight microtonal detuning against Voice 1 for beating/chorus thickness, or higher metallic partials.</functional>
+      <interdependencies>Active only when Mode is MANUAL; gated out in CHORDAL mode. Scaled multiplicatively by Masterfreq. Pairs with Fdbk 2 polarity (negative emphasizes odd harmonics roughly an octave lower) and Q 2 bandwidth.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="RESONATOR_FREQ3" label="Frequency 3" type="cont" min="100" max="10000">
+      <summary>Sets the resonant comb and bandpass center frequency for Voice 3 in Manual mode.</summary>
+      <technical>Continuous frequency control from 100 to 10,000 Hz (factory default 400 Hz) setting the delay period of Comb 3 and center frequency of Bandpass 3. Voice 3 receives the summed signal in MONO Inputmode or the Right channel in STEREO Inputmode.</technical>
+      <functional>By default sits an octave above Voice 1 (400 Hz) panned mid-right (+50). Use for upper-mid chord tones, nasal/formant upper peaks, or right-channel stereo resonance when fed from a stereo upstream effect.</functional>
+      <interdependencies>Active only when Mode is MANUAL; gated out in CHORDAL mode. Scaled multiplicatively by Masterfreq. Interacts with Inputmode (receives Right input in STEREO mode) and Fdbk 3 polarity.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="RESONATOR_FREQ4" label="Frequency 4" type="cont" min="100" max="10000">
+      <summary>Sets the resonant comb and bandpass center frequency for Voice 4 in Manual mode.</summary>
+      <technical>Continuous frequency control from 100 to 10,000 Hz (factory default 600 Hz) setting the delay period of Comb 4 and center frequency of Bandpass 4. Voice 4 receives the summed signal in MONO Inputmode or the Right channel in STEREO Inputmode.</technical>
+      <functional>By default anchors the highest voice (600 Hz, an octave above Voice 2) panned hard-right (+100). Push into the multi-kHz range for airy sheen, metallic shimmer, or very short fixed-flanger comb notches; bring lower for fuller chord bodies.</functional>
+      <interdependencies>Active only when Mode is MANUAL; gated out in CHORDAL mode. Scaled multiplicatively by Masterfreq. Interacts with Inputmode (Right channel in STEREO mode), Fdbk 4 polarity, and Q 4.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="RESONATOR_FDBK1" label="Fdbk 1" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the feedback recirculation amount and polarity (ring intensity and harmonic character) for Voice 1.</summary>
+      <technical>Bipolar feedback percentage from -100% to +100% (default -80%) controlling how much of Comb 1's delayed output returns to its input. Negative polarity inverts the feedback phase, reinforcing the odd-harmonic series (hollow, clarinet-like tone perceived roughly an octave lower); positive polarity reinforces the full harmonic series (brighter, fuller, sawtooth-like pitched tone).</technical>
+      <functional>The "ring" control for Voice 1: near 0% adds barely perceptible comb coloration; moderate values (40%–70%) yield subtle acoustic-body warmth or hollow lead coloration; high magnitudes (±80% to ±95%) produce sustained sympathetic drones and struck-bar metallic tails. Back off if extreme values threaten runaway self-oscillation.</functional>
+      <interdependencies>Multiplied by Masterfdbk (whose sign can flip Voice 1's effective polarity). Interacts strongly with Input Gain, Q 1, and Loc 1—setting Loc 1 to PRE limits broadband input energy into the feedback loop for cleaner, safer high-feedback sustain.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="RESONATOR_FDBK2" label="Fdbk 2" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the feedback recirculation amount and polarity (ring intensity and harmonic character) for Voice 2.</summary>
+      <technical>Bipolar feedback percentage from -100% to +100% (default -80%) governing Comb 2's decay time and harmonic series. Negative feedback phase-inverts the recirculating loop to emphasize odd harmonics and lower perceived pitch by roughly an octave; positive feedback reinforces both odd and even harmonics for a fuller, brighter pitch.</technical>
+      <functional>Shapes how strongly and how long Voice 2 rings. Varying feedback magnitude or mixing positive and negative polarities between Voices 1–4 lets you sculpt complex evolving decays where certain chord tones linger longer or contrast hollow and bright timbres.</functional>
+      <interdependencies>Scaled by Masterfdbk (including polarity inversion when Masterfdbk is negative). Interacts with Input Gain, Q 2, and Loc 2 for headroom and stability.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="RESONATOR_FDBK3" label="Fdbk 3" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the feedback recirculation amount and polarity (ring intensity and harmonic character) for Voice 3.</summary>
+      <technical>Bipolar feedback percentage from -100% to +100% (default -80%) controlling Comb 3's feedback loop gain and phase inversion. Negative polarity produces hollow, odd-harmonic resonance an octave down; positive polarity yields brighter, full-harmonic sustain.</technical>
+      <functional>Dial toward 0% for subtle comb filtering or up toward ±85%–95% for lingering upper-mid metallic bloom or chord shimmer. Slightly lower feedback on upper voices can keep high frequencies from overwhelming the low-end root.</functional>
+      <interdependencies>Multiplied by Masterfdbk. Interacts with Input Gain, Q 3, and Loc 3 (PRE keeps transient energy controlled inside the feedback loop).</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="RESONATOR_FDBK4" label="Fdbk 4" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the feedback recirculation amount and polarity (ring intensity and harmonic character) for Voice 4.</summary>
+      <technical>Bipolar feedback percentage from -100% to +100% (default -80%) controlling Comb 4's feedback loop gain and phase polarity. Negative values invert recirculating phase for hollow odd-harmonic character (roughly an octave down); positive values reinforce the complete harmonic series.</technical>
+      <functional>Controls decay and ring intensity on the fourth (typically highest) resonator voice. Keep slightly more restrained than lower voices if high-frequency ringing becomes piercing, or push high for shimmering bell-like overtones and sitar buzz.</functional>
+      <interdependencies>Multiplied by Masterfdbk. Interacts closely with Input Gain, Q 4, and Loc 4 for overload control.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="RESONATOR_LOC1" label="Loc 1" type="enum">
+      <summary>Places Voice 1's bandpass filter either before (PRE) or after (POST) its resonant comb stage.</summary>
+      <technical>Signal-path toggle for Resonator Voice 1 routing Bandpass 1 either upstream of Comb 1 (PRE, default) or downstream of Comb 1's output (POST). Both positions use the same center frequency and Q 1 value.</technical>
+      <functional>Choose PRE for cleaner, smoother, better-controlled drones with less clipping risk; choose POST for a rawer, more aggressive and pronounced comb character. The audible contrast grows markedly as Fdbk 1 and Q 1 increase.</functional>
+      <interdependencies>Determines whether Q 1 and Masterq narrow the excitation entering Comb 1 (PRE) or carve Comb 1's already-ringing output (POST). Strongly impacts headroom alongside Input Gain and Fdbk 1.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>Inserts Bandpass 1 ahead of Comb 1 so only frequency-band-limited signal excites the feedback delay loop (factory default).</technical>
+          <functional>Produces a cleaner, more musical, less harsh resonance that resists internal overload at high Fdbk 1 settings—the safest default for lush drones and pads.</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>Places Bandpass 1 after Comb 1 so the full broadband input excites the comb filter first, and the bandpass then shapes the comb's resonant output.</technical>
+          <functional>Yields a rawer, grittier, more immediately present comb timbre—reach for it when you want emphatic metallic bite or classic post-filtered resonator aggression.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="RESONATOR_LOC2" label="Loc 2" type="enum">
+      <summary>Places Voice 2's bandpass filter either before (PRE) or after (POST) its resonant comb stage.</summary>
+      <technical>Signal-path toggle for Resonator Voice 2 routing Bandpass 2 either before Comb 2 (PRE, default) or after Comb 2 (POST), sharing the voice's frequency and Q 2 setting.</technical>
+      <functional>Use PRE for tamed, musical shimmer and safer headroom on Voice 2; switch to POST when you want Voice 2 to cut through with rawer comb texture. Mixing PRE on some voices and POST on others adds layered complexity.</functional>
+      <interdependencies>Governs whether Q 2 and Masterq filter the excitation (PRE) or the output (POST) of Comb 2, interacting directly with Input Gain and Fdbk 2 for overload management.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>Inserts Bandpass 2 before Comb 2 so only bandpassed energy drives the comb feedback loop (factory default).</technical>
+          <functional>Smoother, cleaner, and less prone to clipping—ideal for musical chords, subtle acoustic-body warmth, and sustained drones.</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>Places Bandpass 2 after Comb 2 so full-spectrum transients excite the comb before the bandpass sculpts its output.</technical>
+          <functional>Rawer and more forward comb character—best for gritty metallic percussion, edgy sound design, or aggressive resonant prominence.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="RESONATOR_LOC3" label="Loc 3" type="enum">
+      <summary>Places Voice 3's bandpass filter either before (PRE) or after (POST) its resonant comb stage.</summary>
+      <technical>Signal-path toggle for Resonator Voice 3 routing Bandpass 3 either ahead of Comb 3 (PRE, default) or after Comb 3 (POST), linked to Voice 3's center frequency and Q 3.</technical>
+      <functional>Keep at PRE for smooth, refined upper-mid shimmer without harsh pick-transient splat; flip to POST to accentuate raw comb harmonics and presence on Voice 3.</functional>
+      <interdependencies>Controls whether Q 3 and Masterq shape excitation or output on Comb 3; interacts with Input Gain and Fdbk 3 regarding distortion and runaway risk.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>Routes Bandpass 3 before Comb 3, restricting the bandwidth entering the comb delay-feedback loop (factory default).</technical>
+          <functional>Cleaner, gentler, and more overload-resistant—especially helpful on upper-mid voices where broadband pick attack can sound harsh.</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>Routes Bandpass 3 after Comb 3, allowing full broadband input to excite the comb before bandpass shaping.</technical>
+          <functional>Stronger, rawer, more present comb resonance—choose it to highlight metallic texture and percussive bite.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="20" symbol="RESONATOR_LOC4" label="Loc 4" type="enum">
+      <summary>Places Voice 4's bandpass filter either before (PRE) or after (POST) its resonant comb stage.</summary>
+      <technical>Signal-path toggle for Resonator Voice 4 routing Bandpass 4 either before Comb 4 (PRE, default) or after Comb 4 (POST), using Voice 4's frequency and Q 4.</technical>
+      <functional>Keep PRE for polished, controlled high-frequency sheen and safe headroom; switch to POST for a brighter, rawer, more pronounced resonant edge on the top voice.</functional>
+      <interdependencies>Determines whether Q 4 and Masterq act pre-comb or post-comb on Voice 4, interacting directly with Input Gain and Fdbk 4.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>Places Bandpass 4 upstream of Comb 4, filtering the signal before it enters the comb feedback path (factory default).</technical>
+          <functional>Tames harsh upper harmonics and minimizes overload risk at high feedback—the preferred setting for silky ambient shimmer.</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>Places Bandpass 4 downstream of Comb 4 so the full-spectrum input excites Comb 4 before bandpass carving.</technical>
+          <functional>Delivers a rawer, more incisive high-end comb character when you want aggressive metallic sparkle or percussive ring.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="21" symbol="RESONATOR_Q1" label="Q 1" type="cont" min="0.1" max="10">
+      <summary>Sets the bandpass filter Q (sharpness/bandwidth) for Voice 1.</summary>
+      <technical>Dimensionless center-frequency-to-bandwidth ratio from 0.1 to 10 (factory default 0.10) for Bandpass 1. Lower values yield a very broad passband where Comb 1's own resonance dominates; higher values narrow the passband into a steep, sharply focused resonant peak.</technical>
+      <functional>At 0.10–0.5, Voice 1 sounds full, open, chord-friendly, and sweeps smoothly when modulated. Raising Q 1 toward 2–10 tightens Voice 1 into a singing, nasal, vocal-formant, or whistling metallic focus.</functional>
+      <interdependencies>Multiplied by Masterq (0.1–10). Its effect depends on Loc 1 (PRE narrows excitation; POST narrows comb output) and compounds with Fdbk 1—narrow Q plus high feedback creates intense pitched ring and increases overload risk.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="RESONATOR_Q2" label="Q 2" type="cont" min="0.1" max="10">
+      <summary>Sets the bandpass filter Q (sharpness/bandwidth) for Voice 2.</summary>
+      <technical>Dimensionless center-frequency-to-bandwidth ratio from 0.1 to 10 (factory default 0.10) for Bandpass 2. Higher values shrink bandwidth around Voice 2's center frequency for sharper spectral selectivity.</technical>
+      <functional>Keep low (0.10–0.5) for broad, warm harmonic blend and clean Masterfreq sweeps; raise into higher values to carve a surgical vowel formant, nasal lead peak, or laser-focused pitched ring on Voice 2.</functional>
+      <interdependencies>Multiplied by Masterq. Interacts with Loc 2 (PRE vs POST bandpass placement) and Fdbk 2/Input Gain regarding internal resonant gain.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="RESONATOR_Q3" label="Q 3" type="cont" min="0.1" max="10">
+      <summary>Sets the bandpass filter Q (sharpness/bandwidth) for Voice 3.</summary>
+      <technical>Dimensionless center-frequency-to-bandwidth ratio from 0.1 to 10 (factory default 0.10) for Bandpass 3. Broad at minimum, tightly focused and peaky toward maximum.</technical>
+      <functional>Leave low for open, diffused chord pads and smooth flanger-like sweeps; push upward for whistling, vocal, or tightly metallic upper-mid emphasis.</functional>
+      <interdependencies>Multiplied by Masterq. Works with Loc 3 to determine whether the narrowed bandwidth shapes excitation or output, and compounds with Fdbk 3 for pitch focus and clipping sensitivity.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="RESONATOR_Q4" label="Q 4" type="cont" min="0.1" max="10">
+      <summary>Sets the bandpass filter Q (sharpness/bandwidth) for Voice 4.</summary>
+      <technical>Dimensionless center-frequency-to-bandwidth ratio from 0.1 to 10 (factory default 0.10) for Bandpass 4. Higher values produce a narrower, more sharply resonant passband around Voice 4's center frequency.</technical>
+      <functional>Keep near the 0.10 default for broad, musical top-end shimmer and smooth sweeps; dial higher for piercing bell/whistle harmonics or tight formant sparkle on the top voice.</functional>
+      <interdependencies>Multiplied by Masterq. Interacts with Loc 4, Fdbk 4, and Input Gain—high Q on a high-frequency voice with high feedback can whistle sharply if unchecked.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="RESONATOR_LEVEL1" label="Level 1" type="cont" units="%" min="0" max="100">
+      <summary>Sets the individual wet output gain of Voice 1 inside the four-voice sum.</summary>
+      <technical>Linear percentage level control from 0% (silent) to 100% (full, default 100%) placed after Voice 1's comb/bandpass stage and before the four-voice wet stereo summer.</technical>
+      <functional>Use to voice the resonator cluster—keep Voice 1 high to anchor the fundamental/root, or pull it down to let upper harmonics dominate. Setting unused voices to 0% lets you build clean one-, two-, or three-voice resonators.</functional>
+      <interdependencies>Multiplied by Masterlvl (%) and sits upstream of Mix and the post-Mix dB Level control.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="RESONATOR_LEVEL2" label="Level 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets the individual wet output gain of Voice 2 inside the four-voice sum.</summary>
+      <technical>Linear percentage level control from 0% (muted) to 100% (full, default 100%) adjusting Voice 2's contribution to the wet bus prior to Mix.</technical>
+      <functional>Balances the second chord tone or Manual frequency against the other three voices—pull down to thin a dense chord voicing or mute Voice 2 completely (0%) when you only need a subset of resonances.</functional>
+      <interdependencies>Multiplied by Masterlvl (%) and sits upstream of Mix and the block's dB Level control.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="RESONATOR_LEVEL3" label="Level 3" type="cont" units="%" min="0" max="100">
+      <summary>Sets the individual wet output gain of Voice 3 inside the four-voice sum.</summary>
+      <technical>Linear percentage level control from 0% (muted) to 100% (full, default 100%) adjusting Voice 3's output into the stereo wet summer.</technical>
+      <functional>Shapes the prominence of Voice 3 in a chord or custom cluster—tuck it slightly below Voice 1 to keep upper-mid resonances supportive rather than dominant, or zero it out to simplify the texture.</functional>
+      <interdependencies>Multiplied by Masterlvl (%) and sits upstream of Mix and the post-Mix dB Level control.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="RESONATOR_LEVEL4" label="Level 4" type="cont" units="%" min="0" max="100">
+      <summary>Sets the individual wet output gain of Voice 4 inside the four-voice sum.</summary>
+      <technical>Linear percentage level control from 0% (muted) to 100% (full, default 100%) adjusting Voice 4's contribution to the wet stereo sum.</technical>
+      <functional>Controls how prominent the fourth (typically highest) voice sits in the wet sheen—pull back to soften high-frequency brilliance, leave at 100% for sparkling stereo pads, or set to 0% for darker three-voice textures.</functional>
+      <interdependencies>Multiplied by Masterlvl (%) and sits upstream of Mix and the post-Mix dB Level control.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="RESONATOR_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>Sets the stereo pan position of Voice 1 inside the wet stereo field.</summary>
+      <technical>Continuous stereo pan position from -100 (hard left) to +100 (hard right), with factory default -100 (hard left), placing Voice 1's output into the stereo wet summer.</technical>
+      <functional>Pairs with the staggered factory defaults (-100, -50, +50, +100) to create an instant wide stereo chord spread. Move toward 0 to anchor the lowest voice dead-center for stronger mono-compatible weight while keeping upper voices wide.</functional>
+      <interdependencies>Scaled (and inverted by negative values) by Masterpan. Distinct from the master block output Pan control, which shifts the combined wet and dry output; overall spatial image also interacts with Inputmode.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="RESONATOR_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>Sets the stereo pan position of Voice 2 inside the wet stereo field.</summary>
+      <technical>Continuous stereo pan position from -100 (hard left) to +100 (hard right), with factory default -50 (mid-left), positioning Voice 2 inside the wet stereo bus.</technical>
+      <functional>Fills the left-center slot of the default four-voice stereo panorama. Adjust to group chord tones symmetrically, stack voices together on one side, or collapse toward center for tighter mono-focused coloration.</functional>
+      <interdependencies>Scaled and potentially L/R-reversed by Masterpan. Upstream of Mix and the master block output Pan control.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="RESONATOR_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>Sets the stereo pan position of Voice 3 inside the wet stereo field.</summary>
+      <technical>Continuous stereo pan position from -100 (hard left) to +100 (hard right), with factory default +50 (mid-right), positioning Voice 3 inside the wet stereo bus.</technical>
+      <functional>Balances Voice 2 across the right-center stereo field by default, giving Chordal shimmers and Manual clusters natural spatial separation. Narrow toward 0 for tighter imaging or push to +100 for wide dual-side clustering.</functional>
+      <interdependencies>Scaled and potentially L/R-reversed by Masterpan. Upstream of Mix and the master block output Pan control.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="RESONATOR_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>Sets the stereo pan position of Voice 4 inside the wet stereo field.</summary>
+      <technical>Continuous stereo pan position from -100 (hard left) to +100 (hard right), with factory default +100 (hard right), positioning Voice 4 inside the wet stereo bus.</technical>
+      <functional>Anchors the hard-right edge of the factory four-voice stereo spread, maximizing lushness on stereo pads and swept flanger textures. Pull inward if the highest resonance feels overly isolated on the right side.</functional>
+      <interdependencies>Scaled and potentially L/R-reversed by Masterpan. Upstream of Mix and the master block output Pan control.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="RESONATOR_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends the dry input signal with the summed stereo wet output of the four resonators.</summary>
+      <technical>Wet/dry crossfade from 0% (100% dry) to 100% (100% wet, factory default 50%) using Fractal Audio's standard mix law (at 50%, both wet and dry sit roughly 6 dB down). Supports the system-wide Global Effects Mix offset (up to +/-50%).</technical>
+      <functional>Use 15%–35% for subtle acoustic-body realism or hollow lead coloration with the guitar's fundamental intact; 40%–60% for prominent chord shimmers and ambient drones in series; and 100% for pure synth-like resonant sound design or whenever placing the Resonator in a parallel grid lane.</functional>
+      <interdependencies>Blends the wet output shaped by Input Gain, Level 1–4, and Masterlvl against the dry path, upstream of dB Level and output Pan. Offset globally when Setup's Global Effects Mix is non-zero. Keep at 100% in parallel routing alongside Mute Out bypass if building a custom parallel spillover lane.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="RESONATOR_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the master output level trim of the entire block in decibels.</summary>
+      <technical>Post-Mix output gain trim from -80 dB to +20 dB (factory default 0 dB) affecting the combined wet and dry output leaving the block.</technical>
+      <functional>Use to level-match the engaged Resonator against bypassed unity gain (compensating for resonant boost or Mix attenuation) or to push the resonant signal hotter into downstream drives, amps, or time-based effects.</functional>
+      <interdependencies>Applies after Mix to both wet and dry signals; distinct from per-voice Level 1–4 (%) and Masterlvl (%), which only scale the wet resonator voices before Mix. Ignored when bypassed in THRU mode.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="RESONATOR_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the master left/right output balance of the entire block (both wet and dry).</summary>
+      <technical>Post-Mix stereo balance control from -100 (hard left) to +100 (hard right), default 0 (centered), attenuating the opposite channel as you move off center across the summed block output.</technical>
+      <functional>Leave at 0 for normal stereo operation; shift off-center to place an entire parallel Resonator lane to one side of the stereo image or compensate for an asymmetrical stereo rig.</functional>
+      <interdependencies>Operates post-Mix on the summed stereo output—completely separate from Pan 1–4 and Masterpan, which position and spread the individual resonator voices inside the wet field before Mix.</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="RESONATOR_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how the dry signal and resonator output behave when the block is bypassed.</summary>
+      <technical>Selects one of three hardware bypass topologies for the Resonator block: THRU (default), MUTE FX OUT, or MUTE OUT. Notably, the Resonator block does not expose MUTE IN or MUTE FX IN spillover modes, meaning existing resonant tails are cut off when bypassing the block directly.</technical>
+      <functional>Use THRU for standard series placement where bypassing should act like a clean shunt; use MUTE FX OUT in series when you want the resonators continually fed so tails appear immediately upon re-engagement; use MUTE OUT for parallel-lane setups (with Mix at 100%). Because true spillover bypass is absent, use a parallel routing workaround (muting an upstream send or mixer rather than bypassing the Resonator) if you need tails to ring cleanly across scene changes.</functional>
+      <interdependencies>Interacts with Mix (parallel routing requires Mix = 100% with MUTE OUT) and Level/Pan (active even when wet is muted in MUTE FX OUT, whereas THRU disengages them completely).</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Disengages the entire block so the input passes straight through unchanged like a shunt; Mix, Level, and Pan have no effect while bypassed (factory default).</technical>
+          <functional>The standard choice for occasional series color, swept flanger, or lead resonance when you want completely unaltered dry tone on bypass.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Mutes the wet resonator output on bypass while passing the dry signal through the block's Level and Pan stages; the resonator inputs remain live and continuously excited behind the scenes.</technical>
+          <functional>Choose in series when you want resonant drones to be already ringing the instant you engage the block, rather than starting dry; note that tails still silence immediately upon bypass.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences the entire block output (both wet and dry) when bypassed while keeping the internal resonator inputs live.</technical>
+          <functional>Use when placing the Resonator in a parallel grid lane (with Mix = 100%) so bypassing removes the wet lane cleanly without doubling the dry path—and keeps the resonators pre-excited for instant re-entry.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="39" symbol="RESONATOR_INPUTMODE" label="Inputmode" type="enum">
+      <summary>Selects whether all four resonators receive a mono sum of the input or split left/right stereo pairs.</summary>
+      <technical>Input routing switch preceding the four parallel voices: MONO (default) sums L+R and feeds all four resonators equally; STEREO routes Left input exclusively to Resonators 1 and 2 and Right input exclusively to Resonators 3 and 4.</technical>
+      <functional>Leave at MONO for almost all single-guitar rigs so every note excites all four chord tones or tuned peaks evenly; switch to STEREO after wide stereo effects (ping-pong delay, rotary, dual-amp stereo paths) when you want left and right signals resonated by distinct voice pairs.</functional>
+      <interdependencies>Determines which signals excite Voices 1+2 versus Voices 3+4, combining with Pan 1–4 and Masterpan to shape the final stereo image. In STEREO mode, a mono-panned upstream source will only excite one half of the resonator bank.</interdependencies>
+      <types>
+        <value ordinal="0" painted="MONO">
+          <technical>Sums the Left and Right block inputs to mono and feeds that combined signal equally into all four parallel resonator voices (factory default).</technical>
+          <functional>Guarantees predictable four-voice chords and clusters from a standard guitar chain—even when panning the four outputs wide in stereo.</functional>
+        </value>
+        <value ordinal="1" painted="STEREO">
+          <technical>Keeps the input channels independent, feeding the Left input to Resonators 1 and 2 and the Right input to Resonators 3 and 4.</technical>
+          <functional>Best for true-stereo sources or upstream stereo delays/modulators where you want distinct resonant intervals or comb timbres responding independently on the left and right sides.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Sitar Sympathetic-String Drone</title>
+      <settings>Mode = MANUAL
+Frequency 1 = 220
+Frequency 2 = 330
+Frequency 3 = 440
+Frequency 4 = 660
+Fdbk 1 = -90%
+Fdbk 2 = -88%
+Fdbk 3 = -85%
+Fdbk 4 = -85%
+Loc 1 = PRE
+Loc 2 = PRE
+Loc 3 = PRE
+Loc 4 = PRE
+Q 1 = 0.25
+Q 2 = 0.25
+Q 3 = 0.25
+Q 4 = 0.25
+Masterfreq = 1.0 (attach ADSR modifier dropping from ~1.35 to 1.0 on each attack)
+Input Gain = 75%
+Mix = 45%</settings>
+      <why>High negative feedback creates a long, hollow sympathetic ring excited by muted or percussive pick attacks, while the ADSR sweeping Masterfreq downward on each transient recreates the characteristic jawari buzz and pitch bloom of a sitar.</why>
+    </protip>
+    <protip>
+      <title>Chord-Tuned Stereo Pad Shimmer</title>
+      <settings>Mode = CHORDAL
+Chord = MAJOR 7
+Frequency = 220
+Masterfreq = 1.0
+Fdbk 1 = -80%
+Fdbk 2 = -80%
+Fdbk 3 = -75%
+Fdbk 4 = -75%
+Loc 1 = PRE
+Loc 2 = PRE
+Loc 3 = PRE
+Loc 4 = PRE
+Q 1 = 0.15
+Q 2 = 0.15
+Q 3 = 0.15
+Q 4 = 0.15
+Pan 1 = -100
+Pan 2 = -50
+Pan 3 = 50
+Pan 4 = 100
+Masterpan = 100%
+Inputmode = MONO
+Mix = 45%</settings>
+      <why>Chordal mode locks all four combs to an A Major 7 voicing while the staggered factory pans and low Q create a wide, smooth, harmonized stereo pad that blooms behind clean guitar playing without harsh whistling.</why>
+    </protip>
+    <protip>
+      <title>Swept High-Flanger / Auto-Wah Motion</title>
+      <settings>Mode = MANUAL
+Frequency 1 = 600
+Frequency 2 = 900
+Frequency 3 = 1200
+Frequency 4 = 1800
+Fdbk 1 = -70%
+Fdbk 2 = -70%
+Fdbk 3 = -70%
+Fdbk 4 = -70%
+Q 1 = 0.10
+Q 2 = 0.10
+Q 3 = 0.10
+Q 4 = 0.10
+Masterq = 1.0
+Masterfreq = 1.0 (attach LFO or Expression Pedal modifier spanning 0.5 to 2.0)
+Mix = 50%</settings>
+      <why>Higher resonant frequencies correspond to very short comb delay times; sweeping all four voices together via Masterfreq with minimal Q turns the Resonator into a rich, four-voice fixed/swept flanger or vocal auto-wah without harsh resonant spikes.</why>
+    </protip>
+    <protip>
+      <title>MURF-Style Rhythmic Percussive Comb</title>
+      <settings>Mode = MANUAL
+Frequency 1 = 200
+Frequency 2 = 350
+Frequency 3 = 520
+Frequency 4 = 800
+Fdbk 1 = 75%
+Fdbk 2 = 75%
+Fdbk 3 = 75%
+Fdbk 4 = 75%
+Loc 1 = POST
+Loc 2 = POST
+Loc 3 = POST
+Loc 4 = POST
+Q 1 = 1.5
+Q 2 = 1.5
+Q 3 = 1.5
+Q 4 = 1.5
+Masterfreq = 1.0 (attach Sequencer modifier stepping across 0.6 to 1.8)
+Mix = 65%
+Downstream Tremolo Block = Hard Square-Wave Chop synced to Sequencer tempo</settings>
+      <why>Stepping Masterfreq with the Sequencer shifts the tighter, POST-filtered positive-feedback peaks through rhythmic melodic registers, and chopping the output with a hard downstream Tremolo yields a Moog-MURF-like animated filter sequence.</why>
+    </protip>
+    <protip>
+      <title>Hollow / Stuffy Filtered Lead Coloration</title>
+      <settings>Mode = MANUAL
+Frequency 1 = 320
+Frequency 2 = 480
+Frequency 3 = 640
+Frequency 4 = 960
+Fdbk 1 = -45%
+Fdbk 2 = -45%
+Fdbk 3 = -40%
+Fdbk 4 = -40%
+Loc 1 = PRE
+Loc 2 = PRE
+Loc 3 = PRE
+Loc 4 = PRE
+Q 1 = 0.20
+Q 2 = 0.20
+Q 3 = 0.20
+Q 4 = 0.20
+Masterpan = 25%
+Mix = 30%</settings>
+      <why>Placed late in the chain with modest negative feedback, low Q, and restrained Mix, the broad comb resonances impose a fixed formant-like hollowness reminiscent of Cheap Trick's "She's Tight" lead tone without turning into an obvious pitched drone.</why>
+    </protip>
+    <protip>
+      <title>Chromatic Diminished Wash (Dual-Block Parallel Stack)</title>
+      <settings>Resonator 1 (Parallel Lane A): Mode = CHORDAL, Chord = DIMINISHED, Frequency = 220, Fdbk 1–4 = -82%, Q 1–4 = 0.20, Mix = 100%, Bypass Mode = MUTE OUT
+Resonator 2 (Parallel Lane B): Mode = CHORDAL, Chord = DIMINISHED, Frequency = 233, Fdbk 1–4 = -82%, Q 1–4 = 0.20, Mix = 100%, Bypass Mode = MUTE OUT
+Input Gain (both) = 70%
+Level (both) = -6 dB</settings>
+      <why>Running the FM9's two Resonator blocks in parallel—each set to a Diminished chord tuned a semitone apart—packs eight evenly distributed pitches across the octave for a dense, non-diatonic chromatic ambient wash inspired by the Vongon Rosetones pedal.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Resonator_block" title="Fractal Audio Wiki: Resonator block"/>
+    <source url="https://wiki.fractalaudio.com/gen1/index.php?title=Resonator" title="Fractal Audio Wiki (Gen1/Ultra): Resonator"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Flanger_block" title="Fractal Audio Wiki: Flanger block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023)"/>
+    <source url="https://www.manualslib.com/manual/4057538/Fractal-Axe-Fx-Iii.html?page=132" title="Fractal Audio Axe-Fx III Owner's Manual: The Resonator Block"/>
+    <source url="https://www.manualslib.com/manual/627389/Fractal-Axe-Fx-Ii.html?page=114" title="Fractal Audio Axe-Fx II Owner's Manual: Resonator"/>
+    <source url="https://forum.fractalaudio.com/threads/resonator-effect.80941/" title="Fractal Audio Forum: Resonator effect (sitar/ADSR, MURF, hollow tone, acoustic patches)"/>
+    <source url="https://forum.fractalaudio.com/threads/2-questions.42096/" title="Fractal Audio Forum: 2 questions (FireworX chordal lineage)"/>
+    <source url="https://forum.fractalaudio.com/threads/spillover-for-resonator-and-comb-filter-bypass-modes-and-resonator-tone-control.209855/" title="Fractal Audio Forum: Spillover for Resonator and Comb Filter bypass modes"/>
+    <source url="https://forum.fractalaudio.com/threads/some-new-presets-inspired-by-experimental-pedals.221101/" title="Fractal Audio Forum: Experimental Pedals presets (Vongon Rosetones diminished stack)"/>
+    <source url="https://www.soundonsound.com/reviews/tc-electronic-fireworx" title="Sound On Sound: TC Electronic FireworX Review (Hugh Robjohns, June 1998)"/>
+    <source url="https://www.nonlinear-labs.de/support/help/docs/HTML-Manual/documents/tut-sound-generation/06-comb-filter.html" title="Nonlinear Labs C15 Manual: Comb Filter DSP Tutorial"/>
+  </sources>
+</blockdocs>

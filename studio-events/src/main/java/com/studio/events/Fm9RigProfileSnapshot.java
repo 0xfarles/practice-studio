@@ -16,7 +16,8 @@ public record Fm9RigProfileSnapshot(
         int activeScene,
         int tempoBpm,
         List<SavedGridCell> occupiedCells,
-        List<SavedBlockState> blocks
+        List<SavedBlockState> blocks,
+        String firmwareVersion
 ) {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record SavedGridCell(
@@ -56,10 +57,42 @@ public record Fm9RigProfileSnapshot(
         presetName = presetName == null ? "" : presetName.strip();
         occupiedCells = occupiedCells == null ? List.of() : List.copyOf(occupiedCells);
         blocks = blocks == null ? List.of() : List.copyOf(blocks);
+        firmwareVersion = firmwareVersion == null ? "" : firmwareVersion.strip();
+    }
+
+    /** Snapshot without a firmware stamp (profiles saved before the stamp existed load this way). */
+    public Fm9RigProfileSnapshot(
+            int presetNumber,
+            String presetName,
+            int activeScene,
+            int tempoBpm,
+            List<SavedGridCell> occupiedCells,
+            List<SavedBlockState> blocks
+    ) {
+        this(presetNumber, presetName, activeScene, tempoBpm, occupiedCells, blocks, "");
     }
 
     public boolean isEmpty() {
         return occupiedCells.isEmpty() && blocks.isEmpty();
+    }
+
+    /** Number of saved cells that hold a block or a shunt (cable-only cells do not count). */
+    public int placedCellCount() {
+        int n = 0;
+        for (SavedGridCell c : occupiedCells) {
+            if (c.effectId() > 0 || c.shunt()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * False for a rig that lists blocks but places nothing on the grid. That shape can only come
+     * from an incomplete capture, and restoring it would clear the live grid.
+     */
+    public boolean hasUsableGrid() {
+        return blocks.isEmpty() || placedCellCount() > 0;
     }
 
     public String shortTag() {

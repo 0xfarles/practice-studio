@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.sysex.Fm9SysexProtocol.RawGridCell;
@@ -136,7 +137,8 @@ public interface Fm9RigApi extends AutoCloseable {
             List<RigBlockSnapshot> blocks,
             List<ModifierBinding> modifiers,
             long capturedAtNanos,
-            String errorMessage
+            String errorMessage,
+            double hardwareCpuPct
     ) {
         public FullRigSnapshot {
             firmwareVersion = firmwareVersion == null ? "" : firmwareVersion;
@@ -147,17 +149,85 @@ public interface Fm9RigApi extends AutoCloseable {
             blocks = blocks == null ? List.of() : List.copyOf(blocks);
             modifiers = modifiers == null ? List.of() : List.copyOf(modifiers);
             errorMessage = errorMessage == null ? "" : errorMessage;
+            if (!Double.isFinite(hardwareCpuPct) || hardwareCpuPct < 0.0 || hardwareCpuPct > 100.0) {
+                hardwareCpuPct = -1.0;
+            }
+        }
+
+        public FullRigSnapshot(
+                boolean connected,
+                String firmwareVersion,
+                int presetNumber,
+                String presetName,
+                int activeScene,
+                String activeSceneName,
+                List<Fm9Models.Fm9SceneInfo> scenes,
+                int tempoBpm,
+                List<GridCell> gridCells,
+                List<RigBlockSnapshot> blocks,
+                List<ModifierBinding> modifiers,
+                long capturedAtNanos,
+                String errorMessage
+        ) {
+            this(connected, firmwareVersion, presetNumber, presetName, activeScene, activeSceneName,
+                    scenes, tempoBpm, gridCells, blocks, modifiers, capturedAtNanos, errorMessage, -1.0);
         }
 
         public static FullRigSnapshot disconnected(String reason) {
             return new FullRigSnapshot(
                     false, "", -1, "", 1, "",
                     List.of(), 120, List.of(), List.of(), List.of(),
-                    System.nanoTime(), reason == null ? "FM9 disconnected" : reason);
+                    System.nanoTime(), reason == null ? "FM9 disconnected" : reason, -1.0);
+        }
+
+        public boolean hasHardwareCpu() {
+            return hardwareCpuPct >= 0.0 && hardwareCpuPct <= 100.0;
         }
 
         public String presetLabel() {
             return presetNumber >= 0 ? String.format(java.util.Locale.ROOT, "%03d", presetNumber) : "";
+        }
+    }
+
+    /**
+     * Real-time hardware telemetry read over passive USB-MIDI ({@code 0x01 0x37} CPU % and
+     * {@code 0x01 0x10} live signal / Amp monitor PIDs). Unread channels carry {@code Double.NaN}
+     * (or {@code -1.0} for {@code hardwareCpuPct}).
+     */
+    record Fm9LiveTelemetry(
+            boolean connected,
+            double hardwareCpuPct,
+            double in1Linear,
+            double out1LeftLinear,
+            double out1RightLinear,
+            double out2LeftLinear,
+            double out2RightLinear,
+            double ampVccMon,
+            double ampGainMon,
+            double ampInDynMon,
+            double ampPlateLinear,
+            long timestampNanos
+    ) {
+        public static Fm9LiveTelemetry disconnected() {
+            return new Fm9LiveTelemetry(false, -1.0,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, System.nanoTime());
+        }
+
+        public boolean hasHardwareCpu() {
+            return Double.isFinite(hardwareCpuPct) && hardwareCpuPct >= 0.0 && hardwareCpuPct <= 100.0;
+        }
+
+        public boolean hasOut1() {
+            return Double.isFinite(out1LeftLinear) || Double.isFinite(out1RightLinear);
+        }
+
+        public boolean hasIn1() {
+            return Double.isFinite(in1Linear);
+        }
+
+        public boolean hasAmpMonitors() {
+            return Double.isFinite(ampVccMon) || Double.isFinite(ampGainMon) || Double.isFinite(ampInDynMon);
         }
     }
 
@@ -244,6 +314,39 @@ public interface Fm9RigApi extends AutoCloseable {
         ) {
             this(summary, presetNumber, activeScene, blocksByEffectId, List.of(), capturedAtNanos);
         }
+
+        /** True when this snapshot carries the full {@code 6 × 14} wire grid (all 84 cells). */
+        public boolean hasFullGrid() {
+            return rawWireGrid.size() == FM9_GRID_ROWS * FM9_GRID_COLS;
+        }
+
+        /** Number of captured grid cells that hold a block or a shunt. */
+        public int occupiedCellCount() {
+            int n = 0;
+            for (RawGridCell rc : rawWireGrid) {
+                if (rc.effectId() > 0 || rc.shunt()) {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        /**
+         * True when the snapshot came from one complete, successful rig read: a known preset and
+         * all 84 grid cells. A truly empty preset (no blocks, empty grid) is complete; a snapshot
+         * taken while the FM9 did not answer is not, and must never be armed as an Undo point.
+         */
+        public boolean isCompleteCapture() {
+            return presetNumber >= 0 && hasFullGrid() && isSelfConsistent();
+        }
+
+        /**
+         * False for the one shape that can only come from a failed or partial read: blocks were
+         * captured but the grid shows nothing placed. Restoring that would wipe the live grid.
+         */
+        public boolean isSelfConsistent() {
+            return rawWireGrid.isEmpty() || blocksByEffectId.isEmpty() || occupiedCellCount() > 0;
+        }
     }
 
     record TopologyApplyResult(
@@ -283,6 +386,23 @@ public interface Fm9RigApi extends AutoCloseable {
     String queryFirmwareVersion();
 
     FullRigSnapshot readFullRigSnapshot();
+
+    /** Reads exact real-time hardware DSP CPU % via {@code 0x01 0x37} when supported. */
+    default Optional<Double> readHardwareCpuPct() {
+        return Optional.empty();
+    }
+
+    /**
+     * Reads live hardware meters via passive {@code 0x01 0x10} + {@code 0x01 0x37} without mutating
+     * the edit buffer or flipping {@code EDITED}.
+     */
+    default Optional<Fm9LiveTelemetry> readLiveTelemetry(
+            boolean includeInput,
+            boolean includeAmpMonitors,
+            boolean includeOut2
+    ) {
+        return Optional.empty();
+    }
 
     WriteVerificationResult setParam(String block, int instance, String param, double displayValue);
 

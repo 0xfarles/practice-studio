@@ -1,0 +1,615 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Amp" family="AMP" split="poweramp"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Amp-PowerAmp-Speaker-Supply.md"/>
+  </meta>
+  <overview>The Power Amp, Negative Feedback, Power Supply, Output Transformer, and Speaker Impedance section of the FM9 Amp block (family AMP, split poweramp; 2 instances, 4 channels each, FW 13.00 Cygnus X-4) solves the coupled non-linear physics of a complete tube amplifier output stage rather than applying static post-preamp EQ. It models Master Volume circuit placement (Pre-Triode, Pre-PI, Post-PI, plus Global Master on dual-MV architectures), phase-inverter overdrive and bias excursion, 26 output-tube and transistor types across Fixed, Shared Cathode, and Split Cathode biasing, dynamic AC/DC power-supply sag and Variac scaling, output-transformer bandwidth, turns-ratio matching, and core saturation, 69 Negative Feedback (NFB) topologies with Presence/Depth/Hi Cut switching and automatic NFB Compensation, and 112 reactive Speaker Impedance Curves with Auto Dyna-Cab Impedance matching, cone breakup, sub-low thump, and thermal voice-coil compression. Use Master solely as a power-stage tone and feel control (7.0–10.0 on non-MV/Class-A amps, 2.5–4.5 on modern high-gain MV amps) and match preset volume strictly with Amp Level. Keep Power Amp Modeling ON with matched Speaker Impedance Curves for FRFR/direct recording, or disable Paonoff cleanly when feeding an external physical tube power amp and real guitar cabinet.</overview>
+  <tab name="Amp — Power Amp, NFB (FW 13.00 NFB Comp), Supply, Transformer &amp; Speaker Impedance">
+    <parameter pid="15" symbol="DISTORT_MASTER" label="Master" type="cont" min="0" max="10">
+      <summary>Controls how hard the virtual phase inverter, power tubes, output transformer, power supply, and speaker load are driven — a core tone and feel control, not a volume-matching knob.</summary>
+      <technical>Linear-taper master volume potentiometer (0 to 10) inserted at the node chosen by Mvposition (PRE-PI, POST-PI, or PRE-TRIODE). Governs signal drive into the power stage, directly scaling power-tube plate/grid clipping, power-supply current draw, transformer flux saturation, and virtual speaker compression. Reverts to a clean linear post-preamp gain trim when Paonoff is OFF.</technical>
+      <functional>Never use Master for preset/scene volume leveling — use Amp Level instead. Run 7.0–10.0 on vintage non-MV and Class-A models (Plexi, Deluxe Verb, Class-A 30W, AC-20) for authentic bloom and power-tube compression; keep modern high-gain MV models (5153, Recto, USA IIC+, Brit 800, Friedman) in the 2.5–4.5 sweet spot for tight, articulate palm mutes, since pushing past 5.5 softens and bloats low-end tracking.</functional>
+      <interdependencies>Directly drives Supply Sag, Biasexcursion, Piexcursion, Xdrive, Speaker Drive, Speaker Thump, Spkrdynamics, and Motordrive (all remain subtle until Master pushes power-stage current). Scaled by Mvtrim, treble-bypassed at low settings by Mvcap, positioned by Mvposition, cascaded with Globalmaster on dual-MV amps, and level-compensated via Amp Level.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="DISTORT_XFHPF" label="Xfhpf" type="cont" units="Hz" min="5" max="500">
+      <summary>Sets the output transformer's low-frequency bandwidth cutoff (Transformer LF), modeling primary inductance and iron size.</summary>
+      <technical>Log-taper high-pass cutoff (5 to 500 Hz) modeling the primary inductance of the virtual output transformer. Increasing Xfhpf simulates a smaller, lower-inductance transformer with earlier bass roll-off; decreasing Xfhpf simulates a larger, heavier-iron transformer with deeper sub-low extension.</technical>
+      <functional>Use 10–30 Hz for massive Hiwatt/Mesa/Ampeg sub-low authority, 40–90 Hz for classic Fender and Marshall iron that naturally trims sub-rumble, and 100–250 Hz to emulate small vintage combo transformers (Champ, Princeton, Tweed) for tight, woody midrange punch without low-end flub.</functional>
+      <interdependencies>Interacts closely with Speaker Impedance Curve low-frequency resonance (Spkrlfreq/Spkrlfgain), Depth, and Xdrive (lowering Xfhpf feeds deeper bass flux into the output transformer core, increasing low-end core saturation). Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="DISTORT_XFLPF" label="Xflpf" type="cont" units="Hz" min="4000" max="40000">
+      <summary>Sets the output transformer's upper-frequency roll-off (Transformer HF), modeling winding capacitance and high-frequency iron bandwidth.</summary>
+      <technical>Log-taper low-pass cutoff (4000 to 40000 Hz) simulating inter-winding capacitance and leakage-inductance bandwidth limits in the virtual output transformer; extends up to 40 kHz to preserve accurate ultrasonic phase response in Fractal's oversampled Cygnus solver.</technical>
+      <functional>Lowering into 4000–8000 Hz emulates bandwidth-limited vintage transformers to smooth harsh upper-harmonic fizz and bright pickups; 10000–20000 Hz yields balanced modern articulation; pushing toward 30000–40000 Hz opens top-end phase clarity and hi-fi shimmer.</functional>
+      <interdependencies>Interacts with Presence, Hi Cut (Pahicut), Feedfwdfreq 1/2, and the speaker's high-frequency inductive impedance rise (Spkrhfreq/Spkrhfgain/Spkrhfq), which physically resonates with output-transformer capacitance. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="DISTORT_DEPTH" label="Depth" type="cont" min="0" max="10">
+      <summary>Boosts power-amp low-frequency resonance (Resonance/Girth) by reducing negative feedback below Depthfreq.</summary>
+      <technical>Linear-taper negative-feedback shelving control (0 to 10) inside the NFB loop that rolls off low-frequency feedback below Depthfreq, boosting low-end closed-loop gain post-distortion and letting the speaker's low-frequency impedance peak resonate freely.</technical>
+      <functional>Adds chest-thumping closed-back weight without muddying preamp overdrive stages. Use 0.0–2.0 for razor-tight modern metal/djent, 2.5–5.0 for authoritative rock/metal rhythm punch, and 6.0–8.5 for huge sub-low body at quiet monitoring volumes (guard against PA subwoofer boom live).</functional>
+      <interdependencies>Strictly gated by Beta (Negative Feedback) &gt; 0 and Paonoff = ON — completely inactive on zero-NFB Class-A amps (Class-A 30W, AC-20, Fbtype = AC-30/NULL). Corner frequency set by Depthfreq; multiplies strongly with Spkrlfgain and Speaker Thump; weakens at low Master when Mvposition = POST-PI.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="DISTORT_SUPPLYSAG" label="Supply Sag" type="cont" min="0" max="10">
+      <summary>Controls virtual power-supply internal impedance and plate-voltage (B+) droop under heavy playing, shaping compression and spongy feel.</summary>
+      <technical>Linear-taper power-supply source-impedance parameter (0 to 10) modeling power-transformer winding resistance and rectifier voltage drop. High current peaks pull the virtual B+ rail down dynamically, compressing transients. Decoupled from Power Amp Modeling enable in modern firmware (setting 0 no longer turns off the power amp — use Paonoff).</technical>
+      <functional>Use 0.5–2.0 for stiff solid-state rectifier snap and tight modern metal tracking; 3.0–5.0 for classic rock and vintage tube-rectifier bounce (Plexi, Bassguy, Deluxe); 6.0–10.0 for heavily sagging, blooming Tweed 5E3 compression where notes swell smoothly after pick attack.</functional>
+      <interdependencies>Heavily dependent on Master (minimal audible effect unless the power amp draws substantial current). Attack/recovery envelope set by Timeconst (B+ Time Constant); AC ripple/ghost notes gated by Supplytype = AC and Linefreq; shared with preamp stages when Presag = ON; intensified by lowering Variac.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="DISTORT_PRESENCE" label="Presence" type="cont" min="0" max="10">
+      <summary>Controls upper-mid and treble bite from the power amp by reducing negative feedback at high frequencies.</summary>
+      <technical>Linear-taper high-frequency negative-feedback shunt (0 to 10) inside the NFB loop. Reducing high-frequency feedback boosts upper-band closed-loop gain while simultaneously softening high-frequency distortion hardness, producing more organic treble cut than a static post-EQ shelf.</technical>
+      <functional>Primary mix-cutting control. Run 1.5–3.5 to tame shrill guitars or bright cabs, 4.5–7.5 for crisp pick articulation and upper-harmonic chime, and 8.0–10.0 for aggressive sizzle and edge.</functional>
+      <interdependencies>Gated by Beta (Negative Feedback) &gt; 0 and Paonoff = ON — inactive as an NFB control on no-NFB Class-A models (Class-A 30W, AC-20, Fbtype = AC-30/NULL), where Hi Cut (Pahicut) handles treble attenuation instead. Corner frequency scaled by Presfreq, voicing shifted by Presshift, circuit defined by Fbtype, and range reduced at low Master when Mvposition = POST-PI.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="DISTORT_BETA" label="Beta" type="cont" min="0" max="10">
+      <summary>Sets the power amp's Negative Feedback (NFB) loop amount (Damping), governing bass tightness, clipping hardness, and speaker interaction.</summary>
+      <technical>Linear-taper negative-feedback loop factor (beta, 0 to 10) setting how much output-transformer secondary signal returns out of phase to the phase inverter. Follows A_CL = A / (1 + beta * A): higher Beta lowers output impedance (higher damping factor), reduces distortion, flattens frequency response, and sharpens the clipping knee.</technical>
+      <functional>At 0.0 (no NFB, like Vox AC30 or Recto Modern), the amp feels raw, loose, loud, warm, and heavily sculpted by the speaker impedance curve. Mid settings (2.5–5.0) yield balanced Fender/Plexi punch; high settings (6.0–10.0) tighten bass, boost clean headroom, and create stiff modern precision.</functional>
+      <interdependencies>Directly gates Presence and Depth (inactive at 0.0, handing treble shaping to Hi Cut) and inversely scales how strongly Speaker Impedance Curve colors tone. Volume shifts across Beta changes are automatically leveled when NFB Compensation = ON. Network voicing comes from Fbtype.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="DISTORT_PRESFREQ" label="Presfreq" type="cont" min="0.1" max="10">
+      <summary>Frequency multiplier that shifts the corner frequency targeted by the Presence control inside the NFB loop.</summary>
+      <technical>Log-taper dimensionless scaling multiplier (0.1 to 10, nominal baseline near 1.0) that scales the virtual Presence capacitor value and shifts the NFB high-frequency shunt corner up or down relative to the model's stock Fbtype circuit.</technical>
+      <functional>Lower below default to pull Presence downward into the 1.5–3 kHz upper midrange for vocal rock bark and snarl; raise above default to push Presence higher into 4–8+ kHz for glassy shimmer and top-end air without upper-mid honk.</functional>
+      <interdependencies>Only audible when Beta &gt; 0, Paonoff = ON, and Presence is shaping the NFB loop. Scales relative to the base circuit chosen by Fbtype and Presshift.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="DISTORT_SPKRLFREQ" label="Spkrlfreq" type="cont" units="Hz" min="40" max="400">
+      <summary>Sets the center frequency (Fs) of the virtual speaker cabinet's low-frequency impedance resonance peak.</summary>
+      <technical>Log-taper frequency control (40 to 400 Hz) defining the fundamental electromechanical resonance peak of the speaker driver and enclosure load presented to the virtual output transformer.</technical>
+      <functional>Moves the pitch of cabinet low-end thump. Oversized 4x12s peak around 75–95 Hz, classic Marshall 4x12s around 95–115 Hz, open-back 1x12 combos around 100–130 Hz, and bass cabs at 45–75 Hz. Shift slightly to align palm-mute punch with drop tunings or clear space for the bass guitar.</functional>
+      <interdependencies>Auto-loaded by Speaker Impedance Curve (DISTORT_SPKRMODEL) and Auto Spkr Z. Peak height controlled by Spkrlfgain and Cabresonance; peak width by Spkrlfq; aligns powerfully with Depthfreq when Depth &gt; 0.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="DISTORT_SPKRLFGAIN" label="Spkrlfgain" type="cont" min="0" max="10">
+      <summary>Sets the magnitude of the speaker's low-frequency impedance resonance peak (Low Freq Resonance).</summary>
+      <technical>Linear-taper amplitude parameter (0 to 10) controlling the height of the electrical impedance spike at Spkrlfreq, which causes the tube power amp's output voltage to rise proportionally at that frequency.</technical>
+      <functional>Dial down (1.5–3.5) to tighten boomy cabinets or flubby extended-range chugs without thinning preamp tone; push up (5.0–7.5) to restore closed-back 4x12 weight on bright amps or thin monitors; set 0.0 to flatten the LF impedance peak completely.</functional>
+      <interdependencies>Auto-populated by Speaker Impedance Curve; centered at Spkrlfreq, shaped by Spkrlfq, and globally scaled by Cabresonance. Influence increases sharply as Beta (NFB) decreases and stacks with Depth and Speaker Thump.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="DISTORT_DEPTHFREQ" label="Depthfreq" type="cont" units="Hz" min="50" max="500">
+      <summary>Sets the corner frequency of the power amp's Depth low-frequency negative-feedback boost.</summary>
+      <technical>Log-taper frequency control (50 to 500 Hz) determining the transition frequency below which the Depth circuit reduces negative feedback to boost low-frequency power-amp output.</technical>
+      <functional>Set 60–110 Hz for tight sub-low chest kick synced to a 4x12 resonant frequency without lower-mid mud; use 120–200 Hz for thick rock palm-mute warmth; use 220–400 Hz to fatten thin single-coil leads (avoid high values with high Depth on downtuned guitars).</functional>
+      <interdependencies>Inactive whenever Depth = 0, Beta = 0, or Paonoff = OFF. Aligning Depthfreq close to Spkrlfreq maximizes focused cabinet thump, while staggering them distributes low-end warmth more broadly.</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="DISTORT_MVCAP" label="Mvcap" type="cont" units="pF" min="1" max="1000">
+      <summary>Sets the capacitance of the bright (treble-bleeder) capacitor wired across the Master Volume pot.</summary>
+      <technical>Log-taper capacitance parameter (1 to 1000 pF) simulating a treble bypass cap across the Master Volume wiper and top lug. Setting 1 pF effectively defeats the capacitor.</technical>
+      <functional>Prevents dark, dull tone when Master is turned down. Use 1 pF for the warmest, smoothest low-Master crunch; 47–330 pF retains pick snap and clarity at Master 2.0–4.5; 500–1000 pF yields glassy brightness that can turn fizzy at very low Master on bright amp models.</functional>
+      <interdependencies>Audible effect is inversely proportional to Master — strongest at low-to-mid Master settings and completely disappears as Master approaches 10.0. Interacts closely with Presence and preamp Bright Cap.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="DISTORT_TIMECONST" label="Timeconst" type="cont" units="ms" min="1" max="100">
+      <summary>Sets the B+ power-supply filter capacitor time constant, controlling how fast Supply Sag drops and recovers.</summary>
+      <technical>Log-taper RC time constant (1 to 100 ms) modeling the main B+ high-voltage reservoir capacitance feeding the power-tube plates, dictating both sag transient speed and AC rectification ripple filtering.</technical>
+      <functional>Faster settings (4–15 ms) yield bouncy, immediate vintage sag on pick attack — note that very low values (1–8 ms) with Supplytype = AC and high Master intentionally create filter-cap ripple and audible vintage ghost notes. Slower settings (25–80 ms) produce a tighter, stiffer, more aggressive attack.</functional>
+      <interdependencies>Requires active Supply Sag &gt; 0 and substantial Master current draw to be clearly heard. Directly governs ghost-note prominence alongside Supplytype (AC vs. DC) and Linefreq.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="DISTORT_BIAS" label="Bias" type="cont" units="%" min="0" max="100">
+      <summary>Sets the quiescent operating point of the power tubes (Power Tube Grid Bias in Fixed mode, or Cathode Resistance in Cathode modes).</summary>
+      <technical>Linear-taper idle-current bias control (0 to 100 %) sweeping push-pull output conduction from cold Class-B (near cutoff) through Class-AB to hot Class-A. Dynamically acts as negative grid bias when Biastype = FIXED and as virtual cathode resistance scaling when Biastype is SHARED CATHODE or SPLIT CATHODE.</technical>
+      <functional>Lowering toward 15–35 % biases the output tubes cold, accentuating scratchy zero-crossing crossover distortion and edgy bite (a rumored vintage hot-rodded Plexi quirk); 40–65 % delivers classic balanced Class-AB punch; raising toward 75–100 % biases hot toward Class-A for warm, thick, crossover-free smoothness and earlier compression.</functional>
+      <interdependencies>Behavior is defined by Biastype; dynamically shifted downward during loud peaks by Biasexcursion and complemented by Biasx, Paoffset, and Tubetype. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="DISTORT_FBTYPE" label="Fbtype" type="enum">
+      <summary>Selects among 69 modeled Negative Feedback / Presence &amp; Depth circuit topologies (including amp-specific networks, IDEAL, AC-30, and NULL).</summary>
+      <technical>69-option circuit blueprint selector (BASSGUY, PLEXI, BRIT 800, RECTO ORG/RED, 5153 100W/50W/STEALTH, MARK IIC/V, IDEAL, AC-30, NULL, through BRIT 6100) configuring the exact passive RC network, pot taper, and feedback tap structure inside the power amp's NFB loop.</technical>
+      <functional>Auto-set by Amp Type to reproduce the exact Presence/Depth voicing of the modeled chassis. Swap Fbtype for instant power-amp mods — e.g., 5153 100W or FRYETTE for tight modern damping, IDEAL for smooth symmetrical sweeps, or AC-30 / NULL for un-damped Class-A chime where Hi Cut replaces Presence.</functional>
+      <interdependencies>Defines the filter voicing of Presence, Presfreq, Presshift, Depth, and Depthfreq, and works directly with Beta (NFB amount) and Hi Cut (active on non-NFB networks like AC-30 and NULL). Resets when Amp Type changes.</interdependencies>
+    </parameter>
+    <parameter pid="44" symbol="DISTORT_PI_RATIO" label="PI Ratio" type="cont" min="0" max="1">
+      <summary>Sets Phase Inverter Bias Shift / asymmetry ratio, controlling raw phase-inverter "spit" and asymmetric blocking texture under heavy drive.</summary>
+      <technical>Linear-taper ratio (0 to 1) governing how strongly the virtual phase inverter shifts its operating point asymmetrically when driven hard into grid conduction and overload relative to the power tubes.</technical>
+      <functional>Captures the gritty, fizzy, touch-sensitive "spit" of heavily pushed vintage and boutique circuits (notably Trainwreck Express and cranked Plexis). Keep at model default for maximum historical accuracy; reduce toward 0.0–0.25 to smooth out raspy note decay into cleaner modern polish; raise toward 0.6–1.0 for raw, unruly PI growl.</functional>
+      <interdependencies>Works alongside Piexcursion (PI bias excursion magnitude), Mvposition (POST-PI slams the PI earlier at low Master), and Xfmatch (lower Xfmatch pushes PI clipping ahead of power-tube clipping). Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="47" symbol="DISTORT_SPKRLFQ" label="Spkrlfq" type="cont" min="0.1" max="10">
+      <summary>Sets the Q (bandwidth sharpness) of the speaker's low-frequency impedance resonance peak.</summary>
+      <technical>Log-taper resonance quality factor (0.1 to 10) controlling the width and sharpness of the electrical impedance spike centered at Spkrlfreq.</technical>
+      <functional>Low Q (0.5–1.5) yields broad, woody open-back combo warmth; mid-to-high Q (2.0–5.0) creates tight, focused, percussive closed-back 4x12 punch right at Spkrlfreq; extreme Q (6.0–10.0) narrows the spike sharply and can cause one-note boominess.</functional>
+      <interdependencies>Auto-set by Speaker Impedance Curve; audible only when Spkrlfgain &gt; 0, Cabresonance &gt; 0 %, and Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="49" symbol="DISTORT_SPKRHFREQ" label="Spkrhfreq" type="cont" units="Hz" min="400" max="4000">
+      <summary>Sets the transition frequency where the speaker voice coil's inductive high-frequency impedance rise begins.</summary>
+      <technical>Log-taper frequency control (400 to 4000 Hz) establishing the corner frequency of the speaker's semi-inductive high-frequency impedance rise (and its resonance with output-transformer capacitance).</technical>
+      <functional>Most guitar speakers transition between 1000 and 2000 Hz. Lowering toward 600–1000 Hz shifts upper-mid presence and grit forward; raising toward 2200–4000 Hz keeps the midrange warmer and reserves inductive lift solely for airy top-end sparkle.</functional>
+      <interdependencies>Auto-loaded by Speaker Impedance Curve; magnitude set by Spkrhfgain, steepness by Spkrhfq, and damping governed by Beta (NFB), Presence, and Xflpf.</interdependencies>
+    </parameter>
+    <parameter pid="50" symbol="DISTORT_SPKRHFGAIN" label="Spkrhfgain" type="cont" min="0" max="10">
+      <summary>Controls the amplitude of the speaker's high-frequency inductive impedance rise (High Freq Resonance).</summary>
+      <technical>Linear-taper magnitude control (0 to 10) determining how strongly high-frequency voice-coil inductance raises the speaker load impedance above Spkrhfreq, elevating power-amp treble response.</technical>
+      <functional>Low settings (1.0–3.0) simulate low-inductance speakers with warm, forward midrange and smooth top end; higher settings (5.0–8.5) simulate strongly inductive drivers with lively treble sheen, crisp pick snap, and a slightly more scooped, hi-fi contour.</functional>
+      <interdependencies>Auto-set by Speaker Impedance Curve; anchored at Spkrhfreq with slope governed by Spkrhfq. Audible intensity increases substantially when Beta (NFB) is low; interacts with Presence and Hi Cut.</interdependencies>
+    </parameter>
+    <parameter pid="52" symbol="DISTORT_XDRIVE" label="Xdrive" type="cont" min="0.01" max="10">
+      <summary>Controls output-transformer magnetic core saturation (Transformer Drive), adding low-end girth and vintage breakup.</summary>
+      <technical>Log-taper magnetic flux drive (0.01 to 10) modeling non-linear hysteresis and core saturation in the output transformer laminations, strongest at low frequencies where magnetic flux density peaks.</technical>
+      <functional>Low values (0.01–0.5) model massive, clean hi-fi iron; moderate increases (1.2–3.0) model vintage British/Tweed transformers adding chewy low-end hair, thick body, and reactive cranked feel; extreme values (5.0–10.0) simulate tiny, easily saturated combo cores with woolly low-end breakup.</functional>
+      <interdependencies>Scales heavily with Master drive and low-frequency energy (Bass, Depth, Spkrlfgain); lower Xfhpf passes more sub-bass into the core, intensifying saturation. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="DISTORT_MVPOSITION" label="Mvposition" type="enum">
+      <summary>Selects where the Master Volume sits in the amplifier circuit: before the phase inverter (PRE-PI), after it (POST-PI), or ahead of the driver triode (PRE-TRIODE).</summary>
+      <technical>Three-position schematic topology switch relocating the Master Volume attenuation stage relative to the driver triode, phase inverter, and power-tube grids.</technical>
+      <functional>Lets you apply classic physical master-volume mods (such as a Lar/Mar PPIMV) to any amp model, trading clean high-headroom tightness for aggressive phase-inverter overdrive at moderate Master settings.</functional>
+      <interdependencies>Alters how Master interacts with PI Ratio, Piexcursion, and the NFB loop (Beta, Presence, Depth). In POST-PI, lowering Master drops NFB loop gain, reducing Presence and Depth range.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE-PI">
+          <technical>Inserts the Master Volume immediately before the phase inverter input (classic JCM800 and modern high-gain MV architecture), outside the NFB loop.</technical>
+          <functional>Default for most MV amps. Turning Master down keeps both the phase inverter and power tubes clean and tight while maintaining full Presence and Depth effectiveness.</functional>
+        </value>
+        <value ordinal="1" painted="POST-PI">
+          <technical>Inserts a dual-gang Master Volume after the phase inverter and directly ahead of the power-tube grids (classic Post-Phase-Inverter Master Volume / Lar/Mar PPIMV mod), inside the NFB loop.</technical>
+          <functional>Choose to let the phase inverter clip and compress richly even at low Master settings for raw, aggressive Plexi crunch; note that Presence and Depth weaken as Master is turned down.</functional>
+        </value>
+        <value ordinal="2" painted="PRE-TRIODE">
+          <technical>Inserts the Master Volume earlier in the chain ahead of the driver triode feeding the phase inverter (authentic to Hiwatt / Hipower circuits).</technical>
+          <functional>Choose for ultra-clean, stiff, high-headroom master attenuation that keeps both the final driver triode and phase inverter uncompressed at moderate settings.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="56" symbol="DISTORT_SPKRDRIVE" label="Speaker Drive" type="cont" min="0" max="10">
+      <summary>Models non-linear loudspeaker cone and voice-coil magnetic distortion when a physical speaker is pushed hard.</summary>
+      <technical>Linear-taper speaker distortion intensity (0 to 10) modeling frequency-dependent electromechanical cone breakup and magnetic-gap distortion under high excursion. Transfer shape is set by Spkrbreakup.</technical>
+      <functional>Keep at 0.0 for pristine cleans or when playing through a real physical guitar cabinet. Use 0.5–2.5 on FRFR/direct rigs for organic vintage speaker grit and smoothed treble fizz; 3.0–5.0 for ragged 1x12 Tweed/Greenback breakup; above 6.0 yields deliberately woolly, flubby blown-out small-combo distortion.</functional>
+      <interdependencies>Strictly gates Spkrbreakup (which has zero audible effect at Speaker Drive = 0.0). Driven by Master power output; always set to 0.0 when running into a real guitar cabinet.</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="DISTORT_XFMATCH" label="Xfmatch" type="cont" min="0.5" max="2">
+      <summary>Adjusts output-transformer primary impedance matching (Transformer Match), balancing phase-inverter clipping against power-tube saturation.</summary>
+      <technical>Log-taper turns-ratio-squared impedance multiplier (0.5 to 2; 1.0 = nominal match) altering the effective primary load reflected to the power tubes by the output transformer.</technical>
+      <functional>Lower values (0.75–0.95) reflect lower impedance so power tubes clip later and phase-inverter/grid clipping dominates — yielding a faster, more open, aggressive modern attack. Higher values (1.10–1.50+) "overmatch" the transformer like a Trainwreck, forcing earlier power-tube compression, thicker sustain, and a smoother, creamier clipping knee.</functional>
+      <interdependencies>Most audible when Master pushes the power section into saturation; complements Spkrdcr (speaker-side load ratio) and shifts emphasis between PI Ratio/Piexcursion/Gridhardness (lower Xfmatch) and Pahardness/Supply Sag (higher Xfmatch).</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="DISTORT_SCREENFREQ" label="Screenfreq" type="cont" min="1" max="100">
+      <summary>Sets the resonant cutoff frequency of the virtual power-tube screen-grid filter network.</summary>
+      <technical>Log-taper filter frequency (1 to 100 Hz) modeling the screen-grid supply RC/resonant filtering network in pentode and beam-tetrode output tubes as screen current surges during heavy plate saturation.</technical>
+      <functional>Subtle power-stage feel control when pushing EL34, 6L6, 6V6, EL84, or KT88 amps hard. Lower values (5–20) slow screen response for thicker, smoother sag and vocal midrange bloom; higher values (40–100) tighten low-end bounce and sharpen bite under overdrive.</functional>
+      <interdependencies>Paired directly with Screenq; audible primarily when Master drives pentode/tetrode Tubetype models into saturation (minimal impact on 300B triode, TRANSISTOR, or clean low-Master tones). Interacts with Supply Sag.</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="DISTORT_SCREENQ" label="Screenq" type="cont" min="0.1" max="10">
+      <summary>Sets the resonance sharpness (Q) of the virtual power-tube screen-grid filter centered at Screenfreq.</summary>
+      <technical>Log-taper quality factor (0.1 to 10) controlling the damping and resonance peak of dynamic screen-grid voltage droop and rebound in pentode/tetrode power tubes.</technical>
+      <functional>Usually left at model default; lowering (0.3–1.0) produces smoothly damped, controlled screen compression, while raising (2.0–6.0+) adds livelier dynamic rebound and low-end bounce when hammering power chords.</functional>
+      <interdependencies>Directly coupled to Screenfreq, Master, Supply Sag, and pentode/tetrode Tubetype models; requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="69" symbol="DISTORT_BIASEXCURSION" label="Biasexcursion" type="cont" units="%" min="0" max="200">
+      <summary>Controls how far power-tube grid bias dynamically droops when heavy signal swings drive the grids into conduction.</summary>
+      <technical>Linear-taper scaling factor (0 to 200 %; 100 % = measured hardware value) governing coupling-capacitor charge shift during power-tube grid conduction, momentarily pushing Class-AB bias colder toward Class-B on loud peaks.</technical>
+      <functional>Key to organic "chewy" tube bounce. At 0 %, bias stays rigid for ultra-tight modern metal precision (slightly drier feel); 80–120 % yields authentic cranked punch, compression, and blooming harmonics; 150–200 % exaggerates sag and can induce vintage blocking distortion (splatty decay on hard low-string hits).</functional>
+      <interdependencies>Gates Excursiontime (charge speed) and Recoverytime (discharge speed), both of which do nothing at 0 %. Triggered by heavy Master/Mvtrim drive and interacts with Bias and Gridhardness.</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="DISTORT_EXCURSIONTIME" label="Excursiontime" type="cont" units="ms" min="0.25" max="25">
+      <summary>Sets how quickly power-tube grid bias shifts (coupling-capacitor charge time) when the grids enter conduction.</summary>
+      <technical>Log-taper RC charging time constant (0.25 to 25 ms) modeling how fast the power-tube coupling capacitors charge once positive signal peaks exceed the grid bias threshold.</technical>
+      <functional>Functions like the attack time of power-tube bias compression. Faster settings (0.25–2 ms) clamp grid bias almost immediately on hard pick attacks for firmer control; slower settings (5–25 ms) allow sharper initial pick transient snap before bias compression grabs the note.</functional>
+      <interdependencies>Strictly gated by Biasexcursion &gt; 0 % and power-stage drive (Master); paired directly with Recoverytime.</interdependencies>
+    </parameter>
+    <parameter pid="71" symbol="DISTORT_RECOVERYTIME" label="Recoverytime" type="cont" units="ms" min="0.5" max="50">
+      <summary>Sets how quickly power-tube grid bias recovers back to idle (coupling-capacitor bleed time) after a loud transient.</summary>
+      <technical>Log-taper RC discharge time constant (0.5 to 50 ms) modeling excess charge bleeding off the power-tube coupling capacitors through grid-leak resistors once grid conduction stops.</technical>
+      <functional>Functions like the release time of power-tube bias excursion and blocking distortion. Fast recovery (0.5–5 ms) keeps staccato palm mutes crisp and tight; slow recovery (15–50 ms) holds the bias droop longer for blooming vintage compression or classic Tweed/Plexi sputter after heavy chords.</functional>
+      <interdependencies>Strictly gated by Biasexcursion &gt; 0 % and heavy Master drive; paired with Excursiontime and Bias.</interdependencies>
+    </parameter>
+    <parameter pid="72" symbol="DISTORT_FEEDFWDFREQ2" label="Feedfwdfreq 2" type="cont" units="Hz" min="400" max="40000">
+      <summary>Secondary high-frequency feedforward/compensation corner pole inside the phase-inverter and power-amp driver network.</summary>
+      <technical>Log-taper high-frequency pole (400 to 40000 Hz) working alongside Feedfwdfreq 1 to model secondary inter-stage capacitance, ultrasonic phase margin, and upper-harmonic roll-off across Fractal's oversampled Cygnus power-amp driver stage.</technical>
+      <functional>Auto-populated from the modeled circuit schematic and normally kept at default. Lowering into 2000–8000 Hz gently smooths brittle upper-order overtones on bright cranked power sections; higher settings (15000–40000 Hz) preserve crisp, open upper-harmonic attack.</functional>
+      <interdependencies>Cascades with Feedfwdfreq 1, Xflpf, Beta (NFB phase stability), and Hi Cut; resets automatically when Amp Type changes.</interdependencies>
+    </parameter>
+    <parameter pid="73" symbol="DISTORT_FEEDFWDFREQ1" label="Feedfwdfreq 1" type="cont" units="Hz" min="400" max="40000">
+      <summary>Primary high-frequency feedforward/compensation corner pole inside the phase-inverter and power-amp driver network.</summary>
+      <technical>Log-taper high-frequency pole (400 to 40000 Hz, reaching 40 kHz for ultrasonic phase and harmonic fidelity) modeling primary Miller/phase-lead stabilization capacitance and plate/grid RC filtering between the driver/PI and power tubes.</technical>
+      <functional>Auto-calibrated per Amp Type and rarely adjusted outside deep custom amp modding. Lowering into 1500–6000 Hz rounds off upper-band fizz and softens transient bite across the power stage; raising toward 20000–40000 Hz opens top-end air and harmonic edge.</functional>
+      <interdependencies>Paired with Feedfwdfreq 2 as a dual-pole power-stage HF network; interacts with Xflpf, Beta, and Hi Cut. Resets on Amp Type change.</interdependencies>
+    </parameter>
+    <parameter pid="74" symbol="DISTORT_TUBETYPE" label="Tubetype" type="enum">
+      <summary>Selects among 26 component-measured output-tube models (6L6, 5881, EL34, 6CA7, EL84, 6V6, KT66/77/88, 6550, 300B) plus solid-state TRANSISTOR.</summary>
+      <technical>26-option power-device selector loading measured plate transfer curves, transconductance, overload knee voltage, grid-current conduction behavior, and dynamic plate impedance across American beam tetrodes (5881, 6L6GB, 6L6GC GE/JJ/SVET), British pentodes/6CA7/KT77 (EL34 MULL/JJ/SVET, 6CA7 JJ/AMP, KT77 JJ), small-glass tubes (EL84/6BQ5, EL84 JJ/MULL, 6V6GT GE/TUNG, 6973, 6AQ5), high-power tetrodes (KT66/KT88 GEN/JJ, 6550 SVET/TUNG), directly-heated triode (300B), and linear solid-state (TRANSISTOR).</technical>
+      <functional>Instantly "re-tubes" any amp without re-biasing. Pick EL34 MULL or 6CA7 AMP for woody British upper-mid crunch, 6L6GC for glassy deep-bass American punch, KT88/6550 for thunderous tight downtuned headroom, EL84 MULL or 6V6GT for chimey compressed small-amp bounce, 300B for lush even-order triode warmth, or TRANSISTOR for ultra-clean solid-state stiffness.</functional>
+      <interdependencies>Changing Tubetype automatically updates Dynimp (Dynamic Damping / plate impedance) and tube-associated clipping characteristics; always select Tubetype before fine-tuning Dynimp, Bias, Pahardness, or Gridhardness. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="83" symbol="DISTORT_MVTRIM" label="Mvtrim" type="cont" min="0.1" max="10">
+      <summary>Scales the signal gain feeding the Master Volume stage to push the power amp harder or add clean headroom.</summary>
+      <technical>Log-taper pre-power-amp drive multiplier (0.1 to 10; nominal 1.0) that scales effective Master Volume gain without altering Master pot taper or bright-cap bypass ratio.</technical>
+      <functional>Set above 1.0 (1.2–2.5) to slam a low-gain or non-MV power section into heavier saturation even when Master is already maxed; set below 1.0 (0.4–0.8) to increase clean headroom and give finer low-Master control on loud, touchy amps.</functional>
+      <interdependencies>Multiplies Master and Globalmaster drive directly, proportionally raising Supply Sag, Biasexcursion, Piexcursion, and virtual speaker compression; re-balance final loudness via Amp Level.</interdependencies>
+    </parameter>
+    <parameter pid="92" symbol="DISTORT_SUPPLYTYPE" label="Supplytype" type="enum">
+      <summary>Switches the virtual high-voltage B+ power supply between full-wave rectified AC (with ripple and ghost notes) and ripple-free DC.</summary>
+      <technical>Two-mode power-supply rectification switch selecting either AC mains full-wave rectification at Linefreq (producing 2x-Linefreq B+ ripple) or an idealized pure DC rail while keeping dynamic B+ sag active.</technical>
+      <functional>Use AC for authentic vintage richness and cranked-amp organic imperfection; switch to DC whenever ghost notes (sub-harmonic intermodulation under sustained high notes) distract on heavily cranked Plexis, Tweeds, or studio lead presets.</functional>
+      <interdependencies>Gates Linefreq (which only functions in AC mode). Ripple intensity in AC mode grows with higher Master, active Supply Sag, and lower Timeconst (&lt; 10 ms).</interdependencies>
+      <types>
+        <value ordinal="0" painted="AC">
+          <technical>Models full-wave rectification of AC mains at Linefreq, superimposing authentic 100 Hz (50 Hz mains) or 120 Hz (60 Hz mains) voltage ripple onto the B+ rail under heavy current draw.</technical>
+          <functional>Default authentic mode for vintage tube amps, adding subtle harmonic complexity and — at low Timeconst and high Master — classic cranked-Marshall/Tweed ghost notes.</functional>
+        </value>
+        <value ordinal="1" painted="DC">
+          <technical>Models a ripple-free direct-current B+ rail that eliminates AC intermodulation ghost notes while retaining Supply Sag and Timeconst voltage droop.</technical>
+          <functional>Choose for pristine studio clarity, high-gain metal precision, or sustained high-register leads where AC ghost notes are unwanted.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="93" symbol="DISTORT_LINEFREQ" label="Linefreq" type="cont" units="Hz" min="30" max="100">
+      <summary>Sets the virtual AC mains frequency (50 Hz UK/EU, 60 Hz US, or custom 30–100 Hz) that determines power-supply ripple pitch.</summary>
+      <technical>Linear-taper mains frequency control (30 to 100 Hz) feeding the full-wave rectifier when Supplytype = AC, producing B+ ripple at 2x Linefreq (100 Hz at 50 Hz mains; 120 Hz at 60 Hz mains) that intermodulates with played notes.</technical>
+      <functional>Set 60 Hz for North American amp models (Fender, Mesa, Soldano, 5150) and 50 Hz for UK/European models (Marshall, Vox, Hiwatt, Diezel, Orange). Shifting Linefreq subtly shifts the pitch of cranked-amp ghost notes.</functional>
+      <interdependencies>Strictly gated by Supplytype = AC (zero effect when Supplytype = DC). Audibility increases with high Master, active Supply Sag, and low Timeconst.</interdependencies>
+    </parameter>
+    <parameter pid="94" symbol="DISTORT_PAHARDNESS" label="Pahardness" type="cont" min="2.5" max="40">
+      <summary>Controls the sharpness (knee voltage) of power-tube plate saturation — from creamy vintage compression to aggressive modern bite.</summary>
+      <technical>Linear-taper transfer-function hardness parameter (2.5 to 40) inversely controlling the virtual power tubes' clipping knee voltage: higher values lower the knee voltage for an abrupt, sharp transition into saturation; lower values raise the knee for softer, rounder overload.</technical>
+      <functional>Use 2.5–8 for spongy, smooth, singing vintage breakup; raise into 15–40 for sharper, tighter, more aggressive saturation with stronger note definition under heavy gain.</functional>
+      <interdependencies>Auto-loaded by Amp Type and Tubetype. Effective perceived hardness is also increased by higher Beta (NFB) — lowering Beta softens the clipping knee. Pairs with Gridhardness (grid-side clipping) and requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="97" symbol="DISTORT_BIASTYPE" label="Biastype" type="enum">
+      <summary>Selects the output tubes' biasing circuit topology: Fixed Bias, Shared Cathode, or Split Cathode.</summary>
+      <technical>Three-state power-stage biasing topology switch choosing between regulated negative DC grid bias (FIXED) and self-biasing cathode resistor/bypass-capacitor networks shared across the push-pull pair (SHARED CATHODE) or isolated per side (SPLIT CATHODE).</technical>
+      <functional>Instantly converts an amp's feel between stiff, punchy fixed-bias headroom (Marshall/Fender/Mesa), bouncy vintage Class-A/Tweed cathode squish (Vox AC30/5E3), and tightly separated boutique cathode compression.</functional>
+      <interdependencies>Defines whether Bias acts as grid bias (FIXED) or virtual cathode resistance (cathode modes); interacts strongly with Biasx, Biasexcursion, Paoffset (mismatched tubes react differently across shared vs. split cathodes), and Supply Sag. Requires Paonoff = ON.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FIXED">
+          <technical>Grounds power-tube cathodes directly and applies a stiff external negative DC bias voltage to the control grids (Fender Blackface, Marshall Plexi/800, Mesa, 5150 topology).</technical>
+          <functional>Choose for maximum clean headroom, tightest bass tracking, fastest pick-attack punch, and crisp modern high-gain precision.</functional>
+        </value>
+        <value ordinal="1" painted="SHARED CATHODE">
+          <technical>Routes both push-pull output tubes through a single common cathode resistor and bypass capacitor (Vox AC30, Tweed 5E3 Deluxe, Matchless topology); opposing AC currents cancel until clipping breaks symmetry and dynamically shifts cathode voltage ("cathode squish").</technical>
+          <functional>Choose for chewy, touch-sensitive compression, singing harmonic bloom, and classic Class-A/Tweed bounce.</functional>
+        </value>
+        <value ordinal="2" painted="SPLIT CATHODE">
+          <technical>Assigns each push-pull power tube or pair side its own independent cathode resistor/bypass network, eliminating cross-tube cathode interaction and altering local AC degeneration and mismatch dynamics.</technical>
+          <functional>Choose for a hybrid feel between FIXED and SHARED CATHODE — preserves organic self-biased warmth and give with cleaner note separation and tighter bass control.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="101" symbol="DISTORT_DYNIMP" label="Dynimp" type="cont" min="0" max="10">
+      <summary>Controls Dynamic Damping (power-tube dynamic plate impedance), shaping 3D bloom, bass tightness, and warm highs under drive.</summary>
+      <technical>Linear-taper plate-impedance parameter (0 to 10) modeling how real power-tube plate resistance varies dynamically with voltage and current swing against the output transformer and reactive speaker load. (Note: Dynamic Presence and Dynamic Depth are hidden on FM9; Dynimp is the active Dynamic Damping plate-impedance control.)</technical>
+      <functional>Auto-set by Power Tube Type to match each tube's plate curve. Raising Dynimp tightens low-end tracking and enhances 3D focus at higher Master settings; lowering it loosens bass and yields a softer, spongier vintage plate response.</functional>
+      <interdependencies>Automatically updated whenever Tubetype changes — choose Tubetype before tweaking Dynimp manually. Interacts with Master, Beta (NFB), and Speaker Impedance Curve; requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="102" symbol="DISTORT_PRESAG" label="Presag" type="enum">
+      <summary>Toggles Preamp Sag, choosing whether the preamp stages share B+ voltage droop from the power supply or run on stiff isolated rails.</summary>
+      <technical>Two-state power-supply coupling switch determining whether high power-stage current draw sags the preamp's virtual B+ supply rails (ON, integrated combo/head) or leaves preamp supply voltages constant (OFF, separate rack preamp/power amp).</technical>
+      <functional>Turn ON for authentic integrated-amp cohesiveness and blooming vintage touch sensitivity; turn OFF for laser-sharp preamp pick attack and high-gain articulation unaffected by power-section sag.</functional>
+      <interdependencies>Directly coupled to Supply Sag, Timeconst, Variac, and Master (heavier power-stage draw produces more preamp rail droop when ON). Requires Paonoff = ON.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Isolates virtual preamp plate supply nodes from power-amp B+ droop, maintaining stiff, constant preamp headroom under all output loads.</technical>
+          <functional>Choose for modern high-gain precision, rack-style clarity, or when you want power-section sag without softening initial preamp pick snap.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Couples virtual preamp supply rails to the sagging B+ power supply via decoupling networks, authentically reproducing integrated head and combo power-rail interaction.</technical>
+          <functional>Choose for cohesive vintage feel, organic blues-rock bloom, and interconnected pick-hand compression.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="104" symbol="DISTORT_PAOFFSET" label="Paoffset" type="cont" min="-1" max="1">
+      <summary>Models Power Tube Mismatch (push-pull asymmetry), injecting warm even-order harmonics by unbalancing the output pair.</summary>
+      <technical>Bipolar linear-taper offset (-1 to 1; 0 = perfectly matched push-pull pair) introducing deliberate gain/bias asymmetry between opposing halves of the push-pull power stage.</technical>
+      <functional>At 0.0, matched push-pull cancellation emphasizes pure odd-order harmonics for clean, tight modern punch. Subtle offsets (+/-0.10 to +/-0.40) mimic slightly unmatched vintage tubes, warming tone with musical 2nd-harmonic richness and chewy breakup; extreme offsets (+/-0.6 to +/-1.0) create pronounced asymmetrical compression and grit.</functional>
+      <interdependencies>Most audible as Master pushes the power tubes into saturation; interacts with Biastype (SHARED vs. SPLIT CATHODE vs. FIXED) and Bias. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="106" symbol="DISTORT_SPKRHFQ" label="Spkrhfq" type="cont" min="1" max="10">
+      <summary>Sets the High Frequency Slope (inductive contour steepness) of the speaker's rising high-frequency impedance curve.</summary>
+      <technical>Log-taper slope/Q factor (1 to 10) modeling semi-inductive eddy-current losses and steepness of the speaker voice coil's rising impedance curve above Spkrhfreq.</technical>
+      <functional>Lower values (1.5–3.5) simulate less-inductive speakers with warmer, fuller midrange body; higher values (4.5–8.0+) simulate steeper voice-coil inductance with crisp treble shimmer, pick bite, and subtle midrange scoop.</functional>
+      <interdependencies>Auto-set by Speaker Impedance Curve; works in tandem with Spkrhfreq and Spkrhfgain and becomes more prominent as Beta (NFB) is reduced.</interdependencies>
+    </parameter>
+    <parameter pid="107" symbol="DISTORT_VARIAC" label="Variac" type="cont" units="%" min="50" max="150">
+      <summary>Simulates a variable autotransformer scaling AC wall voltage from 50 % to 150 % (volume-compensated) to shift headroom and sag.</summary>
+      <technical>Linear-taper AC mains voltage percentage (50 to 150 %; 100 % = nominal wall voltage) that scales internal virtual plate, screen, and bias voltages authentically while automatically compensating overall output loudness.</technical>
+      <functional>Lower to 70–85 % for Eddie Van Halen's classic ~90 V "Brown Sound" Plexi — softer headroom, browner highs, spongier sag, and singing sustain; keep at 100 % for stock factory feel; push to 110–130 % for stiffer clean headroom, tighter bass, and snappier attack.</functional>
+      <interdependencies>Scales headroom and dynamic sag across Supply Sag, Master, and (when Presag = ON) preamp stages alike. Output volume stays roughly matched, though minor Amp Level touch-ups may help at extremes.</interdependencies>
+    </parameter>
+    <parameter pid="109" symbol="DISTORT_GRIDHARDNESS" label="Gridhardness" type="cont" units="%" min="10" max="100">
+      <summary>Controls Power Tube Grid Clipping Hardness, modeling vintage NOS soft grid conduction versus stiff modern tube grids.</summary>
+      <technical>Linear-taper clipping-curve sharpness (10 to 100 %) governing how abruptly the power-tube control grids clip when driven positive into grid-current conduction by the phase inverter.</technical>
+      <functional>Lower settings (15–45 %) emulate classic Mullard/Sylvania NOS tubes with smooth, vocal, forgiving grid breakup; higher settings (65–100 %) emulate stiffer modern Russian/Chinese tube grids with snappier, grittier, more aggressive attack.</functional>
+      <interdependencies>Only audible when Master drives the power tubes into grid conduction; becomes significantly more prominent at lower Xfmatch values (where grid/PI clipping precedes plate clipping). Complements Pahardness, Biasexcursion, and Tubetype.</interdependencies>
+    </parameter>
+    <parameter pid="110" symbol="DISTORT_PRESSHIFT" label="Presshift" type="enum">
+      <summary>Models a Mesa Mark-series Pull-Shift Presence switch that re-voices the Presence circuit's center frequency and contour.</summary>
+      <technical>Two-position RC voicing switch inside the Presence negative-feedback network, swapping in an alternate presence capacitor/shelf contour modeled after classic Mesa/Boogie Mark-series pull-presence switches.</technical>
+      <functional>Toggle ON to thicken and pull the Presence bite forward for singing high-gain lead sustain; leave OFF for stock crisp, higher-centered rhythm sparkle.</functional>
+      <interdependencies>Strictly requires Beta &gt; 0 and Paonoff = ON; modifies Presence alongside Presfreq and Fbtype.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Uses the standard unshifted Presence RC network for the active Fbtype circuit.</technical>
+          <functional>Default position for open, higher-centered treble sparkle and tighter rhythm articulation.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages the alternate pull-shift Presence feedback capacitor/voicing network (Mesa Mark-series style), shifting Presence frequency focus and contour.</technical>
+          <functional>Choose for thicker, forward upper-mid lead bite and expressive solo sustain that cuts cleanly through dense mixes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="120" symbol="DISTORT_PIEXCURSION" label="Piexcursion" type="cont" units="%" min="0" max="200">
+      <summary>Scales dynamic Phase Inverter Bias Excursion, controlling how much the PI shifts bias and blooms under heavy overdrive.</summary>
+      <technical>Linear-taper percentage (0 to 200 %; 100 % = authentic hardware value) governing dynamic grid-conduction bias droop inside the virtual phase inverter stage when slammed by high preamp/master levels.</technical>
+      <functional>Adds girth, harmonic grind, and breathing touch sensitivity as the PI saturates. Lower (0–50 %) to tighten modern high-gain tracking and reduce PI fuzz; keep near 100 % for blueprint realism; raise (120–200 %) for raw, blooming vintage non-MV growl.</functional>
+      <interdependencies>Pairs directly with PI Ratio, Master, Mvtrim, and Mvposition (POST-PI drives the PI heavily even at low Master). Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="121" symbol="DISTORT_MOTORDRIVE" label="Motordrive" type="cont" min="0" max="10">
+      <summary>Controls Speaker Compression (thermal voice-coil power compression, formerly Motor Drive) for tactile "chunka-chunka" punch.</summary>
+      <technical>Linear-taper speaker compression amount (0 to 10; legacy internal symbol DISTORT_MOTORDRIVE mapped to modern Speaker Compression). Models real-world voice-coil heating under high wattage, which raises resistance and dynamically compresses speaker output by ~3–6 dB.</technical>
+      <functional>Famously known as the "chunka-chunka" feel parameter. Smooths sharp transients, glues palm mutes into chewy punch, and adds organic sustain on FRFR/direct rigs — typical sweet spot is 1.5–3.5 (~2–4 dB compression), or 4.0–6.0 for a heavily pushed vintage 25 W Greenback cab. Always set to 0.0 when running into a physical guitar cabinet.</functional>
+      <interdependencies>Gates Mdtime (Speaker Time Constant, which has no effect at Motordrive = 0.0). Scales proportionally with Master, Depth, and Presence power output; requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="122" symbol="DISTORT_MDTIME" label="Mdtime" type="cont" units="ms" min="100" max="10000">
+      <summary>Sets the Speaker Time Constant (voice-coil thermal heating/cooling speed) controlling attack and release of Speaker Compression.</summary>
+      <technical>Log-taper thermal time constant (100 to 10000 ms; internal symbol DISTORT_MDTIME) modeling how fast the virtual loudspeaker voice coil heats up and cools down inside the magnetic gap.</technical>
+      <functional>Short times (100–600 ms) emulate lightweight vintage voice coils that compress and recover briskly between riffs for lively rhythmic bounce; long times (1500–10000 ms) emulate heavy, high-thermal-mass drivers (EV12L / 100 W speakers) that compress smoothly across sustained phrases without pumping.</functional>
+      <interdependencies>Strictly gated by Motordrive (Speaker Compression) &gt; 0.0 — completely inaudible when Motordrive = 0.0. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="131" symbol="DISTORT_SPKRDYNAMICS" label="Spkrdynamics" type="cont" units="%" min="0" max="100">
+      <summary>Controls Speaker Compliance, modeling non-linear stiffness of the speaker's mechanical suspension (spider and surround) under excursion.</summary>
+      <technical>Linear-taper compliance percentage (0 to 100 %; factory baseline 50 %, introduced in Ares 2.00 and refined through Cygnus X-4) modeling progressive suspension stiffening at high cone displacement and its reactive feedback onto the power amp.</technical>
+      <functional>Keep near 50 % for standard broken-in guitar speakers; lower (0–30 %) for stiff, rigid modern high-wattage drivers (EV12L / tight djent tracking); raise (65–100 %) for loose, compliant vintage paper cones with softer low-end give. Set to 0 % when driving a physical guitar cabinet.</functional>
+      <interdependencies>Works alongside Speaker Thump, Speaker Drive, Motordrive (Speaker Compression), and Master power delivery; requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="133" symbol="DISTORT_SPKRDCR" label="Spkrdcr" type="cont" min="0.5" max="2">
+      <summary>Scales virtual speaker voice-coil DC resistance / load impedance ratio (0.5x to 2.0x) to simulate tap matching or speaker mismatches.</summary>
+      <technical>Log-taper voice-coil DCR multiplier (0.5 to 2; 1.0 = nominal matched load, e.g., ~6.7 ohms DCR for an 8-ohm speaker) altering the baseline resistive impedance ratio seen by the output transformer secondary — mimicking running mismatched speaker ohms on a tube amp tap (e.g., 16-ohm cab on an 8-ohm tap).</technical>
+      <functional>Safely recreates classic vintage ohm-mismatch studio tricks (EVH / Joe Walsh) without stressing real iron. Values below 1.0 (0.5–0.8) yield a tighter, more open, slightly edgier response; values above 1.0 (1.3–2.0) soften damping and yield warmer, thicker, earlier power-tube compression.</functional>
+      <interdependencies>Complements Xfmatch from the speaker side of the output transformer and interacts directly with Beta (NFB) and Speaker Impedance Curve. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="134" symbol="DISTORT_SPKRMODEL" label="Speaker Impedance Curve" type="enum">
+      <summary>Selects among 112 measured electrical Speaker Impedance Curves (combos, 2x12s, 4x12s, bass cabs, 5 reactive load boxes, and Resistive Load).</summary>
+      <technical>112-option high-order reactive load library defining the complex impedance Z(f) seen by the virtual output transformer — capturing cabinet/driver LF resonance peaks (Spkrlfreq/Gain/Q) and HF voice-coil inductive slope (Spkrhfreq/Gain/Q), from flat Resistive Load and reactive load boxes (LB-2 UK/US, Oxbow, Double Notes, Suhr) to iconic 1x8 through 8x10 enclosures.</technical>
+      <functional>Massive tone-and-feel shaper independent of your Cab IR. Match your Dyna-Cab or IR for maximum realism (4x12 Recto Straight for tight scooped punch, 4x12 Brit Greenback for woody mid-bark, 2x12 Class-A 30W for open chime, 1x12 Deluxe Verb for springy combo warmth), intentionally mismatch curves to transform feel without changing mic sound, or select Resistive Load for a flat non-reactive reference.</functional>
+      <interdependencies>Automatically overridden whenever Auto Spkr Z = ON with a Dyna-Cab in the linked Cab block (set Auto Spkr Z = OFF for manual choice). Auto-populates Spkrlfreq/Gain/Q and Spkrhfreq/Gain/Q; depth scaled by Cabresonance; audible coloration rises sharply as Beta (NFB) drops. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="135" symbol="DISTORT_CABRESONANCE" label="Cabresonance" type="cont" units="%" min="0" max="200">
+      <summary>Globally scales how strongly the selected Speaker Impedance Curve's resonant peaks interact with the virtual power amp.</summary>
+      <technical>Linear-taper depth multiplier (0 to 200 %; nominal 100 %) scaling the peak-to-valley impedance excursion of the active Speaker Impedance Curve presented to the output stage.</technical>
+      <functional>Use 100 % for measured cabinet authenticity; lower to 40–80 % to tame boomy low-end proximity buildup or avoid double-resonance when feeding a neutral solid-state power amp into a physical guitar cab (0 % flattens resonance completely); raise to 110–150 % for bold, lively "amp-in-the-room" bounce at quiet FRFR/headphone volumes.</functional>
+      <interdependencies>Scales DISTORT_SPKRMODEL (and manual Spkrlfgain/Spkrhfgain edits); its audible swing increases at lower Beta (NFB) and diminishes at high Beta. Requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="138" symbol="DISTORT_BIASX" label="Biasx" type="cont" units="%" min="0" max="100">
+      <summary>Expert Cygnus power-stage bias/crossover dynamics scaling control (0 to 100 %) refining dynamic squish and transition texture.</summary>
+      <technical>Linear-taper auxiliary power-tube bias/crossover modulation depth (0 to 100 %) added in Cygnus-era firmware to refine dynamic bias-point and cathode-squish behavior across the output stage between idle and saturation.</technical>
+      <functional>Auto-calibrated per Amp Type. Lowering toward 0 % locks power-tube handoff stiffer and cleaner for surgical modern rhythm tracking; raising toward 60–100 % increases organic warmth, dynamic give, and harmonic bloom as notes sustain and decay.</functional>
+      <interdependencies>Works in concert with Bias, Biastype, Biasexcursion, and Master (higher drive reveals more dynamic bias movement). Auto-set by Amp Type; requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="139" symbol="DISTORT_PAHICUT" label="Hi Cut" type="cont" min="0" max="10">
+      <summary>Passive power-amp high-frequency cut filter (Vox Tone Cut), serving as the primary treble tamer on non-NFB Class-A amps.</summary>
+      <technical>Linear-taper passive post-phase-inverter high-frequency snubber/low-pass shelving filter (0 to 10; higher values attenuate more highs), modeled directly on the classic Vox AC30 Cut network across the push-pull PI outputs.</technical>
+      <functional>Essential on non-NFB Class-A amps (Class-A 30W, Class-A 15W, AC-20, Matchbox) where Presence cannot function via NFB: 0.0 is wide-open British chime, 2.5–5.0 tames Strat/Tele ice-pick into creamy jangle, and 6.5–10.0 yields smoky vintage warmth. Also useful as a smooth fizz-tamer on other models without altering preamp tone-stack balance.</functional>
+      <interdependencies>Takes over power-amp treble shaping whenever Beta = 0 or Fbtype is a no-NFB topology (AC-30, NULL) where Presence and Depth are inactive. Independent of preamp High Cut and Cab High Cut; requires Paonoff = ON.</interdependencies>
+    </parameter>
+    <parameter pid="140" symbol="DISTORT_PAONOFF" label="Paonoff" type="enum">
+      <summary>Per-block Power Amp Modeling ON/OFF toggle (decoupled from Supply Sag) for clean bypass into external tube power amps.</summary>
+      <technical>Two-state block-level switch enabling or bypassing the entire virtual power-amp solver (phase inverter, power tubes, NFB loop, power supply, output transformer, and reactive speaker load). Replaces the legacy Supply Sag = 0 defeat method.</technical>
+      <functional>Keep ON for FRFR, direct FOH, recording, headphones, and neutral solid-state power-amp rigs; switch OFF only when sending the FM9 Amp block's preamp output into a real external tube guitar power amp (or amp FX return) and physical cabinet.</functional>
+      <interdependencies>When OFF, bypasses every power-amp, NFB, supply, transformer, and speaker-impedance control in this split and converts Master into a clean post-preamp level trim.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables virtual phase inverter, power tubes, NFB loop (Presence/Depth/Hi Cut), power supply sag, output transformer, and speaker-load simulation for this Amp block; Master acts as a linear volume control.</technical>
+          <functional>Choose when running the FM9 into a physical external tube power amp and real guitar cabinet (with the Cab block bypassed) to avoid muddy double power-amp compression.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages the complete Cygnus X-4 component-modeled power amplifier, negative feedback network, power supply, output transformer, and reactive speaker impedance model.</technical>
+          <functional>Default standard mode for FRFR, studio direct, IEMs, headphones, and flat solid-state power amps.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="141" symbol="DISTORT_SPKRBREAKUP" label="Spkrbreakup" type="enum">
+      <summary>Selects the distortion texture (SOFT, MEDIUM, or HARD) of the virtual loudspeaker when Speaker Drive is above zero.</summary>
+      <technical>Three-state non-linear transfer-curve selector configuring the harmonic clipping profile of the virtual speaker cone/motor breakup stage driven by Speaker Drive.</technical>
+      <functional>Tailors virtual speaker grit from silky Alnico compression (SOFT) through balanced ceramic warmth (MEDIUM) to cutting, aggressive overdriven cone bark (HARD).</functional>
+      <interdependencies>Strictly gated by Speaker Drive &gt; 0.0 — completely inaudible when Speaker Drive = 0.0. Intensity scales with Master output level; leave Speaker Drive at 0.0 when playing through a real guitar cab.</interdependencies>
+      <types>
+        <value ordinal="0" painted="SOFT">
+          <technical>Smooth, gradual soft-clipping speaker breakup curve generating warm lower-order harmonics and round cone compression.</technical>
+          <functional>Choose for vintage Alnico Blue, worn-in Greenback, and smooth blues/classic-rock breakup that sweetens highs without raspy grit.</functional>
+        </value>
+        <value ordinal="1" painted="MEDIUM">
+          <technical>Balanced mid-knee speaker distortion profile (default) modeling standard ceramic guitar speaker excursion non-linearity.</technical>
+          <functional>Default all-purpose choice for classic rock, Vox/Marshall crunch, and natural FRFR cabinet realism.</functional>
+        </value>
+        <value ordinal="2" painted="HARD">
+          <technical>Abrupt, sharper-knee speaker saturation transfer curve introducing grittier upper-harmonic edge and stiff-cone breakup texture.</technical>
+          <functional>Choose for raw garage rock, punk, gritty tweed overdrive, or aggressive vintage leads needing assertive speaker snarl.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="142" symbol="DISTORT_SPKRTHUMP" label="Speaker Thump" type="cont" min="0" max="10">
+      <summary>Models the dynamic sub-low excursion "kick" of a physical guitar speaker pushing air, restoring chest-punch on FRFR and headphones.</summary>
+      <technical>Linear-taper non-linear sub-low excursion parameter (0 to 10; added in FW 20.01, refined in FW 21.02 and 23.03). A setting of 5.0 represents an amplifier driving a speaker of matched wattage rating (e.g., 100 W into 100 W), while lower defaults (1.5–2.5) represent conservative higher-headroom speaker mismatches.</technical>
+      <functional>Use 1.5–3.5 for realistic tight palm-mute weight, or 4.0–5.5 for cranked-stack physical feel at low FRFR/headphone volumes (avoid exceeding 6.0 on small monitors or FOH subwoofers may flub). Always set to 0.0 when using a physical guitar cabinet.</functional>
+      <interdependencies>Scales dynamically with Master output power and low-frequency energy (Bass, Depth, Spkrlfgain); pairs with Motordrive (Speaker Compression) and Spkrdynamics (Speaker Compliance). Set to 0.0 with a real cab.</interdependencies>
+    </parameter>
+    <parameter pid="144" symbol="DISTORT_GLOBALMASTER" label="Globalmaster" type="cont" min="0" max="10">
+      <summary>Secondary Global/Output Master Volume stage for dual-master amp architectures (such as JS410 and TX Star).</summary>
+      <technical>Linear-taper secondary master volume potentiometer (0 to 10, introduced in Axe-Fx III FW 24.00 / modern FM9 firmware) modeling chassis Global Master stages that sit in series with per-channel Master Volumes and interact authentically with the Presence/NFB circuit on dual-MV models.</technical>
+      <functional>On dual-master models (e.g., TX Star, JS410), balance Master (Channel Master) against Globalmaster to sculpt preamp-to-power-stage gain staging and Presence response authentically; leave at model default on single-MV models and always use Amp Level for preset volume matching.</functional>
+      <interdependencies>Cascades directly with Master and Mvtrim to set power-stage drive, and authentically interacts with Presence on supported models like TX Star. Requires Paonoff = ON for full power-amp interaction.</interdependencies>
+    </parameter>
+    <parameter pid="145" symbol="DISTORT_AUTO_SPKR_Z" label="Auto Spkr Z" type="enum">
+      <summary>Auto Dyna-Cab Impedance switch that automatically locks Speaker Impedance Curve to the active Dyna-Cab in the linked Cab block.</summary>
+      <technical>Two-state synchronization toggle linking the Amp block's Speaker Impedance Curve (DISTORT_SPKRMODEL) to the Dyna-Cab selected in the corresponding Cab block (Amp 1 -&gt; Cab 1, Amp 2 -&gt; Cab 2, or both Amps -&gt; Cab 1 if only one Cab exists).</technical>
+      <functional>Leave ON during Dyna-Cab workflows so every cab swap automatically updates the virtual power amp's reactive electrical load. Turn OFF when using Legacy IRs, intentionally mixing a custom impedance curve for artistic feel, or running into a real guitar cabinet.</functional>
+      <interdependencies>Overrides manual Speaker Impedance Curve selection whenever ON and paired with a Dyna-Cab; inactive with Legacy-mode Cab blocks or when Paonoff = OFF.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Decouples Speaker Impedance Curve from the Cab block's Dyna-Cab selection so your manually chosen (or amp-default) curve stays locked.</technical>
+          <functional>Choose for Legacy IR presets, creative impedance-curve mismatches (e.g., 4x12 Recto feel on a 1x12 cab), or rigs feeding a real physical guitar cabinet.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Automatically reads the linked Cab block's active Dyna-Cab model and loads its exact measured Speaker Impedance Curve into the Amp block.</technical>
+          <functional>Default recommended mode for Dyna-Cab presets — guarantees physically authentic amp-to-speaker electrical coupling automatically.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="146" symbol="DISTORT_NFBCOMP" label="NFB Compensation" type="enum">
+      <summary>Automatically compensates Amp block output volume when Negative Feedback (Beta) is adjusted — volume parity only, zero tonal change.</summary>
+      <technical>Two-state closed-loop output-level normalizer (OFF / ON, default ON; introduced in Axe-Fx III FW 23.03 / modern FM9 firmware through FW 13.00) that offsets the inverse closed-loop gain shift 1/(1 + beta*A) at the Amp block output whenever Beta changes, affecting output volume strictly without coloring tone or frequency response.</technical>
+      <functional>Keep ON for normal preset creation and live tweaking so dialing Negative Feedback up or down never fools your ears with volume jumps or breaks scene leveling. Switch OFF only when deliberately recreating the raw, uncompensated loudness jump of a real hardware NFB bypass/Modern switch.</functional>
+      <interdependencies>Coupled directly to Beta (Negative Feedback) and NFB-loop shaping (Presence, Depth). Requires Paonoff = ON; when switched OFF, rebalance loudness manually via Amp Level.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables automatic NFB output-level compensation so changing Beta alters Amp block output volume authentically as closed-loop gain rises or falls on a real amp chassis.</technical>
+          <functional>Choose when chasing authentic uncompensated hardware NFB switch loudness jumps or intentionally pushing downstream blocks harder as NFB is reduced.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Applies exact output-stage gain compensation across Beta adjustments to preserve constant output loudness with zero impact on core tone, EQ, or harmonic structure.</technical>
+          <functional>Default and recommended setting for nearly all workflows — lets you audition tight versus loose NFB damping fairly at matched volume.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Cranked Non-MV Plexi "Brown Sound" Variac Sag (FRFR / Direct)</title>
+      <settings>Paonoff = ON
+Master = 9.0
+Variac = 75 %
+Supply Sag = 4.5
+Timeconst = 18 ms
+Supplytype = AC
+Linefreq = 60 Hz
+Presag = ON
+Tubetype = 6CA7 AMP
+Beta = 3.5
+NFB Compensation = ON
+Xfmatch = 1.15
+Xdrive = 1.80
+Speaker Impedance Curve = 4x12 Brit Greenback
+Auto Spkr Z = OFF
+Speaker Thump = 3.0
+Speaker Drive = 1.5
+Spkrbreakup = SOFT
+Motordrive = 2.5
+Mdtime = 1000 ms</settings>
+      <why>Dropping Variac to 75 % (~90 V mains) alongside Master = 9.0 and Supply Sag = 4.5 lowers headroom into singing EVH-style compression while 6CA7 AMP tubes and slightly overmatched Xfmatch = 1.15 thicken sustain; soft Greenback speaker drive and thermal Motordrive (Speaker Compression) round off top-end harshness (balance overall loudness using Amp Level, never Master).</why>
+    </protip>
+    <protip>
+      <title>Razor-Tight Modern High-Gain Chug (5153 / Recto / Tightened Brit 800)</title>
+      <settings>Paonoff = ON
+Master = 3.2
+Beta = 5.8
+NFB Compensation = ON
+Depth = 2.5
+Depthfreq = 95 Hz
+Presence = 5.5
+Supply Sag = 1.5
+Timeconst = 45 ms
+Supplytype = DC
+Presag = OFF
+Xfmatch = 0.90
+Xfhpf = 45 Hz
+Biasexcursion = 60 %
+Piexcursion = 50 %
+Speaker Impedance Curve = 4x12 Recto Straight
+Cabresonance = 95 %
+Speaker Thump = 2.0
+Motordrive = 1.5
+Speaker Drive = 0.0</settings>
+      <why>Keeping Master inside the 2.5–4.5 modern MV sweet spot prevents power-tube low-end flub, while higher Beta (5.8), stiff DC power supply (eliminating ghost-note ripple), Presag = OFF, and Xfmatch = 0.90 deliver fast transient snap and surgical palm-mute articulation with NFB Compensation holding level steady.</why>
+    </protip>
+    <protip>
+      <title>Class-A No-NFB British Chime &amp; Edge-of-Breakup (Class-A 30W / AC-20)</title>
+      <settings>Paonoff = ON
+Master = 9.5
+Beta = 0.0
+Fbtype = AC-30
+Hi Cut = 3.8
+Tubetype = EL84 MULL
+Biastype = SHARED CATHODE
+Supply Sag = 5.0
+Timeconst = 15 ms
+Supplytype = AC
+Linefreq = 50 Hz
+Speaker Impedance Curve = 2x12 Class-A 30W
+Speaker Drive = 1.8
+Spkrbreakup = MEDIUM
+Speaker Thump = 2.5
+Motordrive = 2.0</settings>
+      <why>With Beta = 0.0 (AC-30 no-NFB topology), Presence and Depth are bypassed and Hi Cut = 3.8 authentically rolls off brittle chime like a physical Vox Tone Cut control, while SHARED CATHODE EL84 biasing and un-damped 2x12 Class-A 30W speaker impedance peaks create signature touch-sensitive bloom.</why>
+    </protip>
+    <protip>
+      <title>Trainwreck Express Overmatched Transformer Singing Sustain</title>
+      <settings>Paonoff = ON
+Master = 8.0
+Xfmatch = 1.35
+Xdrive = 2.00
+PI Ratio = 0.35
+Piexcursion = 85 %
+Biasexcursion = 110 %
+Excursiontime = 2.0 ms
+Recoverytime = 12 ms
+Supply Sag = 4.0
+Presag = ON
+Beta = 2.5
+NFB Compensation = ON
+Speaker Impedance Curve = 4x12 Brit TV</settings>
+      <why>Overmatching Xfmatch to 1.35 forces power-tube saturation smoothly ahead of phase-inverter clipping for thick, violin-like sustain, while trimming PI Ratio down to 0.35 tames harsh blocking "spit" on decay without sacrificing organic Biasexcursion bloom.</why>
+    </protip>
+    <protip>
+      <title>Lar/Mar PPIMV (Post-Phase-Inverter Master Volume) Mod on a Plexi</title>
+      <settings>Paonoff = ON
+Mvposition = POST-PI
+Master = 4.2
+Mvcap = 1 pF
+Mvtrim = 1.25
+Piexcursion = 125 %
+PI Ratio = 0.65
+Beta = 3.0
+NFB Compensation = ON
+Presence = 5.0
+Speaker Impedance Curve = 4x12 Basketweave</settings>
+      <why>Placing the Master Volume at POST-PI lets the phase inverter clip richly even at Master = 4.2 for raw, chewy classic-rock crunch, while Mvcap = 1 pF defeats bright-cap fizz at low Master (remember Presence and Depth naturally weaken as a Post-PI Master is lowered).</why>
+    </protip>
+    <protip>
+      <title>Auto-Matched Dyna-Cab "Amp-in-the-Room" FRFR Low-Volume Punch</title>
+      <settings>Paonoff = ON
+Auto Spkr Z = ON
+Cabresonance = 110 %
+Speaker Thump = 3.8
+Motordrive = 2.8
+Mdtime = 1200 ms
+Spkrdynamics = 60 %
+Speaker Drive = 1.2
+Spkrbreakup = SOFT
+NFB Compensation = ON</settings>
+      <why>Auto Spkr Z = ON automatically locks the Amp block's reactive Speaker Impedance Curve to your active Dyna-Cab, while Speaker Thump, thermal Motordrive (Speaker Compression), and SOFT Speaker Drive restore the physical chest-kick and voice-coil compression of a cranked stack at low studio or IEM volume.</why>
+    </protip>
+    <protip>
+      <title>External Tube Power Amp &amp; Real Guitar Cabinet (4CM / FX Return Bypass)</title>
+      <settings>Paonoff = OFF
+Master = 5.0
+Auto Spkr Z = OFF
+Speaker Impedance Curve = Resistive Load
+Cabresonance = 0 %
+Motordrive = 0.0
+Speaker Drive = 0.0
+Speaker Thump = 0.0
+Spkrdynamics = 0 %</settings>
+      <why>Switching Paonoff = OFF cleanly disables virtual power-tube, NFB, transformer, and speaker modeling (decoupled from Supply Sag in modern firmware) so you can bypass the Cab block and feed your real tube power amp and physical cabinet cleanly without stacked double power-amp compression.</why>
+    </protip>
+    <protip>
+      <title>Flat Solid-State Power Amp + Real Guitar Cabinet</title>
+      <settings>Paonoff = ON
+Auto Spkr Z = OFF
+Speaker Impedance Curve = 4x12 Brit Greenback
+Cabresonance = 70 %
+Motordrive = 0.0
+Speaker Drive = 0.0
+Speaker Thump = 0.0
+Spkrdynamics = 0 %
+NFB Compensation = ON</settings>
+      <why>Keeping Paonoff = ON with Cabresonance trimmed to 70 % restores authentic tube-amp sag and reactive impedance feel through a high-damping solid-state power amp (bypass the Cab block), while zeroing Motordrive, Speaker Drive, Speaker Thump, and Spkrdynamics prevents doubling the physical speaker's real cone excursion and voice-coil compression.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Amp_block" title="Fractal Audio Wiki: Amp Block (Power Amp, Power Supply, Speaker &amp; Advanced Pages)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Amplifier_models_list" title="Fractal Audio Wiki: Amplifier Models List"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/shared/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems: Blocks Guide (Amp Block Chapter)"/>
+    <source url="https://www.fractalaudio.com/fm9-downloads/" title="Fractal Audio Systems: FM9 Owner's Manual &amp; Firmware 13.00 Release Notes"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Yek%27s_Guide_to_the_Fractal_Audio_Amp_Models" title="Yek's Guide to the Fractal Audio Amp Models"/>
+    <source url="https://forum.fractalaudio.com/forums/tech-notes.77/" title="Fractal Audio Forum: Cliff Chase Tech Notes (Speaker Impedance, NFB, Master Volume, Power Supply &amp; Transformers)"/>
+    <source url="https://forum.fractalaudio.com/forums/fm9-discussion.132/" title="Fractal Audio Forum: FM9 &amp; Axe-Fx III Firmware Release Discussions (NFB Compensation, Global Master, Auto Dyna-Cab Impedance, Cygnus X-4)"/>
+    <source url="https://www.aikenamps.com/index.php/technical-info" title="Aiken Amplification Technical Info: Fixed vs. Cathode Bias, Shared vs. Split Cathode &amp; Negative Feedback"/>
+    <source url="https://www.valvewizard.co.uk/" title="The Valve Wizard (Merlin Blencowe): Phase Inverters &amp; Tube Output Stages"/>
+  </sources>
+</blockdocs>

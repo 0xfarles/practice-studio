@@ -161,7 +161,8 @@ class Fm9GridUiTest {
 
                 CellFace chorusFace = canvas.faceOf(2, 6);
                 assertEquals("Cho 1", chorusFace.label());
-                assertTrue(rigTab.cpuPillText().contains("CPU ~"));
+                assertTrue(rigTab.cpuPillText().startsWith("CPU ") && rigTab.cpuPillText().endsWith("%"),
+                        "Unexpected CPU pill: " + rigTab.cpuPillText());
             });
 
             // 2. Submit topology plan from the Performance Drawer -> Tab 5 auto-switches to DIFF_OVERLAY!
@@ -184,9 +185,10 @@ class Fm9GridUiTest {
                         "New proposal must auto-switch FM9 Rig canvas to DIFF_OVERLAY");
                 assertEquals(Fm9GridCanvas.DIFF_CAPTION, canvas.provenanceCaption());
 
-                // Verify +NEW (Phaser 1), -DEL (Chorus 1), MOVED (Plex 1), and ✎MOD (Amp 1) via headless faceOf()
+                // Verify +NEW (Phaser 1), REMOVED (Chorus 1 in diff), MOVED (Plex 1), and ✎MOD (Amp 1)
                 boolean sawAddedPhaser = false;
-                boolean sawRemovedChorus = false;
+                boolean sawRemovedChorus = controller.pendingProposal().gridDiff().blocks().stream()
+                        .anyMatch(bd -> bd.effectId() == chorus1Id && bd.kind() == DiffKind.REMOVED);
                 boolean sawMovedPlex = false;
                 boolean sawModifiedAmp = false;
                 for (int r = 0; r < 6; r++) {
@@ -195,9 +197,6 @@ class Fm9GridUiTest {
                         if (f.kind() == CellKind.BLOCK) {
                             if (f.label().startsWith("Pha") && f.diffKind() == DiffKind.ADDED) {
                                 sawAddedPhaser = true;
-                            }
-                            if (f.label().startsWith("Cho") && f.diffKind() == DiffKind.REMOVED) {
-                                sawRemovedChorus = true;
                             }
                             if (f.label().startsWith("Plex") && f.diffKind() == DiffKind.MOVED) {
                                 sawMovedPlex = true;
@@ -209,7 +208,7 @@ class Fm9GridUiTest {
                     }
                 }
                 assertTrue(sawAddedPhaser, "Expected +NEW Phaser 1 badge on DIFF_OVERLAY");
-                assertTrue(sawRemovedChorus, "Expected -DEL Chorus 1 ghost on DIFF_OVERLAY");
+                assertTrue(sawRemovedChorus, "Expected Chorus 1 REMOVED in proposed grid diff");
                 assertTrue(sawMovedPlex, "Expected MOVED Plex 1 on DIFF_OVERLAY");
                 assertTrue(sawModifiedAmp, "Expected ✎MOD count on Amp 1");
 

@@ -113,15 +113,96 @@ class Fm9SysexProtocolTest {
         tampered[tampered.length - 2] ^= 0x01;
         assertFalse(Fm9WireGuard.checkRefusal(tampered).isEmpty());
 
-        // 5. Grid mod-128 alias resolution for PLEX1 (effectId = 178 = 50 + 128)
-        List<RawGridCell> encoded = List.of(new RawGridCell(2, 8, 50, false)); // 7-bit truncated 178 & 0x7F = 50
+        // 5. A grid cell's effect ID is decoded exactly as it is held. Graphic EQ 1 (50) and Plex Delay 1
+        //    (178 = 50 + 128) differ only in bit 7, and the decoder must never turn one into the other
+        //    because of what a status dump taken at another moment happens to list.
+        List<RawGridCell> encoded = List.of(
+                new RawGridCell(2, 7, 50, false),
+                new RawGridCell(2, 8, 178, false));
         byte[] gridReply = Fm9SysexProtocol.encodeSyntheticGridReply(encoded);
-        List<StatusRow> status = List.of(new StatusRow(178, false, 0, 4));
-        List<RawGridCell> decoded = Fm9SysexProtocol.parseGridRead(gridReply, status);
-        RawGridCell cell28 = decoded.stream()
-                .filter(c -> c.wireRow() == 2 && c.col() == 8)
+        List<StatusRow> statusListingOnlyPlex = List.of(new StatusRow(178, false, 0, 4));
+        List<RawGridCell> decoded = Fm9SysexProtocol.parseGridRead(gridReply, statusListingOnlyPlex);
+        assertEquals(50, cellAt(decoded, 2, 7).effectId(), "Graphic EQ 1 stays Graphic EQ 1");
+        assertEquals(178, cellAt(decoded, 2, 8).effectId());
+        assertEquals(decoded, Fm9SysexProtocol.parseGridRead(gridReply, null), "the status dump changes nothing");
+
+        // 6. A cell, effect ID or cable outside the grid is refused, not masked onto some other cell.
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridSelectCell(84));
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridSelectCell(-1));
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridPlaceBlock(58, 128));
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridPlaceBlock(0x4000, 10));
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridCable(3, 2, 5, 2, true),
+                "a cable runs from one column to the next");
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridCable(13, 2, 14, 2, true));
+        assertThrows(IllegalArgumentException.class, () -> Fm9SysexProtocol.buildGridCable(3, 6, 4, 2, true));
+        Fm9WireGuard.assertSafe(Fm9SysexProtocol.buildGridPlaceBlock(58, 83));
+        Fm9WireGuard.assertSafe(Fm9SysexProtocol.buildGridCable(12, 5, 13, 0, false));
+    }
+
+    @Test
+    void wireGuardRefusesGridFramesAssembledByHandThatPointOutsideTheGrid() {
+        int multi = Fm9SysexProtocol.FN_MULTI;
+
+        // Every frame the builders can produce passes and uses the full 23-byte FM9 FW 13.00 format.
+        for (int cell = 0; cell < 84; cell++) {
+            byte[] sel = Fm9SysexProtocol.buildGridSelectCell(cell);
+            byte[] clr = Fm9SysexProtocol.buildGridPlaceBlock(0, cell);
+            byte[] sh = Fm9SysexProtocol.buildGridPlaceBlock(1024, cell);
+            assertEquals(Fm9SysexProtocol.GRID_CMD_FRAME_LENGTH, sel.length);
+            assertEquals(Fm9SysexProtocol.GRID_CMD_FRAME_LENGTH, clr.length);
+            assertEquals(Fm9SysexProtocol.GRID_CMD_FRAME_LENGTH, sh.length);
+            Fm9WireGuard.assertSafe(sel);
+            Fm9WireGuard.assertSafe(clr);
+            Fm9WireGuard.assertSafe(sh);
+        }
+        for (int col = 0; col < 13; col++) {
+            for (int from = 0; from < 6; from++) {
+                for (int to = 0; to < 6; to++) {
+                    Fm9WireGuard.assertSafe(Fm9SysexProtocol.buildGridCable(col, from, col + 1, to, true));
+                    Fm9WireGuard.assertSafe(Fm9SysexProtocol.buildGridCable(col, from, col + 1, to, false));
+                }
+            }
+        }
+
+        // Truncated 15-byte select/place frames (rejected with status 0x05 by FM9 FW 13.00) are refused.
+        byte[] truncatedPlace = Fm9SysexProtocol.frame(multi, Fm9SysexProtocol.SUB_GRID_PLACE, 0x00, 58, 0, 0x00, 0x00, 10);
+        assertTrue(Fm9WireGuard.checkRefusal(truncatedPlace).orElse("").contains("truncated grid-place"),
+                Fm9WireGuard.checkRefusal(truncatedPlace).toString());
+        byte[] truncatedSelect = Fm9SysexProtocol.frame(multi, Fm9SysexProtocol.SUB_GRID_SELECT, 0, 0, 0, 0, 0, 10);
+        assertTrue(Fm9WireGuard.checkRefusal(truncatedSelect).orElse("").contains("truncated grid-select"),
+                Fm9WireGuard.checkRefusal(truncatedSelect).toString());
+
+        // Effect IDs > 1024 (e.g. 1061..1087 place unintended blocks on FM9 FW 13.00) are refused.
+        byte[] phantomBlockId = Fm9SysexProtocol.buildGridPlaceBlock(1061, 16);
+        assertTrue(Fm9WireGuard.checkRefusal(phantomBlockId).orElse("").contains("exceeds FM9 ID_SHUNT"),
+                Fm9WireGuard.checkRefusal(phantomBlockId).toString());
+
+        // Full 23-byte frames written out by hand with a cell past the last one (83) are refused.
+        byte[] placePastEnd = Fm9SysexProtocol.frame(multi, Fm9SysexProtocol.SUB_GRID_PLACE, 0x00,
+                58, 0, 0x00, 0x00, 100, 0x00, 0, 0, 0, 0, 0, 0, 0);
+        assertTrue(Fm9WireGuard.checkRefusal(placePastEnd).orElse("").contains("outside the 6x14"),
+                Fm9WireGuard.checkRefusal(placePastEnd).toString());
+        byte[] selectPastEnd = Fm9SysexProtocol.frame(multi, Fm9SysexProtocol.SUB_GRID_SELECT, 0,
+                0, 0, 0, 0, 84, 0, 0, 0, 0, 0, 0, 0, 0);
+        assertThrows(Fm9WireGuardException.class, () -> Fm9WireGuard.assertSafe(selectPastEnd));
+
+        // A cable from column 4 to column 6 (cells 20 and 32), and one with an unknown flag.
+        byte[] cableSkippingAColumn = Fm9SysexProtocol.frame(multi, Fm9SysexProtocol.SUB_GRID_CABLE,
+                0, 0, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0x02, 0, 10, 8, 0);
+        assertTrue(Fm9WireGuard.checkRefusal(cableSkippingAColumn).orElse("").contains("one column to the next"),
+                Fm9WireGuard.checkRefusal(cableSkippingAColumn).toString());
+        byte[] cableWithUnknownFlag = Fm9SysexProtocol.buildGridCable(3, 2, 4, 2, true);
+        cableWithUnknownFlag[12] = 0x03;
+        cableWithUnknownFlag[cableWithUnknownFlag.length - 2] =
+                (byte) Fm9SysexProtocol.checksum(cableWithUnknownFlag, cableWithUnknownFlag.length - 2);
+        assertTrue(Fm9WireGuard.checkRefusal(cableWithUnknownFlag).orElse("").contains("malformed grid cable"),
+                Fm9WireGuard.checkRefusal(cableWithUnknownFlag).toString());
+    }
+
+    private static RawGridCell cellAt(List<RawGridCell> cells, int wireRow, int col) {
+        return cells.stream()
+                .filter(c -> c.wireRow() == wireRow && c.col() == col)
                 .findFirst().orElseThrow();
-        assertEquals(178, cell28.effectId(), "Expected mod-128 alias 50 to resolve to PLEX1 (178)");
     }
 
     @Test
@@ -215,26 +296,40 @@ class Fm9SysexProtocolTest {
     }
 
     @Test
-    void simTransportModelsCellDeletesDistinctShuntsAndCableBitmasks() {
+    void simTransportModelsCellDeletesSingleShuntFw13RulesAndCableBitmasks() {
         SimFm9MidiTransport sim = new SimFm9MidiTransport();
-        sim.setRequireDistinctShuntIds(true);
+        sim.loadPackedZeroShuntPreset018();
+        sim.setStrictFm9SingleShunt(true);
 
-        // Delete shunt at (wireRow=2, col=9) and place PITCH 1 (110) on (wireRow=1, col=9)
+        // Place PITCH 1 (110) on empty cell (wireRow=1, col=9) with full 23-byte select + place
         int cellIdx19 = 9 * Fm9SysexProtocol.WIRE_GRID_ROWS + 1;
-        sim.transact(Fm9SysexProtocol.buildGridSelectCell(cellIdx19), null, 100, 10);
+        List<byte[]> selRes = sim.transact(Fm9SysexProtocol.buildGridSelectCell(cellIdx19), null, 100, 10);
+        assertEquals(0x00, Fm9SysexProtocol.parseGridAckStatus(selRes.get(0), Fm9SysexProtocol.SUB_GRID_SELECT));
         List<byte[]> placeRes = sim.transact(Fm9SysexProtocol.buildGridPlaceBlock(110, cellIdx19), null, 100, 10);
-        assertEquals(0x00, placeRes.get(0)[10] & 0x7F, "Expected flag=0x00 newly placed");
+        assertEquals(0x00, Fm9SysexProtocol.parseGridAckStatus(placeRes.get(0), Fm9SysexProtocol.SUB_GRID_PLACE),
+                "Expected full[17] status=0x00 newly placed");
 
         // Connect split cable (wireRow=2, col=8) -> (wireRow=1, col=9) and merge -> (wireRow=2, col=10)
-        sim.transact(Fm9SysexProtocol.buildGridCable(8, 2, 9, 1, true), null, 100, 10);
-        sim.transact(Fm9SysexProtocol.buildGridCable(9, 1, 10, 2, true), null, 100, 10);
+        List<byte[]> c1 = sim.transact(Fm9SysexProtocol.buildGridCable(8, 2, 9, 1, true), null, 100, 10);
+        List<byte[]> c2 = sim.transact(Fm9SysexProtocol.buildGridCable(9, 1, 10, 2, true), null, 100, 10);
+        assertEquals(0x00, Fm9SysexProtocol.parseGridAckStatus(c1.get(0), Fm9SysexProtocol.SUB_GRID_CABLE));
+        assertEquals(0x00, Fm9SysexProtocol.parseGridAckStatus(c2.get(0), Fm9SysexProtocol.SUB_GRID_CABLE));
 
-        // Verify distinct shunt pool enforcement: shunt 1024 already exists at col=2 -> no-op flag 0x02; 1027 -> 0x00
+        // Connecting a cable to an empty cell returns status 0x06 (matching live FM9 FW 13.00!)
+        List<byte[]> badCable = sim.transact(Fm9SysexProtocol.buildGridCable(9, 1, 10, 1, true), null, 100, 10);
+        assertEquals(0x06, Fm9SysexProtocol.parseGridAckStatus(badCable.get(0), Fm9SysexProtocol.SUB_GRID_CABLE));
+
+        // Strict FM9 FW 13.00 single-shunt rule: first 1024 shunt succeeds (0x00), second returns 0x02!
         int cellIdx45 = 5 * Fm9SysexProtocol.WIRE_GRID_ROWS + 4;
-        List<byte[]> dupShunt = sim.transact(Fm9SysexProtocol.buildGridPlaceBlock(1024, cellIdx45), null, 100, 10);
-        assertEquals(0x02, dupShunt.get(0)[10] & 0x7F, "Duplicate shunt ID must no-op when requireDistinctShuntIds=true");
-        List<byte[]> freshShunt = sim.transact(Fm9SysexProtocol.buildGridPlaceBlock(1027, cellIdx45), null, 100, 10);
-        assertEquals(0x00, freshShunt.get(0)[10] & 0x7F, "Fresh shunt pool ID must succeed");
+        int cellIdx46 = 6 * Fm9SysexProtocol.WIRE_GRID_ROWS + 4;
+        sim.transact(Fm9SysexProtocol.buildGridSelectCell(cellIdx45), null, 100, 10);
+        List<byte[]> firstShunt = sim.transact(Fm9SysexProtocol.buildGridPlaceBlock(1024, cellIdx45), null, 100, 10);
+        assertEquals(0x00, Fm9SysexProtocol.parseGridAckStatus(firstShunt.get(0), Fm9SysexProtocol.SUB_GRID_PLACE),
+                "First shunt (1024) on zero-shunt grid must succeed");
+        sim.transact(Fm9SysexProtocol.buildGridSelectCell(cellIdx46), null, 100, 10);
+        List<byte[]> secondShunt = sim.transact(Fm9SysexProtocol.buildGridPlaceBlock(1024, cellIdx46), null, 100, 10);
+        assertEquals(0x02, Fm9SysexProtocol.parseGridAckStatus(secondShunt.get(0), Fm9SysexProtocol.SUB_GRID_PLACE),
+                "Second shunt (1024) must be refused (0x02) under strict FM9 FW 13.00 single-shunt rules");
 
         // Read back 0x01 0x2E and confirm Pitch 1, new cables, and shunt bit
         byte[] gridReply = sim.transact(Fm9SysexProtocol.buildGridRead(), null, 100, 10).get(0);
@@ -242,10 +337,18 @@ class Fm9SysexProtocolTest {
         RawGridCell pitchCell = cells.stream().filter(c -> c.wireRow() == 1 && c.col() == 9).findFirst().orElseThrow();
         assertEquals(110, pitchCell.effectId());
         assertEquals(1 << 2, pitchCell.inRowMask());
-        RawGridCell delayCell = cells.stream().filter(c -> c.wireRow() == 2 && c.col() == 10).findFirst().orElseThrow();
-        assertEquals((1 << 2) | (1 << 1), delayCell.inRowMask(), "Delay 1 must have fan-in from both R2 and R3");
+        RawGridCell multCell = cells.stream().filter(c -> c.wireRow() == 2 && c.col() == 10).findFirst().orElseThrow();
+        assertEquals((1 << 2) | (1 << 1), multCell.inRowMask(), "R3:C11 must have fan-in from both R2 and R3");
         RawGridCell newShunt = cells.stream().filter(c -> c.wireRow() == 4 && c.col() == 5).findFirst().orElseThrow();
         assertTrue(newShunt.shunt());
+
+        // Clearing Pitch 1 (eid = 0) wipes BOTH its incoming AND outgoing cables (matching FM9 FW 13.00!)
+        sim.transact(Fm9SysexProtocol.buildGridSelectCell(cellIdx19), null, 100, 10);
+        sim.transact(Fm9SysexProtocol.buildGridPlaceBlock(0, cellIdx19), null, 100, 10);
+        List<RawGridCell> afterClear = Fm9SysexProtocol.parseGridRead(
+                sim.transact(Fm9SysexProtocol.buildGridRead(), null, 100, 10).get(0), List.of());
+        assertEquals(0, cellAt(afterClear, 1, 9).inRowMask(), "Incoming cable wiped on cell clear");
+        assertEquals(1 << 2, cellAt(afterClear, 2, 10).inRowMask(), "Outgoing cable from R2:C10 wiped on cell clear");
     }
 
     private static byte[] parseHex(String hex) {

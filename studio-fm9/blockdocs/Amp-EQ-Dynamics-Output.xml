@@ -1,0 +1,406 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Amp" family="AMP" split="eq_output"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Amp-EQ-Dynamics-Output.md"/>
+  </meta>
+  <overview>This split documents the Input EQ, Output Graphic EQ, Dynamics/Compression, Speaker Output Mode, and Master I/O controls of the Fractal Audio FM9 Amp block (FW 13.00; up to 2 simultaneous mono-core Amp instances, 4 channels A–D each). Wrapping every one of the FM9's 336 component-modeled amplifiers, these 23 parameters let you sculpt frequencies before preamp clipping (Input EQ), insert an 11-topology up-to-8-band graphic/passive/console/Mark/JMP-1 equalizer at Input, Pre P.A., or Output (Output EQ), shape output leveling or simulate loud-cabinet acoustic feedback coupling for headphones and studio monitors (Output Comp / Feedback / Gain Enhancer), adapt virtual speaker-compression behavior between FRFR and Solid-State Power Amp + Guitar Cab rigs (Output Mode), and manage clean unity leveling, dual-amp stereo panning, mono input selection, and gapless parallel bypass routing—all without spending external EQ or Compressor blocks on the grid.</overview>
+  <tab name="Amp — Input EQ, Output Graphic EQ, Dynamics/Compression &amp; I/O">
+    <parameter pid="1" symbol="DISTORT_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Transparently trims the Amp block's final post-amp output volume (-80 to +20 dB) without changing tone or distortion.</summary>
+      <technical>Linear-tapered digital output gain control spanning -80 to +20 dB (0.1 dB step) placed at the very end of the Amp block's internal signal chain—downstream of preamp clipping, tone stack, power amp, output transformer, Output EQ, and Output Comp. Scales output amplitude cleanly with zero effect on harmonic distortion, tube bias, or frequency response.</technical>
+      <functional>The sole clean unity-gain and preset/scene leveling control in the Amp block—never use Master Volume to balance preset loudness. Dial Drive, tone stack, Master, EQ, and Dynamics for tone first, then adjust Level while strumming firmly so peaks hover around 0 dB on the FM9 Output/Preset Leveling VU meter (typical working values sit between -20 dB and 0 dB; add +2 to +4 dB on a lead channel/scene for a pure solo boost, or trim -3 to -6 dB per amp in parallel dual-amp rigs).</functional>
+      <interdependencies>Strictly downstream of Master, Drive, Input EQ, Output EQ (EQ Band 1..8), and Output Comp (Compression)—neither Input EQ nor Output EQ applies automatic make-up gain, so re-level here after major EQ boosts or Master changes. Bypassed in THRU Bypass Mode and silenced completely in MUTE Bypass Mode.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="DISTORT_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Pans the mono Amp block's output left or right across the stereo grid bus (-100 Left to +100 Right).</summary>
+      <technical>Linear-tapered mono-to-stereo panner spanning -100 (hard Left) through 0 (center, equal L/R) to +100 (hard Right) in 0.2 steps (default 0). Because the Amp block's internal modeling core is strictly mono, moving toward -100 attenuates the Right bus to silence while feeding Left, and moving toward +100 attenuates Left while feeding Right.</technical>
+      <functional>Leave centered at 0 for single-amp presets. In FM9 dual-amp stereo rigs (Amp 1 + Amp 2), pan Amp 1 to -100 and Amp 2 to +100 for wide wall-of-guitars stereo separation, or use narrower studio spreads (-35/+35 to -60/+60) for a thick blended core that still collapses gracefully to mono FOH.</functional>
+      <interdependencies>Requires downstream blocks to preserve stereo: when hard-panning Amp 1 (-100) and Amp 2 (+100) into a shared Cab block, set Cab Input Mode to Stereo and pan Cab IR/Dyna-Cab 1 Left and Cab IR/Dyna-Cab 2 Right—if a downstream Cab or mono block reads Left-only, a hard-right amp (+100) will be silenced, and summing L+R collapses the spread back to mono. Stacks with downstream Balance controls and is ignored when bypassed in THRU mode.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="DISTORT_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects whether bypassing the Amp block passes unprocessed dry audio straight through (THRU) or silences the lane completely (MUTE).</summary>
+      <technical>Two-state bypass routing selector (THRU or MUTE) controlling signal flow whenever the Amp block is bypassed via footswitch, Scene, or MIDI. Because the Amp block carries no wet/dry Mix control or spillover tails, only hard pass-through and hard mute modes exist.</technical>
+      <functional>Use THRU in single-amp serial chains when bypassing the amp should expose an unprocessed/acoustic/4CM preamp path. Always set Bypass Mode to MUTE on both Amp blocks in parallel dual-amp A/B switching or dual-amp blending presets so bypassing one amp never leaks thin raw DI guitar into the Cab block.</functional>
+      <interdependencies>Critical in parallel dual-amp rigs (Amp 1 + Amp 2): leaving an inactive parallel amp on THRU injects unamplified dry signal alongside the active amp, causing brittle phase cancellation and volume jumps. In THRU mode, Level and Pan are bypassed completely; pair MUTE with Scenes for instantaneous, gapless Amp 1 to Amp 2 switching.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes incoming audio straight from the Amp block's input to its output unprocessed at unity gain when bypassed, bypassing Level, Pan, EQ, and dynamics.</technical>
+          <functional>Standard setting for single-amp serial presets (e.g., direct acoustic/piezo pass-through, 4-Cable Method external preamps, or auditioning pre-amp pedals). Never use on a parallel dual-amp lane.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences the Amp block's output completely (-infinity dB) whenever the block is bypassed, blocking all signal transmission on that lane.</technical>
+          <functional>Mandatory setting for parallel dual-amp A/B switching and toggleable dual-amp layering—prevents dry DI bleed cleanly and can also act as an instant kill switch in serial presets.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="25" symbol="DISTORT_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Chooses whether the mono Amp block processes Left, Right, or summed L+R from the incoming stereo grid bus.</summary>
+      <technical>Three-state input routing selector (LEFT, RIGHT, SUM L+R) positioned at the entry of the Amp block's mono DSP core to convert or isolate channels from the stereo grid before preamp gain staging.</technical>
+      <functional>Leave on SUM L+R (default) for conventional mono guitar chains. Select LEFT on Amp 1 and RIGHT on Amp 2 for true discrete stereo dual-amp processing after stereo pre-amp FX or dual-instrument splits, or select a single side (LEFT or RIGHT) on a mono amp to avoid phase cancellation when a stereo modulation/delay block precedes the amp.</functional>
+      <interdependencies>Audibly matters only when upstream blocks produce distinct Left and Right signals. Summing two correlated parallel paths with SUM L+R can add up to +6 dB (driving preamp gain harder unless compensated), while summing opposing stereo phases causes hollow comb filtering. Pairs cleanly with Pan (Amp 1: LEFT, Pan -100; Amp 2: RIGHT, Pan +100) for discrete stereo dual-amp routing.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LEFT">
+          <technical>Feeds only the Left channel of the incoming stereo grid bus into the Amp block's mono engine, discarding the Right channel.</technical>
+          <functional>Choose for Amp 1 in a discrete stereo dual-amp rig (paired with Amp 2 = RIGHT), to isolate a Left-routed instrument, or to prevent phase cancellation after a pre-amp stereo effect.</functional>
+        </value>
+        <value ordinal="1" painted="RIGHT">
+          <technical>Feeds only the Right channel of the incoming stereo grid bus into the Amp block's mono engine, discarding the Left channel.</technical>
+          <functional>Choose for Amp 2 in a discrete stereo dual-amp rig (paired with Amp 1 = LEFT) or to isolate an instrument/signal routed exclusively to the Right channel.</functional>
+        </value>
+        <value ordinal="2" painted="SUM L+R">
+          <technical>Combines both incoming Left and Right grid channels into a single mono stream feeding the Amp block's input stage (default).</technical>
+          <functional>Standard default for mono guitar chains and mono pre-amp pedal routing; avoid when feeding opposing-phase stereo effects ahead of the amp or watch for +6 dB summing buildup from dual parallel lanes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="61" symbol="DISTORT_EQ1" label="EQ Band 1" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 1 (sub-bass / low / Bass depending on EQ Type).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 1 of the internal multi-band Output EQ. Active in all 11 EQ Types: 63 Hz (8 Band Var/Const Q), 100 Hz (7 Band Var/Const Q), 80 Hz (5 Band Mark and 5 Band Const Q), Low (3/4/5 Band Passive and 3 Band Console), and Bass (JMPRE-1).</technical>
+      <functional>Governs sub-bass rumble, cabinet chest-thump, and low-string weight. Push +3 to +6 at 80 Hz on 5 BAND (MARK) at PRE P.A. for massive Mesa low-end punch, cut -3 to -6 at 63 Hz on 8 BAND CONST Q at OUTPUT to clear live FOH kick-drum mud, or cut -3 to -5 at 100 Hz on 7 BAND at INPUT to tighten palm-mutes before clipping.</functional>
+      <interdependencies>Gated by Output EQ Active = ON; center frequency and filter law depend on EQ Type; tonal vs. distortion impact tracks EQ Location (INPUT / PRE P.A. / OUTPUT). Applies no automatic make-up gain—re-balance loudness at Level.</interdependencies>
+    </parameter>
+    <parameter pid="62" symbol="DISTORT_EQ2" label="EQ Band 2" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 2 (upper-bass / low-mid / Mid depending on EQ Type).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 2 of the internal multi-band Output EQ. Active in all 11 EQ Types: 125 Hz (8 Band Var/Const Q), 200 Hz (7 Band Var/Const Q), 240 Hz (5 Band Mark and 5 Band Const Q), Low Mid (4/5 Band Passive), Mid (3 Band Passive and 3 Band Console), and Middle (JMPRE-1).</technical>
+      <functional>Controls lower-mid body, palm-mute fullness, and cabinet boom (or central midrange on 3-band and JMPRE-1 types). Keep 240 Hz modest (0 to +2.5) on 5 BAND (MARK) to preserve punch without woofiness, trim -1.5 to -3.5 at 125/200 Hz on 8/7-Band types to de-boom closed-back cabs, or sculpt vocal midrange on 3 BAND CONSOLE and JMPRE-1.</functional>
+      <interdependencies>Gated by Output EQ Active = ON; frequency/role follows EQ Type; saturation vs. linear EQ effect tracks EQ Location. Compensate cumulative boosts with Level.</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="DISTORT_EQ3" label="EQ Band 3" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 3 (250/400/750 Hz, Mid/High Mid, or High/Treble by EQ Type).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 3 of the internal multi-band Output EQ. Active in all 11 EQ Types: 250 Hz (8 Band Var/Const Q), 400 Hz (7 Band Var/Const Q), 750 Hz (5 Band Mark and 5 Band Const Q), Mid (5 Band Passive), High Mid (4 Band Passive), High (3 Band Passive and 3 Band Console), and Treble (JMPRE-1).</technical>
+      <functional>Role shifts strongly by EQ Type: on 5 BAND (MARK), Band 3 is the legendary 750 Hz slider—scooping -5 to -10 yields the iconic Mesa Mark V-curve roar while lifting +1 to +3 builds singing fusion/lead mids; on 8/7-Band types, cutting -1.5 to -4 at 250/400 Hz clears boxy cardboard mud; on 3-Band and JMPRE-1 types, governs treble brightness and bite.</functional>
+      <interdependencies>Gated by Output EQ Active = ON; center frequency and curve follow EQ Type; pre-clipping, pre-P.A., or post-P.A. placement follows EQ Location. Deep 750 Hz scoops lower perceived loudness and mix cut—verify unity volume at Level.</interdependencies>
+    </parameter>
+    <parameter pid="64" symbol="DISTORT_EQ4" label="EQ Band 4" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 4 (active in 9 of 11 EQ Types; inactive on 3-Band types).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 4 of the internal multi-band Output EQ. Active in 9 of 11 EQ Types: 500 Hz (8 Band Var/Const Q), 800 Hz (7 Band Var/Const Q), 2200 Hz (5 Band Mark and 5 Band Const Q), High Mid (5 Band Passive), High (4 Band Passive), and Presence (JMPRE-1). Completely inactive in 3 BAND PASSIVE and 3 BAND CONSOLE.</technical>
+      <functional>On 5 BAND (MARK), pushing +2 to +5 at 2.2 kHz supplies the biting right wing of the Mark V-curve so scooped rhythm tones still slice through a mix; on 7 BAND, 800 Hz is the classic vocal mid-push (+2 to +4 for leads or pre-amp drive focus); on 8 BAND, 500 Hz shapes warm body vs. honk; on JMPRE-1, acts as active Presence edge.</functional>
+      <interdependencies>Gated by both Output EQ Active = ON and EQ Type (inert when EQ Type is 3 BAND PASSIVE or 3 BAND CONSOLE). Placement and power-amp interaction depend on EQ Location; re-level large boosts at Level.</interdependencies>
+    </parameter>
+    <parameter pid="65" symbol="DISTORT_EQ5" label="EQ Band 5" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 5 (active in 7 of 11 EQ Types; inactive on 3/4-Band and JMPRE-1).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 5 of the internal multi-band Output EQ. Active in 7 of 11 EQ Types: 1 kHz (8 Band Var/Const Q), 1.6 kHz (7 Band Var/Const Q), 6600 Hz (5 Band Mark and 5 Band Const Q), and High (5 Band Passive). Completely inactive in 4 BAND PASSIVE, 3 BAND PASSIVE, 3 BAND CONSOLE, and JMPRE-1.</technical>
+      <functional>On 5 BAND (MARK), 6.6 kHz dials metallic sizzle and top-end air (+1 to +3.5, or cut slightly to soften bright IRs); on 8 BAND, 1 kHz is the centerpiece FOH mix-cut and solo lift (+1.5 to +3); on 7 BAND, 1.6 kHz adds aggressive rock pick bite and upper-mid presence.</functional>
+      <interdependencies>Gated by Output EQ Active = ON and EQ Type (inactive on all 3-band, 4-band, and JMPRE-1 types). Insertion behavior follows EQ Location; balance output gain at Level.</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="DISTORT_EQ6" label="EQ Band 6" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 6 (active only on 7-Band and 8-Band EQ Types).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 6 of the internal multi-band Output EQ. Active strictly in the four 7-band and 8-band EQ Types: 2 kHz (8 Band Var/Const Q) and 3.2 kHz (7 Band Var/Const Q). Completely inactive in all 5-band, 4-band, 3-band, and JMPRE-1 types.</technical>
+      <functional>Sculpts upper-mid bite and ear-fatigue presence. On 8 BAND, 2 kHz enhances crunch clarity and pick articulation (+1 to +3) or smooths nasal bark (-1.5 to -3); on 7 BAND, subtle cuts (-1.5 to -3.5) at 3.2 kHz tame peak Fletcher-Munson ear harshness at stage volume while modest lifts wake up dark speakers.</functional>
+      <interdependencies>Gated by Output EQ Active = ON and active exclusively when EQ Type is 8 BAND VAR Q, 8 BAND CONST Q, 7 BAND VAR Q, or 7 BAND CONST Q. Insertion point follows EQ Location.</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="DISTORT_EQ7" label="EQ Band 7" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 7 (active only on 7-Band and 8-Band EQ Types).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 7 of the internal multi-band Output EQ. Active strictly in the four 7-band and 8-band EQ Types: 4 kHz (8 Band Var/Const Q) and 6.4 kHz (7 Band Var/Const Q). Completely inactive in all 5-band, 4-band, 3-band, and JMPRE-1 types.</technical>
+      <functional>Primary harshness and cabinet-fizz control. On 8 BAND, cutting -2 to -4 at 4 kHz eliminates close-miked Vintage 30/SM57 ice-pick bite at loud gig volume without dulling tone; on 7 BAND, 6.4 kHz tames top-end high-gain fizz (-2 to -5) or opens clean chime (+1 to +3).</functional>
+      <interdependencies>Gated by Output EQ Active = ON and active exclusively when EQ Type is 8 BAND VAR Q, 8 BAND CONST Q, 7 BAND VAR Q, or 7 BAND CONST Q. Insertion point follows EQ Location.</interdependencies>
+    </parameter>
+    <parameter pid="68" symbol="DISTORT_EQ8" label="EQ Band 8" type="cont" min="-12" max="12">
+      <summary>Adjusts the boost or cut (-12 to +12 dB) of Output EQ Band 8 at 8 kHz (active exclusively on 8-Band EQ Types).</summary>
+      <technical>Linear-tapered gain slider spanning -12 to +12 (displayed in dB, 0.024 step, default 0.00) for Band 8 of the internal multi-band Output EQ. Active exclusively in 8 BAND VAR Q and 8 BAND CONST Q (fixed at 8000 Hz) and completely inactive across all 9 other EQ Types (7-band, 5-band, 4-band, 3-band, and JMPRE-1).</technical>
+      <functional>Governs top-end air, fret sparkle, and upper-treble hiss/fizz. Add +1 to +2.5 for glossy clean sparkle, or cut -2 to -6 on high-gain FRFR presets to smooth residual fizz above speaker roll-off (subtler when feeding heavily rolled-off guitar cab IRs).</functional>
+      <interdependencies>Gated by Output EQ Active = ON and active solely when EQ Type is 8 BAND VAR Q or 8 BAND CONST Q. Placement follows EQ Location.</interdependencies>
+    </parameter>
+    <parameter pid="77" symbol="DISTORT_INEQQ" label="Ineqq" type="cont" min="0.1" max="10">
+      <summary>Sets the bandwidth (Q) or shelf/tilt knee damping of the pre-clipping Input EQ (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor spanning 0.1 to 10 (0.001 step, default 0.707, labeled Q on the hardware/FM9-Edit Input EQ tab). Sets bell bandwidth (f_center / delta_f) in PEAKING mode and knee damping/slope in LOWSHELF, HIGHSHELF, and TILT EQ modes (0.707 = maximally flat Butterworth transition).</technical>
+      <functional>In PEAKING mode, low Q (0.3–0.8) creates broad pedal-like overdrive boosts, medium Q (1.0–1.8) gives focused TS808/studio vocal mid-humps, and high Q (3.5–10.0) surgically notches nasal pickup peaks or produces cocked-wah lead resonance before clipping. In LOWSHELF, HIGHSHELF, and TILT EQ modes, keep near 0.5–0.707 for smooth, bump-free contours (raising Q above 1.0 on shelves introduces a resonant corner peak).</functional>
+      <interdependencies>Interpreted according to Ineqtype (most pronounced on PEAKING; gentler knee-shaping on shelving/tilt modes) and completely inaudible whenever Ineqgain = 0.00 dB.</interdependencies>
+    </parameter>
+    <parameter pid="78" symbol="DISTORT_INEQFREQ" label="Ineqfreq" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the center, shelf corner, or tilt pivot frequency of the pre-clipping Input EQ (100 to 10000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 100 to 10000 Hz (labeled Frequency on the hardware/FM9-Edit Input EQ tab). Operates as bell center frequency (PEAKING), shelf knee corner (LOWSHELF/HIGHSHELF), or seesaw pivot frequency (TILT EQ) ahead of the preamp clipping stages.</technical>
+      <functional>Targets the exact band driving preamp saturation: 100–250 Hz (LOWSHELF) tightens palm-mute low-end mud or fattens thin single-coils; 300–550 Hz (PEAKING) cleans neck-pickup boxiness; 700–1200 Hz (PEAKING or TILT EQ pivot) delivers iconic Tube Screamer (720–800 Hz) and 80s-studio (1 kHz) pre-clipping mid-focus; 1.5–3.5 kHz adds aggressive pick grind; 4–10 kHz (HIGHSHELF) tames brittle pick scrape before distortion.</functional>
+      <interdependencies>Role follows Ineqtype (center vs. shelf corner vs. pivot) and is audibly inactive whenever Ineqgain = 0.00 dB. For sub-100 Hz high-pass filtering before clipping, use the sibling Preamp Low Cut Freq control (10–1000 Hz).</interdependencies>
+    </parameter>
+    <parameter pid="79" symbol="DISTORT_INEQGAIN" label="Ineqgain" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the boost or cut amplitude of the pre-clipping Input EQ (-20 to +20 dB; flat at 0 dB).</summary>
+      <technical>Linear-tapered decibel gain control spanning -20 to +20 dB (0.05 dB step, default 0.00 dB, labeled Gain on the hardware/FM9-Edit Input EQ tab) applied directly ahead of the preamp gain stages with no automatic make-up gain.</technical>
+      <functional>At 0.00 dB, the Input EQ is completely flat and transparent. Positive boosts (+3 to +8 dB in PEAKING around 800 Hz) slam specific frequencies into preamp clipping first for tight, singing overdrive sustain without external pedals, while negative cuts (-2 to -6 dB in LOWSHELF at 150–200 Hz) tighten flubby high-gain bass before distortion generates mud. Extreme values (+/-12 to 20 dB) transform clean amps into focused lead beasts or surgically kill harsh pickup spikes.</functional>
+      <interdependencies>Master audible gate for Ineqtype, Ineqfreq, and Ineqq (all three have zero audible effect at 0.00 dB). Large positive boosts drive Drive and preamp triodes harder alongside Input Trim and Input Boost—compensate total saturation at Drive/Input Trim if desired and verify final volume at Level.</interdependencies>
+    </parameter>
+    <parameter pid="81" symbol="DISTORT_COMPRESSION" label="Compression" type="cont" min="0" max="10">
+      <summary>Controls the depth/ratio of the Amp block's built-in Output Compressor (0 to 10; bypassed at 0).</summary>
+      <technical>Linear-tapered dimensionless control spanning 0 to 10 (0.01 step, default 0.00, labeled Output Comp on the hardware/FM9-Edit Dynamics tab). Scales compression ratio in OUTPUT mode, input-feedback depth in FEEDBACK mode, and simulated acoustic cab-to-guitar coupling intensity in GAIN ENHANCER mode. At 0.00, the Output Compressor is completely bypassed to save CPU.</technical>
+      <functional>Keep at 0.00 for raw amp dynamics. Dial 0.50–2.00 for subtle studio leveling (OUTPUT) or lively touch feel; 2.00–4.50 is the sweet spot for headphone/low-volume GAIN ENHANCER sustain bloom, expressive FEEDBACK cleanup, or smooth clean-guitar compression; 5.00–10.00 produces heavy limiting or intense near-infinite acoustic-coupling sustain (watch for low-end mud or stage feedback at extreme values).</functional>
+      <interdependencies>Master enable gate for Comptype and Threshold (both are inactive at 0.00). Pairs directly with Threshold (onset level), sibling Dynamics-page Clarity (keeps bass fundamentals from causing muddy pumping), and Level (re-check 0 dB VU unity after engaging). Heavy Output EQ boosts at EQ Location = OUTPUT increase signal level hitting the compressor detector.</interdependencies>
+    </parameter>
+    <parameter pid="82" symbol="DISTORT_THRESHOLD" label="Threshold" type="cont" units="dB" min="-60" max="0">
+      <summary>Sets the signal level threshold (-60 to 0 dB) at which the Amp block's Output Compressor engages.</summary>
+      <technical>Linear-tapered amplitude threshold control spanning -60 to 0 dB (0.1 dB step, default typically -40.0 dB, labeled Comp Threshold on the hardware/FM9-Edit Dynamics tab) defining the internal level above which gain reduction or feedback/acoustic-coupling reinforcement activates.</technical>
+      <functional>Higher (less negative) thresholds (-25 to -10 dB) tame only hard pick peaks and loud chords while leaving soft playing untouched; moderate thresholds (-40 to -28 dB) deliver smooth, organic sustain and GAIN ENHANCER responsiveness across normal playing; very low thresholds (-50 to -60 dB) maximize quiet-note bloom and sustain at the expense of raising noise floor between phrases on high-gain presets.</functional>
+      <interdependencies>Completely inactive when Compression = 0.00. Works inversely with Compression to shape the knee/character (high threshold + higher compression = peak limiter; lower threshold + modest compression = broad musical cushion) and pairs with sibling Clarity so bass transients do not prematurely trip threshold. Responds to signal level exiting the power amp and Output EQ (when EQ Location = OUTPUT).</interdependencies>
+    </parameter>
+    <parameter pid="98" symbol="DISTORT_EQTYPE" label="EQ Type" type="enum">
+      <summary>Selects the topology, Q law, frequency layout, and active band count (3 to 8 sliders) of the Amp block's Output EQ.</summary>
+      <technical>Eleven-state equalizer selector configuring the Amp block's internal multi-band EQ across Constant-Q graphic (5/7/8-band), Variable-Q graphic (7/8-band), circuit-modeled amp hardware EQs (5-Band Mark, 4-Band JMPRE-1), and analog-modeled vintage Passive (3/4/5-band) and Mixing Console (3-band) topologies.</technical>
+      <functional>Choose 8/7-Band Constant Q for surgical FOH mix fixes, 8/7-Band Variable Q for smooth overlapping musical curves, 5 BAND (MARK) for authentic Mesa/Boogie Mark V-curve rhythm and liquid leads, 5 BAND CONST Q for cleaner non-interactive control at Mark frequencies, 3/4/5-Band Passive or 3 BAND CONSOLE for fast record-ready studio polish, and JMPRE-1 for authentic Marshall JMP-1 active 4-band Bass/Mid/Treble/Presence sculpting on any amp.</functional>
+      <interdependencies>Directly gates which of EQ Band 1..8 are active vs. inactive and defines every active slider's center frequency/band role (8-band uses EQ1..8; 7-band uses EQ1..7; 5-band uses EQ1..5; 4-band/JMPRE-1 use EQ1..4; 3-band uses EQ1..3). Gated by Output EQ Active = ON; switching EQ Type reinterprets existing slider offsets on the new bands.</interdependencies>
+      <types>
+        <value ordinal="0" painted="8 BAND VAR Q">
+          <technical>8-band Variable-Q (proportional-Q) graphic EQ activating all 8 sliders (EQ Band 1..8) at 63, 125, 250, 500, 1k, 2k, 4k, and 8k Hz; bandwidth is wide at subtle adjustments and narrows progressively toward +/-12 dB.</technical>
+          <functional>Full-spectrum musical graphic EQ—gentle +/-1 to 3 dB contours blend seamlessly across octaves while deeper cuts tighten in to tame cabinet mud (250–500 Hz) or fizz (4k–8k Hz).</functional>
+        </value>
+        <value ordinal="1" painted="7 BAND VAR Q">
+          <technical>7-band Variable-Q (proportional-Q) graphic EQ activating EQ Band 1..7 (EQ Band 8 inactive) at classic guitar-pedal centers 100, 200, 400, 800, 1.6k, 3.2k, and 6.4k Hz with gain-proportional bandwidth.</technical>
+          <functional>Choose for Boss GE-7-style guitar-aligned centers (800 Hz vocal mids, 1.6/3.2 kHz bite, 6.4 kHz air) with smooth, forgiving analog-pedal-like curves on light moves—superb at both INPUT and OUTPUT locations.</functional>
+        </value>
+        <value ordinal="2" painted="5 BAND (MARK)">
+          <technical>Circuit-modeled Mesa/Boogie Mark-series 5-band graphic EQ activating EQ Band 1..5 (EQ Band 6..8 inactive) at 80, 240, 750, 2200, and 6600 Hz, capturing the hardware inductive/gyrator proportional-Q curves and band interaction.</technical>
+          <functional>Gold standard for USA IIC+, Mark IV, Mark V, and any high-gain amp needing iconic scooped-V thrash/prog rhythm punch (80 Hz up, 750 Hz deep cut, 2.2k/6.6k lifted) or singing mid-pushed leads—most authentic at EQ Location = PRE P.A.</functional>
+        </value>
+        <value ordinal="3" painted="8 BAND CONST Q">
+          <technical>8-band Constant-Q graphic EQ activating all 8 sliders (EQ Band 1..8) at 63, 125, 250, 500, 1k, 2k, 4k, and 8k Hz, holding fixed filter bandwidth across the full +/-12 dB range to minimize adjacent-band bleed.</technical>
+          <functional>Best all-purpose surgical equalizer inside the Amp block—excels at OUTPUT for live FOH cleanup (cutting 63 Hz rumble, 250 Hz mud, and 4k/8k Hz fizz while lifting 1k–2k Hz cleanly without smearing neighbors).</functional>
+        </value>
+        <value ordinal="4" painted="7 BAND CONST Q">
+          <technical>7-band Constant-Q graphic EQ activating EQ Band 1..7 (EQ Band 8 inactive) at 100, 200, 400, 800, 1.6k, 3.2k, and 6.4k Hz with fixed-width surgical Q independent of boost/cut depth.</technical>
+          <functional>Pairs guitar-optimized 7-band centers with crisp Constant-Q precision—ideal for cleanly notching 400 Hz boxiness or pushing 800 Hz lead cut without pulling 200 Hz or 1.6 kHz along.</functional>
+        </value>
+        <value ordinal="5" painted="5 BAND CONST Q">
+          <technical>5-band Constant-Q graphic EQ activating EQ Band 1..5 (EQ Band 6..8 inactive) at 80, 240, 750, 2200, and 6600 Hz using clean, fixed-bandwidth non-interactive filters.</technical>
+          <functional>Choose over 5 BAND (MARK) when you want the classic five Mark frequency centers with cleaner, tighter digital isolation and zero inductive/proportional-Q band interaction.</functional>
+        </value>
+        <value ordinal="6" painted="5 BAND PASSIVE">
+          <technical>5-band analog-modeled passive EQ activating EQ Band 1..5 (EQ Band 6..8 inactive) across Low, Low Mid, Mid, High Mid, and High, reproducing passive RLC/RC band interaction and vintage opposite-direction knee overshoot.</technical>
+          <functional>Provides lush, forgiving, studio-sweetener tone shaping across five broad zones—boosting Low tightens low-mids subtly via passive overshoot for effortless finished-record polish.</functional>
+        </value>
+        <value ordinal="7" painted="4 BAND PASSIVE">
+          <technical>4-band analog-modeled passive EQ activating EQ Band 1..4 (EQ Band 5..8 inactive) across Low, Low Mid, High Mid, and High, with broad interactive passive shelving/bell bands and characteristic knee overshoot.</technical>
+          <functional>Fast four-slider vintage passive EQ giving separate Low-Mid warmth/mud and High-Mid bite/smoothness controls with classic analog musicality and zero surgical harshness.</functional>
+        </value>
+        <value ordinal="8" painted="3 BAND PASSIVE">
+          <technical>3-band analog-modeled passive EQ activating EQ Band 1..3 (EQ Band 4..8 inactive) across Low, Mid, and High, modeling broad interactive outer shelves and a smooth midrange contour with vintage knee overshoot.</technical>
+          <functional>Fastest macro tone shaper for warming bright rigs, brightening dark cabs, or gently sculpting mids—nearly impossible to make sound brittle, ideal for quick gig adjustments.</functional>
+        </value>
+        <value ordinal="9" painted="3 BAND CONSOLE">
+          <technical>3-band vintage analog mixing-console channel-strip EQ activating EQ Band 1..3 (EQ Band 4..8 inactive) across Low, Mid, and High, emulating classic studio desk shelves, quirky band interactions, and analog overshoot.</technical>
+          <functional>Instant studio-board polish at EQ Location = OUTPUT—adds authoritative punchy lows, vocal mid weight, and silky top sheen that makes FRFR guitar rigs feel like mixed studio tracks.</functional>
+        </value>
+        <value ordinal="10" painted="JMPRE-1">
+          <technical>Circuit-modeled 4-band active equalizer from the classic Marshall JMP-1 MIDI rack preamp, activating EQ Band 1..4 (EQ Band 5..8 inactive) mapped to Bass, Middle, Treble, and Presence across an expanded +/-12 dB range (wider than the hardware's +/-6 panel scale / ~+/-8 dB span).</technical>
+          <functional>Delivers authentic 90s rack Marshall JMP-1 voicing (where the hardware follows a fixed passive stack with this exact active 4-band EQ) and serves as an outstanding post-amp Bass/Mid/Treble/Presence shaper on any FM9 amp model.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="108" symbol="DISTORT_INEQTYPE" label="Ineqtype" type="enum">
+      <summary>Selects the filter curve topology (LOWSHELF, PEAKING, HIGHSHELF, or TILT EQ) of the pre-clipping Input EQ.</summary>
+      <technical>Four-state biquad filter selector (labeled Type on the hardware/FM9-Edit Input EQ tab) configuring the single-band equalizer situated ahead of the Amp block's preamp clipping stages.</technical>
+      <functional>Sculpts how the guitar hits tube saturation without adding an external Drive or PEQ block: choose LOWSHELF to tighten booming bass before distortion, PEAKING for integrated TS808/80s-studio midrange push or nasal-spike notching, HIGHSHELF to match dark/bright guitars before clipping, or TILT EQ for one-knob vintage-to-modern spectral rebalancing.</functional>
+      <interdependencies>Determines the meaning of Ineqfreq (shelf corner vs. bell center vs. tilt pivot) and how strongly Ineqq shapes bandwidth/knee resonance. Completely inaudible whenever Ineqgain = 0.00 dB. Stacks in series with preamp Low Cut Freq, High Cut, Definition, Input Boost, and Output EQ when EQ Location = INPUT.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LOWSHELF">
+          <technical>Low-shelving filter uniformly boosting or cutting frequencies below corner Ineqfreq by Ineqgain (+/-20 dB), with knee damping set by Ineqq (0.707 = flat Butterworth).</technical>
+          <functional>Top choice for tightening flubby high-gain palm-mutes (-3 to -6 dB below 150–250 Hz) while keeping natural body, or fattening thin single-coils (+2 to +5 dB) into thick vintage overdrive.</functional>
+        </value>
+        <value ordinal="1" painted="PEAKING">
+          <technical>Symmetrical 2nd-order parametric bell filter centered at Ineqfreq (100–10000 Hz) with gain set by Ineqgain (+/-20 dB) and bandwidth directly controlled by Ineqq (0.1 wide to 10 narrow).</technical>
+          <functional>Go-to choice for emulating mid-hump boost pedals cleanly without diode clipping (e.g., 720–1000 Hz, Q 0.8–1.4, +4 to +8 dB) or surgically notching harsh/woody pickup resonances before saturation.</functional>
+        </value>
+        <value ordinal="2" painted="HIGHSHELF">
+          <technical>High-shelving filter uniformly boosting or cutting frequencies above corner Ineqfreq by Ineqgain (+/-20 dB), with shelf knee damping shaped by Ineqq.</technical>
+          <functional>Use to brighten dark neck/humbucker pickups (+2 to +5 dB above 2–3.5 kHz) for crisp pick bite and treble-booster crunch, or to smooth ice-pick single-coils (-2 to -5 dB above 3–5 kHz) before preamp fizz builds.</functional>
+        </value>
+        <value ordinal="3" painted="TILT EQ">
+          <technical>Complementary dual-shelf seesaw slope filter pivoting around Ineqfreq (classic center ~1000 Hz): positive Ineqgain raises highs while cutting lows symmetrically; negative Ineqgain boosts lows while attenuating highs.</technical>
+          <functional>Fastest one-control macro voicing tool—positive tilt (+2 to +6 dB) tightens wooly vintage amps into modern, articulate tightness; negative tilt (-2 to -5 dB) warms snappy amps into thick, creamy vintage lead tone.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="115" symbol="DISTORT_COMPTYPE" label="Comptype" type="enum">
+      <summary>Selects the Amp Output Compressor algorithm: post-amp OUTPUT leveling, closed-loop FEEDBACK dynamics, or GAIN ENHANCER acoustic coupling.</summary>
+      <technical>Three-state topology selector (labeled Comp Type on the hardware/FM9-Edit Dynamics tab) configuring whether the built-in Output Compressor processes solely the post-amp output (OUTPUT), feeds dynamic gain control back to the amp input (FEEDBACK), or models physical loud-cabinet acoustic reinforcement of guitar strings (GAIN ENHANCER).</technical>
+      <functional>Pick OUTPUT for clean studio-limiter leveling and sustain, FEEDBACK for touch-sensitive blues/rock where hard picking saturates harder while light touch or guitar-volume roll-off cleans up dramatically, and GAIN ENHANCER for lifelike "amp-in-the-room" sustain and under-the-fingers bloom on headphones, studio monitors, and low-volume IEM rigs.</functional>
+      <interdependencies>Entirely bypassed when Compression = 0.00. Controlled jointly by Compression (depth/ratio), Threshold (onset dB), and sibling Dynamics-page Clarity (preserves bass tightness under compression). Avoid heavy GAIN ENHANCER settings when playing loudly through real stage guitar cabinets to prevent runaway acoustic feedback.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OUTPUT">
+          <technical>Conventional post-amp output compressor/limiter acting strictly on the Amp block's output signal after preamp and power-amp modeling according to Compression and Threshold.</technical>
+          <functional>Choose for transparent rack-style studio leveling—evens out spiky clean/funk chords and extends lead sustain cleanly without altering preamp clipping character or volume-knob cleanup.</functional>
+        </value>
+        <value ordinal="1" painted="FEEDBACK">
+          <technical>Closed-loop feedback compressor that compresses the Amp block output while simultaneously routing dynamic gain-control feedback back into the Amp block's input stage.</technical>
+          <functional>Choose for ultra-expressive edge-of-breakup, blues, and fusion feel—digging in harder drives richer distortion and sustain while holding output level steady, and picking lightly or rolling back the guitar volume knob cleans up dramatically.</functional>
+        </value>
+        <value ordinal="2" painted="GAIN ENHANCER">
+          <technical>Cliff Chase's specialized acoustic-coupling dynamics algorithm simulating the positive feedback energy of a loud guitar cabinet acoustically vibrating the guitar's body and strings.</technical>
+          <functional>Celebrated secret weapon for headphones, studio monitors, and low-volume/IEM playing—adds liquid sustain, harmonic bloom, and tactile amp-in-the-room elasticity (Compression 1.5–4.0) without raising static gain or hiss; zero out when playing loudly in front of a real guitar cab.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="116" symbol="DISTORT_EQPOSITION" label="EQ Location" type="enum">
+      <summary>Sets where the multi-band Output EQ is inserted inside the Amp block: OUTPUT (post-P.A.), PRE P.A., or INPUT.</summary>
+      <technical>Three-state internal routing selector relocating the entire multi-band Output EQ filter bank to the Amp block output (post-power amp/transformer), between the preamp and virtual power amp (PRE P.A.), or ahead of the preamp input stage (INPUT).</technical>
+      <functional>Choose OUTPUT (default) for transparent final tone shaping and FOH mix cleanup, PRE P.A. for authentic Mesa/Boogie Mark-series and FX-loop EQ interaction with power-tube saturation, or INPUT to turn the multi-band graphic EQ into a pre-clipping pedal EQ (like a Boss GE-7 ahead of the amp) that transforms distortion grain and low-end tightness.</functional>
+      <interdependencies>Gated by Output EQ Active = ON. At PRE P.A., band boosts strongly drive Master, Supply Sag, and virtual power-tube clipping (diminished if Power Amp Modeling is OFF or Master is very low); at INPUT, stacks in series with Input EQ, Low Cut, and Input Boost ahead of Drive; at OUTPUT, directly shifts level hitting Output Comp Threshold and block Level.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OUTPUT">
+          <technical>Places the multi-band EQ at the very output of the virtual amplifier—after preamp, tone stack, power tubes, and output transformer, immediately ahead of Output Comp/Level/Pan (default).</technical>
+          <functional>Best choice for clean, linear post-amp polish, live FOH sub/fizz trimming, vintage console sheen, and mix cuts that leave amp distortion feel completely untouched.</functional>
+        </value>
+        <value ordinal="1" painted="PRE P.A.">
+          <technical>Inserts the multi-band EQ post-preamp/tone-stack and immediately pre-phase-inverter / pre-power-amp.</technical>
+          <functional>Authentic hardware insertion point of Mesa/Boogie Mark IIC+/IV/V graphic EQs and FX-loop equalizers—lets boosted lows and upper mids drive warm virtual power-tube saturation and transformer punch.</functional>
+        </value>
+        <value ordinal="2" painted="INPUT">
+          <technical>Relocates the entire multi-band EQ to the front end of the Amp block, prior to preamp triode clipping and the amp tone stack.</technical>
+          <functional>Emulates placing a multi-band graphic EQ pedal in front of the amp—cutting 100–250 Hz tightens heavy palm-mutes while pushing 800 Hz or 1.6 kHz reshapes distortion grind and sustain before clipping occurs.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="130" symbol="DISTORT_OUTPUTTYPE" label="Outputtype" type="enum">
+      <summary>Configures virtual speaker-compression and output-stage behavior for FRFR monitoring vs. Solid-State Power Amp + Guitar Cab rigs.</summary>
+      <technical>Two-state playback-adaptation selector (FRFR or SS PWR AMP + CAB, labeled Output Mode on the hardware/FM9-Edit Advanced/Speaker tab) adjusting how the Amp block models virtual speaker compression and output-stage interaction with external amplification and speakers.</technical>
+      <functional>Leave on FRFR (default) for studio monitors, FOH PA, headphones, IEMs, direct DAW recording, and FRFR wedges. Switch to SS PWR AMP + CAB when driving a conventional physical guitar cabinet through a neutral voltage-source solid-state power amp (Cab block bypassed), or optionally with FRFR wedges running at very high stage volumes where the monitor drivers compress naturally.</functional>
+      <interdependencies>Coupled closely with Cab block usage, Power Amp Modeling, and Speaker Impedance Curve: in SS PWR AMP + CAB mode, bypass the Cab block on the real-cab path, leave Power Amp Modeling ON, and match Speaker Impedance Curve to your physical cabinet. Per Fractal documentation, SS PWR AMP + CAB is NOT intended for current-drive tube power amps or Class-D current-feedback amps (with a real tube power amp, disable Power Amp Modeling or zero virtual Speaker Comp/Drive/Thump instead).</interdependencies>
+      <types>
+        <value ordinal="0" painted="FRFR">
+          <technical>Full-Range, Flat-Response mode (default). Retains full internal virtual speaker-compression and linear voltage-output power-amp modeling assumptions for neutral playback systems.</technical>
+          <functional>Standard setting for FRFR wedges, PA/FOH, studio monitors, headphones, IEMs, and direct recording paired with a Cab block (Dyna-Cab or IR).</functional>
+        </value>
+        <value ordinal="1" painted="SS PWR AMP + CAB">
+          <technical>Solid-State Power Amp + Guitar Cabinet mode. Adapts internal virtual speaker-compression and output-stage modeling to account for a flat voltage-source solid-state power amp driving a physical guitar speaker (which supplies natural mechanical/thermal compression), while keeping virtual tube-amp-to-speaker impedance modeling active.</technical>
+          <functional>Use with a transparent solid-state power amp into a real guitar cabinet (Cab block bypassed) to prevent muddy double-compression, or optionally with very loud FRFR wedges; never use with tube or current-feedback power amps.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="132" symbol="DISTORT_EQONOFF" label="Output EQ Active" type="enum">
+      <summary>Master enable/bypass switch (OFF/ON) for the Amp block's internal multi-band Output EQ section.</summary>
+      <technical>Two-state master gating enum (OFF or ON) engaging or cleanly bypassing the internal multi-band Output EQ bank (EQ Type, EQ Location, and EQ Band 1..8) without clearing stored slider settings.</technical>
+      <functional>Lets you A/B raw vs. EQ'd amp tone effortlessly or assign a footswitch/Scene/Control Switch to toggle classic amp-EQ curves live—just like the physical EQ footswitch on a Mesa/Boogie Mark IIC+/IV/V (switching between scooped-V heavy rhythm and thick, un-scooped midrange lead).</functional>
+      <interdependencies>Master gate for EQ Type, EQ Location, and all eight EQ Band 1..8 sliders. Independent of the pre-clipping Input EQ (Ineqtype/Ineqfreq/Ineqgain/Ineqq), which remains active whenever Ineqgain is non-zero.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Cleanly bypasses the internal multi-band Output EQ filter bank at its configured EQ Location while preserving all EQ Band 1..8 slider values in memory.</technical>
+          <functional>Use for raw, uncolored amp tone, A/B comparison, or as the un-scooped rhythm/lead state when toggling the Output EQ via footswitch or scene.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages the selected EQ Type filter bank using current EQ Band 1..8 slider offsets at the insertion point set by EQ Location (OUTPUT, PRE P.A., or INPUT).</technical>
+          <functional>Engage whenever applying Mesa Mark V-curves, Marshall JMP-1 active EQ sculpting, vintage console/passive polish, post-amp FOH cleanup, or pre-amp graphic EQ boosts.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Mesa/Boogie Mark-Series Classic "V-Curve" Rhythm (Pre-P.A. 5-Band Mark GEQ)</title>
+      <settings>Output EQ Active = ON
+EQ Type = 5 BAND (MARK)
+EQ Location = PRE P.A.
+EQ Band 1 = +5.5 (80 Hz)
+EQ Band 2 = +1.5 (240 Hz)
+EQ Band 3 = -8.0 (750 Hz)
+EQ Band 4 = +3.5 (2200 Hz)
+EQ Band 5 = +2.5 (6600 Hz)
+Level = trimmed to 0 dB on Preset Leveling VU meter</settings>
+      <why>Placing 5 BAND (MARK) at PRE P.A. recreates the exact hardware post-preamp/pre-power-amp graphic EQ topology of Mesa Mark IIC+/IV/V amps—scooping congested 750 Hz mids while pushing 80 Hz and 2.2 kHz into warm virtual power-tube punch (toggle Output EQ Active OFF on lead scenes for instant singing mids).</why>
+    </protip>
+    <protip>
+      <title>Integrated Pre-Clipping TS808 / 80s-Tracking Mid-Boost (Zero Extra Drive Block)</title>
+      <settings>Ineqtype = PEAKING
+Ineqfreq = 800 Hz
+Ineqgain = +5.5 dB
+Ineqq = 1.1
+Companion Preamp Low Cut Freq = 140 Hz
+Level = trimmed to 0 dB VU</settings>
+      <why>Boosting a focused +5.5 dB bell at 800 Hz before preamp clipping replicates the classic Tube Screamer / studio parametric pre-boost contour—tightening pick attack and concentrating overdrive in the vocal midrange without diode fizz or extra grid CPU.</why>
+    </protip>
+    <protip>
+      <title>Drop-Tuned / 7-String Pre-Clipping Tightener + Console Post-Punch</title>
+      <settings>Ineqtype = LOWSHELF
+Ineqfreq = 180 Hz
+Ineqgain = -4.5 dB
+Ineqq = 0.707
+Output EQ Active = ON
+EQ Type = 3 BAND CONSOLE
+EQ Location = OUTPUT
+EQ Band 1 = +2.5 (Low)
+EQ Band 2 = +0.5 (Mid)
+EQ Band 3 = +1.0 (High)
+Level = trimmed to 0 dB VU</settings>
+      <why>Cutting -4.5 dB below 180 Hz before clipping removes flubby extended-range intermodulation mud prior to saturation, while the post-power-amp 3 BAND CONSOLE Low lift restores massive, clean chest-thump with vintage mixing-desk overshoot after clipping is complete.</why>
+    </protip>
+    <protip>
+      <title>Headphone &amp; Low-Volume "Amp-in-the-Room" Feel (Gain Enhancer)</title>
+      <settings>Comptype = GAIN ENHANCER
+Compression = 2.50
+Threshold = -35.0 dB
+Outputtype = FRFR
+Companion Dynamics Clarity = 5.0
+Level = trimmed to 0 dB VU</settings>
+      <why>Cliff Chase's Gain Enhancer simulates loud speaker-cabinet acoustic coupling vibrating the guitar strings, delivering liquid sustain and under-the-fingers elasticity on headphones, studio monitors, or IEMs without raising static gain (set Compression = 0.00 when playing loud in front of a real stage cab).</why>
+    </protip>
+    <protip>
+      <title>Touch-Sensitive Vintage Blues/Fusion Dynamics (Feedback Comp + Tilt EQ)</title>
+      <settings>Ineqtype = TILT EQ
+Ineqfreq = 1000 Hz
+Ineqgain = +2.0 dB
+Ineqq = 0.707
+Comptype = FEEDBACK
+Compression = 2.20
+Threshold = -32.0 dB
+Output EQ Active = ON
+EQ Type = 3 BAND PASSIVE
+EQ Location = OUTPUT
+EQ Band 1 = +1.5 (Low)
+EQ Band 2 = +1.0 (Mid)
+EQ Band 3 = -1.0 (High)
+Level = trimmed to 0 dB VU</settings>
+      <why>FEEDBACK compression routes output dynamics back into the amp input so digging in blooms into juicy overdrive while picking softly or rolling down the guitar volume cleans up organically, while a subtle +2 dB pre-amp Tilt EQ and 3 BAND PASSIVE keep lows tight and highs creamy.</why>
+    </protip>
+    <protip>
+      <title>Dual-Amp Hard-Panned Stereo Wall (Amp 1 + Amp 2 into Stereo Cab)</title>
+      <settings>Amp 1: Input Select = SUM L+R (or LEFT after stereo FX), Pan = -100, Bypass Mode = MUTE, Outputtype = FRFR, Level = -3.0 dB below single-amp unity
+Amp 2: Input Select = SUM L+R (or RIGHT after stereo FX), Pan = +100, Bypass Mode = MUTE, Outputtype = FRFR, Output EQ Active = ON, EQ Type = 7 BAND CONST Q, EQ Location = OUTPUT, EQ Band 3 = -2.0 (400 Hz), EQ Band 4 = +1.5 (800 Hz), Level = -3.0 dB below single-amp unity
+Downstream Cab: Input Mode = Stereo (IR 1 Left, IR 2 Right)</settings>
+      <why>Hard-panning complementary Amp 1 and Amp 2 into a true-stereo Cab builds a massive, phase-coherent dual-amp wall; setting Bypass Mode = MUTE on both amps eliminates raw DI bleed during Scene A/B switching, and trimming each Level keeps combined output anchored at 0 dB VU.</why>
+    </protip>
+    <protip>
+      <title>Post-P.A. Live FOH Mix Polish (8 Band Const Q + Subtle Output Comp)</title>
+      <settings>Output EQ Active = ON
+EQ Type = 8 BAND CONST Q
+EQ Location = OUTPUT
+EQ Band 1 = -4.0 (63 Hz)
+EQ Band 2 = -1.5 (125 Hz)
+EQ Band 3 = -2.0 (250 Hz)
+EQ Band 4 = 0.0 (500 Hz)
+EQ Band 5 = +2.0 (1 kHz)
+EQ Band 6 = +1.5 (2 kHz)
+EQ Band 7 = -2.5 (4 kHz)
+EQ Band 8 = -3.0 (8 kHz)
+Comptype = OUTPUT
+Compression = 1.25
+Threshold = -24.0 dB
+Outputtype = FRFR
+Level = calibrated to 0 dB VU (+2.5 dB on Lead channel)</settings>
+      <why>Constant-Q 8-band filtering at OUTPUT clears FOH sub-rumble (63 Hz), boxiness (250 Hz), and Fletcher-Munson ear-fatigue fizz (4–8 kHz) while lifting 1–2 kHz band projection cleanly without disturbing amp saturation, and light OUTPUT compression smooths pick peaks like a studio rack limiter.</why>
+    </protip>
+    <protip>
+      <title>Solid-State Power Amp + Real Guitar Cabinet Stage Rig (SS PWR AMP + CAB + JMPRE-1 EQ)</title>
+      <settings>Outputtype = SS PWR AMP + CAB
+Output EQ Active = ON
+EQ Type = JMPRE-1
+EQ Location = OUTPUT
+EQ Band 1 = +1.5 (Bass)
+EQ Band 2 = +2.5 (Middle)
+EQ Band 3 = +1.0 (Treble)
+EQ Band 4 = -1.5 (Presence)
+Compression = 0.00
+Pan = 0
+Bypass Mode = THRU (or MUTE in dual-amp rigs)
+Companion Rig: Cab block bypassed, Power Amp Modeling = ON, Speaker Impedance Curve matched to physical cab</settings>
+      <why>Switching Outputtype to SS PWR AMP + CAB avoids muddy double-compression by deferring physical speaker compression to your real guitar cabinet while retaining virtual tube-power-amp impedance reaction; the active 4-band JMPRE-1 EQ gives fast stage-room Bass/Mid/Treble/Presence control and zero Compression prevents loud-cab feedback.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — The Amp Block (Input EQ, Output EQ types and locations, Output Comp modes, Output Mode FRFR vs. SS Pwr Amp + Cab, Input Select, Level, Pan, Bypass Mode)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Amp Block Operation, Preset Leveling VU 0 dB Workflow, Dual-Amp Stereo Routing, and Output Mode Setup"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Amp_block" title="Fractal Audio Wiki — Amp Block (Input EQ, Output EQ OUTPUT/PRE P.A./INPUT, Output Comp Gain Enhancer &amp; Feedback, FRFR vs. SS Pwr Amp + Cab, Level vs. Master Volume)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Graphic_EQ_block" title="Fractal Audio Wiki — Graphic EQ Block (Center frequency layouts for 8-Band, 7-Band, 5-Band Mark, Constant/Variable Q, Passive 3/4/5-Band overshoot, 3-Band Console, and Marshall JMPRE-1)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Preset_leveling" title="Fractal Audio Wiki — Preset Leveling (0 dB VU meter calibration using Amp Level rather than Master Volume)"/>
+    <source url="https://www.fractalaudio.com/fm9-downloads/" title="Fractal Audio FM9 &amp; Axe-Fx III Firmware Release Notes — Gain Enhancer introduction, JMPRE-1 Output EQ model, and FW 13.00 Amp dynamics refinements"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Cliff Chase &amp; Community Technical Notes (Gain Enhancer vs. Feedback vs. Output Comp, SS Pwr Amp + Cab voltage-source vs. current-drive amps, Mesa Mark Pre-P.A. EQ, Dual-Amp Mute Bypass)"/>
+    <source url="https://www.w3.org/TR/audio-eq-cookbook/" title="Robert Bristow-Johnson — Audio EQ Cookbook (2nd-order peaking, shelving, and tilt filter transfer functions, Butterworth Q = 0.707 damping, Constant-Q vs. Proportional-Q filter laws)"/>
+  </sources>
+</blockdocs>

@@ -207,8 +207,8 @@ public final class Fm9TopologyDiffEngine {
                     shuntDiffs.add(new ShuntDiff(r, c, true));
                     shuntsAdded++;
                 } else if (a.shunt() && b.isEmpty()) {
-                    // Only emit explicit shunt removal when target cell is truly empty
-                    // (when a block replaces a shunt, placing the block overwrites the cell directly)
+                    // Only emit explicit shunt removal when the target cell is truly empty. A shunt that a
+                    // block replaces is not a ShuntDiff; cellsToClearBeforePlacement clears it first.
                     shuntDiffs.add(new ShuntDiff(r, c, false));
                     shuntsRemoved++;
                 }
@@ -273,8 +273,20 @@ public final class Fm9TopologyDiffEngine {
         return new Fm9GridDiff(blockDiffs, shuntDiffs, disconnects, connects, hasChanges, summary);
     }
 
-    /** Computes the exact set of grid cells that must be cleared (deleted via {@code effectId=0}) before placements. */
-    public static List<GridCoord> cellsToClearBeforePlacement(Fm9GridDiff diff) {
+    /**
+     * Computes the exact set of grid cells that must be cleared (deleted via {@code effectId=0})
+     * before placements: every REMOVED and MOVED source, and every removed shunt.
+     *
+     * <p>Cells that hold a shunt being replaced by a block are intentionally NOT cleared up front:
+     * empirically verified on FM9 FW 13.00, placing a block directly onto a shunt cell succeeds
+     * ({@code ACK = 0x00}) and preserves both incoming and outgoing cables, while keeping the
+     * existing shunt intact if the placement is refused or dropped (spending a shunt is one-way
+     * on presets that already hold shunts). If a unit ever rejects placing onto an occupied shunt
+     * ({@code ACK = 0x02}), {@link com.studio.fm9.sysex.Fm9DeviceClient} clears that cell and retries.
+     *
+     * @param current the grid the diff was computed from (kept for signature compatibility)
+     */
+    public static List<GridCoord> cellsToClearBeforePlacement(Fm9GridDiff diff, Fm9GridModel current) {
         Map<Integer, GridCoord> unique = new LinkedHashMap<>();
         for (BlockDiff bd : diff.blocks()) {
             if ((bd.kind() == DiffKind.REMOVED || bd.kind() == DiffKind.MOVED) && bd.from() != null) {
@@ -290,5 +302,35 @@ public final class Fm9TopologyDiffEngine {
         List<GridCoord> out = new ArrayList<>(unique.values());
         out.sort(Comparator.comparingInt(GridCoord::col).thenComparingInt(GridCoord::row));
         return List.copyOf(out);
+    }
+
+    /** Formats concrete mismatched blocks, shunts, and cables for diagnostic logs and failure reports. */
+    public static String describeResidual(Fm9GridDiff residual) {
+        if (residual == null || !residual.hasStructuralChanges()) {
+            return "none";
+        }
+        List<String> items = new ArrayList<>();
+        for (BlockDiff bd : residual.blocks()) {
+            switch (bd.kind()) {
+                case ADDED -> items.add("missing " + bd.label() + "@" + (bd.to() != null ? bd.to().displayTag() : "?"));
+                case REMOVED -> items.add("extra " + bd.label() + "@" + (bd.from() != null ? bd.from().displayTag() : "?"));
+                case MOVED -> items.add("misplaced " + bd.label() + "("
+                        + (bd.from() != null ? bd.from().displayTag() : "?") + "->"
+                        + (bd.to() != null ? bd.to().displayTag() : "?") + ")");
+                case UNCHANGED -> { }
+            }
+        }
+        for (ShuntDiff sd : residual.shunts()) {
+            items.add((sd.added() ? "missing shunt@" : "extra shunt@") + sd.coord().displayTag());
+        }
+        for (WireCableOp op : residual.connects()) {
+            items.add("missing cable R" + (op.srcRow() + 1) + ":C" + (op.srcCol() + 1)
+                    + "->R" + (op.dstRow() + 1) + ":C" + (op.dstCol() + 1));
+        }
+        for (WireCableOp op : residual.disconnects()) {
+            items.add("extra cable R" + (op.srcRow() + 1) + ":C" + (op.srcCol() + 1)
+                    + "->R" + (op.dstRow() + 1) + ":C" + (op.dstCol() + 1));
+        }
+        return String.join(", ", items);
     }
 }

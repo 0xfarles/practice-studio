@@ -1,0 +1,583 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Megatap" family="MEGATAP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Megatap.md"/>
+  </meta>
+  <overview>The FM9 Megatap (Mega Tap Delay, grid label "Mega", abbreviation MGT) is a procedural 64-tap delay engine spanning up to 4,000 ms (4.0 s) that distributes taps mathematically via Shape, Alpha, and Randomize controls across Time, Amplitude, and Stereo Pan rather than requiring manual per-tap programming. Descending from 1980s digital studio multi-tap and non-linear reflection processors such as the AMS RMX16 (NonLin2/Reverse), Yamaha SPX90 (Early Reflections/Gate/Reverse Gate), and Lexicon/Eventide multi-tap clusters, it pairs its 64-tap core with a built-in Input Envelope Follower (hands-free auto-swell), a modulated all-pass Input Diffuser (with dedicated LFO Rate/Depth), wet-path Low/High Cut filters, and selectable Feedback Tap regeneration (tap 1–32). On the FM9 it provides 2 instances with 4 channels each, supports preset Spillover, does not support Global Blocks, and runs strictly in manual milliseconds with no Tempo sync. Reach for Megatap when you want accelerating or decelerating bouncing-ball rhythms, crisp 1980s gated or reverse reverbs that stop cleanly at the final tap, hands-free swelling ambient clouds, or Reverb-block-free dense spatial beds.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Reverb Pre-Swell">
+      <summary>Blooming multi-tap swell template using high tap density, generous diffusion, and a rising amplitude contour (and/or input envelope auto-swell) designed to erase sharp pick attacks and push a smooth cloud into a downstream Reverb block or stand alone as a slow-rising ambient pad.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Ping-Pong Echo Verb">
+      <summary>Hybrid stereo ping-pong delay and diffuse reverberator pairing alternating left/right panning motion (SINE/COSINE Pan Shape with wide stereo Spread) with smeared multi-tap reflections so distinct L/R bounces melt seamlessly into a reverberant stereo halo.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Diffusion Swirl">
+      <summary>Liquid, chorused ambient cloud driven by heavy Input Diffusion, active Diffusion LFO Rate/Depth modulation, and sweeping stereo tap panning that dissolves discrete echoes into a rotating, velvety spatial wash for clean arpeggios and shoegaze pads.</summary>
+    </subtype>
+    <subtype ordinal="3" name="Decepticons">
+      <summary>Experimental sci-fi and robotic mechanical sound-design voicing exploiting tight tap clustering, resonant comb-filter spacing, rapid timing warps, and aggressive modulation or randomization to transform guitar transients into metallic, shifting synthetic textures.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Reverse Reverb Echo">
+      <summary>Classic 1980s reverse-reverb and backward-echo illusion descended from the AMS RMX16 Reverse and Yamaha SPX90 Reverse Gate, combining dense diffused taps with an INCREASING Amplitude Shape so reflections crescendo into an abrupt cutoff with optional trailing regeneration.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Lazer Zaps">
+      <summary>Percussive sci-fi laser and ray-gun pitch-sweep FX produced from tightly compressed, steeply accelerating or decelerating tap bursts (extreme EXP/LOG Time Alpha over a short Delay Time) whose inter-tap comb spacing glides audibly in pitch on sharp staccato hits.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Creaky">
+      <summary>Organic, erratic micro-tap texture evoking creaking hinges, dry wooden rattles, or loose springs by pairing tight tap spacing with heavy Time and Amplitude Randomization so reflections stutter unevenly across a narrow window instead of smoothing into reverb.</summary>
+    </subtype>
+    <subtype ordinal="7" name="Tap Verb Plush">
+      <summary>Polished, studio-smooth multi-tap pseudo-reverb packing high tap density, heavy Input Diffusion, gentle Diffusion LFO drift, randomized micro-spacing, and warm High Cut damping so discrete echoes vanish into a silky, enveloping ambient tail.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Tap Verb Grit">
+      <summary>Coarser, vintage-textured sibling to Tap Verb Plush (featured in John Nathan Cordy's FM3 Megatap demos) using more articulated tap density, lighter diffusion, and focused vintage band-limiting to recall grainy early-1980s digital rack reverbs on clean or edge-of-breakup amps.</summary>
+    </subtype>
+    <subtype ordinal="9" name="Bounce">
+      <summary>Signature rhythmic bouncing-ball and spatial scatter effect (showcased in Leon Todd's Mighty Megatap Delay tutorial) combining accelerating EXP/LOG or SIGMOID timing curves with lively stereo panning so echoes ricochet across L/R with kinetic momentum around 40–50% Mix.</summary>
+    </subtype>
+    <subtype ordinal="10" name="Bounce Reverse">
+      <summary>Inverted counterpart to Bounce delivering decelerating or reverse-weighted bouncing-ball reflections whose tap spacing and/or volume build backward into a dramatic rhythmic crescendo across the stereo panorama.</summary>
+    </subtype>
+    <subtype ordinal="11" name="Motion Echoes">
+      <summary>Kinetic, rhythmically articulated multi-tap echoes balancing moderate tap count and lighter diffusion with expressive Pan Shape/Alpha trajectories and stereo Spread so distinct repeats glide continuously across the three-dimensional stereo stage.</summary>
+    </subtype>
+    <subtype ordinal="12" name="Staccato Spread">
+      <summary>Crisp, percussive, low-diffusion multi-tap bursts fanned widely across the stereo field via Spread and Pan curves to punctuate staccato riffs, palm-muted funk chanks, and sharp arpeggios with pinpoint attack and zero muddy tail.</summary>
+    </subtype>
+    <subtype ordinal="13" name="Tank Taps">
+      <summary>Spring-tank and metallic echo-chamber inspired multi-tap reflection cluster evoking the rhythmic flutter and splashy early-reflection drip of physical reverb tanks using tight tap grouping and focused band-limited filtering.</summary>
+    </subtype>
+    <subtype ordinal="14" name="Serpentine Swells">
+      <summary>Undulating, wave-like ambient wash pairing cyclical SINE/COSINE Amplitude and Pan curves with diffused tap density (and optional envelope swell) so sustained chords weave, breathe, and slither organically across the stereo horizon.</summary>
+    </subtype>
+    <subtype ordinal="15" name="Late Bloomer">
+      <summary>Delayed-onset ambient halo utilizing generous Pre-Delay coupled with an INCREASING or UP / DOWN amplitude contour (and/or slow Envelope Attack) so fast dry picking speaks completely clear before a lush diffused wash blossoms behind sustained notes.</summary>
+    </subtype>
+    <subtype ordinal="16" name="Brute Force Reverb">
+      <summary>Pure FIR-style multi-tap reverb synthesis that builds dense room and hall tails by brute force — packing high randomized tap density with smooth decay and diffusion for an ultra-controlled finite space (zero lingering tail when Feedback is 0%) without using a Reverb block.</summary>
+    </subtype>
+    <subtype ordinal="17" name="Megaverb">
+      <summary>Cavernous multi-tap super-reverb combining long Delay Time, high tap density, deep LFO-modulated Input Diffusion, and compound Feedback Tap regeneration to erect towering, cinematic ambient halls and endless soundscapes.</summary>
+    </subtype>
+    <subtype ordinal="18" name="Gated Reverb">
+      <summary>Iconic 1980s non-linear gated reverb (lineage: AMS RMX16 NonLin2 / Yamaha SPX90 Gate Reverb; highlighted by Leon Todd) combining high tap density, SIGMOID timing, flat CONSTANT amplitude, randomization, and 0% Feedback so a huge wall of room reflections holds solid and chops off abruptly at the final tap without an external gate.</summary>
+    </subtype>
+    <subtype ordinal="19" name="Take Five">
+      <summary>Asymmetric, odd-meter five-beat-flavored rhythmic multi-tap pattern nodding to Dave Brubeck's 5/4 classic, using a disciplined lower tap count, minimal diffusion, and deliberate time/amplitude shaping for syncopated rhythmic echo cascades behind jazz and fusion phrasing.</summary>
+    </subtype>
+    <subtype ordinal="20" name="Diffused Ping-Pong Echo">
+      <summary>Mix-friendly stereo ping-pong delay whose alternating left-right repeats (SINE Pan Shape + high Pan Alpha) are softened through the Input Diffuser so sharp pick transients blur gently while clear L/R stereo bounce remains intact behind leads or bright cleans.</summary>
+    </subtype>
+    <subtype ordinal="21" name="Echo Room">
+      <summary>Compact, natural reflective room and live-chamber simulation built from short-to-medium Delay Time, randomized multi-tap early reflections, moderate Diffusion, and band-limited Low/High Cut to place direct amp/cab tones inside an immediate acoustic room.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Megatap (MEGATAP)">
+    <parameter pid="0" symbol="MEGATAP_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>Scales the level of audio feeding the wet Megatap engine (0% to 100%) without altering the dry pass-through signal.</summary>
+      <technical>Linear pre-effect send gain from 0% to 100% placed upstream of the Input Envelope Follower, Input Diffuser, Pre-Delay, and 64-tap delay line, emulating an auxiliary console send while leaving the parallel internal dry path untouched.</technical>
+      <functional>Leave at 100% for normal sensitivity, or pull back to 40–75% if hot pickups or dense 64-tap clusters push internal headroom. Assign an expression pedal or scene controller to Input Gain (0% to 100%) to swell selected chords into an ambient Megaverb wash and then pull back to 0% so existing tails decay cleanly while you play dry lines over them.</functional>
+      <interdependencies>Sits upstream of MEGATAP_ENVTHRESH (lowering Input Gain reduces level entering the wet envelope detector, so adjust Threshold if using both), MEGATAP_FEEDBACK, MEGATAP_MASTERLVL, and MEGATAP_MIX. At 0%, no new signal enters the wet chain — mirroring Bypass Mode = MUTE FX IN on demand.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="MEGATAP_MASTERLVL" label="Masterlvl" type="cont" units="%" min="0" max="100">
+      <summary>Scales the summed output level of all 1–64 wet delay taps inside the Megatap engine (0% to 100%).</summary>
+      <technical>Linear wet tap-bus gain scaler from 0% to 100% (FM9-Edit Basic-page Master Level; default ~56.4%, approx. -5 dB) attenuating the combined sum of all active delay taps before the Mix and Output Level stage.</technical>
+      <functional>Acts as your internal wet-headroom trim whenever high tap counts (48–64 taps) or flat CONSTANT amplitude curves stack loudly. Keep around 45–60% for dense reverbs and washes so summed taps do not clip or swamp the dry signal; push toward 80–100% on sparse 4–12 tap rhythmic patterns or heavily attenuated curves for crisp presence. Can also be assigned to a modifier for wet-array swells.</functional>
+      <interdependencies>Stacks multiplicatively with MEGATAP_INGAIN, MEGATAP_AMPSHAPE/MEGATAP_AMPALPHA, MEGATAP_MIX, and MEGATAP_LEVEL. Distinct from MEGATAP_LEVEL (pid=18, -80 to +20 dB), which adjusts final block output loudness including dry pass-through in series.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="MEGATAP_TIME" label="Release Time" type="cont" units="ms" min="1" max="4000">
+      <summary>Sets the master Delay Time (1 to 4000 ms) of the final tap across which all 1–64 taps are distributed (catalog label "Release Time"; FM9-Edit "Delay Time").</summary>
+      <technical>Linear delay-span parameter from 1 ms to 4000 ms (default 2000 ms) specifying the exact delay position of the last tap (tap N = Numtaps) measured after Pre-Delay; intermediate taps 1 through N-1 are distributed across 0 ms to MEGATAP_TIME according to Time Shape, Time Alpha, and Random. Note: carries the binary-mined label "Release Time" in FW 13.00 catalog metadata, but physically controls master Delay Time.</technical>
+      <functional>Governs overall pattern length and spatial size. Short spans (10–120 ms) create metallic comb textures, Lazer Zaps, doubling, and tight slaps; medium spans (250–600 ms) nail 1980s Gated Reverb (350–500 ms), Echo Room, and punchy reverse swells; long spans (1000–4000 ms) produce sprawling Bounce patterns, Brute Force / Megaverb halls (1800–3200 ms), and multi-second ambient pads.</functional>
+      <interdependencies>Operates strictly in manual milliseconds — Megatap has no Tempo sync control. Couples tightly with MEGATAP_NUMTAPS (average tap spacing = Time / Numtaps, so longer Time lowers echo density unless Numtaps or Diffusion increases), MEGATAP_TIMESHAPE/MEGATAP_TIMEALPHA, and MEGATAP_PREDELAY (total time to last tap = Predelay + Time, up to 5000 ms).</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="MEGATAP_NUMTAPS" label="Numtaps" type="numeric_enum" min="1" max="64">
+      <summary>Sets the total number of active procedural delay taps distributed across Delay Time (1 to 64 taps on FM9).</summary>
+      <technical>Integer tap-count selector from 1 to 64 (default 16) allocating discrete read taps along the 4000 ms delay buffer. (FM9 and FM3 cap at 64 taps, whereas Axe-Fx III supports 128 and legacy Axe-Fx II used 40.)</technical>
+      <functional>Primary echo-density control dividing discrete multi-tap delay from lush pseudo-reverb. Use 1–12 taps for crisp rhythmic patterns, Take Five cascades, and clear Ping-Pong bounces; 16–32 taps for animated Bounce sweeps and grainy early-digital Tap Verb Grit; and 48–64 taps for dense, seamless Gated Reverb, Reverse Reverb, Tap Verb Plush, and Brute Force Reverb washes.</functional>
+      <interdependencies>Controls curve sampling resolution for Time, Amp, and Pan Shapes (multi-cycle SINE/COSINE shapes need 16–32+ taps to avoid jagged aliasing). Directly interacts with MEGATAP_TIME (density = Numtaps / Time), MEGATAP_MASTERLVL (more taps sum louder and often require lower Masterlvl), and MEGATAP_FDBKTAP (capped at tap 32, so any setting above 32 with Feedback &gt; 0% automatically creates overlapping compound feedback).</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="MEGATAP_PREDELAY" label="Predelay" type="cont" units="ms" min="0" max="1000">
+      <summary>Delays the onset of the entire 64-tap Megatap cluster uniformly by 0 to 1000 ms before the first tap sounds.</summary>
+      <technical>Linear pre-delay buffer spanning 0 ms to 1000 ms (default 0 ms) inserted upstream of the 64-tap array, shifting every tap's arrival time equally without altering internal spacing or shape curves.</technical>
+      <functional>Carves clear separation between dry pick articulation and dense reverb-like clouds. Keep at 0 ms for instant slapback, comb FX, or tight rhythmic bounce; use 20–80 ms for realistic studio room/hall depth on Echo Room, Tap Verb Plush, and Brute Force Reverb; push to 150–200 ms on Gated Reverb (per Leon Todd) so dry chords ring cleanly before the gated burst slams in and cuts off, or 250–600 ms for Late Bloomer ambient halos.</functional>
+      <interdependencies>Adds directly to every tap's arrival time (final tap arrives at Predelay + MEGATAP_TIME, up to 5000 ms total). When Feedback is active, Pre-Delay lengthens the time before tap Fdbktap feeds back into the input, expanding the effective loop period.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="MEGATAP_TIMESHAPE" label="Shape" type="enum">
+      <summary>Selects the mathematical timing curve (EXP/LOG, SIGMOID, COSINE, SINE) that spaces taps 1 through N across Delay Time.</summary>
+      <technical>Four-option timing transfer-function selector (EXP/LOG, SIGMOID, COSINE, SINE; default EXP/LOG) on the Tap Control page mapping normalized tap index 1..Numtaps onto tap times within 0..MEGATAP_TIME.</technical>
+      <functional>Determines whether echoes march steadily, accelerate/decelerate like a bouncing ball, cluster naturally at room boundaries, or pulse in periodic rhythmic waves across the delay window.</functional>
+      <interdependencies>Directly paired with MEGATAP_TIMEALPHA (which controls curve bend on EXP/LOG and SIGMOID or selects 1–8 wave cycles on COSINE and SINE) and perturbed by MEGATAP_RANDOM. Because tap timing shifts tap positions, changing Shape also shifts the millisecond delay time of MEGATAP_FDBKTAP.</interdependencies>
+      <types>
+        <value ordinal="0" painted="EXP/LOG">
+          <technical>Exponential/logarithmic monotonic timing curve that spaces taps linearly/evenly at Timealpha = 50% and compresses or expands tap spacing toward either end of Delay Time as Timealpha moves below or above 50%.</technical>
+          <functional>Default, all-purpose curve: keep Timealpha at 50% for even rhythmic delays (Ping-Pong, Take Five), or move off-center for classic accelerating/decelerating bouncing-ball runs (Bounce, Bounce Reverse), early-reflection clustering, and rapid comb-sweep Lazer Zaps.</functional>
+        </value>
+        <value ordinal="1" painted="SIGMOID">
+          <technical>Four-quadrant S-curve transfer function transitioning smoothly between standard Sigmoid (taps bunched at start and end, sparser in the middle), linear (at Timealpha = 50%), and inverse Sigmoid (sparser at ends, dense in the middle).</technical>
+          <functional>Preferred curve for non-linear reverbs and organic spatial envelopes — highlighted by Leon Todd for 1980s Gated Reverb and smooth Bounce textures because it softens mechanical periodicity while maintaining punchy tap density.</functional>
+        </value>
+        <value ordinal="2" painted="COSINE">
+          <technical>Periodic cosine-wave timing modulation starting at cosine peak/trough phase across taps 1..Numtaps, with Timealpha selecting from 1 to 8 full wave periods.</technical>
+          <functional>Creates grouped, pulsing rhythmic tap waves and stuttering cluster bursts across longer delay spans (1500–4000 ms), ideal for experimental rhythmic soundscapes and undulating multi-tap grooves.</functional>
+        </value>
+        <value ordinal="3" painted="SINE">
+          <technical>Periodic sine-wave timing modulation (90 degrees phase-shifted from COSINE, starting near zero-crossing phase) across taps 1..Numtaps, with Timealpha selecting from 1 to 8 full wave periods.</technical>
+          <functional>Produces rolling, wave-like density swells and clustered echo bursts with a gentler initial entry than COSINE — well suited to Serpentine Swells and hypnotic polyrhythmic ambient beds.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="6" symbol="MEGATAP_TIMEALPHA" label="Timealpha" type="cont" units="%" min="0" max="100">
+      <summary>Controls curve acceleration/compression (50% = even) for EXP/LOG and SIGMOID, or selects 1–8 wave periods for COSINE and SINE (0% to 100%).</summary>
+      <technical>Linear shaping modifier from 0% to 100% governing the curvature/skew of EXP/LOG and SIGMOID timing distributions (50% = even linear spacing, equivalent to legacy Alpha = 1.00) or mapping linearly to 1–8 periodic wave cycles when Time Shape is COSINE or SINE.</technical>
+      <functional>On EXP/LOG and SIGMOID, set to 50% for strictly even metronomic tap intervals; pull below 50% (e.g., 20–35%) to compress/accelerate successive taps into bouncing-ball flurries or early-bunched room reflections; push above 50% (65–85%) to expand/decelerate echoes or bunch density toward the tail. On COSINE/SINE, sweep from 0% (1 slow breathing wave) up to 100% (8 rapid rhythmic clusters).</functional>
+      <interdependencies>Meaning is strictly gated by MEGATAP_TIMESHAPE. High-cycle COSINE/SINE settings (&gt;60%) require higher MEGATAP_NUMTAPS (32–64) to resolve cleanly without choppy aliasing, and extreme EXP/LOG values at short Time can trigger audible comb-filter pitch sweeps.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="MEGATAP_AMPSHAPE" label="Ampshape" type="enum">
+      <summary>Selects the amplitude-envelope curve (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, COSINE, SINE) weighting tap levels across taps 1 through N.</summary>
+      <technical>Seven-option procedural gain-contour generator (default DECREASING) computing relative amplitude weights for taps 1..Numtaps independently of feedback regeneration.</technical>
+      <functional>Defines the macro dynamic shape of the multi-tap burst — letting one delay block mimic natural decaying echoes, flat 1980s gated reverbs, backward-crescendoing reverse reverbs, breathing arches, or pulsing tremolo-like waves without touching Feedback.</functional>
+      <interdependencies>Paired directly with MEGATAP_AMPALPHA (which sets curve steepness or oscillation cycles, and has minimal/no tilt on CONSTANT), perturbed by MEGATAP_AMPRAND, and scaled globally by MEGATAP_MASTERLVL.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>Applies a flat, uniform amplitude weight to every active tap from 1 through Numtaps.</technical>
+          <functional>Essential for 1980s Gated Reverb (a solid, full-level reflection wall that terminates abruptly at tap N) and crisp, equal-volume Staccato Spread or machine-gun rhythmic bursts.</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>Monotonically ramps tap gain upward from quietest at tap 1 to loudest at the final tap N, shaped by Ampalpha.</technical>
+          <functional>Core envelope for Reverse Reverb Echo, Reverb Pre-Swell, and backward Bounce Reverse — produces a classic swelling backward-tape crescendo that cuts off dramatically at peak volume.</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>Default contour; monotonically tapers tap gain downward from loudest at tap 1 toward quietest at tap N, shaped by Ampalpha.</technical>
+          <functional>Go-to choice for organic echo trails, realistic acoustic room/hall decays (Echo Room, Tap Verb Plush, Brute Force Reverb), and tidy Ping-Pong Echoes that fade naturally even at 0% Feedback.</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>Unimodal arch envelope starting quietly at tap 1, swelling to a central loudness peak mid-sequence, and tapering back down smoothly by tap N.</technical>
+          <functional>Creates self-contained, breathing ambient pads and Late Bloomer halos that stay out of the way of your dry pick attack, bloom warmly in the middle, and fade away without an abrupt gated cliff.</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>Inverted trough envelope starting loud at tap 1, dipping to a quiet valley in the middle of the tap train, and surging back loudly toward tap N.</technical>
+          <functional>Delivers a dramatic double-impact gesture: an immediate front-loaded early reflection burst, an open pocket of breathing space, and a reverse-like tail resurgence.</functional>
+        </value>
+        <value ordinal="5" painted="COSINE">
+          <technical>Cyclical cosine amplitude wave across taps 1..Numtaps beginning on a loud crest and oscillating through peaks and valleys at a rate set by Ampalpha.</technical>
+          <functional>Adds rhythmic pulsing, tremolo-like surges, or multi-crest swells across sustained ambient clouds and long rhythmic tap trains.</functional>
+        </value>
+        <value ordinal="6" painted="SINE">
+          <technical>Cyclical sine amplitude wave (90 degrees phase-shifted from COSINE) rising smoothly from a softer onset through periodic crests and troughs governed by Ampalpha.</technical>
+          <functional>Provides smoother, less front-heavy undulating swells than COSINE — ideal for Serpentine Swells and gently pulsing Motion Echoes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="8" symbol="MEGATAP_AMPALPHA" label="Ampalpha" type="cont" units="%" min="0" max="100">
+      <summary>Controls the steepness/skew of ramp and arch Amp Shapes, or the oscillation cycle rate of SINE/COSINE Amp Shapes (0% to 100%).</summary>
+      <technical>Linear shaping modifier from 0% to 100% scaling the curvature/exponential intensity of INCREASING, DECREASING, UP / DOWN, and DOWN / UP gain envelopes, or increasing the number of amplitude cycles across taps 1..Numtaps under COSINE and SINE.</technical>
+      <functional>Fine-tunes how abruptly echoes decay or swell. On DECREASING, moderate values (45–65%) yield natural room decay while extreme settings focus weight heavily onto early taps or linger near full volume. On INCREASING (Reverse Reverb), pushing Ampalpha around 60–80% creates a dramatic late-surging reverse suction right before cutoff. On SINE/COSINE, higher settings pack more pulsing waves across Delay Time.</functional>
+      <interdependencies>Gated by MEGATAP_AMPSHAPE (produces no meaningful taper tilt when Ampshape = CONSTANT). Steep attenuation curves lower average wet loudness, which can be compensated with MEGATAP_MASTERLVL; combines with MEGATAP_AMPRAND jitter.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="MEGATAP_PANSHAPE" label="Panshape" type="enum">
+      <summary>Selects the stereo spatial trajectory (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, COSINE, SINE) panning taps 1 through N across L/R.</summary>
+      <technical>Seven-option stereo panning-curve generator (default CONSTANT) computing the base left-to-right pan coordinate for every tap 1..Numtaps prior to any Spread redistribution.</technical>
+      <functional>Choreographs how echoes move across a stereo soundstage — from anchored fixed placement to directional sweeps, out-and-back panoramic arcs, swaying swells, or hard alternating L/R ping-pong bounces.</functional>
+      <interdependencies>Paired directly with MEGATAP_PANALPHA (which acts as static L–R pan under CONSTANT, or trajectory intensity/rate under moving shapes) and modified downstream by MEGATAP_SPREAD (Spread = 0% leaves Panshape/Panalpha in sole control). Requires stereo routing/monitoring to be heard.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>Holds every tap at a single static pan coordinate set directly by Panalpha (0% = full left, 50% = center, 100% = full right) prior to Spread offset.</technical>
+          <functional>Default choice for rock-solid, non-drifting wet placement — or leave Panalpha centered at 50% and dial MEGATAP_SPREAD up to widen dense reverb clouds symmetrically across stereo.</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>Sweeps tap pan positions monotonically from left toward right as tap index advances from 1 to Numtaps, scaled by Panalpha.</technical>
+          <functional>Produces a smooth one-way stereo glide where echoes launch on the left and travel steadily across the soundstage to the right — striking on Motion Echoes and wide chordal tails.</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>Mirror progression of INCREASING, sweeping tap pan positions monotonically from right toward left across taps 1..Numtaps.</technical>
+          <functional>Creates a right-to-left panoramic sweep; ideal for balancing asymmetric mixes or running two parallel Megatap blocks with opposing INCREASING and DECREASING trajectories.</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>Triangular out-and-back pan trajectory moving from left toward right through the middle taps and returning back toward left across the later taps.</technical>
+          <functional>Delivers a cohesive panoramic arc that sweeps wide across the stereo field and resolves naturally back toward its starting side by the end of the burst.</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>Inverted triangular pan trajectory sweeping from right toward left through the midpoint and swinging back toward right by tap N.</technical>
+          <functional>Mirror-image out-and-back stereo motion to UP / DOWN, useful for alternating scenes or layering dual stereo spatial trails.</functional>
+        </value>
+        <value ordinal="5" painted="COSINE">
+          <technical>Cyclical cosine stereo pan oscillation beginning at an outer stereo side and swinging smoothly back and forth across left and right at a rate controlled by Panalpha.</technical>
+          <functional>Launches immediately wide on the first tap and weaves continuously across L/R — great for wide Serpentine Swells and oscillating ambient clouds.</functional>
+        </value>
+        <value ordinal="6" painted="SINE">
+          <technical>Cyclical sine stereo pan oscillation (90 degrees phase-shifted from COSINE) whose cycle rate is set by Panalpha; at Panalpha = 100%, consecutive taps alternate hard left and hard right.</technical>
+          <functional>The textbook Fractal ping-pong mode: set Panshape = SINE with Panalpha = 100% for crisp left-right alternating echoes (Ping-Pong Echo Verb, Diffused Ping-Pong Echo, Bounce), or use 25–50% Panalpha for a gentle panoramic sway.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="10" symbol="MEGATAP_PANALPHA" label="Panalpha" type="cont" units="%" min="0" max="100">
+      <summary>Acts as a static L–R pan control under CONSTANT Pan Shape (0% L, 50% C, 100% R), or scales stereo sweep intensity/rate under moving Pan Shapes (0% to 100%).</summary>
+      <technical>Linear panning modifier spanning 0% to 100%. Per the Fractal Blocks Guide, when MEGATAP_PANSHAPE = CONSTANT, Panalpha operates as a direct static pan knob (0% full left, 50% center, 100% full right); on all other Pan Shapes, it scales sweep acceleration, intensity, or oscillation cycles across taps 1..Numtaps.</technical>
+      <functional>Under CONSTANT, keep at 50% for centered echoes or offset left/right for asymmetric stereo placement. Under sweeping shapes (INCREASING, DECREASING, UP / DOWN, DOWN / UP), higher values make stereo travel wider and more dramatic. Under SINE, dial 25–50% for hypnotic stereo drift, or crank to 100% for classic hard-alternating left/right ping-pong bounces.</functional>
+      <interdependencies>Function switches completely based on MEGATAP_PANSHAPE (static pan vs. dynamic motion intensity/cycles). Works upstream of MEGATAP_SPREAD (set Spread = 0% for strict Panalpha mapping) and scales audibly with MEGATAP_NUMTAPS.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="MEGATAP_RANDOM" label="Random" type="cont" units="%" min="0" max="100">
+      <summary>Introduces pseudo-random timing jitter to individual tap positions (0% to 100%) to break up rigid digital periodicity.</summary>
+      <technical>Linear tap-time randomization control spanning 0% to 100% (catalog rawMax = 0.5, scale = 200), displacing each tap's delay time by up to plus/minus 50% relative to its mathematically computed Time Shape interval.</technical>
+      <functional>Key to turning mechanical multi-tap bursts into organic acoustic reverbs. Keep at 0% for strict, precise rhythms (Take Five, clean Ping-Pong); dial 15–45% on Gated Reverb, Echo Room, and Brute Force Reverb to eliminate metallic comb-filter ringing instantly; push to 60–100% for fractured, Creaky, lo-fi rattling textures and avant-garde stutters.</functional>
+      <interdependencies>Pairs synergistically with MEGATAP_AMPRAND (time randomization + amplitude randomization together dissolve metallic sheen far better than either alone) and MEGATAP_DIFFMIX (allowing smooth reverb tails with less heavy Diffusion). Negligible effect when Numtaps = 1.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="MEGATAP_DIFFMIX" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet blend of the pre-delay Input Diffuser (0% to 100%), smearing pick transients to morph discrete taps into reverb clouds.</summary>
+      <technical>Linear wet/dry mix control from 0% to 100% (default 0.0%) for the all-pass Input Diffuser network situated prior to the main 64-tap delay line.</technical>
+      <functional>The master echo-to-reverb slider. At 0%, taps preserve crisp pick attack for rhythmic Staccato Spread, Take Five, and articulated Bounce delays. Values of 20–45% round off sharp transient edges on Diffused Ping-Pong Echo and Echo Room so repeats tuck smoothly behind your dry guitar. Values of 60–100% thoroughly blur transients into lush, seamless Tap Verb Plush, Diffusion Swirl, and Megaverb pads.</functional>
+      <interdependencies>Master gate for the entire Diffusion section: when Diffusion = 0%, MEGATAP_DIFFTIME, MEGATAP_DIFFRATE, and MEGATAP_DIFFDEPTH have zero audible effect. Because the diffuser precedes the delay line, combining high Diffusion with Feedback &gt; 0% re-diffuses the signal on every regeneration cycle for exponentially smoother clouds.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="MEGATAP_DIFFTIME" label="Time" type="cont" units="%" min="1" max="100">
+      <summary>Controls the internal delay-time scale of the Input Diffuser network (1% to 100%), shaping the tightness or breadth of transient smear.</summary>
+      <technical>Linear diffuser time-scale control spanning 1% to 100% (default 50.0%; FM9-Edit Diffusion Time) setting the all-pass delay lengths inside the upstream Input Diffuser.</technical>
+      <functional>Shapes the perceived size of the diffused blur. Short settings (1–25%) create a tight, compact small-room transient softening with zero noticeable lag; mid settings (35–65%) give smooth, studio-grade reverb dispersion (Tap Verb Plush, Gated Reverb); high settings (70–100%) stretch the smear into a wide, cavernous initial bloom suited to Megaverb and Diffusion Swirl.</functional>
+      <interdependencies>Strictly gated by MEGATAP_DIFFMIX (completely inaudible when Diffusion = 0%). Also interacts with MEGATAP_DIFFDEPTH, as longer Diffusion Time allows deeper, smoother chorus-like modulation from the Diffusion LFO.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="MEGATAP_ENVTHRESH" label="Threshold" type="cont" units="dB" min="-100" max="0">
+      <summary>Sets the input level threshold (-100 to 0 dB; OFF at -100 dB) that triggers Megatap's built-in Input Envelope Follower for hands-free auto-swells.</summary>
+      <technical>Linear envelope-trigger threshold spanning -100 dB to 0 dB (displayed as OFF at the minimum floor in FM9-Edit, bypassing the envelope follower). Governs the input level at which the wet-input envelope ramps open via Attack Time and closes via Envrelease.</technical>
+      <functional>Unlocks hands-free Slow Gear / violin swells right inside the Megatap block without an external Volume/Pan block or expression pedal. Leave at -100 dB (OFF) for normal immediate delay/reverb trigger. For smooth auto-swells, start around the Fractal Blocks Guide baseline of -70.0 dB (raising toward -55 to -40 dB on hot pickups or high-gain chains so idle noise does not hold the swell open), leaving tiny silent pauses between chords to re-trigger cleanly.</functional>
+      <interdependencies>Master gate for MEGATAP_ENVATTACK and MEGATAP_ENVRELEASE (both are completely inactive at -100 dB / OFF). Operates strictly on the wet input feed (dry audio passes untouched per Mix; set Mix = 100% or Kill Dry = ON for pure dry-free swells), and sits downstream of MEGATAP_INGAIN.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="MEGATAP_ENVATTACK" label="Attack Time" type="cont" units="ms" min="10" max="10000">
+      <summary>Sets how slowly the built-in Input Envelope Follower fades wet input volume up after crossing Threshold (10 to 10000 ms).</summary>
+      <technical>Logarithmic attack time constant spanning 10 ms to 10000 ms (default ~1000 ms) governing the ramp-up duration of the wet-input envelope gain once input audio exceeds MEGATAP_ENVTHRESH.</technical>
+      <functional>Controls the bloom speed of hands-free swells. Short times (10–80 ms) merely shave off sharp pick clicks while preserving snappy note onset; medium times (250–600 ms, with ~400 ms cited as the Fractal Blocks Guide baseline) deliver classic violin-like volume swells on clean chords and melodies; very long times (1000–5000+ ms) build slow, orchestral ambient pad rises on Reverb Pre-Swell and Megaverb.</functional>
+      <interdependencies>Strictly gated by MEGATAP_ENVTHRESH (inert at -100 dB / OFF). Requires the signal to drop below Threshold and reset via MEGATAP_ENVRELEASE between phrases to re-trigger, and stacks perceptually with MEGATAP_PREDELAY and MEGATAP_AMPSHAPE = INCREASING.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="MEGATAP_ENVRELEASE" label="Envrelease" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets how quickly the built-in Input Envelope Follower resets after input drops below Threshold (1 to 1000 ms).</summary>
+      <technical>Logarithmic release time constant spanning 1 ms to 1000 ms (default 1 ms; FM9-Edit Release Time) controlling how fast the wet-input envelope gate closes once guitar input decays below MEGATAP_ENVTHRESH.</technical>
+      <functional>Tunes auto-swell responsiveness between notes. Fast settings (1–30 ms, with ~15 ms recommended as the Fractal Blocks Guide starting point) re-arm the swell almost instantaneously during tiny silent breaks between chords or staccato notes without chopping off already-ringing delay tails. Slower settings (100–500 ms) keep the envelope open across brief legato gaps for smooth, continuous phrasing.</functional>
+      <interdependencies>Strictly gated by MEGATAP_ENVTHRESH (inert at -100 dB / OFF). Because the envelope gates the input into the delay engine rather than the block output, fast Envrelease values reset swell detection cleanly while allowing existing 64-tap wet tails to ring out uninterrupted.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="MEGATAP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends unprocessed dry input with the processed Megatap wet signal (0% = dry only, 100% = wet only).</summary>
+      <technical>Linear wet/dry crossfade spanning 0% to 100% mixing the internal dry pass-through against the summed, filtered Megatap tap bus using Fractal's standard mix law.</technical>
+      <functional>In series routing, use 15–30% for subtle Echo Room or Diffused Ping-Pong Echo, 25–40% for punchy 1980s Gated Reverb over crunchy tones (Leon Todd's recommended range), 40–55% for lively clean Bounce or Reverse Reverb Echo, and 70–100% for pure ambient clouds or dry-free auto-swells. On a parallel wet branch running beside a dry path, ALWAYS set Mix = 100% (or set Kill Dry = ON) and adjust wet loudness via MEGATAP_LEVEL to avoid +6 dB dry doubling and comb filtering.</functional>
+      <interdependencies>Dry path is completely muted whenever MEGATAP_KILLDRY = ON. On parallel branches, Mix = 100% must pair with MEGATAP_BYPASSMODE set to MUTE IN or MUTE FX IN (for spillover) or MUTE OUT — never THRU. Interacts with MEGATAP_MASTERLVL and MEGATAP_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="MEGATAP_LEVEL" label="Master Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the final block output gain in dB (-80 to +20 dB) for unity-gain matching or parallel wet-return blending (FM9-Edit "Level").</summary>
+      <technical>Linear output gain control from -80 dB to +20 dB (default 0.0 dB) scaling the final signal exiting the Mix stage. Note: labeled "Master Level" in the FW 13.00 catalog extract (corresponding to FM9-Edit Mix-page Level), distinct from Basic-page MEGATAP_MASTERLVL (pid=1, 0–100% wet tap bus gain).</technical>
+      <functional>In series routing, keep near 0.0 dB (trimming +/-1 to 3 dB as needed) to match engaged vs. bypassed perceived loudness across scenes cleanly. On a 100%-wet parallel branch (Mix = 100% or Kill Dry = ON), this is your primary wet-return fader (typically -12 to -4 dB for ambient beds).</functional>
+      <interdependencies>In MUTE FX IN and MUTE FX OUT bypass modes, MEGATAP_LEVEL continues to scale the dry signal passing through the bypassed block — keep it near 0.0 dB in series routing and trim overly loud wet tap sums using MEGATAP_MASTERLVL or MEGATAP_MIX instead.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="MEGATAP_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo output balance of the entire Megatap block (-100 left to +100 right; FM9-Edit "Balance").</summary>
+      <technical>Linear stereo balance control spanning -100 (full left) to +100 (full right), with 0 dead center, attenuating the opposite channel at the output of the Mix stage.</technical>
+      <functional>Leave centered at 0 for symmetrical stereo rigs and wide ping-pong/reverb sweeps. Offset opposing sides (e.g., -50 and +50) when pairing two parallel Megatap blocks with contrasting voicings, or shift slightly to counter an asymmetric dual-amp/cab stereo image.</functional>
+      <interdependencies>Stacks downstream of MEGATAP_PANSHAPE, MEGATAP_PANALPHA, and MEGATAP_SPREAD. In MUTE FX IN and MUTE FX OUT bypass modes, Pan (Balance) continues affecting the dry pass-through signal even while bypassed.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="MEGATAP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry pass-through, wet input, and decaying multi-tap spillover tails behave when the block is bypassed.</summary>
+      <technical>Five-option bypass topology selector (THRU, MUTE FX OUT, MUTE OUT, MUTE FX IN, MUTE IN) controlling input/output muting and trail spillover when the Megatap block is bypassed.</technical>
+      <functional>Choose MUTE FX IN as the standard default in series routing so long ambient clouds and feedback trails decay naturally on bypass. Choose MUTE IN on parallel wet-only branches to guarantee natural spillover with zero dry bleed, or MUTE OUT for instant hard cutoffs on parallel lanes; NEVER use THRU on a parallel wet-only branch.</functional>
+      <interdependencies>Interacts critically with MEGATAP_MIX, MEGATAP_KILLDRY, MEGATAP_LEVEL, MEGATAP_PAN, and global preset Spillover behavior.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes input straight to output on bypass, disconnecting Level, Pan, and the wet engine and truncating all active delay tails instantly.</technical>
+          <functional>Use only in series routing when you want hard bypass with zero spillover trails. Never use on a parallel wet-only branch alongside a dry shunt, as bypassing leaks a duplicate dry path (+6 dB volume jump).</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Mutes the wet engine's output immediately while continuing to pass dry audio through the block's Level and Pan (Balance) controls.</technical>
+          <functional>Use in series chains when you want an instant, hard chop-off of loud Megatap clouds on bypass without altering dry gain staging.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Mutes both dry and wet outputs completely at the block's exit, cutting off any active reflections and feedback tails immediately.</technical>
+          <functional>Standard safe mode for parallel wet-only branches when you want dramatic instant silence on bypass (such as abruptly stopping a wash) with zero dry bleed.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Mutes only the wet engine's input feed so existing multi-tap reflections and feedback tails ring out naturally to silence, while dry audio continues passing through Mix, Level, and Pan.</technical>
+          <functional>Best default for series routing — preserves lush, seamless spillover tails across scene changes and block bypasses (and keeps Level/Pan active on dry pass-through, so keep Level near 0 dB in series).</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes the block's entire input (both dry and wet paths) while leaving the output open so already-buffered multi-tap and feedback trails decay naturally.</technical>
+          <functional>Best default for parallel wet-only Megatap branches — delivers smooth spillover trails across scenes and presets while guaranteeing zero dry doubling or bleed when bypassed.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="23" symbol="MEGATAP_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Selects whether the Megatap wet delay engine is fed by summed Left+Right, Left only, or Right only from its stereo grid input.</summary>
+      <technical>Three-option input-bus selector (L+R, LEFT, RIGHT) routing stereo grid input channels into the Megatap wet processing path (upstream of Input Gain, Envelope, Diffuser, and the delay line).</technical>
+      <functional>Keep on L+R for mono guitars and all standard stereo chains. Choose LEFT or RIGHT after hard-panned dual-amp rigs or split-stereo effects when you want only one side of the stereo image to excite the multi-tap cluster.</functional>
+      <interdependencies>Only produces an audible difference when upstream blocks supply distinct left and right channel content. The block's wet output remains full stereo regardless of Input Select thanks to Panshape, Panalpha, and Spread.</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>Sums both Left and Right stereo input channels equally into the Megatap wet processor.</technical>
+          <functional>Default choice for mono instruments, single-amp chains, and full-stereo rigs where both channels should drive the Megatap taps.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Routes only the Left input channel into the Megatap wet processor, ignoring Right input content.</technical>
+          <functional>Use in hard-panned dual-amp or split-stereo rigs to feed only the left amp/instrument lane into Megatap echoes or swells.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Routes only the Right input channel into the Megatap wet processor, ignoring Left input content.</technical>
+          <functional>Mirror of LEFT; use to process only the right side of a hard-panned stereo split (for example, running two parallel Megatap blocks with independent left and right voicings).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="24" symbol="MEGATAP_FEEDBACK" label="Feedback Tap" type="cont" units="%" min="0" max="100">
+      <summary>Controls the regeneration percentage (0% to 100%) fed back from the tap chosen by Fdbktap into the delay input (catalog label "Feedback Tap"; FM9-Edit "Feedback").</summary>
+      <technical>Linear feedback gain control spanning 0% to 100% (default 0.0%) routing audio tapped at index MEGATAP_FDBKTAP back into the delay line input. Note: carries the binary-mined label "Feedback Tap" in FW 13.00 catalog metadata, while MEGATAP_FDBKTAP (pid=25) selects the actual tap index.</technical>
+      <functional>At 0%, the 1–64 tap burst is strictly finite and cuts off dead after tap N — mandatory for crisp 1980s Gated Reverb, clean Reverse Reverb, and tight Staccato Spread. Values of 15–40% repeat the multi-tap figure gently for natural Ping-Pong or Motion Echoes trails; 50–80% turn the cluster into sprawling, endlessly evolving Megaverb washes; 90–100% push toward self-oscillation (tame with Low/High Cut and Masterlvl).</functional>
+      <interdependencies>Coupled directly to MEGATAP_FDBKTAP (if Feedback = 0%, Fdbktap is inert). Setting Fdbktap lower than Numtaps causes overlapping compound regeneration so moderate Feedback (35–55%) builds density rapidly. Amplifies cumulative filtering from MEGATAP_LOWCUT/MEGATAP_HICUT and interacts with MEGATAP_DIFFMIX and MEGATAP_BYPASSMODE spillover.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="MEGATAP_FDBKTAP" label="Fdbktap" type="numeric_enum" min="1" max="32">
+      <summary>Selects which specific tap number (1 to 32) feeds signal back into the delay input when Feedback is above 0% (FM9-Edit "Feedback Tap").</summary>
+      <technical>Integer tap-index selector from 1 to 32 (default 16) picking the tap point whose output is routed through MEGATAP_FEEDBACK back to the delay input. (Capped at 32 in the authoritative FW 13.00 FM9 catalog even when Numtaps exceeds 32.)</technical>
+      <functional>Governs whether feedback regenerates cleanly or compounds into overlapping washes. Per the Fractal Blocks Guide, match Fdbktap to Numtaps (for Numtaps &lt;= 32) to let the entire pattern finish before repeating cleanly; set Fdbktap lower than Numtaps (e.g., tap 8–16 out of 64) to trigger early overlapping feedback loops that rapidly weave into dense polyrhythms or towering ambient clouds. Very low values (1–4) with tight spacing create metallic, comb-like flanging streaks.</functional>
+      <interdependencies>Completely inaudible while MEGATAP_FEEDBACK = 0%. Because the actual loop time equals the delay time of tap Fdbktap, changing MEGATAP_TIME, MEGATAP_PREDELAY, MEGATAP_NUMTAPS, or MEGATAP_TIMESHAPE/MEGATAP_TIMEALPHA shifts the feedback rhythm. Whenever Numtaps &gt; 32 on FW 13.00, Fdbktap automatically sits in the first half of the pattern, creating compound overlapping regeneration.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="MEGATAP_LOWCUT" label="Low Cut Frequency" type="cont" units="Hz" min="20" max="2000">
+      <summary>High-pass filter (20 to 2000 Hz) trimming low frequencies from the wet Megatap taps and feedback loop to prevent muddy buildup.</summary>
+      <technical>Logarithmic high-pass filter spanning 20 Hz to 2000 Hz (default 20.0 Hz) operating exclusively on the wet delay/feedback signal path while leaving dry guitar low end completely intact.</technical>
+      <functional>Keep near 20–60 Hz only for cavernous solo clean pads where deep sub-bass weight is desired. Raise to 100–200 Hz (Leon Todd suggests ~100 Hz on Gated Reverb) to keep palm-muted crunch and rock chords tight and clear; push to 220–450 Hz on dense 64-tap Megaverb or high-Feedback clouds so the ambient halo floats effortlessly above the dry guitar's body; use 800–2000 Hz for wispy lo-fi radio/telephone echo textures.</functional>
+      <interdependencies>Wet path only. Becomes increasingly critical as MEGATAP_NUMTAPS approaches 64 and MEGATAP_FEEDBACK rises, since dense overlapping taps accumulate low-mid mud fast. Pairs with MEGATAP_HICUT to carve a clean bandpass pocket for the wet cloud.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="MEGATAP_HICUT" label="High Cut Frequency" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filter (200 to 20000 Hz) rolling off treble from the wet Megatap taps and feedback loop to tame harshness and warm repeats.</summary>
+      <technical>Logarithmic low-pass filter spanning 200 Hz to 20000 Hz (default ~6100 Hz) placed on the wet signal path to attenuate upper frequencies without dulling the dry guitar tone.</technical>
+      <functional>Wide open (12000–20000 Hz) preserves crystalline hi-fi transients for glassy clean Staccato Spread or sparkling Ping-Pong echoes, though it can sound fizzy with distorted amps. The musical sweet spot for most guitar tones sits at 3500–6500 Hz, tucking repeats smoothly behind dry pick attack. Pull down to 1500–3000 Hz for warm, dark vintage-rack or tape-like ambience (Tap Verb Grit, dark Megaverb); below 1000 Hz yields muffled subterranean swells.</functional>
+      <interdependencies>Wet path only. Works tightly alongside MEGATAP_DIFFMIX (high Diffusion with wide-open High Cut can emphasize bright airy sheen, whereas 3500–5500 Hz turns it velvety), MEGATAP_FEEDBACK (preventing harsh treble buildup over repeated cycles), and MEGATAP_LOWCUT.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="MEGATAP_TYPE" label="Type" type="enum">
+      <summary>Selects one of 22 factory-voiced procedural Megatap templates (Reverb Pre-Swell through Echo Room) on the shared 64-tap engine.</summary>
+      <technical>22-option discrete preset-template selector (ordinals 0–21) loading curated combinations of Time, Numtaps, Predelay, Time/Amp/Pan Shapes &amp; Alphas, Randomization, Diffusion/LFO, Envelope, Feedback/Feedback Tap, Spread, and Filters onto the unified 64-tap Megatap DSP core. All 32 controllable parameters remain active across every Type.</technical>
+      <functional>Always choose Type first to jump immediately to a target sonic archetype — such as Gated Reverb, Bounce, Reverse Reverb Echo, Tap Verb Plush, Tap Verb Grit, Brute Force Reverb, Megaverb, Diffused Ping-Pong Echo, or Echo Room — before tailoring Time, Numtaps, Mix, and Low/High Cut to your rig and tempo.</functional>
+      <interdependencies>Switching Type overwrites the block's tap-shaping, diffusion, envelope, feedback, and filter parameters with the selected template's defaults, so pick Type before fine-tuning controls or attaching scene controllers/modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="MEGATAP_SPREAD" label="Spread" type="cont" units="%" min="-200" max="200">
+      <summary>Bipolar stereo tap-width and relocation control (-200% to +200%) where 0% yields pure Pan Shape/Alpha mapping and non-zero values widen or mirror taps across stereo.</summary>
+      <technical>Linear bipolar stereo-imaging parameter spanning -200% to +200%. Uniquely in Megatap (per the Fractal Blocks Guide), 0.0% hands absolute unmodified control to MEGATAP_PANSHAPE and MEGATAP_PANALPHA, whereas positive (+1% to +200%) and negative (-1% to -200%) settings dynamically relocate, widen, or invert/fold taps across the stereo panorama (exceeding standard L/R panning toward +/-200%).</technical>
+      <functional>Leave at 0% when you want strict, textbook trajectories drawn purely by Panshape and Panalpha (such as clean directional sweeps or exact SINE/100% ping-pong). Dial positive Spread (+50% to +150%) to spray dense clusters (Brute Force Reverb, Gated Reverb, Staccato Spread) broadly across stereo even when Panshape = CONSTANT. Use negative Spread (-50% to -200%) to mirror/invert stereo placement or contrast two parallel Megatap blocks; avoid extreme +/-200% on mono-summed live rigs to prevent phase thinning.</functional>
+      <interdependencies>Operates directly downstream of MEGATAP_PANSHAPE and MEGATAP_PANALPHA (unlike Delay/Ten-Tap where 0% is mono, Megatap's 0.0% is the unmodified passthrough baseline for Pan Shape/Alpha). Audition near-0% and extreme values in both stereo and mono-summed monitoring.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="MEGATAP_AMPRAND" label="Amprand" type="cont" units="%" min="0" max="100">
+      <summary>Adds pseudo-random volume variation to individual taps (0% to 100%) to humanize envelopes and soften metallic periodicity.</summary>
+      <technical>Linear tap-amplitude randomization control spanning 0% to 100% (catalog rawMax = 0.5, scale = 200), perturbing each tap's gain by up to plus/minus 50% relative to its nominal MEGATAP_AMPSHAPE / MEGATAP_AMPALPHA value.</technical>
+      <functional>Keep at 0% for tightly controlled, even rhythmic patterns (Take Five, clean Ping-Pong). Dial 15–40% on Gated Reverb, Echo Room, and Brute Force Reverb to emulate natural irregular acoustic absorption across room surfaces; push to 60–100% for choppy, lo-fi Creaky textures and unpredictable rhythmic accents.</functional>
+      <interdependencies>Pairs closely with MEGATAP_RANDOM (Time Randomize): combining 20–35% Amprand with 20–40% Random eliminates synthetic metallic sheen on high-density multi-tap reverbs far more effectively than either control alone.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="MEGATAP_DIFFRATE" label="LFO Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the modulation frequency (0.1 to 10 Hz) of the LFO sweeping the Input Diffuser's delay times.</summary>
+      <technical>Logarithmic LFO rate control spanning 0.1 Hz to 10.0 Hz (default 0.1 Hz; FM9-Edit Diffusion LFO Rate) governing how fast the Input Diffuser's internal all-pass delay lines are modulated.</technical>
+      <functional>Keeps dense diffused washes lush and animated rather than static. Slow rates (0.2–0.8 Hz) yield silky, studio-Lexicon spatial drift on Tap Verb Plush and Megaverb; medium rates (1.0–3.0 Hz) impart audible liquid chorus/rotary motion on Diffusion Swirl and Serpentine Swells; fast rates (4.0–10.0 Hz) create vibrato warble and sci-fi flutter on Decepticons and Creaky.</functional>
+      <interdependencies>Doubly gated: has zero audible effect unless BOTH MEGATAP_DIFFMIX &gt; 0% AND MEGATAP_DIFFDEPTH &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="MEGATAP_DIFFDEPTH" label="LFO Depth" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation depth (0% to 100%) of the LFO sweeping the Input Diffuser's internal delay times.</summary>
+      <technical>Linear modulation excursion control spanning 0% to 100% (default 0.0%; FM9-Edit Diffusion LFO Depth) determining how deeply the Diffusion LFO shifts the Input Diffuser's all-pass delay times.</technical>
+      <functional>At 0%, diffusion is completely unmodulated and pitch-true. Subtle values (15–35%) add warm, chorused studio smoothness without noticeable detuning on Tap Verb Plush, Echo Room, and Brute Force Reverb; moderate-to-high values (45–80%) deliver rich, swirling ambient sheen on Diffusion Swirl and Megaverb; extreme settings (85–100%) produce pronounced vibrato warble and eerie sci-fi pitch drift.</functional>
+      <interdependencies>Strictly gated by MEGATAP_DIFFMIX &gt; 0% (no effect when Diffusion = 0%). Interacts directly with MEGATAP_DIFFRATE (Depth x Rate sets pitch-excursion intensity) and scales audibly with MEGATAP_DIFFTIME.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="MEGATAP_KILLDRY" label="Kill Dry" type="enum">
+      <summary>Completely removes the dry signal from the Megatap block's output regardless of the Mix setting (OFF or ON).</summary>
+      <technical>Two-state dry-path disconnect switch (OFF, ON) added in modern Fractal firmware that forces 100% wet output from the Megatap block independent of MEGATAP_MIX.</technical>
+      <functional>Keep OFF for normal series routing so your dry guitar passes through; turn ON for parallel wet-only branches so you can tweak Mix freely without ever risking +6 dB dry doubling or comb filtering at the parallel rejoin node.</functional>
+      <interdependencies>Overrides the dry portion of MEGATAP_MIX. Combine with MEGATAP_BYPASSMODE = MUTE IN (spillover) or MUTE OUT (hard cut) for bulletproof parallel wet-only routing.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Normal dry/wet mixing active; MEGATAP_MIX blends dry input and wet Megatap output per standard mix law.</technical>
+          <functional>Default setting for all series grid placements where dry guitar signal must pass through the Megatap block.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Permanently severs the internal dry pass-through so the block outputs exclusively wet Megatap audio regardless of Mix value.</technical>
+          <functional>Ideal for parallel wet-only buses (including Megatap feeding a parallel Reverb/Plex lane), eliminating any chance of accidental dry doubling or phase cancellation.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>'80s Non-Linear Gated Reverb (Leon Todd / AMS RMX16 Style)</title>
+      <settings>Type = Gated Reverb
+Numtaps = 64
+Release Time = 420 ms
+Predelay = 160 ms
+Shape = SIGMOID
+Timealpha = 50%
+Ampshape = CONSTANT
+Random = 25%
+Amprand = 20%
+Diffusion = 35%
+Time = 45%
+Feedback Tap = 0%
+Low Cut Frequency = 100 Hz
+High Cut Frequency = 6500 Hz
+Mix = 32%
+Bypass Mode = MUTE FX IN</settings>
+      <why>Sixty-four randomized, lightly diffused taps under a flat CONSTANT amplitude contour with 0% feedback create a huge wall of reflections that slices off cleanly at 420 ms without an external gate, while 160 ms Predelay and a 100 Hz Low Cut keep crunchy rhythm chords punchy and dry on impact before the gated burst slams in.</why>
+    </protip>
+    <protip>
+      <title>Hands-Free Violin Auto-Swell Ambient Pad (Fractal Blocks Guide Baseline)</title>
+      <settings>Type = Reverb Pre-Swell
+Numtaps = 64
+Release Time = 2200 ms
+Predelay = 30 ms
+Shape = SIGMOID
+Timealpha = 50%
+Ampshape = UP / DOWN
+Ampalpha = 55%
+Panshape = SINE
+Panalpha = 35%
+Spread = 85%
+Random = 35%
+Amprand = 25%
+Diffusion = 80%
+Time = 65%
+LFO Rate = 0.55 Hz
+LFO Depth = 35%
+Threshold = -70.0 dB
+Attack Time = 400 ms
+Envrelease = 15 ms
+Feedback Tap = 30%
+Fdbktap = 24
+Low Cut Frequency = 180 Hz
+High Cut Frequency = 4500 Hz
+Mix = 100%</settings>
+      <why>The Blocks Guide envelope baseline (-70 dB Threshold, 400 ms Attack Time, 15 ms Envrelease) erases pick attacks automatically and re-arms during brief pauses between chords, while 80% LFO-modulated Diffusion and an UP / DOWN amplitude arch dissolve 64 taps into an orchestral pad with no volume pedal needed.</why>
+    </protip>
+    <protip>
+      <title>Stereo "Bounce" Clean/Crunch Scatter (Leon Todd Style)</title>
+      <settings>Type = Bounce
+Numtaps = 24
+Release Time = 1600 ms
+Predelay = 0 ms
+Shape = EXP/LOG
+Timealpha = 28%
+Ampshape = DECREASING
+Ampalpha = 55%
+Panshape = SINE
+Panalpha = 85%
+Spread = 100%
+Random = 10%
+Diffusion = 15%
+Feedback Tap = 0%
+Low Cut Frequency = 120 Hz
+High Cut Frequency = 6000 Hz
+Mix = 45%</settings>
+      <why>Pulling Timealpha down to 28% under EXP/LOG accelerates successive repeats into an animated bouncing-ball cascade, while 24 lightly diffused taps sweeping via SINE panning and 100% Spread ricochet clearly across stereo monitors without blurring into mud.</why>
+    </protip>
+    <protip>
+      <title>Classic Shoegaze / SPX90 Reverse Reverb Swell</title>
+      <settings>Type = Reverse Reverb Echo
+Numtaps = 64
+Release Time = 800 ms
+Predelay = 20 ms
+Shape = EXP/LOG
+Timealpha = 58%
+Ampshape = INCREASING
+Ampalpha = 70%
+Panshape = CONSTANT
+Panalpha = 50%
+Spread = 110%
+Random = 30%
+Amprand = 20%
+Diffusion = 65%
+Time = 55%
+LFO Rate = 0.40 Hz
+LFO Depth = 20%
+Feedback Tap = 0%
+Low Cut Frequency = 180 Hz
+High Cut Frequency = 5200 Hz
+Mix = 50%</settings>
+      <why>An INCREASING amplitude contour pushed to 70% Ampalpha produces a dramatic late-surging crescendo across 64 randomized, diffused taps that truncates cleanly at 800 ms — nailing 1980s reverse-reverb suction (place pre-Drive/Fuzz for classic shoegaze walls).</why>
+    </protip>
+    <protip>
+      <title>Compound Overlapping Ambient Cloud (Early-Tap Feedback Trick)</title>
+      <settings>Type = Megaverb
+Numtaps = 64
+Release Time = 2400 ms
+Predelay = 40 ms
+Shape = SIGMOID
+Timealpha = 52%
+Ampshape = DECREASING
+Ampalpha = 45%
+Panshape = COSINE
+Panalpha = 40%
+Spread = 90%
+Random = 35%
+Amprand = 30%
+Diffusion = 85%
+Time = 70%
+LFO Rate = 0.45 Hz
+LFO Depth = 45%
+Feedback Tap = 52%
+Fdbktap = 12
+Masterlvl = 48%
+Low Cut Frequency = 220 Hz
+High Cut Frequency = 3800 Hz
+Mix = 42%</settings>
+      <why>Tapping feedback early at Fdbktap = 12 out of 64 causes new regeneration passes to overlap before the first multi-tap cloud concludes, building exponentially denser self-evolving washes while Masterlvl = 48% and 220–3800 Hz band-limiting keep headroom and low-mid clarity controlled.</why>
+    </protip>
+    <protip>
+      <title>Parallel Wet-Only "Brute Force" Reverb Bus (Zero Dry Doubling &amp; Spillover)</title>
+      <settings>Type = Brute Force Reverb
+Numtaps = 64
+Release Time = 1800 ms
+Predelay = 45 ms
+Shape = EXP/LOG
+Timealpha = 46%
+Ampshape = DECREASING
+Ampalpha = 60%
+Panshape = CONSTANT
+Panalpha = 50%
+Spread = 125%
+Random = 45%
+Amprand = 35%
+Diffusion = 75%
+Time = 55%
+LFO Rate = 0.50 Hz
+LFO Depth = 25%
+Feedback Tap = 18%
+Fdbktap = 28
+Low Cut Frequency = 180 Hz
+High Cut Frequency = 4800 Hz
+Mix = 100%
+Kill Dry = ON
+Master Level = -9.0 dB
+Bypass Mode = MUTE IN</settings>
+      <why>Pairing Mix = 100%, Kill Dry = ON, and Bypass Mode = MUTE IN guarantees a strictly wet-only parallel lane with zero +6 dB dry doubling and seamless spillover decay, letting 64 heavily randomized, diffused taps deliver a lush studio room bed blended cleanly from Master Level (-9.0 dB).</why>
+    </protip>
+    <protip>
+      <title>Alternating Diffused Ping-Pong Echo (Fractal Manual Sine-Max Trick)</title>
+      <settings>Type = Diffused Ping-Pong Echo
+Numtaps = 12
+Release Time = 1800 ms
+Predelay = 0 ms
+Shape = EXP/LOG
+Timealpha = 50%
+Ampshape = DECREASING
+Ampalpha = 55%
+Panshape = SINE
+Panalpha = 100%
+Spread = 0%
+Random = 0%
+Diffusion = 30%
+Time = 35%
+LFO Rate = 0.70 Hz
+LFO Depth = 20%
+Feedback Tap = 25%
+Fdbktap = 12
+Low Cut Frequency = 140 Hz
+High Cut Frequency = 5000 Hz
+Mix = 30%
+Bypass Mode = MUTE FX IN</settings>
+      <why>Timealpha = 50% spaces all 12 taps evenly (150 ms apart), Spread = 0% lets Panshape = SINE + Panalpha = 100% alternate consecutive repeats cleanly left-right-left-right per the Fractal manual, Fdbktap = 12 repeats the complete sequence smoothly, and 30% Diffusion softens digital pick glare.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems — Fractal Audio Blocks Guide (Megatap Delay Block &amp; Common Mix/Level Parameters)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio Systems — FM9 Owner's Manual"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Megatap_Delay_block" title="Fractal Audio Wiki — Megatap Delay Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Delay_block" title="Fractal Audio Wiki — Delay Block (Common Mix, Input Gain, Bypass Mode &amp; Parallel Wet-Only Routing Rules)"/>
+    <source url="https://www.manualslib.com/manual/1370891/Fractal-Audio-Axe-Fx-Iii.html" title="Fractal Audio Axe-Fx III Owner's Manual — Megatap Delay Reference"/>
+    <source url="https://forum.fractalaudio.com/threads/megatap-delay-and-tap-tempo.76662/" title="Fractal Audio Forum — Megatap Delay and Tap Tempo (Manual Timing / No Tempo Sync Clarification)"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Community Forum &amp; Tutorials — Leon Todd ('Mighty Megatap Delay!') &amp; John Nathan Cordy (FM3 Megatap Walkthrough)"/>
+  </sources>
+</blockdocs>

@@ -2,13 +2,19 @@ package com.studio.fm9.sysex;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.Set;
+import java.util.function.Predicate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +33,7 @@ import com.studio.fm9.grid.Fm9GridLayoutSolver;
 import com.studio.fm9.grid.Fm9GridLayoutSolver.BlockRef;
 import com.studio.fm9.grid.Fm9GridLayoutSolver.SolveResult;
 import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.grid.Fm9GridModel.CableEdge;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.BlockDiff;
@@ -57,6 +64,18 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     private static final long QUIET_TIMEOUT_MS = 90L;
     private static final long SNAPSHOT_CACHE_TTL_NANOS = 2_500_000_000L;
 
+    /**
+     * Reads that everything else is built on (preset, scene, block status, routing grid) are tried
+     * this many times before the rig is reported as unreadable. A missing reply must never be
+     * mistaken for "empty": an unread grid looks exactly like a grid with nothing on it.
+     */
+    private static final int CRITICAL_READ_ATTEMPTS = 3;
+    private static final long CRITICAL_READ_BACKOFF_MS = 60L;
+
+    /** {@code 0x01 0x32} ACK flag values, plus a local marker for "no ACK frame arrived". */
+    private static final int PLACE_ACK_PLACED = 0x00;
+    private static final int PLACE_ACK_MISSING = -1;
+
     public record PendingWriteOp(
             int effectId,
             int pid,
@@ -72,15 +91,22 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     private final Fm9UnifiedCatalog catalog;
     private final StudioEventBus eventBus;
     private final Object lock = new Object();
+    /** Requests that had to be sent again because no usable reply came back. */
+    private final java.util.concurrent.atomic.AtomicLong readRetries = new java.util.concurrent.atomic.AtomicLong();
 
     private FullRigSnapshot cachedRigSnapshot;
     private int lastKnownTempoBpm = 120;
+    private double lastHardwareCpuPct = -1.0;
+    private long lastHardwareCpuNanos = 0L;
 
     // Volatile edit-buffer snapshot slots (never clobbered by setTempo / setScene)
     private RawEditBufferSnapshot undoSnapshot;
     private RawEditBufferSnapshot slotASnapshot;
     private RawEditBufferSnapshot slotBSnapshot;
     private boolean currentlyOnSlotA = true;
+    /** True after an A/B swap failed part-way and could not be rolled back (live state is neither A nor B). */
+    private boolean abStateUncertain = false;
+    private String lastSnapshotNote = "";
 
     public Fm9DeviceClient(Fm9MidiTransport transport, Fm9UnifiedCatalog catalog, StudioEventBus eventBus) {
         this.transport = Objects.requireNonNull(transport, "transport");
@@ -158,27 +184,26 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     return FullRigSnapshot.disconnected("FM9 did not answer 0x08 firmware query");
                 }
 
-                // Preset number + name
-                PresetInfo preset = new PresetInfo(0, "");
-                for (byte[] f : transport.transact(
-                        Fm9SysexProtocol.buildQueryCurrentPreset(),
-                        x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_PRESET_NAME,
-                        REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS)) {
-                    if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_PRESET_NAME) {
-                        preset = Fm9SysexProtocol.parsePresetInfo(f);
-                    }
+                // Preset number + name. Critical: Undo, A/B and staged-plan guards key on the preset
+                // number, so a missing reply fails the whole read instead of defaulting to preset 0.
+                Optional<PresetInfo> presetOpt = readCurrentPresetLocked();
+                if (presetOpt.isEmpty()) {
+                    return failedRigReadLocked("the current preset query");
                 }
+                PresetInfo preset = presetOpt.get();
 
-                // Active scene (0..7 -> 1..8) + all 8 scene names
-                int activeScene0 = 0;
-                for (byte[] f : transport.transact(
+                // Active scene (0..7 -> 1..8). Critical for the same reason: per-scene channel and
+                // bypass writes land in whichever scene is active.
+                Optional<byte[]> sceneReply = transactForReplyLocked(
                         Fm9SysexProtocol.buildQueryScene(),
                         x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_SCENE,
-                        REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS)) {
-                    if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_SCENE) {
-                        activeScene0 = Fm9SysexProtocol.parseScene(f);
-                    }
+                        REPLY_TIMEOUT_MS);
+                if (sceneReply.isEmpty()) {
+                    return failedRigReadLocked("the active scene query");
                 }
+                int activeScene0 = Fm9SysexProtocol.parseScene(sceneReply.get());
+
+                // All 8 scene names (cosmetic: a missing reply keeps the "Scene N" placeholder)
 
                 List<Fm9SceneInfo> scenes = new ArrayList<>(8);
                 for (int sc = 0; sc < 8; sc++) {
@@ -211,27 +236,14 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     }
                 }
 
-                // Grid status dump (0x13)
-                List<StatusRow> statusRows = List.of();
-                for (byte[] f : transport.transact(
-                        Fm9SysexProtocol.buildStatusDump(),
-                        x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_STATUS_DUMP,
-                        REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS)) {
-                    if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_STATUS_DUMP) {
-                        statusRows = Fm9SysexProtocol.parseStatusDump(f);
-                    }
+                // Block status dump (0x13) + routing grid layout (0x01 0x2E). Both are critical and
+                // must agree with each other; a missing or inconsistent pair fails the whole read.
+                GridRead gridRead = readGridWithStatusLocked();
+                if (!gridRead.ok()) {
+                    return failedRigReadLocked(gridRead.failure());
                 }
-
-                // Routing grid layout (0x01 0x2E)
-                List<RawGridCell> rawCells = List.of();
-                for (byte[] f : transport.transact(
-                        Fm9SysexProtocol.buildGridRead(),
-                        x -> Fm9SysexProtocol.subFunctionByte(x) == Fm9SysexProtocol.SUB_GRID_READ,
-                        REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS)) {
-                    if (Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_READ) {
-                        rawCells = Fm9SysexProtocol.parseGridRead(f, statusRows);
-                    }
-                }
+                List<StatusRow> statusRows = gridRead.status();
+                List<RawGridCell> rawCells = gridRead.cells();
 
                 // Read 32 modifier slots (0x1F on modifier effectIds) to flag modifierDriven params
                 List<ModifierBinding> modifiers = readModifierBindingsLocked();
@@ -264,9 +276,15 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         continue;
                     }
                     BlockSpec b = bOpt.get();
-                    BulkDumpResult dump = bulkReadLocked(sr.effectId());
+                    Optional<BulkDumpResult> dump = bulkReadListedBlockLocked(sr.effectId());
+                    if (dump.isEmpty()) {
+                        // A block the FM9 itself lists stayed silent. Its parameters are unknown, so the
+                        // snapshot could not be used for Undo, A/B or a profile: fail the read as a whole.
+                        return failedRigReadLocked("the 0x1F parameter read of " + labelForEffectId(sr.effectId()));
+                    }
                     int[] coords = coordsByEffectId.getOrDefault(sr.effectId(), new int[] {-1, -1, -1});
-                    blockSnapshots.add(decodeBlockSnapshot(b, sr, dump.words(), coords[0], coords[1], modifierByBlockPid));
+                    blockSnapshots.add(decodeBlockSnapshot(
+                            b, sr, dump.get().words(), coords[0], coords[1], modifierByBlockPid));
                 }
 
                 // Sort blocks in signal-chain grid order (col ascending, then row ascending)
@@ -278,6 +296,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     }
                     return Integer.compare(a.gridRow(), b.gridRow());
                 });
+
+                double hwCpuPct = readHardwareCpuLocked().orElse(-1.0);
 
                 snap = new FullRigSnapshot(
                         true,
@@ -292,9 +312,11 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         blockSnapshots,
                         modifiers,
                         System.nanoTime(),
-                        ""
+                        "",
+                        hwCpuPct
                 );
                 cachedRigSnapshot = snap;
+                dropSnapshotsFromOtherPresetLocked(snap.presetNumber());
             } catch (Exception e) {
                 LOG.warn("Failed reading full FM9 rig snapshot: {}", e.getMessage());
                 cachedRigSnapshot = null;
@@ -304,6 +326,132 @@ public final class Fm9DeviceClient implements Fm9RigApi {
 
         publishRigStateEvent(snap);
         return snap;
+    }
+
+    @Override
+    public Optional<Double> readHardwareCpuPct() {
+        synchronized (lock) {
+            if (!transport.isConnected()) {
+                return Optional.empty();
+            }
+            return readHardwareCpuLocked();
+        }
+    }
+
+    @Override
+    public Optional<Fm9LiveTelemetry> readLiveTelemetry(
+            boolean includeInput,
+            boolean includeAmpMonitors,
+            boolean includeOut2
+    ) {
+        synchronized (lock) {
+            if (!transport.isConnected()) {
+                return Optional.empty();
+            }
+            FullRigSnapshot cached = cachedRigSnapshot;
+            int in1Eid = resolveEffectId("INPUT", 1);
+            int out1Eid = resolveEffectId("OUTPUT", 1);
+            int out2Eid = resolveEffectId("OUTPUT", 2);
+            int amp1Eid = resolveEffectId("AMP", 1);
+
+            boolean hasOut2OnGrid = includeOut2 && cached != null && cached.connected()
+                    && cached.blocks().stream().anyMatch(b -> b.effectId() == out2Eid);
+            boolean hasAmp1OnGrid = includeAmpMonitors && cached != null && cached.connected()
+                    && cached.blocks().stream().anyMatch(b -> b.effectId() == amp1Eid);
+
+            long nowNanos = System.nanoTime();
+            double cpu;
+            if (includeAmpMonitors || lastHardwareCpuPct < 0.0
+                    || (nowNanos - lastHardwareCpuNanos) > 400_000_000L) {
+                cpu = readHardwareCpuLocked().orElse(-1.0);
+                if (cpu >= 0.0) {
+                    lastHardwareCpuPct = cpu;
+                    lastHardwareCpuNanos = nowNanos;
+                }
+            } else {
+                cpu = lastHardwareCpuPct;
+            }
+            double in1 = (includeInput && in1Eid > 0)
+                    ? readPassiveMeterFloatLocked(in1Eid, Fm9SysexProtocol.IN_LEVEL_PID)
+                    : Double.NaN;
+            double out1L = out1Eid > 0
+                    ? readPassiveMeterFloatLocked(out1Eid, Fm9SysexProtocol.OUT_VU_LEFT_PID)
+                    : Double.NaN;
+            double out1R = out1Eid > 0
+                    ? readPassiveMeterFloatLocked(out1Eid, Fm9SysexProtocol.OUT_VU_RIGHT_PID)
+                    : Double.NaN;
+            double out2L = hasOut2OnGrid
+                    ? readPassiveMeterFloatLocked(out2Eid, Fm9SysexProtocol.OUT_VU_LEFT_PID)
+                    : Double.NaN;
+            double out2R = hasOut2OnGrid
+                    ? readPassiveMeterFloatLocked(out2Eid, Fm9SysexProtocol.OUT_VU_RIGHT_PID)
+                    : Double.NaN;
+            double vcc = hasAmp1OnGrid
+                    ? readPassiveMeterFloatLocked(amp1Eid, Fm9SysexProtocol.AMP_VCCMON_PID)
+                    : Double.NaN;
+            double gainMon = hasAmp1OnGrid
+                    ? readPassiveMeterFloatLocked(amp1Eid, Fm9SysexProtocol.AMP_GAINMON_PID)
+                    : Double.NaN;
+            double inDyn = hasAmp1OnGrid
+                    ? readPassiveMeterFloatLocked(amp1Eid, Fm9SysexProtocol.AMP_INDYNMON_PID)
+                    : Double.NaN;
+            double vPlate = hasAmp1OnGrid
+                    ? readPassiveMeterFloatLocked(amp1Eid, Fm9SysexProtocol.AMP_VPLATEMON_PID)
+                    : Double.NaN;
+
+            if (cpu < 0.0 && Double.isNaN(out1L) && Double.isNaN(out1R) && Double.isNaN(in1)) {
+                return Optional.empty();
+            }
+            return Optional.of(new Fm9LiveTelemetry(
+                    true, cpu, in1, out1L, out1R, out2L, out2R, vcc, gainMon, inDyn, vPlate,
+                    System.nanoTime()));
+        }
+    }
+
+    private Optional<Double> readHardwareCpuLocked() {
+        try {
+            List<byte[]> replies = transport.transact(
+                    Fm9SysexProtocol.buildCpuRead(),
+                    x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_MULTI
+                            && Fm9SysexProtocol.subFunctionByte(x) == Fm9SysexProtocol.SUB_CPU_READ,
+                    250L,
+                    40L);
+            for (byte[] f : replies) {
+                if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_MULTI
+                        && Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_CPU_READ) {
+                    return Optional.of(Fm9SysexProtocol.parseCpuRead(f));
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort: older firmware/mocks without 0x37 fall back cleanly to catalog estimates.
+        }
+        return Optional.empty();
+    }
+
+    private double readPassiveMeterFloatLocked(int effectId, int pid) {
+        try {
+            List<byte[]> replies = transport.transact(
+                    Fm9SysexProtocol.buildDisplayRead(effectId, pid),
+                    x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_MULTI
+                            && Fm9SysexProtocol.subFunctionByte(x) == Fm9SysexProtocol.SUB_DISPLAY_READ,
+                    200L,
+                    30L);
+            for (byte[] f : replies) {
+                if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_MULTI
+                        && Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_DISPLAY_READ) {
+                    return Fm9SysexProtocol.parseDisplayRead(f).wireFloat();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Non-fatal: unread channel reports NaN.
+        }
+        return Double.NaN;
+    }
+
+    private int resolveEffectId(String family, int instance) {
+        return catalog.block(family)
+                .map(b -> b.effectIdForInstance(instance).orElse(-1))
+                .orElse(-1);
     }
 
     // ------------------------------------------------------------------
@@ -488,8 +636,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         synchronized (lock) {
             FullRigSnapshot snap = readFullRigSnapshot();
             if (!snap.connected()) {
-                return new WriteVerificationResult(false, eid, -1, b.family(), "On grid", "Disconnected", 0, 0,
-                        "FM9 disconnected");
+                return new WriteVerificationResult(false, eid, -1, b.family(), "On grid", "Not read", 0, 0,
+                        unreadableReason(snap));
             }
             if (snap.blocks().stream().anyMatch(x -> x.effectId() == eid)) {
                 return new WriteVerificationResult(true, eid, -1, b.family(), "On grid", "Already on grid", eid, eid,
@@ -544,8 +692,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         synchronized (lock) {
             FullRigSnapshot snap = readFullRigSnapshot();
             if (!snap.connected()) {
-                return new WriteVerificationResult(false, eid, -1, b.family(), "Placed", "Disconnected", 0, 0,
-                        "FM9 disconnected");
+                return new WriteVerificationResult(false, eid, -1, b.family(), "Placed", "Not read", 0, 0,
+                        unreadableReason(snap));
             }
             Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
             Fm9GridModel.Builder next = cur.toBuilder();
@@ -571,8 +719,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         synchronized (lock) {
             FullRigSnapshot snap = readFullRigSnapshot();
             if (!snap.connected()) {
-                return new WriteVerificationResult(false, 0, -1, "SHUNT", "Shunt", "Disconnected", 0, 0,
-                        "FM9 disconnected");
+                return new WriteVerificationResult(false, 0, -1, "SHUNT", "Shunt", "Not read", 0, 0,
+                        unreadableReason(snap));
             }
             Fm9GridModel next = Fm9GridModel.fromSnapshot(snap, catalog).toBuilder()
                     .setShunt(row, col)
@@ -595,8 +743,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         synchronized (lock) {
             FullRigSnapshot snap = readFullRigSnapshot();
             if (!snap.connected()) {
-                return new WriteVerificationResult(false, 0, -1, "CELL", "Cleared", "Disconnected", 0, 0,
-                        "FM9 disconnected");
+                return new WriteVerificationResult(false, 0, -1, "CELL", "Cleared", "Not read", 0, 0,
+                        unreadableReason(snap));
             }
             Fm9GridModel.Builder next = Fm9GridModel.fromSnapshot(snap, catalog).toBuilder();
             if (bridgeWithShunt) {
@@ -632,14 +780,41 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_CABLE,
                     REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
             cachedRigSnapshot = null;
-            return !r.isEmpty();
+            for (byte[] f : r) {
+                if (Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_CABLE) {
+                    return true; // only the cable ACK counts as an answer
+                }
+            }
+            return false;
         }
     }
 
     private TopologyApplyResult applyRawGridDiffLocked(List<RawGridCell> targetRawCells) {
-        List<StatusRow> preStatus = readStatusDumpLocked();
-        List<RawGridCell> preGrid = readRawGridLocked(preStatus);
-        Fm9GridDiff diff = Fm9TopologyDiffEngine.diffRaw(preGrid, targetRawCells, catalog);
+        try {
+            return applyRawGridDiffGuardedLocked(targetRawCells);
+        } catch (RuntimeException e) {
+            LOG.warn("FM9 topology update aborted: {}", e.getMessage());
+            return new TopologyApplyResult(false, 0, 0,
+                    "Topology update aborted (" + e.getMessage() + ") — re-read the rig before continuing.",
+                    List.of());
+        } finally {
+            // Whatever happened, the cached snapshot no longer describes the hardware.
+            cachedRigSnapshot = null;
+        }
+    }
+
+    private TopologyApplyResult applyRawGridDiffGuardedLocked(List<RawGridCell> targetRawCells) {
+        // Without the live grid there is nothing to diff against. An unread grid looks empty, which
+        // would turn this into "remove everything that is not in the target", so stop before sending.
+        GridRead pre = readGridWithStatusLocked();
+        if (!pre.ok()) {
+            return new TopologyApplyResult(false, 0, 0,
+                    "FM9 did not answer " + pre.failure() + " — nothing was changed.", List.of());
+        }
+        List<StatusRow> preStatus = pre.status();
+        Fm9GridModel preModel = Fm9GridModel.fromRawCells(pre.cells(), catalog);
+        Fm9GridModel targetModel = Fm9GridModel.fromRawCells(targetRawCells, catalog);
+        Fm9GridDiff diff = Fm9TopologyDiffEngine.diff(preModel, targetModel, catalog);
         if (!diff.hasStructuralChanges()) {
             return new TopologyApplyResult(true, 0, 0, "Grid already matches target topology.", List.of());
         }
@@ -647,9 +822,16 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         List<String> details = new ArrayList<>();
         int cellsWritten = 0;
         int cablesChanged = 0;
+        List<GridCoord> initialClears = Fm9TopologyDiffEngine.cellsToClearBeforePlacement(diff, preModel);
+        Fm9DiagnosticLog.info("FM9-TOPO", "Apply starting: " + diff.humanSummary()
+                + " (disconnects=" + diff.disconnects().size()
+                + ", clears=" + initialClears.size()
+                + ", shunts=" + diff.shunts().size()
+                + ", diffConnects=" + diff.connects().size() + ")");
 
         // Snapshot pre-move 4-channel state for any MOVED blocks so moves are 100% lossless
         Map<Integer, RawBlockBuffer> movedBackups = new LinkedHashMap<>();
+        Map<Integer, String> movedLabels = new HashMap<>();
         Map<Integer, StatusRow> statusByEid = new HashMap<>();
         for (StatusRow sr : preStatus) {
             statusByEid.put(sr.effectId(), sr);
@@ -663,165 +845,478 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     int stride = dump.words().length > 0 ? (dump.words().length / chCount) : 0;
                     movedBackups.put(bd.effectId(), new RawBlockBuffer(
                             bd.effectId(), sr.bypassed(), sr.channel(), chCount, dump.words(), stride));
+                    movedLabels.put(bd.effectId(), bd.label());
                 }
             }
         }
 
         // Phase 1: Disconnect obsolete cables (0x01 0x35 flag=0x02)
         for (WireCableOp op : diff.disconnects()) {
+            throwIfInterrupted();
             sendCableOpLocked(op);
             cablesChanged++;
         }
 
-        // Phase 2: Clear REMOVED, MOVED-source, and SHUNT_REMOVED cells (breaks swap cycles!)
+        // Phase 2: Clear REMOVED, MOVED-source and SHUNT_REMOVED cells (breaks swap cycles!).
+        // Track every touched cell because FM9 FW 13.00 clears both incoming and outgoing cables
+        // when a cell is cleared via 0x01 0x32 (effectId = 0).
+        Set<GridCoord> touchedCells = new LinkedHashSet<>();
         long cellPace = transport.topologyCellPaceMillis();
-        for (GridCoord coord : Fm9TopologyDiffEngine.cellsToClearBeforePlacement(diff)) {
+        for (GridCoord coord : initialClears) {
+            throwIfInterrupted();
             placeCellLocked(0, coord.cellIndex());
+            touchedCells.add(coord);
             cellsWritten++;
             sleepQuietly(cellPace);
         }
 
         // Phase 3: Place ADDED & MOVED blocks, and SHUNT_ADDED shunts
-        int[] nextShuntPoolId = {Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE};
         for (BlockDiff bd : diff.blocks()) {
             if ((bd.kind() == DiffKind.ADDED || bd.kind() == DiffKind.MOVED) && bd.to() != null) {
-                placeCellLocked(bd.effectId(), bd.to().cellIndex());
+                throwIfInterrupted();
+                int flag = placeCellLocked(bd.effectId(), bd.to().cellIndex());
+                // Fallback if a unit rejects direct shunt-to-block overwrite with ACK 0x02:
+                // clear the shunt cell first and retry placement.
+                if (flag == 0x02 && preModel.cellAt(bd.to().row(), bd.to().col()).shunt()) {
+                    Fm9DiagnosticLog.info("FM9-TOPO", "Direct shunt overwrite refused (0x02) at "
+                            + bd.to().displayTag() + " — clearing shunt and retrying " + bd.label());
+                    placeCellLocked(0, bd.to().cellIndex());
+                    sleepQuietly(cellPace);
+                    flag = placeCellLocked(bd.effectId(), bd.to().cellIndex());
+                }
+                touchedCells.add(bd.to());
                 cellsWritten++;
-                details.add((bd.kind() == DiffKind.ADDED ? "+ " : "⇄ ") + bd.label() + " -> " + bd.to().displayTag());
+                details.add((bd.kind() == DiffKind.ADDED ? "+ " : "⇄ ") + bd.label() + " -> " + bd.to().displayTag()
+                        + describePlaceFlag(flag));
                 sleepQuietly(cellPace);
             }
         }
         for (ShuntDiff sd : diff.shunts()) {
             if (sd.added()) {
-                placeShuntCellLocked(sd.coord().cellIndex(), nextShuntPoolId);
+                throwIfInterrupted();
+                boolean placed = placeShuntCellLocked(sd.coord());
+                touchedCells.add(sd.coord());
                 cellsWritten++;
-                details.add("+ Shunt -> " + sd.coord().displayTag());
+                details.add((placed ? "+ Shunt -> " : "✗ Shunt refused at ") + sd.coord().displayTag());
                 sleepQuietly(cellPace);
             }
         }
 
-        // Phase 4: Connect new cables left-to-right (0x01 0x35 flag=0x01)
-        for (WireCableOp op : diff.connects()) {
+        // Phase 4: Connect new cables AND re-connect every target cable touching a cleared/placed cell
+        // (0x01 0x35 CONNECT is idempotent; clearing a cell on FM9 FW 13.00 wipes its incident cables).
+        for (WireCableOp op : collectTargetCablesToConnect(diff.connects(), targetModel, touchedCells)) {
+            throwIfInterrupted();
             sendCableOpLocked(op);
             cablesChanged++;
         }
 
         // Phase 5: Settle + 0x01 0x2E / 0x13 readback verify + 1 automatic straggler retry
         sleepQuietly(transport.postTopologySettleMillis());
-        Fm9GridDiff residual = verifyTopologyLocked(targetRawCells);
-        if (residual.hasStructuralChanges()) {
+        Optional<VerifiedGrid> verified = verifyTopologyLocked(targetModel);
+        if (verified.isPresent() && verified.get().residual().hasStructuralChanges()) {
+            Fm9GridDiff residual = verified.get().residual();
+            Fm9GridModel actualNow = verified.get().actual();
+            Fm9DiagnosticLog.warn("FM9-TOPO", "Pass-1 verify mismatch (" + residual.humanSummary()
+                    + "): " + Fm9TopologyDiffEngine.describeResidual(residual) + " — running retry pass");
+            Set<GridCoord> retryTouched = new LinkedHashSet<>();
             for (WireCableOp op : residual.disconnects()) {
+                throwIfInterrupted();
                 sendCableOpLocked(op);
             }
-            for (GridCoord coord : Fm9TopologyDiffEngine.cellsToClearBeforePlacement(residual)) {
+            for (GridCoord coord : Fm9TopologyDiffEngine.cellsToClearBeforePlacement(residual, actualNow)) {
+                throwIfInterrupted();
                 placeCellLocked(0, coord.cellIndex());
+                retryTouched.add(coord);
                 sleepQuietly(cellPace);
             }
             for (BlockDiff bd : residual.blocks()) {
                 if ((bd.kind() == DiffKind.ADDED || bd.kind() == DiffKind.MOVED) && bd.to() != null) {
-                    placeCellLocked(bd.effectId(), bd.to().cellIndex());
+                    throwIfInterrupted();
+                    int flag = placeCellLocked(bd.effectId(), bd.to().cellIndex());
+                    if (flag == 0x02 && actualNow.cellAt(bd.to().row(), bd.to().col()).shunt()) {
+                        placeCellLocked(0, bd.to().cellIndex());
+                        sleepQuietly(cellPace);
+                        placeCellLocked(bd.effectId(), bd.to().cellIndex());
+                    }
+                    retryTouched.add(bd.to());
                     sleepQuietly(cellPace);
                 }
             }
             for (ShuntDiff sd : residual.shunts()) {
                 if (sd.added()) {
-                    placeShuntCellLocked(sd.coord().cellIndex(), nextShuntPoolId);
+                    throwIfInterrupted();
+                    placeShuntCellLocked(sd.coord());
+                    retryTouched.add(sd.coord());
                     sleepQuietly(cellPace);
                 }
             }
-            for (WireCableOp op : residual.connects()) {
+            for (WireCableOp op : collectTargetCablesToConnect(residual.connects(), targetModel, retryTouched)) {
+                throwIfInterrupted();
                 sendCableOpLocked(op);
             }
             sleepQuietly(transport.postTopologySettleMillis());
-            residual = verifyTopologyLocked(targetRawCells);
+            verified = verifyTopologyLocked(targetModel);
         }
 
         // Restore moved blocks' 4-channel state if hardware reset them across delete+place
         for (RawBlockBuffer moved : movedBackups.values()) {
-            restoreBlockChannelsIfDifferLocked(moved);
+            if (!restoreBlockChannelsIfDifferLocked(moved)) {
+                details.add("⚠ " + movedLabels.getOrDefault(moved.effectId(), "Moved block")
+                        + ": channel data could not be confirmed after the move — check its settings.");
+            }
         }
 
-        cachedRigSnapshot = null;
+        if (verified.isEmpty()) {
+            Fm9DiagnosticLog.warn("FM9-TOPO", "Verification grid read failed after sending "
+                    + cellsWritten + " cell ops and " + cablesChanged + " cable ops");
+            return new TopologyApplyResult(false, cellsWritten, cablesChanged,
+                    "Topology frames were sent but the FM9 did not answer the verification read — "
+                            + "the grid on the hardware is unconfirmed.", details);
+        }
+        Fm9GridDiff residual = verified.get().residual();
         boolean ok = !residual.hasStructuralChanges();
+        if (ok) {
+            Fm9DiagnosticLog.info("FM9-TOPO", "Verified topology update (" + diff.humanSummary()
+                    + "; cells=" + cellsWritten + ", cables=" + cablesChanged + ")");
+        } else {
+            String residualDesc = Fm9TopologyDiffEngine.describeResidual(residual);
+            Fm9DiagnosticLog.warn("FM9-TOPO", "Topology verification FAILED (" + residual.humanSummary()
+                    + "): " + residualDesc);
+            details.add("Residual mismatch: " + residualDesc);
+        }
         String summary = ok
                 ? ("Verified topology update (" + diff.humanSummary() + ").")
                 : ("Topology verification mismatch remaining: " + residual.humanSummary());
         return new TopologyApplyResult(ok, cellsWritten, cablesChanged, summary, details);
     }
 
-    private Fm9GridDiff verifyTopologyLocked(List<RawGridCell> targetRawCells) {
-        List<StatusRow> status = readStatusDumpLocked();
-        List<RawGridCell> actual = readRawGridLocked(status);
-        return Fm9TopologyDiffEngine.diffRaw(actual, targetRawCells, catalog);
+    /** The grid as read back after a topology write, and what still differs from the target. */
+    private record VerifiedGrid(Fm9GridModel actual, Fm9GridDiff residual) {
     }
 
+    /** Empty when the verification read itself failed (the grid on the hardware is then unknown). */
+    private Optional<VerifiedGrid> verifyTopologyLocked(Fm9GridModel targetModel) {
+        GridRead read = readGridWithStatusLocked();
+        if (!read.ok()) {
+            return Optional.empty();
+        }
+        Fm9GridModel actual = Fm9GridModel.fromRawCells(read.cells(), catalog);
+        return Optional.of(new VerifiedGrid(actual, Fm9TopologyDiffEngine.diff(actual, targetModel, catalog)));
+    }
+
+    private static void throwIfInterrupted() {
+        if (Thread.currentThread().isInterrupted()) {
+            // Past this point pacing sleeps return immediately and replies are no longer awaited, so
+            // carrying on would fire the remaining frames blind. Stop and let the caller re-read.
+            throw new IllegalStateException("interrupted mid-update; the grid may be partially applied");
+        }
+    }
+
+    /** What the place ACK said, when it was anything other than "placed". The readback verify decides the outcome. */
+    private static String describePlaceFlag(int flag) {
+        if (flag == PLACE_ACK_PLACED) {
+            return "";
+        }
+        if (flag == PLACE_ACK_MISSING) {
+            return " (no place ACK received)";
+        }
+        return String.format(Locale.ROOT, " (place ACK flag 0x%02X: not newly placed)", flag);
+    }
+
+    /**
+     * Collects every {@code 0x01 0x35 CONNECT} op needed after cell clears/placements:
+     * all new cables in {@code diffConnects} plus every target cable whose source OR destination
+     * cell was cleared or placed (since clearing a cell on FM9 FW 13.00 wipes its incident cables).
+     */
+    private static List<WireCableOp> collectTargetCablesToConnect(
+            List<WireCableOp> diffConnects,
+            Fm9GridModel targetModel,
+            Set<GridCoord> touchedCells
+    ) {
+        Map<CableEdge, WireCableOp> unique = new LinkedHashMap<>();
+        for (WireCableOp op : diffConnects) {
+            unique.put(op.toEdge(), op);
+        }
+        if (touchedCells != null && !touchedCells.isEmpty()) {
+            for (CableEdge edge : targetModel.cableEdges()) {
+                GridCoord src = new GridCoord(edge.srcRow(), edge.srcCol());
+                GridCoord dst = new GridCoord(edge.dstRow(), edge.dstCol());
+                if (touchedCells.contains(src) || touchedCells.contains(dst)) {
+                    unique.putIfAbsent(edge,
+                            new WireCableOp(edge.srcCol(), edge.srcRow(), edge.dstCol(), edge.dstRow(), true));
+                }
+            }
+        }
+        List<WireCableOp> out = new ArrayList<>(unique.values());
+        out.sort(Comparator.comparingInt(WireCableOp::dstCol)
+                .thenComparingInt(WireCableOp::dstRow)
+                .thenComparingInt(WireCableOp::srcRow));
+        return out;
+    }
+
+    /**
+     * Selects {@code cellIdx} and places {@code effectId} there ({@code 0} deletes the cell).
+     *
+     * @return the {@code 0x01 0x32} ACK status byte ({@code full[17]}: {@code 0x00} = placed,
+     *         {@code 0x02} = refused/already on grid/occupied), or {@link #PLACE_ACK_MISSING} when
+     *         no ACK frame arrived.
+     */
     private int placeCellLocked(int effectId, int cellIdx) {
-        transport.transact(
-                Fm9SysexProtocol.buildGridSelectCell(cellIdx),
-                f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_SELECT,
-                REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
+        int selStatus = selectCellLocked(cellIdx);
+        if (selStatus != PLACE_ACK_PLACED) {
+            // Retry cell select once before giving up: without a valid 0x30 cursor move, 0x32 lands on R1:C1!
+            selStatus = selectCellLocked(cellIdx);
+            if (selStatus != PLACE_ACK_PLACED) {
+                Fm9DiagnosticLog.warn("FM9-TOPO", String.format(Locale.ROOT,
+                        "0x01 0x30 select cellIdx=%d (%s) returned status=%s before place eid=%d",
+                        cellIdx, formatCellIdx(cellIdx), formatAck(selStatus), effectId));
+            }
+        }
         List<byte[]> ack = transport.transact(
                 Fm9SysexProtocol.buildGridPlaceBlock(effectId, cellIdx),
                 f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_PLACE,
                 REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
-        if (!ack.isEmpty()) {
-            byte[] full = Fm9SysexProtocol.fromTransport(ack.get(0));
-            if (full.length >= 12) {
-                return full[10] & 0x7F; // 0x00 = placed, 0x02 = no-op
+        for (byte[] f : ack) {
+            int status = Fm9SysexProtocol.parseGridAckStatus(f, Fm9SysexProtocol.SUB_GRID_PLACE);
+            if (status >= 0) {
+                if (status != PLACE_ACK_PLACED) {
+                    Fm9DiagnosticLog.warn("FM9-TOPO", String.format(Locale.ROOT,
+                            "0x01 0x32 place eid=%d at %s returned ACK status=0x%02X",
+                            effectId, formatCellIdx(cellIdx), status));
+                }
+                return status;
             }
         }
-        return 0x00;
+        Fm9DiagnosticLog.warn("FM9-TOPO", String.format(Locale.ROOT,
+                "0x01 0x32 place eid=%d at %s received no ACK frame", effectId, formatCellIdx(cellIdx)));
+        return PLACE_ACK_MISSING;
+    }
+
+    private int selectCellLocked(int cellIdx) {
+        List<byte[]> rx = transport.transact(
+                Fm9SysexProtocol.buildGridSelectCell(cellIdx),
+                f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_SELECT,
+                REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
+        for (byte[] f : rx) {
+            int status = Fm9SysexProtocol.parseGridAckStatus(f, Fm9SysexProtocol.SUB_GRID_SELECT);
+            if (status >= 0) {
+                return status;
+            }
+        }
+        return PLACE_ACK_MISSING;
     }
 
     /**
-     * Self-adapting shunt placement: tries {@code nextShuntPoolId[0]} first (starting at 1024),
-     * and if the hardware returns {@code flag == 0x02} (distinct shunt pool required), walks
-     * {@code 1024..1151} until accepted ({@code flag == 0x00}).
+     * Attempts to place a shunt at {@code coord} using FM9's sole shunt ID ({@code 1024 = 0x0400}).
+     *
+     * <p>Empirically verified on FM9 FW 13.00: {@code 1024} places at most one shunt (returning
+     * {@code 0x02} if another shunt is already active), and {@code 1025..1151} must NEVER be probed
+     * because {@code 1061..1087} actually place real blocks ({@code INPUT 1..CAB 2}) on the grid!
      */
-    private void placeShuntCellLocked(int cellIdx, int[] nextShuntPoolId) {
-        int start = Math.clamp(nextShuntPoolId[0],
-                Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE, Fm9SysexProtocol.SHUNT_EFFECT_ID_MAX);
-        int span = Fm9SysexProtocol.SHUNT_EFFECT_ID_MAX - Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE + 1;
-        for (int attempt = 0; attempt < span; attempt++) {
-            int candidate = Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE
-                    + ((start - Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE + attempt) % span);
-            int flag = placeCellLocked(candidate, cellIdx);
-            if (flag == 0x00) {
-                nextShuntPoolId[0] = candidate;
-                return;
+    private boolean placeShuntCellLocked(GridCoord coord) {
+        throwIfInterrupted();
+        int flag = placeCellLocked(Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE, coord.cellIndex());
+        if (flag == PLACE_ACK_PLACED) {
+            return true;
+        }
+        if (flag == PLACE_ACK_MISSING) {
+            Optional<List<RawGridCell>> cells = readRawGridLocked(List.of());
+            if (cells.isEmpty()) {
+                return false;
+            }
+            for (RawGridCell rc : cells.get()) {
+                if (rc.wireRow() == coord.row() && rc.col() == coord.col() && rc.shunt()) {
+                    return true;
+                }
             }
         }
+        Fm9DiagnosticLog.warn("FM9-TOPO", "FM9 refused shunt placement (1024) at " + coord.displayTag()
+                + " (ACK=" + formatAck(flag) + "; FM9 FW 13.00 allows at most one SysEx shunt)");
+        return false;
     }
 
     private void sendCableOpLocked(WireCableOp op) {
-        transport.transact(
+        List<byte[]> rx = transport.transact(
                 Fm9SysexProtocol.buildGridCable(op.srcCol(), op.srcRow(), op.dstCol(), op.dstRow(), op.connect()),
                 f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_CABLE,
                 REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
+        int status = PLACE_ACK_MISSING;
+        for (byte[] f : rx) {
+            int s = Fm9SysexProtocol.parseGridAckStatus(f, Fm9SysexProtocol.SUB_GRID_CABLE);
+            if (s >= 0) {
+                status = s;
+                break;
+            }
+        }
+        if (status != PLACE_ACK_PLACED && status != PLACE_ACK_MISSING) {
+            Fm9DiagnosticLog.warn("FM9-TOPO", String.format(Locale.ROOT,
+                    "0x01 0x35 %s R%d:C%d->R%d:C%d returned ACK status=0x%02X",
+                    op.connect() ? "CONNECT" : "DISCONNECT",
+                    op.srcRow() + 1, op.srcCol() + 1, op.dstRow() + 1, op.dstCol() + 1, status));
+        }
     }
 
-    private List<StatusRow> readStatusDumpLocked() {
-        for (byte[] f : transport.transact(
+    private static String formatCellIdx(int cellIdx) {
+        int c = cellIdx / FM9_GRID_ROWS;
+        int r = cellIdx % FM9_GRID_ROWS;
+        return "R" + (r + 1) + ":C" + (c + 1);
+    }
+
+    private static String formatAck(int status) {
+        return status < 0 ? "MISSING" : String.format(Locale.ROOT, "0x%02X", status);
+    }
+
+    // ------------------------------------------------------------------
+    // Critical Reads (a missing reply is a failure, never "empty")
+    // ------------------------------------------------------------------
+
+    /**
+     * How many read requests have had to be repeated since this client was created. On a healthy link
+     * this stays at zero; it rising is the early sign of replies being lost or arriving late.
+     */
+    public long readRetryCount() {
+        return readRetries.get();
+    }
+
+    /**
+     * Sends {@code request} until a frame matching {@code isReply} arrives, up to
+     * {@link #CRITICAL_READ_ATTEMPTS} times with a short growing backoff.
+     */
+    private Optional<byte[]> transactForReplyLocked(byte[] request, Predicate<byte[]> isReply, long firstReplyTimeoutMs) {
+        for (int attempt = 0; attempt < CRITICAL_READ_ATTEMPTS; attempt++) {
+            if (attempt > 0) {
+                if (Thread.currentThread().isInterrupted() || !transport.isConnected()) {
+                    break;
+                }
+                readRetries.incrementAndGet();
+                sleepQuietly(CRITICAL_READ_BACKOFF_MS * attempt);
+            }
+            for (byte[] f : transport.transact(request, isReply, firstReplyTimeoutMs, QUIET_TIMEOUT_MS)) {
+                if (isReply.test(f)) {
+                    return Optional.of(f);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<PresetInfo> readCurrentPresetLocked() {
+        Optional<byte[]> reply = transactForReplyLocked(
+                Fm9SysexProtocol.buildQueryCurrentPreset(),
+                x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_PRESET_NAME,
+                REPLY_TIMEOUT_MS);
+        try {
+            return reply.map(Fm9SysexProtocol::parsePresetInfo);
+        } catch (IllegalArgumentException malformed) {
+            LOG.warn("Discarding malformed FM9 preset reply: {}", malformed.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** Empty when the FM9 did not answer; an answered dump with no rows is a present, empty list. */
+    private Optional<List<StatusRow>> readStatusDumpLocked() {
+        Optional<byte[]> reply = transactForReplyLocked(
                 Fm9SysexProtocol.buildStatusDump(),
                 x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_STATUS_DUMP,
-                REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS)) {
-            if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_STATUS_DUMP) {
-                return Fm9SysexProtocol.parseStatusDump(f);
-            }
+                REPLY_TIMEOUT_MS);
+        try {
+            return reply.map(Fm9SysexProtocol::parseStatusDump);
+        } catch (IllegalArgumentException malformed) {
+            LOG.warn("Discarding malformed FM9 status dump: {}", malformed.getMessage());
+            return Optional.empty();
         }
-        return List.of();
     }
 
-    private List<RawGridCell> readRawGridLocked(List<StatusRow> statusRows) {
-        for (byte[] f : transport.transact(
+    /** Empty when the FM9 did not answer with a well-formed 84-cell grid; never an "empty grid" stand-in. */
+    private Optional<List<RawGridCell>> readRawGridLocked(List<StatusRow> statusRows) {
+        Optional<byte[]> reply = transactForReplyLocked(
                 Fm9SysexProtocol.buildGridRead(),
                 x -> Fm9SysexProtocol.subFunctionByte(x) == Fm9SysexProtocol.SUB_GRID_READ,
-                REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS)) {
-            if (Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_READ) {
-                return Fm9SysexProtocol.parseGridRead(f, statusRows);
+                REPLY_TIMEOUT_MS);
+        if (reply.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            List<RawGridCell> cells = Fm9SysexProtocol.parseGridRead(reply.get(), statusRows);
+            return cells.size() == FM9_GRID_ROWS * FM9_GRID_COLS ? Optional.of(cells) : Optional.empty();
+        } catch (IllegalArgumentException malformed) {
+            LOG.warn("Discarding malformed FM9 grid reply: {}", malformed.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** A status dump and the grid read right after it, or the reason the pair could not be trusted. */
+    private record GridRead(List<StatusRow> status, List<RawGridCell> cells, String failure) {
+        boolean ok() {
+            return failure == null;
+        }
+
+        static GridRead failed(String what) {
+            return new GridRead(List.of(), List.of(), what);
+        }
+    }
+
+    /**
+     * Reads the block status dump and the routing grid and checks that they describe the same rig.
+     * The two are read at different instants, so one extra round is allowed before giving up.
+     */
+    private GridRead readGridWithStatusLocked() {
+        for (int round = 0; round < 2; round++) {
+            Optional<List<StatusRow>> status = readStatusDumpLocked();
+            if (status.isEmpty()) {
+                return GridRead.failed("the 0x13 block status dump");
+            }
+            Optional<List<RawGridCell>> cells = readRawGridLocked(status.get());
+            if (cells.isEmpty()) {
+                return GridRead.failed("the 0x01 0x2E routing grid read");
+            }
+            if (gridAgreesWithStatus(cells.get(), status.get())) {
+                return new GridRead(status.get(), cells.get(), null);
             }
         }
-        return List.of();
+        return GridRead.failed("with a routing grid that matches its block status dump");
+    }
+
+    /**
+     * Cheap cross-check between the two reads: at least one block the status dump lists must be on
+     * the grid, or both must be empty. "Blocks exist but the grid is blank" is what a bad grid read
+     * looks like. It is deliberately loose, so a block the catalog does not know cannot fail a read.
+     */
+    private boolean gridAgreesWithStatus(List<RawGridCell> cells, List<StatusRow> statusRows) {
+        Set<Integer> onGrid = new HashSet<>();
+        for (RawGridCell rc : cells) {
+            if (rc.effectId() > 0 && !rc.shunt()) {
+                onGrid.add(rc.effectId());
+            }
+        }
+        boolean anyPlayable = false;
+        for (StatusRow sr : statusRows) {
+            Optional<BlockSpec> b = catalog.blockByEffectId(sr.effectId());
+            if (b.isEmpty() || "CONTROLLERS".equals(b.get().family())) {
+                continue;
+            }
+            anyPlayable = true;
+            if (onGrid.contains(sr.effectId())) {
+                return true;
+            }
+        }
+        return !anyPlayable && onGrid.isEmpty();
+    }
+
+    /** Why a mutation was refused when the rig could not be read: the read's own reason, not a blanket "disconnected". */
+    private String unreadableReason(FullRigSnapshot snap) {
+        if (!transport.isConnected()) {
+            return "FM9 disconnected";
+        }
+        String why = snap == null ? "" : snap.errorMessage();
+        return (why == null || why.isBlank()) ? "FM9 rig could not be read; nothing was changed" : why;
+    }
+
+    private FullRigSnapshot failedRigReadLocked(String what) {
+        cachedRigSnapshot = null;
+        String reason = "FM9 did not answer " + what + " — rig state unknown, nothing was changed";
+        LOG.warn(reason);
+        return FullRigSnapshot.disconnected(reason);
     }
 
     // ------------------------------------------------------------------
@@ -880,6 +1375,12 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             }
 
             cachedRigSnapshot = null;
+            for (WriteVerificationResult r : resultsByIndex.values()) {
+                if (!r.ok()) {
+                    Fm9DiagnosticLog.warn("FM9-PARAM", "Write verification failed on " + b.family()
+                            + " (eid=" + effectId + "): " + r.message());
+                }
+            }
             return List.copyOf(resultsByIndex.values());
         }
     }
@@ -949,27 +1450,60 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     // Lossless Raw-wire16 Volatile Edit-Buffer Snapshots (Undo & A/B)
     // ------------------------------------------------------------------
 
-    /** Arms the Undo &amp; Slot-A buffer immediately prior to a confirmed plan apply. */
-    public RawEditBufferSnapshot armPreApplyUndoSnapshot(String summary) {
+    /**
+     * Arms the Undo &amp; Slot-A buffer from one fresh, complete rig read, immediately before a change.
+     *
+     * @return the armed snapshot, or empty when the rig could not be read completely. In that case
+     *         nothing is armed (an earlier Undo point is left untouched) and the caller must not go
+     *         on to change the rig: there would be nothing valid to return to.
+     */
+    public Optional<RawEditBufferSnapshot> armPreApplyUndoSnapshot(String summary) {
         synchronized (lock) {
-            RawEditBufferSnapshot snap = captureSnapshot(summary);
-            if (snap != null && !snap.blocksByEffectId().isEmpty()) {
-                this.undoSnapshot = snap;
-                this.slotASnapshot = snap;
-                this.slotBSnapshot = null;
-                this.currentlyOnSlotA = false; // post-apply state becomes the new B state!
-            }
-            return snap;
+            return armUndoLocked(captureSnapshot(summary));
         }
+    }
+
+    /**
+     * Arms the Undo point from a rig snapshot the caller has just read and checked, so the guards it
+     * ran and the state Undo returns to describe the same instant. A snapshot that is not fresh is
+     * ignored and the rig is read again.
+     */
+    public Optional<RawEditBufferSnapshot> armPreApplyUndoSnapshot(String summary, FullRigSnapshot justRead) {
+        synchronized (lock) {
+            boolean fresh = justRead != null && justRead.connected()
+                    && (System.nanoTime() - justRead.capturedAtNanos()) < SNAPSHOT_CACHE_TTL_NANOS;
+            return armUndoLocked(fresh ? toEditBufferSnapshot(justRead, summary) : captureSnapshot(summary));
+        }
+    }
+
+    private Optional<RawEditBufferSnapshot> armUndoLocked(RawEditBufferSnapshot snap) {
+        if (!snap.isCompleteCapture()) {
+            return Optional.empty(); // the caller reports it; an earlier Undo point is left as it was
+        }
+        this.undoSnapshot = snap;
+        this.slotASnapshot = snap;
+        this.slotBSnapshot = null;
+        this.currentlyOnSlotA = false; // post-apply state becomes the new B state!
+        this.abStateUncertain = false;
+        return Optional.of(snap);
     }
 
     public Fm9SnapshotStatus snapshotStatus() {
         synchronized (lock) {
-            boolean undoOk = undoSnapshot != null && !undoSnapshot.blocksByEffectId().isEmpty();
+            boolean undoOk = undoSnapshot != null;
             String sum = undoOk ? undoSnapshot.summary() : "";
             boolean aOk = slotASnapshot != null;
             boolean bOk = slotBSnapshot != null || (!currentlyOnSlotA && slotASnapshot != null);
             return new Fm9SnapshotStatus(undoOk, sum, aOk, bOk);
+        }
+    }
+
+    /** Returns and clears the reason the last Undo / A-B / arm request was refused ({@code ""} if none). */
+    public String consumeLastSnapshotNote() {
+        synchronized (lock) {
+            String note = lastSnapshotNote;
+            lastSnapshotNote = "";
+            return note;
         }
     }
 
@@ -978,10 +1512,14 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             if (undoSnapshot == null || !transport.isConnected()) {
                 return false;
             }
+            if (!livePresetMatchesLocked(undoSnapshot)) {
+                return false;
+            }
             boolean ok = restoreSnapshot(undoSnapshot);
             if (ok) {
                 undoSnapshot = null;
                 currentlyOnSlotA = true;
+                abStateUncertain = false;
             }
             return ok;
         }
@@ -992,12 +1530,39 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             if (!transport.isConnected() || slotASnapshot == null) {
                 return false;
             }
+            if (!livePresetMatchesLocked(slotASnapshot)) {
+                return false;
+            }
+            if (abStateUncertain) {
+                // An earlier swap failed part-way and could not be rolled back, so what is on the FM9
+                // is neither A nor B. Return to the last captured B instead of capturing this as B.
+                if (slotBSnapshot == null) {
+                    return false;
+                }
+                boolean back = restoreSnapshot(slotBSnapshot);
+                if (back) {
+                    abStateUncertain = false;
+                    currentlyOnSlotA = false;
+                }
+                return back;
+            }
             if (!currentlyOnSlotA) {
                 // Currently hearing post-apply (B); capture live state into slotBSnapshot and switch to A
-                this.slotBSnapshot = captureSnapshot("Slot B");
+                RawEditBufferSnapshot liveB = captureSnapshot("Slot B");
+                if (!liveB.isCompleteCapture()) {
+                    lastSnapshotNote = "A/B swap skipped: the current rig could not be captured as B.";
+                    return false; // never leave a state that could not be captured
+                }
+                this.slotBSnapshot = liveB;
                 boolean ok = restoreSnapshot(slotASnapshot);
                 if (ok) {
                     currentlyOnSlotA = true;
+                } else {
+                    // Half-restored A: go back to the B just captured so the rig is in a known state.
+                    abStateUncertain = !restoreSnapshot(liveB);
+                    lastSnapshotNote = abStateUncertain
+                            ? "A/B swap failed part-way; the next swap returns to B."
+                            : "A/B swap failed; the rig was returned to B.";
                 }
                 return ok;
             } else {
@@ -1013,57 +1578,159 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         }
     }
 
-    @Override
-    public RawEditBufferSnapshot captureSnapshot(String summary) {
-        synchronized (lock) {
-            FullRigSnapshot rig = readFullRigSnapshot();
-            if (!rig.connected()) {
-                return new RawEditBufferSnapshot(summary, -1, 1, Map.of(), List.of(), System.nanoTime());
-            }
-            Map<Integer, RawBlockBuffer> map = new LinkedHashMap<>();
-            for (RigBlockSnapshot blk : rig.blocks()) {
-                map.put(blk.effectId(), new RawBlockBuffer(
-                        blk.effectId(),
-                        blk.bypassed(),
-                        blk.channelIndex(),
-                        blk.channelsSupported(),
-                        blk.rawAllChannelsWire16(),
-                        blk.channelStride()
-                ));
-            }
-            List<RawGridCell> rawWireGrid = Fm9GridModel.fromSnapshot(rig, catalog).toRawWireCells();
-            return new RawEditBufferSnapshot(
-                    summary, rig.presetNumber(), rig.activeScene(), map, rawWireGrid, System.nanoTime());
+    /**
+     * Undo and A/B points belong to the preset they were captured in. Replaying one onto another
+     * preset would overwrite that preset's edit buffer with an unrelated rig, so a mismatch (or a
+     * preset that cannot be read) refuses the restore, and stale points are dropped.
+     */
+    private boolean livePresetMatchesLocked(RawEditBufferSnapshot snapshot) {
+        Optional<PresetInfo> live = readCurrentPresetLocked();
+        if (live.isEmpty()) {
+            lastSnapshotNote = "The FM9 did not answer the preset query, so nothing was restored.";
+            return false;
         }
+        if (live.get().presetNumber() != snapshot.presetNumber()) {
+            dropSnapshotsFromOtherPresetLocked(live.get().presetNumber());
+            return false;
+        }
+        return true;
+    }
+
+    private void dropSnapshotsFromOtherPresetLocked(int livePresetNumber) {
+        if (livePresetNumber < 0) {
+            return;
+        }
+        RawEditBufferSnapshot held = undoSnapshot != null ? undoSnapshot : slotASnapshot;
+        if (held == null || held.presetNumber() == livePresetNumber) {
+            return;
+        }
+        lastSnapshotNote = String.format(Locale.ROOT,
+                "Undo and A/B points were dropped: they belong to preset %03d and the FM9 is now on preset %03d.",
+                held.presetNumber(), livePresetNumber);
+        LOG.info(lastSnapshotNote);
+        undoSnapshot = null;
+        slotASnapshot = null;
+        slotBSnapshot = null;
+        currentlyOnSlotA = true;
+        abStateUncertain = false;
     }
 
     @Override
+    public RawEditBufferSnapshot captureSnapshot(String summary) {
+        synchronized (lock) {
+            return toEditBufferSnapshot(readFullRigSnapshot(), summary);
+        }
+    }
+
+    /** An unreadable rig becomes an explicitly incomplete snapshot (preset {@code -1}, no grid), never an empty one. */
+    private RawEditBufferSnapshot toEditBufferSnapshot(FullRigSnapshot rig, String summary) {
+        if (rig == null || !rig.connected()) {
+            return new RawEditBufferSnapshot(summary, -1, 1, Map.of(), List.of(), System.nanoTime());
+        }
+        Map<Integer, RawBlockBuffer> map = new LinkedHashMap<>();
+        for (RigBlockSnapshot blk : rig.blocks()) {
+            map.put(blk.effectId(), new RawBlockBuffer(
+                    blk.effectId(),
+                    blk.bypassed(),
+                    blk.channelIndex(),
+                    blk.channelsSupported(),
+                    blk.rawAllChannelsWire16(),
+                    blk.channelStride()
+            ));
+        }
+        List<RawGridCell> rawWireGrid = Fm9GridModel.fromSnapshot(rig, catalog).toRawWireCells();
+        return new RawEditBufferSnapshot(
+                summary, rig.presetNumber(), rig.activeScene(), map, rawWireGrid, System.nanoTime());
+    }
+
+    /**
+     * Writes {@code snapshot} into the volatile edit buffer. Callers that hold a snapshot of the
+     * live preset ({@link #undo()}, {@link #toggleAb()}) check the preset first; this entry point
+     * deliberately does not, so a saved rig can be applied onto whichever preset is loaded.
+     */
+    @Override
     public boolean restoreSnapshot(RawEditBufferSnapshot snapshot) {
         if (snapshot == null || (snapshot.blocksByEffectId().isEmpty() && snapshot.rawWireGrid().isEmpty())) {
+            return false;
+        }
+        if (!snapshot.rawWireGrid().isEmpty() && !snapshot.hasFullGrid()) {
+            LOG.warn("Refusing to restore an FM9 snapshot with a partial grid ({} cells)", snapshot.rawWireGrid().size());
+            return false;
+        }
+        if (!snapshot.isSelfConsistent()) {
+            // Blocks captured but nothing on the grid: the shape of a failed capture. Applying it would
+            // remove every block from the live grid.
+            LOG.warn("Refusing to restore an FM9 snapshot that lists blocks but an empty grid");
+            synchronized (lock) {
+                lastSnapshotNote = "Snapshot refused: it lists blocks but an empty grid (incomplete capture).";
+            }
             return false;
         }
         synchronized (lock) {
             if (!transport.isConnected()) {
                 return false;
             }
-            boolean allOk = true;
-
-            // Step 1: Restore full 6x14 grid layout, shunts & cables if captured
-            if (!snapshot.rawWireGrid().isEmpty()) {
-                TopologyApplyResult topoRes = applyRawGridDiffLocked(snapshot.rawWireGrid());
-                if (!topoRes.ok()) {
-                    allOk = false;
+            try {
+                // Step 0: Return to the scene the snapshot was taken in. Bypass and channel are stored
+                // per scene, so restoring them while another scene is active would overwrite that
+                // scene's states with this one's.
+                if (!snapshot.blocksByEffectId().isEmpty() && !ensureSceneLocked(snapshot.activeScene())) {
+                    lastSnapshotNote = "Nothing was restored: the FM9 did not confirm scene "
+                            + snapshot.activeScene() + ".";
+                    return false;
                 }
-            }
+                boolean allOk = true;
 
-            // Step 2: Diff and restore all modified channels (A..D), then active channel & bypass
-            for (RawBlockBuffer target : snapshot.blocksByEffectId().values()) {
-                if (!restoreBlockChannelsIfDifferLocked(target)) {
-                    allOk = false;
+                // Step 1: Restore full 6x14 grid layout, shunts & cables if captured
+                if (!snapshot.rawWireGrid().isEmpty()) {
+                    TopologyApplyResult topoRes = applyRawGridDiffLocked(snapshot.rawWireGrid());
+                    if (!topoRes.ok()) {
+                        allOk = false;
+                    }
                 }
+
+                // Step 2: Diff and restore all modified channels (A..D), then active channel & bypass
+                for (RawBlockBuffer target : snapshot.blocksByEffectId().values()) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        return false; // stop instead of racing through the rest without pacing or replies
+                    }
+                    if (!restoreBlockChannelsIfDifferLocked(target)) {
+                        allOk = false;
+                    }
+                }
+                return allOk;
+            } finally {
+                cachedRigSnapshot = null;
             }
+        }
+    }
+
+    /** Makes {@code scene1To8} the active scene, switching only when needed; false when it cannot be confirmed. */
+    private boolean ensureSceneLocked(int scene1To8) {
+        if (scene1To8 < 1 || scene1To8 > 8) {
+            return true; // snapshot carries no usable scene; leave the unit where it is
+        }
+        Predicate<byte[]> isSceneReply = f -> Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_SCENE;
+        try {
+            Optional<byte[]> live = transactForReplyLocked(
+                    Fm9SysexProtocol.buildQueryScene(), isSceneReply, REPLY_TIMEOUT_MS);
+            if (live.isEmpty()) {
+                return false;
+            }
+            if (Fm9SysexProtocol.parseScene(live.get()) == scene1To8 - 1) {
+                return true;
+            }
+            Optional<byte[]> switched = transactForReplyLocked(
+                    Fm9SysexProtocol.buildSetScene(scene1To8 - 1), isSceneReply, REPLY_TIMEOUT_MS);
             cachedRigSnapshot = null;
-            return allOk;
+            if (switched.isEmpty() || Fm9SysexProtocol.parseScene(switched.get()) != scene1To8 - 1) {
+                return false;
+            }
+            sleepQuietly(transport.postWriteSettleMillis());
+            return true;
+        } catch (IllegalArgumentException malformed) {
+            LOG.warn("Discarding malformed FM9 scene reply: {}", malformed.getMessage());
+            return false;
         }
     }
 
@@ -1075,14 +1742,27 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         BlockSpec b = bOpt.get();
         BulkDumpResult curDump = bulkReadLocked(target.effectId());
         int chCount = Math.max(1, target.channelsSupported());
-        int curStride = curDump.words().length > 0 ? Math.max(1, curDump.words().length / chCount) : 0;
+        boolean targetHasData = target.allChannelsWire16().length > 0;
+        if (curDump.words().length == 0) {
+            // Nothing could be read for this block (it is not on the grid, or the FM9 did not answer),
+            // so nothing was compared or written. That is only "restored" if there was nothing to restore.
+            return !targetHasData;
+        }
+        int curStride = Math.max(1, curDump.words().length / chCount);
         int tgtStride = target.channelStride();
+        if (targetHasData && tgtStride > 0 && tgtStride != curStride) {
+            // The buffer was captured under a different parameter layout (other firmware or catalog).
+            // Values are addressed by index, so writing them would land on the wrong parameters.
+            LOG.warn("Not restoring effect {}: saved channel stride {} differs from live stride {}",
+                    target.effectId(), tgtStride, curStride);
+            return false;
+        }
         boolean blockOk = true;
 
         // Check every channel 0..chCount-1; only switch channel via 0x0B when that channel actually differs!
         for (int ch = 0; ch < chCount; ch++) {
             int[] wantSlice = target.channelWire16(ch);
-            if (wantSlice.length == 0 || curStride <= 0) {
+            if (wantSlice.length == 0) {
                 continue;
             }
             int curBase = ch * curStride;
@@ -1124,10 +1804,16 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 int pid = p.pid();
                 int wantWire = wantSlice[pid];
                 int gotWire = (curBase + pid < afterDump.words().length) ? afterDump.words()[curBase + pid] : -1;
-                if (Math.abs(gotWire - wantWire) > 1 && wantWire > 0) {
-                    fallback09.add(p);
-                    transport.send(Fm9SysexProtocol.buildRawSet(
-                            Fm9SysexProtocol.SUB_SET_DISCRETE, target.effectId(), pid, (float) wantWire));
+                if (Math.abs(gotWire - wantWire) > 1) {
+                    if (wantWire > 0) {
+                        fallback09.add(p);
+                        transport.send(Fm9SysexProtocol.buildRawSet(
+                                Fm9SysexProtocol.SUB_SET_DISCRETE, target.effectId(), pid, (float) wantWire));
+                    } else {
+                        // The 0x09 fallback cannot express a zero target. Report the miss rather than
+                        // letting the restore claim success with this value still wrong.
+                        blockOk = false;
+                    }
                 }
             }
             if (!fallback09.isEmpty()) {
@@ -1167,6 +1853,37 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         || Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_NAK,
                 REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
         return Fm9SysexProtocol.parseBulkDump(frames);
+    }
+
+    /**
+     * Bulk read for a block the status dump lists. Silence is retried and then reported as empty;
+     * an explicit NAK is an answer ("no dump for this block") and comes back as zero words.
+     */
+    private Optional<BulkDumpResult> bulkReadListedBlockLocked(int effectId) {
+        for (int attempt = 0; attempt < CRITICAL_READ_ATTEMPTS; attempt++) {
+            if (attempt > 0) {
+                if (Thread.currentThread().isInterrupted() || !transport.isConnected()) {
+                    break;
+                }
+                readRetries.incrementAndGet();
+                sleepQuietly(CRITICAL_READ_BACKOFF_MS * attempt);
+            }
+            List<byte[]> frames = transport.transact(
+                    Fm9SysexProtocol.buildBulkRead(effectId),
+                    f -> Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_DUMP_END
+                            || Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_NAK,
+                    REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
+            BulkDumpResult dump = Fm9SysexProtocol.parseBulkDump(frames);
+            if (dump.words().length > 0) {
+                return Optional.of(dump);
+            }
+            for (byte[] f : frames) {
+                if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_NAK) {
+                    return Optional.of(dump);
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     private int queryBlockActiveChannelLocked(int effectId) {

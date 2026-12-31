@@ -1,0 +1,560 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="PEQ" family="PEQ"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/PEQ.md"/>
+  </meta>
+  <overview>The FM9 PEQ (Parametric EQ) block (grid label PEQ; up to 4 instances, 4 channels A–D each, stereo-in/stereo-out) is a low-CPU, 5-band fully sweepable equalizer designed for surgical cabinet-resonance notching, studio-console tone shaping, and steep outer-band filtering. Its five concurrent bands combine 6–36 dB/octave Blocking high-pass and low-pass filters on the outer bands (Bands 1 and 5), clean Shelving and vintage passive-console Shelving 2 curves (with classic knee overshoot) on Bands 1, 2, 4, and 5, and symmetrical Peaking plus smoother Peaking 2 bells across all five bands—alongside per-band Solo audition switches for pinpoint frequency hunting. Reach for PEQ pre-amp to tighten sub-bass and focus midrange pick attack into tube saturation, or post-cab to clean up live FOH rumble and fizz, notch harsh IR whistles, apply Pultec-style console polish, or engage a footswitchable solo boost.</overview>
+  <tab name="PEQ (PEQ)">
+    <parameter pid="0" symbol="PEQ_FREQ1" label="Frequency 1" type="cont" units="Hz" min="20" max="2000">
+      <summary>Sets the cutoff, shelf knee, or bell center frequency for Band 1 (20 Hz to 2000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 20 to 2000 Hz (default ~200 Hz) for outer low Band 1. Operates as the low-shelf corner frequency in Shelving/Shelving 2 modes, bell center in Peaking/Peaking 2 modes, or high-pass cutoff frequency in Blocking mode.</technical>
+      <functional>Controls sub-bass rumble, low-string weight, and lower-midrange body. Park at 70–120 Hz in Blocking mode to clear live FOH kick/bass mud while keeping the low E fundamental (82.4 Hz) solid, dial 120–250 Hz to tighten palm-mute thump or carve cab boom, or push toward 500–600 Hz (Blocking) for lo-fi AM-radio effects.</functional>
+      <interdependencies>Meaning shifts directly with Type 1 (cutoff vs. shelf knee vs. bell center). When Type 1 is Blocking, Low Cut Slope governs attenuation steepness below Frequency 1 and Gain 1 is ignored. On shelving/peaking modes, Frequency 1 is inaudible at Gain 1 = 0 dB unless Solo 1 is ON, in which case sweeping Frequency 1 sweeps the isolated audition window.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="PEQ_FREQ2" label="Frequency 2" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the bell center or low-shelf knee frequency for Band 2 (100 Hz to 10000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 100 to 10000 Hz (default ~400 Hz) for lower-mid Band 2. Acts as bell center frequency in Peaking/Peaking 2 modes or low-shelf corner frequency in Shelving/Shelving 2 modes.</technical>
+      <functional>Primary tool for controlling woody warmth, cabinet boom, and cardboard-box mud (150–500 Hz), while extending up to 10 kHz for extra upper-mid coverage when needed. Set around 100–160 Hz in Shelving 2 mode for Pultec-style low punch above a Band 1 Blocking high-pass cut, or 200–450 Hz in Peaking mode to notch low-mid mud.</functional>
+      <interdependencies>Function depends on Type 2 (bell center vs. low-shelf knee; Blocking is unavailable on Band 2). Pairs with Q 2 and Gain 2, remaining audibly neutral at Gain 2 = 0 dB unless Solo 2 is ON (which sweeps the isolated audition slice).</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="PEQ_FREQ3" label="Frequency 3" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the bell center frequency for Band 3 (100 Hz to 10000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 100 to 10000 Hz (default ~800 Hz) for central midrange Band 3. Always operates as a bell center frequency because Type 3 offers Peaking and Peaking 2 exclusively.</technical>
+      <functional>The core vocal-midrange shaper of the block. Sweep 400–600 Hz to tame nasal honk or add fat warmth; target 720–1200 Hz for classic Tube Screamer pre-amp focus, Cliff Chase's 1 kHz 80s tracking hump, or live lead-boost mix cut; push into 1.5–3 kHz for aggressive crunch bite and string grind.</functional>
+      <interdependencies>Always paired with Type 3 (Peaking vs. Peaking 2), Q 3, and Gain 3. Has no audible effect when Gain 3 = 0 dB except when Solo 3 is ON to audition the isolated bandpass window.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="PEQ_FREQ4" label="Frequency 4" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the bell center or high-shelf knee frequency for Band 4 (100 Hz to 10000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 100 to 10000 Hz (default ~1600 Hz) for upper-mid Band 4. Functions as bell center frequency in Peaking/Peaking 2 modes or high-shelf corner frequency in Shelving/Shelving 2 modes.</technical>
+      <functional>Workhorse control for pick articulation, presence bite, and harshness surgery. Dial 1.5–3 kHz for crunch clarity, sweep 3.2–5.5 kHz in narrow Peaking mode to notch piercing Vintage 30/IR fizz whistles, or set 4–7 kHz in Shelving 2 mode for musical console sheen underneath a Band 5 Blocking high cut.</functional>
+      <interdependencies>Meaning shifts with Type 4 (bell center vs. high-shelf knee; Blocking is unavailable on Band 4). Coupled with Q 4 and Gain 4, and actively sweeps the isolated upper-mid window when Solo 4 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="PEQ_FREQ5" label="Frequency 5" type="cont" units="Hz" min="200" max="20000">
+      <summary>Sets the cutoff, high-shelf knee, or bell center frequency for Band 5 (200 Hz to 20000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 200 to 20000 Hz (default ~3200 Hz) for outer high Band 5. Acts as high-shelf corner frequency in Shelving/Shelving 2 modes, bell center in Peaking/Peaking 2 modes, or low-pass cutoff frequency in Blocking mode.</technical>
+      <functional>Governs top-end air, shimmer, and high-frequency fizz containment. Park at 6000–8500 Hz in Blocking mode to tame mic hiss and high-gain fizz at FOH without dulling presence, set 8000–14000 Hz in Shelving/Shelving 2 mode for clean/acoustic sparkle, or drop to 2500–3500 Hz (Blocking) for dark jazz or telephone effects.</functional>
+      <interdependencies>Role changes directly with Type 5 (cutoff vs. shelf knee vs. bell center). When Type 5 is Blocking, High Cut Slope sets roll-off steepness above Frequency 5 and Gain 5 is ignored. On shelving/peaking modes, Frequency 5 is inaudible at Gain 5 = 0 dB unless Solo 5 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="PEQ_Q1" label="Q 1" type="cont" min="0.1" max="10">
+      <summary>Controls Band 1 filter bandwidth, shelf overshoot, or high-pass corner damping (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor spanning 0.1 to 10 (default 0.707, maximally flat Butterworth alignment) for Band 1. Sets bell width on Peaking/Peaking 2, knee slope on Shelving, passive-console overshoot on Shelving 2, and corner resonance on Blocking slopes of 12 dB/OCT or steeper.</technical>
+      <functional>Keep near 0.5–0.707 on Shelving 2 for thick, vintage mixing-console bass punch, or at 0.707 on Blocking for a clean, bump-free high-pass cut. Nudging Q 1 slightly higher (1.0–1.4) on a 12+ dB/OCT Blocking low cut adds subtle cabinet thump right at the roll-off corner; high values (4.0–10.0) on Peaking carve narrow surgical low-end boom notches.</functional>
+      <interdependencies>Interpreted according to Type 1: Peaking 2 stays wider than Peaking at modest gains for the same Q 1; Shelving 2 uses Q 1 to dial knee overshoot; Blocking defers attenuation steepness to Low Cut Slope (and 6 dB/OCT 1st-order Blocking has no resonant Q peak). Also sets the audition width when Solo 1 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="PEQ_Q2" label="Q 2" type="cont" min="0.1" max="10">
+      <summary>Controls Band 2 bell bandwidth or low-shelf knee overshoot (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor spanning 0.1 to 10 (default 0.707) for Band 2. Governs bell width on Peaking/Peaking 2, shelf knee steepness on Shelving, and passive-console knee overshoot on Shelving 2.</technical>
+      <functional>Use low values (0.4–0.9) for wide low-mid warmth or 0.5–0.707 on Shelving 2 for musical Pultec-style bass weight. Dial 1.5–3.0 to tidy boxy 250–450 Hz mud without hollowing out body, or 5.0–10.0 to surgically remove a specific room or cabinet resonance peak.</functional>
+      <interdependencies>Scales differently between Peaking and Peaking 2 (broader curve on Peaking 2 away from +/-12 dB), governs knee overshoot on Shelving 2, and defines the audition slice width when Solo 2 is ON. Audibly inactive when Gain 2 = 0 dB unless Solo 2 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="PEQ_Q3" label="Q 3" type="cont" min="0.1" max="10">
+      <summary>Controls Band 3 midrange bell bandwidth (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor spanning 0.1 to 10 (default 0.707) governing the symmetrical or alternate bell bandwidth of peaking-only Band 3.</technical>
+      <functional>Low values (0.3–0.8) yield broad, unobtrusive midrange lifts or gentle scoops for live mix translation; medium values (1.0–2.0) shape vocal Tube Screamer and solo-boost mid humps; high values (5.0–10.0) deliver surgical notches against nasal honk or acoustic feedback.</functional>
+      <interdependencies>Directly interacts with Type 3 (Peaking 2 widens bandwidth relative to Peaking at modest gains) and Gain 3 (no effect at 0 dB gain except while Solo 3 is ON, where Q 3 sets the isolated bandpass width).</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="PEQ_Q4" label="Q 4" type="cont" min="0.1" max="10">
+      <summary>Controls Band 4 bell bandwidth or high-shelf knee overshoot (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor spanning 0.1 to 10 (default 0.707) for Band 4. Governs bell width on Peaking/Peaking 2, shelf knee shape on Shelving, and vintage passive-console overshoot on Shelving 2.</technical>
+      <functional>Keep at 0.5–0.707 in Shelving 2 mode for smooth studio-console sheen and bite, use 1.2–2.5 for upper-mid pick-attack shaping (1.8–3 kHz), or raise to 5.0–10.0 in Peaking mode for razor-thin notches against harsh 3.5–5 kHz speaker/IR whistles without darkening surrounding highs.</functional>
+      <interdependencies>Coupled with Type 4 (bell width vs. Peaking 2 broader low-Q curve vs. Shelving 2 overshoot) and Gain 4; sets the isolated audition window width when Solo 4 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="PEQ_Q5" label="Q 5" type="cont" min="0.1" max="10">
+      <summary>Controls Band 5 high-shelf overshoot, bell bandwidth, or low-pass corner damping (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor spanning 0.1 to 10 (default 0.707, flat Butterworth) for outer high Band 5. Controls shelf knee/overshoot on Shelving/Shelving 2, bell width on Peaking/Peaking 2, and cutoff corner resonance on Blocking slopes of 12 dB/OCT or steeper.</technical>
+      <functional>Dial 0.5–0.707 on Shelving 2 for glossy console air without harshness, or keep at 0.707 on Blocking for a smooth, transparent high cut. Slightly elevating Q 5 (1.0–1.4) on a 12+ dB/OCT Blocking low-pass adds gentle presence right before roll-off; high values (4.0–10.0) on Peaking notch narrow treble sizzle peaks.</functional>
+      <interdependencies>Behavior tracks Type 5: Blocking defers roll-off steepness to High Cut Slope (with no resonant peak at 6 dB/OCT), Shelving 2 maps Q 5 to knee overshoot, and Peaking 2 broadens relative to Peaking away from +/-12 dB. Defines audition bandwidth when Solo 5 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="PEQ_GAIN1" label="Gain 1" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the boost or cut amplitude of Band 1 (-20 dB to +20 dB) for shelving and peaking types.</summary>
+      <technical>Linear decibel gain control spanning -20 to +20 dB (0.05 dB step, default 0.00 dB) applied across the low shelf or bell center of Band 1. At 0.00 dB, Band 1 passes audio flat in shelving and peaking modes.</technical>
+      <functional>Use subtle post-cab moves (-2 to -4 dB to reduce boom, or +2 to +3.5 dB on Shelving 2 for thick low-end weight), deep high-Q Peaking cuts (-8 to -20 dB) to kill room resonances, or heavier pre-amp boosts to saturate low frequencies deliberately.</functional>
+      <interdependencies>Completely ignored when Type 1 is set to Blocking (where Low Cut Slope replaces Gain in the UI). At 0.00 dB, Frequency 1 and Q 1 are audibly inactive unless Type 1 is Blocking or Solo 1 is ON. No auto make-up gain; compensate large boosts with Level.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="PEQ_GAIN2" label="Gain 2" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the boost or cut amplitude of Band 2 (-20 dB to +20 dB).</summary>
+      <technical>Linear decibel gain control spanning -20 to +20 dB (0.05 dB step, default 0.00 dB) applied at the Band 2 bell center (Peaking/Peaking 2) or below Frequency 2 (Shelving/Shelving 2).</technical>
+      <functional>Sweet spot for cleaning boxy lower-mid mud (200–450 Hz) is -1.5 to -4 dB; for a Pultec-style Shelving 2 bass lift at 80–120 Hz, +2 to +4 dB; for deep surgical cabinet-boom notches at high Q 2, -6 to -12 dB.</functional>
+      <interdependencies>Active in all four Type 2 modes (Band 2 has no Blocking). Interacts with Type 2 (Peaking 2 effective bandwidth differs from Peaking away from +/-12 dB; Shelving 2 overshoot scales with gain) and Level (no auto make-up gain). At 0.00 dB, Frequency 2 and Q 2 have no effect unless Solo 2 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="PEQ_GAIN3" label="Gain 3" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the bell boost or cut amplitude of Band 3 (-20 dB to +20 dB).</summary>
+      <technical>Linear decibel gain control spanning -20 to +20 dB (0.05 dB step, default 0.00 dB) applied at center Frequency 3 for peaking-only Band 3.</technical>
+      <functional>Post-cab, +1.5 to +4 dB around 800–1200 Hz pushes leads cleanly through a band mix, while -2 to -5 dB around 500–800 Hz carves modern metal scoops. Pre-amp, +4 to +12 dB around 750–1000 Hz hits the amp input stage harder for singing Tube Screamer or 80s-tracking midrange compression and sustain.</functional>
+      <interdependencies>Always active across both Type 3 options (Peaking and Peaking 2). Interacts with Peaking 2 bandwidth scaling away from +/-12 dB and requires manual Level compensation for big boosts. At 0.00 dB, Band 3 is flat unless Solo 3 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="PEQ_GAIN4" label="Gain 4" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the boost or cut amplitude of Band 4 (-20 dB to +20 dB).</summary>
+      <technical>Linear decibel gain control spanning -20 to +20 dB (0.05 dB step, default 0.00 dB) applied at the Band 4 bell center (Peaking/Peaking 2) or above Frequency 4 (Shelving/Shelving 2).</technical>
+      <functional>Use -2 to -6 dB at narrow Q 4 (3.5–5 kHz) to eliminate piercing speaker/IR whistles, or +1 to +3 dB in Shelving 2 mode for smooth mixing-console presence sheen. Keep wide boosts above 3 kHz modest at high stage volumes to avoid Fletcher-Munson ear fatigue.</functional>
+      <interdependencies>Active in all four Type 4 options (no Blocking on Band 4). Interacts with Type 4 (Peaking 2 width scaling and Shelving 2 overshoot amplitude) and Level (no auto make-up gain). At 0.00 dB, Band 4 is flat unless Solo 4 is ON.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="PEQ_GAIN5" label="Gain 5" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the boost or cut amplitude of Band 5 (-20 dB to +20 dB) for shelving and peaking types.</summary>
+      <technical>Linear decibel gain control spanning -20 to +20 dB (0.05 dB step, default 0.00 dB) applied above Frequency 5 (Shelving/Shelving 2) or at bell center Frequency 5 (Peaking/Peaking 2).</technical>
+      <functional>Add +1 to +3 dB (Shelving/Shelving 2 around 6–12 kHz) for clean/acoustic sparkle and studio air, pull down -2 to -6 dB to gently soften bright top end without a hard cutoff wall, or apply deep high-Q Peaking cuts (-8 to -20 dB) to kill narrow treble sizzle peaks.</functional>
+      <interdependencies>Completely ignored when Type 5 is set to Blocking (where High Cut Slope takes the functional slot in the UI). At 0.00 dB, Frequency 5 and Q 5 are audibly flat unless Type 5 is Blocking or Solo 5 is ON. Compensate significant boosts with Level.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="PEQ_TYPE1" label="Type 1" type="enum">
+      <summary>Selects the filter topology for outer low Band 1 (Shelving, Peaking, Blocking, Shelving 2, or Peaking 2).</summary>
+      <technical>Five-way DSP filter selector for Band 1 (20–2000 Hz, default Shelving) switching between clean low shelf, symmetrical bell, high-pass low-blocking filter, vintage passive-console low shelf, and alternate wide-low-Q bell.</technical>
+      <functional>Choose Blocking for FOH or pre-amp sub-bass cleanup, Shelving 2 for thick vintage-console bass weight, Shelving for clean bass tilt, or Peaking/Peaking 2 when you need Band 1 as a dedicated low-frequency bell or boom notch.</functional>
+      <interdependencies>Master gating control for Band 1: Blocking activates Low Cut Slope (6–36 dB/OCT) and disables Gain 1; Shelving 2 maps Q 1 to passive-EQ knee overshoot; Peaking 2 alters bandwidth-vs-gain scaling relative to Q 1 and Gain 1.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Shelving">
+          <technical>Standard clean digital low-shelf filter (low-pass plus direct derivation) boosting or cutting uniformly below Frequency 1 with flat Butterworth knee at Q 1 = 0.707.</technical>
+          <functional>Default choice for neutral, uncolored low-end boosts or trims without vintage knee overshoot.</functional>
+        </value>
+        <value ordinal="1" painted="Peaking">
+          <technical>Standard symmetrical 2nd-order parametric bell filter centered at Frequency 1 with bandwidth fixed directly by Q 1 and +/-20 dB range via Gain 1.</technical>
+          <functional>Choose for predictable surgical low-end room/cab boom notches (e.g., 120–220 Hz) or targeted fundamental punch without altering sub-bass below the bell.</functional>
+        </value>
+        <value ordinal="2" painted="Blocking">
+          <technical>High-pass (low-blocking) filter passing frequencies above Frequency 1 and attenuating everything below at the steepness set by Low Cut Slope (6 to 36 dB/OCT); Gain 1 is ignored.</technical>
+          <functional>Go-to mode for clearing sub-bass rumble post-cab (70–120 Hz) or tightening flubby lows before high-gain amps (100–200 Hz).</functional>
+        </value>
+        <value ordinal="3" painted="Shelving 2">
+          <technical>Analog-modeled passive/console low-shelf filter introducing an opposite-direction knee overshoot near Frequency 1, shaped by Q 1 (classic sweet spot 0.5–0.707).</technical>
+          <functional>Choose over standard Shelving for Pultec/Neve-like musical low-end weight and punch—boosting subtly tightens mud just above the corner, while cutting leaves organic thump at the boundary.</functional>
+        </value>
+        <value ordinal="4" painted="Peaking 2">
+          <technical>Alternate parametric bell matching Peaking at +/-12 dB gain while scaling to a wider bandwidth at lower Q 1 and modest gain settings (classic analog/graphic-EQ behavior).</technical>
+          <functional>Reach for Peaking 2 when you want broad, smooth, forgiving low-end or low-mid tonal shaping instead of a clinical surgical bell.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="16" symbol="PEQ_TYPE2" label="Type 2" type="enum">
+      <summary>Selects the filter topology for lower-mid Band 2 (Peaking, Shelving, Shelving 2, or Peaking 2).</summary>
+      <technical>Four-way DSP filter selector for Band 2 (100–10000 Hz, default Peaking) offering symmetrical bell, clean low shelf, vintage passive-console low shelf, and alternate wide-low-Q bell (no Blocking option).</technical>
+      <functional>Use Peaking or Peaking 2 for everyday 200–500 Hz mud cleanup and warmth, or flip to Shelving/Shelving 2 whenever Band 1 is dedicated to Blocking (HPF) so you can stack a true low shelf right above your high-pass cut.</functional>
+      <interdependencies>Determines whether Frequency 2 and Q 2 act as a bell or a low shelf (and whether Q 2 controls Shelving 2 knee overshoot). Gain 2 remains active in all four modes; Low Cut Slope never applies to Band 2.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Peaking">
+          <technical>Standard symmetrical parametric bell filter centered at Frequency 2 with bandwidth governed directly by Q 2 and +/-20 dB Gain 2.</technical>
+          <functional>Default workhorse for accurate low-mid mud dips (250–450 Hz) and narrow surgical cabinet-resonance notches.</functional>
+        </value>
+        <value ordinal="1" painted="Shelving">
+          <technical>Clean digital low-shelf filter boosting or cutting uniformly below Frequency 2 (100–10000 Hz) with flat passband response at Q 2 = 0.707.</technical>
+          <functional>Choose when Band 1 is handling Blocking (HPF) and you still want a transparent low-shelf lift or cut below 150–400 Hz.</functional>
+        </value>
+        <value ordinal="2" painted="Shelving 2">
+          <technical>Vintage passive/console low-shelf filter below Frequency 2 exhibiting opposite-direction knee overshoot controlled by Q 2 (0.5–0.707 sweet spot).</technical>
+          <functional>Powerful companion to a Band 1 Blocking high-pass cut: delivers warm, punchy Pultec-style bass weight at 100–160 Hz while Band 1 keeps sub-70 Hz rumble cleanly walled off.</functional>
+        </value>
+        <value ordinal="3" painted="Peaking 2">
+          <technical>Alternate parametric bell matching Peaking at +/-12 dB gain while spreading wider at lower Q 2 and modest gains.</technical>
+          <functional>Choose for broad, natural lower-mid warmth boosts or wide console-style dips where standard Peaking feels overly narrow.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="PEQ_TYPE3" label="Type 3" type="enum">
+      <summary>Selects between standard Peaking and smoother Peaking 2 bell curves for center Band 3.</summary>
+      <technical>Two-way bell selector for center midrange Band 3 (100–10000 Hz, default Peaking). Shelving and Blocking are not offered on Band 3.</technical>
+      <functional>Pick Peaking for surgical midrange notches and focused pre-amp humps, or Peaking 2 for broad, musical live lead boosts and natural mix-shaping curves.</functional>
+      <interdependencies>Governs the relationship between Q 3 and Gain 3 away from +/-12 dB. Unaffected by Low Cut Slope or High Cut Slope.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Peaking">
+          <technical>Standard symmetrical parametric bell filter centered at Frequency 3 with tightly predictable bandwidth set by Q 3.</technical>
+          <functional>Default choice for surgical honk notches, focused Tube Screamer (~750 Hz) or 80s-tracking (1 kHz) pre-amp pushes, and exact curve control.</functional>
+        </value>
+        <value ordinal="1" painted="Peaking 2">
+          <technical>Alternate parametric bell matching Peaking at +/-12 dB gain while exhibiting a broader, smoother bandwidth curve at modest gains and low Q 3 settings.</technical>
+          <functional>Ideal for musical post-cab lead boosts (800–1200 Hz, +2 to +4 dB) and broad midrange contours that sit organically in a mix without nasal pinch.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="PEQ_TYPE4" label="Type 4" type="enum">
+      <summary>Selects the filter topology for upper-mid Band 4 (Peaking, Shelving, Shelving 2, or Peaking 2).</summary>
+      <technical>Four-way DSP filter selector for Band 4 (100–10000 Hz, default Peaking) offering symmetrical bell, clean high shelf, vintage passive-console high shelf, and alternate wide-low-Q bell (no Blocking option).</technical>
+      <functional>Use Peaking for pinpoint 3.5–5 kHz fizz/whistle notches or upper-mid bite, or switch to Shelving/Shelving 2 to sculpt console-style presence and treble underneath a Band 5 Blocking high cut.</functional>
+      <interdependencies>Controls whether Frequency 4 and Q 4 shape a bell or a high shelf (and whether Q 4 dials Shelving 2 knee overshoot). Gain 4 stays active in all four modes; High Cut Slope never applies to Band 4.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Peaking">
+          <technical>Standard symmetrical parametric bell filter centered at Frequency 4 with bandwidth governed directly by Q 4 and +/-20 dB Gain 4.</technical>
+          <functional>Default choice for surgical 3.5–5 kHz speaker/IR whistle notches (high Q 4) and precise upper-mid string-attack shaping.</functional>
+        </value>
+        <value ordinal="1" painted="Shelving">
+          <technical>Clean digital high-shelf filter boosting or cutting uniformly above Frequency 4 (100–10000 Hz) with flat knee at Q 4 = 0.707.</technical>
+          <functional>Choose when Band 5 is busy with Blocking (LPF) and you need a clean, broad presence lift or treble cut above 2.5–6 kHz.</functional>
+        </value>
+        <value ordinal="2" painted="Shelving 2">
+          <technical>Vintage passive/console high-shelf filter above Frequency 4 introducing opposite-direction knee overshoot governed by Q 4 (0.5–0.707 classic range).</technical>
+          <functional>Pairs seamlessly underneath a Band 5 Blocking high cut to add musical studio-console sparkle (4–6 kHz) or smooth analog top-end rounding without dulling upper mids.</functional>
+        </value>
+        <value ordinal="3" painted="Peaking 2">
+          <technical>Alternate parametric bell matching Peaking at +/-12 dB gain while delivering a broader bandwidth response at modest gains and low Q 4.</technical>
+          <functional>Choose for wide, smooth upper-mid presence pushes or gentle ear-fatigue dips across 2–4 kHz without surgical harshness.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="PEQ_TYPE5" label="Type 5" type="enum">
+      <summary>Selects the filter topology for outer high Band 5 (Shelving, Peaking, Blocking, Shelving 2, or Peaking 2).</summary>
+      <technical>Five-way DSP filter selector for Band 5 (200–20000 Hz, default Shelving) switching between clean high shelf, symmetrical bell, low-pass high-blocking filter, vintage passive-console high shelf, and alternate wide-low-Q bell.</technical>
+      <functional>Defines your preset's upper-frequency ceiling: pick Blocking for FOH/post-cab fizz roll-off, Shelving 2 for musical vintage air, Shelving for clean treble tilt, or Peaking/Peaking 2 for an extra high-frequency surgical bell.</functional>
+      <interdependencies>Master gating control for Band 5: Blocking activates High Cut Slope (6–36 dB/OCT) and disables Gain 5; Shelving 2 maps Q 5 to passive-EQ knee overshoot; Peaking 2 alters bandwidth-vs-gain scaling relative to Q 5 and Gain 5.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Shelving">
+          <technical>Standard clean digital high-shelf filter (high-pass plus direct derivation) boosting or cutting uniformly above Frequency 5 with flat Butterworth knee at Q 5 = 0.707.</technical>
+          <functional>Default choice for neutral treble or acoustic air adjustments when you want an uncolored, predictable top-end shelf.</functional>
+        </value>
+        <value ordinal="1" painted="Peaking">
+          <technical>Standard symmetrical 2nd-order parametric bell filter centered at Frequency 5 (200–20000 Hz) with bandwidth set directly by Q 5.</technical>
+          <functional>Choose when you want an extra surgical upper-treble bell—for example, notching a narrow 5–8 kHz sizzle peak while keeping open air above it.</functional>
+        </value>
+        <value ordinal="2" painted="Blocking">
+          <technical>Low-pass (high-blocking) filter passing frequencies below Frequency 5 and attenuating everything above at the steepness set by High Cut Slope (6 to 36 dB/OCT); Gain 5 is ignored.</technical>
+          <functional>Essential post-cab tool (6–8.5 kHz) for eliminating harsh mic fizz, high-gain aliasing, and brittle FOH top end, or dialing dark jazz and AM-radio effects (2.5–4 kHz).</functional>
+        </value>
+        <value ordinal="3" painted="Shelving 2">
+          <technical>Analog-modeled passive/console high-shelf filter above Frequency 5 featuring opposite-direction knee overshoot shaped by Q 5 (0.5–0.707 sweet spot).</technical>
+          <functional>Choose for expensive studio-console top-end sheen (5–10 kHz) or organic treble taming that keeps upper-midrange punch alive right below the shelf knee.</functional>
+        </value>
+        <value ordinal="4" painted="Peaking 2">
+          <technical>Alternate parametric bell matching Peaking at +/-12 dB gain while scaling to a wider bandwidth at lower Q 5 and modest gain settings.</technical>
+          <functional>Pick for broad, silky upper-presence lifts where a standard bell sounds overly pointed.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="20" symbol="PEQ_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the post-EQ master output level trim (-80 dB to +20 dB) for unity matching or clean boosts.</summary>
+      <technical>Linear output gain stage spanning -80 to +20 dB (default 0.0 dB unity), applied equally across left and right stereo channels downstream of all five EQ bands.</technical>
+      <functional>Compensate manually for cumulative EQ boosts/cuts so toggling the block stays volume-matched without loudness bias (since PEQ has no auto make-up gain), or dial +2 to +4 dB post-cab alongside a midrange lift for a footswitchable solo boost (or pre-amp to push tube drive harder).</functional>
+      <interdependencies>Completely bypassed when Bypass Mode is THRU (ideal for footswitchable solo boosts) and silenced when Bypass Mode is MUTE. Operates downstream of all five bands alongside Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="PEQ_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Adjusts the left/right stereo output balance (-100 full left to +100 full right).</summary>
+      <technical>Linear Mix-page stereo balance control (displayed as Balance on the FM9 hardware UI, catalog label Pan) spanning -100 (left) through 0 (center, default) to +100 (right). Implements an attenuate-opposite balance law—moving left reduces the right channel and vice versa—rather than summing channels to mono.</technical>
+      <functional>Leave at 0 for normal centered stereo operation; offset left or right to rebalance an asymmetric dual-amp/cab stereo image or position a parallel PEQ branch toward one side of the stereo field.</functional>
+      <interdependencies>Applies post-EQ alongside Level and is completely bypassed when Bypass Mode is THRU. Unlike the Filter block's independent Panl/Panr, PEQ Pan preserves stereo separation and cannot collapse stereo to mono.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="PEQ_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects whether bypassing the PEQ passes audio straight through (THRU) or silences the output (MUTE).</summary>
+      <technical>Two-state Mix-page bypass switch offering THRU or MUTE. Because PEQ has no wet/dry Mix parameter and no time-based spillover tails, only shunt pass-through and full output muting are provided.</technical>
+      <functional>Keep on THRU for standard serial pre-amp or post-cab EQ and footswitchable solo boosts; switch to MUTE whenever the PEQ occupies a parallel branch alongside a dry shunt so bypassing silences that lane cleanly.</functional>
+      <interdependencies>Controls whether all five EQ bands, Solo switches, Level, and Pan (Balance) revert to a unity shunt (THRU) or total silence (MUTE) on bypass. Leaving THRU on a parallel branch alongside a dry shunt causes an unwanted ~+6 dB dry-level jump when bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Disengages all five EQ bands, Solo auditioning, Level, and Pan (Balance) on bypass, routing input directly to output identically to a grid shunt.</technical>
+          <functional>Default choice for virtually all serial pre-amp/post-cab EQ chains and footswitchable solo boosts. Never use on a parallel wet branch alongside a dry shunt.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both left and right block outputs completely whenever the PEQ block is bypassed.</technical>
+          <functional>Choose when the PEQ sits on a parallel grid row (to prevent dry-signal doubling on bypass) or when you want block bypass to act as a hard signal mute.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="25" symbol="PEQ_SOLO1" label="Solo 1" type="enum">
+      <summary>Temporarily isolates Band 1's frequency range (OFF/ON) to audition and fine-tune low-end adjustments.</summary>
+      <technical>Two-state band-audition toggle (OFF or ON, default OFF) that isolates the frequency slice/region governed by Band 1 (Frequency 1, Q 1, Type 1) while muting the rest of the spectrum.</technical>
+      <functional>Switch ON while sweeping Frequency 1 to pinpoint sub-bass rumble, cabinet boom, or the exact low-cut boundary (70–120 Hz) without blasting loud +10 dB search boosts; always return to OFF before saving a live preset.</functional>
+      <interdependencies>Tracks Frequency 1, Q 1, and Type 1 in real time. Overrides normal full-spectrum EQ monitoring while ON; bypassed when the block is bypassed in THRU mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables Band 1 solo isolation so the PEQ runs standard full-spectrum 5-band processing.</technical>
+          <functional>Required default operating state for normal playing, recording, and saving performance presets.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Isolates Band 1's targeted frequency region at the block output, muting surrounding spectrum content.</technical>
+          <functional>Engage temporarily while dialing Frequency 1 and Q 1 to hear sub-bass rumble or low-end resonances cleanly before finalizing cuts in full-mix context.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="26" symbol="PEQ_SOLO2" label="Solo 2" type="enum">
+      <summary>Temporarily isolates Band 2's frequency range (OFF/ON) to audition and fine-tune lower-mid adjustments.</summary>
+      <technical>Two-state band-audition toggle (OFF or ON, default OFF) that isolates the frequency range governed by Band 2 (Frequency 2, Q 2, Type 2) while muting out-of-band audio.</technical>
+      <functional>Engage with a narrow Q 2 (3–6) and sweep Frequency 2 through 150–500 Hz to zero in on boxy mud or woody cabinet resonance, then turn OFF and dial a tasteful -2 to -4 dB cut in context.</functional>
+      <interdependencies>Tracks Frequency 2, Q 2, and Type 2 live. Overrides normal full-spectrum monitoring while ON; bypassed when the block is bypassed in THRU mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables Band 2 solo isolation, restoring full-spectrum 5-band EQ processing.</technical>
+          <functional>Default operating state; always confirm OFF before saving a live preset.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Isolates Band 2's targeted frequency window at the block output, muting frequencies outside the band.</technical>
+          <functional>Use during preset dialing to pinpoint cardboard-box mud or cabinet boom accurately without ear-fatiguing high-gain boost sweeps.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="27" symbol="PEQ_SOLO3" label="Solo 3" type="enum">
+      <summary>Temporarily isolates Band 3's bell range (OFF/ON) to audition and fine-tune central midrange adjustments.</summary>
+      <technical>Two-state band-audition toggle (OFF or ON, default OFF) that isolates Band 3's bandpass window (governed by Frequency 3, Q 3, and Type 3) while muting surrounding frequencies.</technical>
+      <functional>Switch ON to locate nasal midrange honk (500–900 Hz) or verify the exact vocal sweet spot (800–1500 Hz) for a lead solo push, then switch OFF before dialing Gain 3 against your backing track or band.</functional>
+      <interdependencies>Tracks Frequency 3, Q 3, and Type 3 live. Overrides normal full-spectrum output while ON; bypassed in THRU bypass mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables Band 3 solo isolation for normal full-spectrum 5-band EQ operation.</technical>
+          <functional>Standard playing and preset-saving state.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Isolates Band 3's bandpass frequency slice at the block output, muting out-of-band spectrum.</technical>
+          <functional>Engage temporarily to hunt midrange honk, acoustic feedback nodes, or lead-cut sweet spots (or automate via Scene creatively as a raw band-pass intro effect).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="28" symbol="PEQ_SOLO4" label="Solo 4" type="enum">
+      <summary>Temporarily isolates Band 4's frequency range (OFF/ON) to hunt harsh upper-mid resonances and whistles.</summary>
+      <technical>Two-state band-audition toggle (OFF or ON, default OFF) that isolates the frequency window governed by Band 4 (Frequency 4, Q 4, Type 4) while muting surrounding spectrum.</technical>
+      <functional>The fastest fizz- and whistle-finder on the FM9: turn ON, narrow Q 4 to 6–8, sweep Frequency 4 across 3000–5500 Hz until piercing cab/IR whistle locks in, then switch OFF and notch Gain 4 down -3 to -6 dB.</functional>
+      <interdependencies>Tracks Frequency 4, Q 4, and Type 4 live. Overrides normal full-spectrum output while ON; bypassed in THRU bypass mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables Band 4 solo isolation so all five bands process full-spectrum audio normally.</technical>
+          <functional>Required default state for playing and saving live presets.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Isolates Band 4's upper-mid/presence frequency window at the block output, muting everything outside it.</technical>
+          <functional>Engage temporarily to pinpoint harsh 3–5 kHz speaker resonances, pick scrape, or cymbal-clashing frequencies quickly and safely.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="29" symbol="PEQ_SOLO5" label="Solo 5" type="enum">
+      <summary>Temporarily isolates Band 5's high-frequency range (OFF/ON) to audition top-end fizz and air.</summary>
+      <technical>Two-state band-audition toggle (OFF or ON, default OFF) that isolates the high-frequency region governed by Band 5 (Frequency 5, Q 5, Type 5) while muting lower spectrum content.</technical>
+      <functional>Engage to listen exclusively to upper shimmer, mic hiss, and high-gain fizz (5–12 kHz) so you can place a Blocking high cut or Shelving 2 air boost right where pleasant sparkle ends and abrasive noise begins.</functional>
+      <interdependencies>Tracks Frequency 5, Q 5, and Type 5 live. Overrides normal full-spectrum monitoring while ON; bypassed in THRU bypass mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables Band 5 solo isolation and restores normal full-spectrum 5-band EQ processing.</technical>
+          <functional>Normal live/recording state; confirm OFF before saving.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Isolates Band 5's high-frequency window at the block output, muting lower frequencies.</technical>
+          <functional>Turn ON temporarily to audition top-end hiss, fizz, or acoustic air and dial exact Frequency 5 placement.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="30" symbol="PEQ_LOWSLOPE" label="Low Cut Slope" type="enum">
+      <summary>Sets the high-pass attenuation steepness (6 to 36 dB/OCT) for Band 1 when Type 1 is Blocking.</summary>
+      <technical>Six-position high-pass filter order selector (1st through 6th order, 6 to 36 dB/OCT in 6 dB steps) controlling Band 1 roll-off steepness below Frequency 1 in Blocking mode.</technical>
+      <functional>Balances organic taper against tight sub-bass containment: use 6–12 dB/OCT for warm, natural rock/clean roll-off, 18–24 dB/OCT for live FOH and tight metal mixes (clearing kick/bass rumble below 80–100 Hz while keeping the low E fundamental intact), or 30–36 dB/OCT for brickwall sub-elimination and lo-fi telephone filters.</functional>
+      <interdependencies>Strictly gated by Type 1 = Blocking; completely ignored when Type 1 is Shelving, Shelving 2, Peaking, or Peaking 2. Replaces Gain 1's UI role in Blocking mode. At 6 dB/OCT (1st order), Q 1 introduces no resonant peak; at 12 dB/OCT and steeper, Q 1 governs corner resonance/damping (0.707 = flat Butterworth).</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order single-pole high-pass filter attenuating 6 dB per octave below Frequency 1 with minimal phase shift and zero resonant Q peak.</technical>
+          <functional>Gentlest, most transparent low-end taper; ideal for subtle pre-amp tightening or acoustic warmth trimming without an audible cutoff boundary.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order two-pole high-pass filter rolling off 12 dB per octave below Frequency 1 (maximally flat Butterworth at Q 1 = 0.707).</technical>
+          <functional>Classic musical guitar baseline—cleans sub-bass mud around 80–120 Hz (or pre-amp 120–180 Hz) while preserving organic cabinet bloom.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order three-pole high-pass filter attenuating 18 dB per octave below Frequency 1.</technical>
+          <functional>Tighter live-mix alternative to 12 dB/OCT that reins in booming stage subs around 80–100 Hz more firmly while staying smoother than a brickwall cut.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order four-pole high-pass filter attenuating 24 dB per octave below Frequency 1.</technical>
+          <functional>Live FOH and modern high-gain workhorse—lets you park Frequency 1 lower (75–90 Hz) to retain full low-E punch while sharply stripping sub-60 Hz mud.</functional>
+        </value>
+        <value ordinal="4" painted="30 dB/OCT">
+          <technical>5th-order five-pole high-pass filter attenuating 30 dB per octave below Frequency 1.</technical>
+          <functional>Very steep sub-bass wall for dense metal mixes, downtuned 7/8-string guitars, or boomy rooms where 24 dB/OCT still leaks low rumble.</functional>
+        </value>
+        <value ordinal="5" painted="36 dB/OCT">
+          <technical>6th-order six-pole high-pass filter providing the steepest near-brickwall 36 dB/octave roll-off below Frequency 1, with highest corner phase rotation.</technical>
+          <functional>Choose for surgical sub-elimination right against the lowest played note, extreme stage-rumble control, or stark AM-radio/telephone intro filters (450–600 Hz).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="31" symbol="PEQ_HIGHSLOPE" label="High Cut Slope" type="enum">
+      <summary>Sets the low-pass attenuation steepness (6 to 36 dB/OCT) for Band 5 when Type 5 is Blocking.</summary>
+      <technical>Six-position low-pass filter order selector (1st through 6th order, 6 to 36 dB/OCT in 6 dB steps) controlling Band 5 roll-off steepness above Frequency 5 in Blocking mode.</technical>
+      <functional>Controls how naturally or steeply upper fizz and hiss roll off: use 6–12 dB/OCT for realistic speaker-cone taper and airy top end (6.5–8.5 kHz), 18–24 dB/OCT to cleanly slice high-gain fizz without encroaching on presence, or 30–36 dB/OCT for brickwall top-end chopping and lo-fi radio effects.</functional>
+      <interdependencies>Strictly gated by Type 5 = Blocking; completely ignored when Type 5 is Shelving, Shelving 2, Peaking, or Peaking 2. Replaces Gain 5's UI role in Blocking mode. At 6 dB/OCT (1st order), Q 5 creates no resonant peak; at 12 dB/OCT and steeper, Q 5 sets corner damping/resonance (0.707 = flat Butterworth).</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order single-pole low-pass filter rolling off 6 dB per octave above Frequency 5 with minimal phase shift and zero resonant Q peak.</technical>
+          <functional>Most organic top-end softening—resembles a guitar tone knob or ribbon-mic taper (5–8 kHz) and smooths brittle pick transients pre-amp without sounding dull.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order two-pole low-pass filter attenuating 12 dB per octave above Frequency 5 (maximally flat Butterworth at Q 5 = 0.707).</technical>
+          <functional>Community favorite for post-cab high cuts (6.5–8.5 kHz)—removes abrasive sizzle and digital harshness while preserving natural speaker breath and upper harmonics.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order three-pole low-pass filter attenuating 18 dB per octave above Frequency 5.</technical>
+          <functional>Firmer fizz control for bright FRFR wedges or aggressive high-gain IRs (6–7.5 kHz) when 12 dB/OCT still lets harsh upper grit sneak through.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order four-pole low-pass filter attenuating 24 dB per octave above Frequency 5.</technical>
+          <functional>Tight studio/FOH cutoff letting you keep Frequency 5 higher (7–8.5 kHz) so upper presence stays intact before dropping sharply away from cymbal territory.</functional>
+        </value>
+        <value ordinal="4" painted="30 dB/OCT">
+          <technical>5th-order five-pole low-pass filter attenuating 30 dB per octave above Frequency 5.</technical>
+          <functional>Aggressive high-frequency wall for heavily saturated lead/rhythm tones, synth-like dark filtering, or severe top-end noise containment.</functional>
+        </value>
+        <value ordinal="5" painted="36 dB/OCT">
+          <technical>6th-order six-pole low-pass filter yielding the steepest near-brickwall 36 dB/octave roll-off above Frequency 5.</technical>
+          <functional>Choose for stark band-limited AM-radio/telephone effects (2.5–3 kHz) or razor-sharp ultrasonic and fizz walls where zero bleed above cutoff is wanted.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Post-Cab Live FOH Hygiene &amp; Fletcher-Munson Polish</title>
+      <settings>Placement: Post-Cab (end of chain, serial)
+Type 1 = Blocking
+Frequency 1 = 90 Hz
+Low Cut Slope = 24 dB/OCT
+Q 1 = 0.707
+Type 2 = Peaking
+Frequency 2 = 320 Hz
+Q 2 = 2.5
+Gain 2 = -2.5 dB
+Type 3 = Peaking 2
+Frequency 3 = 1000 Hz
+Q 3 = 0.7
+Gain 3 = +1.5 dB
+Type 4 = Peaking
+Frequency 4 = 4200 Hz
+Q 4 = 4.0
+Gain 4 = -2.5 dB
+Type 5 = Blocking
+Frequency 5 = 7000 Hz
+High Cut Slope = 12 dB/OCT
+Q 5 = 0.707
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Counteracts Fletcher-Munson bass boom and treble harshness at gig volume: steep 24 dB/OCT low blocking clears kick/bass mud without thinning low E (82.4 Hz), gentle 12 dB/OCT high blocking keeps speaker air natural while cutting fizz, the 320 Hz and 4.2 kHz dips remove boxiness and icepick, and a broad Peaking 2 lift at 1 kHz helps the guitar sit forward in a band mix.</why>
+    </protip>
+    <protip>
+      <title>Surgical Cabinet Whistle &amp; Boom Notch (Using Band Solo)</title>
+      <settings>Placement: Post-Cab (serial)
+Step 1 (Hunt): Type 4 = Peaking, Q 4 = 8.0, Solo 4 = ON, sweep Frequency 4 across 3000–5500 Hz until harsh IR whistle locks in, then set Solo 4 = OFF
+Step 2 (Notch):
+Type 2 = Peaking
+Frequency 2 = 185 Hz
+Q 2 = 6.0
+Gain 2 = -3.5 dB
+Solo 2 = OFF
+Type 4 = Peaking
+Frequency 4 = 4100 Hz
+Q 4 = 7.5
+Gain 4 = -5.0 dB
+Solo 4 = OFF
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Solo 4 lets you isolate piercing 3.8–4.5 kHz close-miked IR whistles cleanly without blasting ear-fatiguing +12 dB boost sweeps, and high-Q surgical notches eliminate both cabinet boom and metallic sizzle while leaving surrounding guitar harmonics untouched.</why>
+    </protip>
+    <protip>
+      <title>Pre-Amp Tube Screamer-Style Tightener (Zero-Clipping Boost)</title>
+      <settings>Placement: Pre-Amp (immediately before Amp block)
+Type 1 = Blocking
+Frequency 1 = 160 Hz
+Low Cut Slope = 12 dB/OCT
+Q 1 = 0.707
+Type 2 = Shelving
+Frequency 2 = 450 Hz
+Q 2 = 0.707
+Gain 2 = -3.0 dB
+Type 3 = Peaking
+Frequency 3 = 750 Hz
+Q 3 = 1.0
+Gain 3 = +5.0 dB
+Type 5 = Blocking
+Frequency 5 = 4500 Hz
+High Cut Slope = 6 dB/OCT
+Q 5 = 0.707
+Level = 2.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Recreates the classic Tube Screamer EQ curve—clearing sub-bass flub, pushing focused 750 Hz mids into preamp distortion, and gently softening brittle pick transients above 4.5 kHz—to tighten high-gain amps at minimal CPU cost without adding diode-clipping fizz.</why>
+    </protip>
+    <protip>
+      <title>Footswitchable Cut-Through Lead / Solo Boost</title>
+      <settings>Placement: Post-Cab (toggled via Scene or FC switch)
+Type 1 = Blocking
+Frequency 1 = 100 Hz
+Low Cut Slope = 12 dB/OCT
+Q 1 = 0.707
+Type 3 = Peaking 2
+Frequency 3 = 1100 Hz
+Q 3 = 1.2
+Gain 3 = +3.0 dB
+Type 4 = Shelving 2
+Frequency 4 = 3500 Hz
+Q 4 = 0.6
+Gain 4 = -1.0 dB
+Level = 2.5 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Combines a modest +2.5 dB level lift with a broad, musical Peaking 2 push at 1.1 kHz so solos cut cleanly over dense cymbals and rhythm guitars without excessive volume spikes, while Shelving 2 rounds high-fret bite and THRU bypass drops cleanly back to unity.</why>
+    </protip>
+    <protip>
+      <title>Pultec-Inspired Console Low-End Trick &amp; Studio Air</title>
+      <settings>Placement: Post-Cab (serial)
+Type 1 = Blocking
+Frequency 1 = 70 Hz
+Low Cut Slope = 18 dB/OCT
+Q 1 = 0.707
+Type 2 = Shelving 2
+Frequency 2 = 100 Hz
+Q 2 = 0.6
+Gain 2 = +3.5 dB
+Type 3 = Peaking
+Frequency 3 = 220 Hz
+Q 3 = 1.4
+Gain 3 = -2.5 dB
+Type 4 = Shelving 2
+Frequency 4 = 5500 Hz
+Q 4 = 0.65
+Gain 4 = +2.0 dB
+Type 5 = Blocking
+Frequency 5 = 9500 Hz
+High Cut Slope = 12 dB/OCT
+Q 5 = 0.707
+Level = -1.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Leverages outer Blocking plus inner Shelving 2 in a single block: Band 1 walls off sub-70 Hz rumble while Band 2's passive-console boost (Q = 0.6) paired with Band 3's 220 Hz cut recreates the punchy Pultec low-end trick without mud, and Band 4 adds silky console sheen safely below Band 5's 9.5 kHz fizz ceiling.</why>
+    </protip>
+    <protip>
+      <title>Pre-Amp "80s Studio Tracking" Rock Mid-Hump</title>
+      <settings>Placement: Pre-Amp (before Plexi / Brit-style Amp block)
+Type 1 = Shelving 2
+Frequency 1 = 120 Hz
+Q 1 = 0.707
+Gain 1 = -2.0 dB
+Type 3 = Peaking
+Frequency 3 = 1000 Hz
+Q 3 = 1.0
+Gain 3 = +6.0 dB
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Adapts Cliff Chase's documented 1980s tracking recipe (1 kHz, Q = 1.0, +6 dB pre-amp) with a gentle Shelving 2 bass trim, focusing pick attack and driving the amp's midrange gain stages into thick, singing hard-rock sustain.</why>
+    </protip>
+    <protip>
+      <title>Lo-Fi AM Radio / Telephone Intro Filter</title>
+      <settings>Placement: Post-Cab (Scene-switched intro or breakdown)
+Type 1 = Blocking
+Frequency 1 = 550 Hz
+Low Cut Slope = 36 dB/OCT
+Q 1 = 0.707
+Type 3 = Peaking
+Frequency 3 = 1400 Hz
+Q 3 = 2.0
+Gain 3 = +6.0 dB
+Type 5 = Blocking
+Frequency 5 = 2800 Hz
+High Cut Slope = 36 dB/OCT
+Q 5 = 0.707
+Level = 1.5 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Setting both Low Cut Slope and High Cut Slope to 36 dB/OCT creates steep brickwall edges isolating the narrow 550 Hz–2.8 kHz telephone voice band while the +6 dB 1.4 kHz peak supplies classic nasal handset resonance.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — The Parametric EQ Block (5-band architecture, Shelving/Shelving 2/Peaking/Peaking 2/Blocking, band type limits, and Mix parameters)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Parametric EQ block operation, Balance, and Bypass Mode definitions"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=EQ" title="Fractal Audio Wiki — EQ (shared Fractal equalizer guidance, CPU efficiency, and shelving/peaking conventions)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Filter_block" title="Fractal Audio Wiki — Filter block (shared Fractal Shelving 2 overshoot Q 0.5–0.707, Peaking 2 +/-12 dB scaling, and Cliff Chase pre-amp 1 kHz tracking recipe)"/>
+    <source url="https://www.fractalaudio.com/fm9-downloads/" title="Fractal Audio FM9 &amp; Axe-Fx III Firmware Release Notes — PEQ Band Solo isolation feature and Blocking adjustable slope (6–36 dB/octave)"/>
+    <source url="https://forum.fractalaudio.com/threads/filter-block.72962/" title="Fractal Audio Forum — Filter &amp; EQ Block Filter Types (Cliff Chase and community notes on Shelving 2, Peaking 2, and pre/post EQ placement)"/>
+    <source url="https://www.w3.org/TR/audio-eq-cookbook/" title="Robert Bristow-Johnson — Audio EQ Cookbook (biquad peaking, shelving, high-pass/low-pass transfer functions, Butterworth Q = 0.707, and pole-order slopes)"/>
+  </sources>
+</blockdocs>

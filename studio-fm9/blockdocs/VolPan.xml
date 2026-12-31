@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="VolPan" family="VOLPAN"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/VolPan.md"/>
+  </meta>
+  <overview>The FM9 VolPan block (Volume/Pan, grid label Vol; 4 independent instances, 4 channels each) is a zero-coloration stereo-in/stereo-out level, dynamic-swell, mute, and stereo-imaging utility. In VOLUME mode it functions as an expression-assignable volume pedal with seven potentiometer taper laws (LINEAR, LOG 30A through LOG 5A, and Fractal's custom swell-optimized S-TAPER), a modifier-assignable stereo balance pedal, an uncolored +20 dB clean boost, a parallel-branch mute switch, a stereo width/mono-sum/channel-swap panner (Panl/Panr), or a single-side channel isolator (Input Select). In AUTO-SWELL mode it emulates the vintage Boss SG-1 Slow Gear using FM9 FW 8.01+/13.00's dynamic average-tracking envelope detector (Threshold, Attack, Release, and Hysteresis) for hands-free bowed violin swells without mid-note chatter. Placement defines its musical role: pre-Amp cleans up overdrive like a guitar volume knob, post-Amp/pre-Delay creates lush swells with unchopped ambient tails, and post-everything acts as a master rig fadeout or kill switch.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="VOLUME">
+      <summary>Transparent stereo volume, boost/cut, balance, panning, channel-isolation, and mute utility; attach an expression pedal to Gain with any of seven potentiometer tapers for studio-grade volume-pedal duty or use Level for uncolored clean boosts up to +20 dB.</summary>
+    </subtype>
+    <subtype ordinal="1" name="AUTO-SWELL">
+      <summary>Boss SG-1 Slow Gear–inspired automatic volume swell upgraded with a dynamic average-level-tracking detector (Threshold, Attack, Release, Hysteresis) that removes pick transients and smoothly swells each note or chord into bowed violin or ambient pad blooms.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="VolPan (VOLPAN)">
+    <parameter pid="0" symbol="VOLUME_GAIN" label="Gain" type="cont" min="0" max="10">
+      <summary>Primary variable volume control (0 to 10, labeled Volume in FM9-Edit) shaped by Taper and ideal as the Modifier target for an expression pedal.</summary>
+      <technical>Unitless amplitude multiplier spanning 0 (complete silence, -infinity dB) to 10 (unity 0.0 dB relative to Level) in 0.01 steps. Internally remapped through the potentiometer transfer curve selected in Taper before scaling both stereo channels; supports real-time Modifiers (External Expression Pedals, Envelope, LFO, ADSR, Scene Controllers, Control Switches).</technical>
+      <functional>Keep at 10.00 for unity pass-through during boost, panning, or Auto-Swell use. Assign an external expression pedal (heel 0.00 to toe 10.00) for volume-pedal swells, narrow the modifier min/max (e.g., 6.5 to 10.0) for rhythm-to-lead foot swells without muting, or set statically pre-Amp to emulate rolling back a guitar's volume knob.</functional>
+      <interdependencies>Sweep feel is directly governed by Taper (unlike Level, which is always linear in dB). Tops out at unity (10 = 0 dB), so use Level for boosts above unity. In AUTO-SWELL mode, acts as the maximum swell ceiling (leave at 10.00 for full swells). Grid placement changes behavior dramatically: pre-Amp cleans up amp saturation, post-Amp/pre-Delay swells tone while letting Delay/Reverb tails ring out, and post-everything mutes wet tails too.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="VOLUME_BAL" label="Bal" type="cont" min="-100" max="100">
+      <summary>Adjusts left/right stereo output balance (-100 left to +100 right, labeled Balance in FM9-Edit) by attenuating the opposite channel.</summary>
+      <technical>Unitless linear stereo balance attenuator spanning -100 (full left; right channel fully muted) through 0 (centered unity on both sides) to +100 (full right; left channel fully muted) in 0.2 increments. Supports real-time Modifiers for dynamic stereo balance sweeping.</technical>
+      <functional>Leave centered at 0 for normal stereo or mono rigs. Offset subtly (-15 to +15) to trim stereo L/R level imbalances from dual-amp or asymmetric stereo chains, or attach an expression pedal to Bal (-100 to +100) for Ernie Ball 6165–style foot crossfading between two discrete L/R paths.</functional>
+      <interdependencies>Operates downstream of Panl and Panr and differs fundamentally from them: Bal attenuates/discards the opposite stereo channel as you move off center, whereas Panl and Panr reposition each input channel across the stereo bus without losing audio content. Use Bal to crossfade between discrete L/R sources and Panl/Panr to narrow or mono-sum stereo mixes.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="VOLUME_TAPER" label="Taper" type="enum">
+      <summary>Selects the potentiometer sweep curve (LINEAR, five LOG audio tapers, or custom S-TAPER) applied to Gain.</summary>
+      <technical>Applies one of seven mathematical transfer laws to the raw 0–10 Gain control: straight 1:1 LINEAR, five logarithmic audio-pot curves named by percentage of full linear output at 50% travel (LOG 30A, LOG 20A, LOG 15A, LOG 10A, LOG 5A), and Fractal Audio's custom swell-shaped S-TAPER.</technical>
+      <functional>Compensates for human logarithmic loudness perception when using linear-pot hardware expression pedals (Fractal EV-1/EV-2, Mission EP-1): pick LOG 20A for classic Ernie Ball volume-pedal feel, LOG 10A for vintage guitar volume-pot cleanup, LOG 30A for faster swells, LOG 5A for micro-control near toe-down, or S-TAPER for velvety ambient violin swells.</functional>
+      <interdependencies>Applies only to Gain (and shapes the perceptual ramp feel in AUTO-SWELL); does not affect Level, which is always linear in dB. Match to your expression pedal's hardware pot—use LOG or S-TAPER with standard linear expression pedals, and LINEAR with hardware pedals that already use a physical audio pot or when crossfading two parallel VolPan blocks via inverted modifiers.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LINEAR">
+          <technical>Straight 1:1 linear amplitude curve delivering 50% linear output (-6.0 dB) at 50% physical control travel.</technical>
+          <functional>Best choice for dual-VolPan parallel crossfades (preventing a mid-sweep loudness dip), hardware expression pedals that already contain a physical logarithmic pot, or custom curves drawn in the Modifier menu.</functional>
+        </value>
+        <value ordinal="1" painted="LOG 30A">
+          <technical>Mild logarithmic audio-taper potentiometer curve delivering 30% linear output (approx. -10.5 dB) at 50% control travel.</technical>
+          <functional>Brings loudness up briskly in the lower half of travel while remaining noticeably smoother than LINEAR; great for responsive swells when you dislike waiting past halfway for signal to bloom.</functional>
+        </value>
+        <value ordinal="2" painted="LOG 20A">
+          <technical>Standard logarithmic audio-taper potentiometer curve delivering 20% linear output (approx. -14.0 dB) at 50% travel, matching classic audio-pot hardware volume pedals.</technical>
+          <functional>All-around default choice for linear expression pedals (EV-1, EV-2, EP-1) acting as a traditional Ernie Ball–style volume pedal, yielding an even, natural-sounding sweep from heel to toe.</functional>
+        </value>
+        <value ordinal="3" painted="LOG 15A">
+          <technical>Medium-steep logarithmic audio-taper curve delivering 15% linear output (approx. -16.5 dB) at 50% travel.</technical>
+          <functional>Bridges classic volume-pedal sweep (LOG 20A) and vintage guitar-knob feel (LOG 10A), offering gradual quiet fade-ins alongside expanded fine-trim resolution across the upper half of pedal throw.</functional>
+        </value>
+        <value ordinal="4" painted="LOG 10A">
+          <technical>Classic vintage 10% audio-taper potentiometer curve (traditional CTS guitar volume pot law) delivering 10% linear output (-20.0 dB) at 50% travel.</technical>
+          <functional>Ideal when placed pre-Amp to emulate rolling back an electric guitar's volume knob for edge-of-breakup cleanup, or whenever you want delicate whisper-quiet swells and wide upper-travel resolution.</functional>
+        </value>
+        <value ordinal="5" painted="LOG 5A">
+          <technical>Steepest logarithmic audio-taper curve delivering 5% linear output (approx. -26.0 dB) at 50% travel.</technical>
+          <functional>Concentrates fine control into the top 40% of pedal travel for subtle +/- 2 to 4 dB live stage volume riding and ultra-slow rises out of total silence.</functional>
+        </value>
+        <value ordinal="6" painted="S-TAPER">
+          <technical>Fractal Audio's custom S-shaped transfer curve with gentle, slow slopes at both heel-down (0) and toe-down (10) endpoints and a faster sweep through the middle.</technical>
+          <functional>Purpose-built for ambient and violin-style volume swells—eliminates abrupt audio pop-in right off heel-down and softens the top-out at toe-down for effortless blooms into Delay and Reverb.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="4" symbol="VOLUME_PANL" label="Panl" type="cont" min="-100" max="100">
+      <summary>Independently pans the Left input channel anywhere across the stereo output field (-100 left to +100 right, labeled Pan Left in FM9-Edit).</summary>
+      <technical>Independent stereo panner for the block's Left input channel spanning -100 (100% Left output; factory default) through 0 (centered equally to L and R) to +100 (100% Right output) in 0.2 steps, distributing signal across the stereo bus without discarding content.</technical>
+      <functional>Leave at -100 (with Panr = +100) for full-width stereo pass-through. Move symmetrically inward with Panr (e.g., -50/+50) to narrow overly wide stereo effects for tighter live FOH translation, set both Panl and Panr to 0 to sum stereo to mono without losing either side, or set Panl = +100 with Panr = -100 to cleanly swap L/R channels.</functional>
+      <interdependencies>Works as a matched stereo pair with Panr, downstream of Input Select and upstream of Bal. When Input Select is LEFT ONLY or RIGHT ONLY, Panl and Panr position the resulting dual-mono signal across the stereo bus. Summing phase-inverted stereo effects (e.g., 2290 delay or Enhancer) to 0/0 can cause phase cancellation; use Input Select = LEFT ONLY instead for phase-safe mono.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="VOLUME_PANR" label="Panr" type="cont" min="-100" max="100">
+      <summary>Independently pans the Right input channel anywhere across the stereo output field (-100 left to +100 right, labeled Pan Right in FM9-Edit).</summary>
+      <technical>Independent stereo panner for the block's Right input channel spanning -100 (100% Left output) through 0 (centered equally to L and R) to +100 (100% Right output; factory default) in 0.2 steps.</technical>
+      <functional>Stereo partner to Panl. Leave at +100 for uncolored full stereo; pull inward (+40 to +70 paired with Panl = -40 to -70) to tighten wide stereo spreads; set to 0 alongside Panl = 0 for instant in-preset mono summing or mono-compatibility checks; or set Panr = -100 with Panl = +100 to flip stereo L/R imaging.</functional>
+      <interdependencies>Always configured in tandem with Panl and positioned upstream of Bal. Inherits dual-mono input when Input Select is set to LEFT ONLY or RIGHT ONLY.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="VOLUME_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the transparent post-processing output gain in dB (-80 to +20 dB) for clean boosts, unity trims, or parallel send levels.</summary>
+      <technical>Linear-in-dB stereo output gain stage spanning -80.0 dB to +20.0 dB in 0.1 dB increments (0.0 dB unity default), introducing zero harmonic coloration, EQ shift, or compression inside the block.</technical>
+      <functional>Use post-Amp/Cab at +2.5 to +5.0 dB for a transparent footswitchable clean solo boost that lifts volume without changing tone; use pre-Amp at +4.0 to +12.0 dB as an uncolored clean boost to push virtual preamp tubes harder; or use for per-channel unity matching and parallel wet-branch trim (-12 to -6 dB).</functional>
+      <interdependencies>Unaffected by Taper (which shapes only Gain). Because Gain tops out at unity (10 = 0 dB), Level is the dedicated control for boosts above unity. Pairs with Bypass Mode = THRU for footswitchable solo boosts (engaged = boosted, bypassed = unity) and with Bypass Mode = MUTE on parallel paths.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="VOLUME_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects whether bypassing the VolPan block passes dry audio cleanly (THRU) or silences the path completely (MUTE).</summary>
+      <technical>Determines bypassed output behavior across two inline modes (THRU or MUTE), reflecting that VolPan has no wet/dry Mix stage or spillover delay buffers.</technical>
+      <functional>Use THRU for standard serial-chain applications (volume pedal, clean solo boost, Auto-Swell, mono check) so bypassing restores normal unity signal; use MUTE on parallel rows, dual-path A/B switches, or dedicated kill-switch/tuning-mute blocks.</functional>
+      <interdependencies>Crucial on parallel routing branches: leaving Bypass Mode on THRU in parallel with another row leaks a full-volume duplicate dry copy (+6 dB jump) when bypassed. Always set MUTE on parallel lanes and dual-VolPan crossfade setups, and THRU for serial clean solo boosts.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes incoming stereo audio directly from input to output at unity gain when bypassed, skipping Gain, Level, Panl/Panr, Bal, Input Select, and Auto-Swell.</technical>
+          <functional>Default choice for serial signal chains—allows toggling a clean solo boost, Auto-Swell, volume pedal, or stereo width check on and off without cutting audio.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both left and right outputs completely (-infinity dB) whenever the block is bypassed.</technical>
+          <functional>Mandatory for parallel routing branches (preventing dry signal bleed when bypassed), seamless dual-path A/B channel switching across scenes, or dedicated footswitch mute/kill-switch duty.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="8" symbol="VOLUME_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Chooses whether the block processes both stereo input channels (STEREO) or isolates Left or Right into dual-mono.</summary>
+      <technical>Input routing selector positioned at the front of the block: STEREO preserves discrete L/R paths, while LEFT ONLY and RIGHT ONLY discard the opposite input channel and duplicate the selected side across both internal stereo paths (dual-mono).</technical>
+      <functional>Leave on STEREO for standard mono and stereo chains. Choose LEFT ONLY or RIGHT ONLY to isolate one side of a dual-source stereo input (e.g., magnetic pickup left, piezo acoustic right), peel one channel from a hard-panned stereo split, or derive a phase-safe mono feed downstream of phase-inverted stereo effects without comb filtering.</functional>
+      <interdependencies>Operates upstream of Gain, Auto-Swell, Panl/Panr, Level, and Bal. Makes an audible difference only when incoming Left and Right signals carry distinct content. Pair LEFT ONLY or RIGHT ONLY with Panl/Panr to center or hard-pan the isolated channel downstream.</interdependencies>
+      <types>
+        <value ordinal="0" painted="STEREO">
+          <technical>Processes incoming Left and Right channels discretely as a true stereo pair through Gain, Auto-Swell, Panl/Panr, Level, and Bal.</technical>
+          <functional>Default setting for all standard mono and stereo chains, preserving full stereo separation from upstream cabs, modulations, delays, and reverbs.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT ONLY">
+          <technical>Discards the incoming Right channel and feeds only the Left input channel to both internal stereo paths (dual-mono).</technical>
+          <functional>Use to isolate the Left side of a dual-pickup/dual-instrument stereo bus or hard-panned split, or to extract a phase-safe mono feed from stereo effects whose L+R sum would comb-filter.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT ONLY">
+          <technical>Discards the incoming Left channel and feeds only the Right input channel to both internal stereo paths (dual-mono).</technical>
+          <functional>Mirror of LEFT ONLY—isolates the Right side of a stereo split, secondary acoustic/piezo input path, or hard-panned wet/dry bus for independent level and panning control.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="9" symbol="VOLUME_TYPE" label="Type" type="enum">
+      <summary>Switches the VolPan block between direct/pedal volume control (VOLUME) and envelope-triggered swells (AUTO-SWELL).</summary>
+      <technical>Selects between transparent direct amplitude/panning scaling (VOLUME) and the dynamic-threshold envelope-triggered gain-ramping engine (AUTO-SWELL).</technical>
+      <functional>Pick VOLUME for expression-pedal sweeps, clean solo boosts, crossfades, mute switches, and stereo panning utilities; pick AUTO-SWELL for hands-free Boss SG-1 Slow Gear–style bowed violin swells and ambient chord pads. A single VolPan block can assign VOLUME on Channel A and AUTO-SWELL on Channel B across scenes.</functional>
+      <interdependencies>Setting Type to AUTO-SWELL activates Threshold, Attack, Release, and Hysteresis (all dormant in VOLUME mode). Gain, Taper, Panl, Panr, Level, Bal, Input Select, and Bypass Mode operate in both subtypes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="VOLUME">
+          <technical>Direct stereo gain and panning processor driven statically or via real-time Modifiers on Gain and Bal with no envelope-detector gating.</technical>
+          <functional>Default mode for foot-controlled volume pedals, transparent clean boosts, kill switches, dual-path crossfades, and stereo width/mono-check utilities.</functional>
+        </value>
+        <value ordinal="1" painted="AUTO-SWELL">
+          <technical>Envelope-triggered automatic volume swell modeled after the Boss SG-1 Slow Gear and enhanced in FM9 FW 8.01+/13.00 with a dynamic average-level-tracking threshold detector (Threshold, Attack, Release, Hysteresis).</technical>
+          <functional>Choose for hands-free bowed violin melodies, pedal-steel blooms, and lush pick-attack-free ambient chord swells without tying up an expression pedal.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="10" symbol="VOLUME_THRESHOLD" label="Threshold" type="cont" units="dB" min="-80" max="0">
+      <summary>Sets the absolute signal floor (-80 to 0 dB) below which the AUTO-SWELL gate closes and ignores background noise.</summary>
+      <technical>Linear-in-dB absolute floor threshold spanning -80.0 dB to 0.0 dB in 0.1 dB increments for the AUTO-SWELL detector. While the FW 8.01+/13.00 algorithm dynamically tracks average input level for re-triggering, Threshold establishes the absolute close/noise-floor boundary.</technical>
+      <functional>Set just above your guitar or amp's idle noise floor: typically -65 to -48 dB when placed pre-Amp on raw pickups, or -55 to -35 dB post-Amp/Cab where signal levels are hotter. Too low lets hum prevent gate reset so new notes never swell; too high causes soft playing to miss triggers or choke decays early.</functional>
+      <interdependencies>Active only when Type is AUTO-SWELL. Works alongside Hysteresis (dynamic reset margin during playing) and Release (gate-closing speed). Heavily influenced by grid placement—post-Amp placement benefits from a gentle upstream Input Noise Gate so amp hiss sits cleanly below Threshold.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="VOLUME_ATTACK" label="Attack" type="cont" units="ms" min="10" max="1000">
+      <summary>Controls how long (10 to 1000 ms) the AUTO-SWELL volume takes to ramp from silence up to full level after triggering.</summary>
+      <technical>Logarithmic-taper envelope rise-time control spanning 10 ms to 1000 ms (1.0 s), governing ramp duration from full attenuation up to the Gain ceiling once a note attack triggers the AUTO-SWELL detector.</technical>
+      <functional>Use 30 to 90 ms to subtly soften sharp pick clicks; 150 to 350 ms for classic Boss SG-1 Slow Gear bowed violin leads and pedal-steel phrasing; 400 to 800 ms for sweeping ambient chord pads; and 800 to 1000 ms for ultra-slow cinematic drones.</functional>
+      <interdependencies>Active only when Type is AUTO-SWELL. Perceptual ramp curvature interacts closely with Taper (S-TAPER and LOG 20A sound far more organic than LINEAR). Must be paired with note spacing so notes sustain long enough to bloom; feed into downstream Stereo Delay and Reverb for seamless ambient washes.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="VOLUME_RELEASE" label="Release" type="cont" units="ms" min="1" max="100">
+      <summary>Sets how quickly (1 to 100 ms) the AUTO-SWELL gate closes and resets once signal drops below Threshold or Hysteresis.</summary>
+      <technical>Logarithmic-taper gate-closing time control spanning 1 ms to 100 ms (added in Axe-Fx III FW 27.01 / FM9 FW 8.01, standard in FW 13.00), dictating how rapidly output gain returns to silence when the detector releases.</technical>
+      <functional>Dial fast values (5 to 20 ms) for crisp resets between muted staccato notes so no sharp pick click leaks through; use 20 to 45 ms as the musical all-around sweet spot; or raise to 50 to 100 ms for gentler fade-outs on quiet decays when leaving wider pauses between notes.</functional>
+      <interdependencies>Active only when Type is AUTO-SWELL. Triggered when input drops below Threshold or falls by the Hysteresis margin below the tracked average level, immediately resetting the envelope so Attack can fire cleanly on the next pick strike.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="VOLUME_HYSTERESIS" label="Hysteresis" type="cont" units="dB" min="0" max="12">
+      <summary>Sets how far (0 to 12 dB) the signal must drop below the tracked average level before AUTO-SWELL resets, preventing double-triggers.</summary>
+      <technical>Linear-in-dB dynamic reset margin spanning 0.00 dB to 12.00 dB in 0.01 dB increments (introduced in Axe-Fx III FW 27.01 / FM9 FW 8.01, standard in FW 13.00). Defines the dB drop required below the detector's running average level to release and re-arm the gate for a fresh swell.</technical>
+      <functional>Eliminates mid-note chatter and false double-triggering on decaying notes or vibrato. Low values (0.50 to 2.50 dB) re-arm eagerly for rapid separated notes; mid values (3.50 to 6.00 dB) are the primary sweet spot holding sustained notes rock-steady while resetting cleanly on palm mutes; high values (7.00 to 12.00 dB) stay latched open through legato lines until a deliberate pause.</functional>
+      <interdependencies>Active only when Type is AUTO-SWELL. Works hand-in-hand with Threshold (absolute noise floor) and Release (reset speed). If swells stutter mid-note, raise Hysteresis; if consecutive notes fail to re-swell, lower Hysteresis or avoid heavy upstream compression that flattens dynamic drop.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Post-Amp / Pre-Delay Ambient Pedal Swells</title>
+      <settings>Placement = Post-Amp/Cab, Pre-Delay &amp; Reverb
+Type = VOLUME
+Gain = 0.00 to 10.00 (External Expression Pedal Modifier)
+Taper = S-TAPER (or LOG 20A for classic Ernie Ball feel)
+Panl = -100
+Panr = +100
+Bal = 0
+Level = 0.0 dB
+Input Select = STEREO
+Bypass Mode = THRU</settings>
+      <why>Placing VolPan after the Amp/Cab preserves constant overdrive tone across the entire sweep while keeping Delay and Reverb downstream so lush ambient tails ring out completely unchopped after heel-down; S-TAPER softens both ends of pedal travel for velvety violin-like blooms.</why>
+    </protip>
+    <protip>
+      <title>Hands-Free Slow Gear Violin Auto-Swell</title>
+      <settings>Placement = Post-Amp/Cab, Pre-Delay &amp; Reverb
+Type = AUTO-SWELL
+Gain = 10.00
+Taper = S-TAPER
+Threshold = -52.0 dB
+Attack = 260 ms
+Release = 25 ms
+Hysteresis = 4.50 dB
+Level = 0.0 dB
+Input Select = STEREO
+Bypass Mode = THRU</settings>
+      <why>A 260 ms Attack with S-TAPER erases pick transients cleanly into bowed Boss SG-1 violin blooms, while 4.50 dB of Hysteresis and 25 ms Release stop false double-triggers on sustained vibrato while re-arming reliably whenever you mute between notes.</why>
+    </protip>
+    <protip>
+      <title>Seamless Dual-Path Crossfade via Two VolPan Blocks</title>
+      <settings>Vol 1 (Path A): Type = VOLUME, Gain = 0.00 to 10.00 (Ext Pedal 1: 0% to 100%), Taper = LINEAR, Level = 0.0 dB, Bypass Mode = MUTE
+Vol 2 (Path B): Type = VOLUME, Gain = 10.00 to 0.00 (Ext Pedal 1 inverted: 100% to 0%), Taper = LINEAR, Level = 0.0 dB, Bypass Mode = MUTE</settings>
+      <why>Using Taper = LINEAR with inverted expression-pedal modifiers on two parallel VolPan blocks holds summed output steady across the 50% crossfade midpoint without a volume dip, while Bypass Mode = MUTE prevents dry bleed if either parallel lane is bypassed.</why>
+    </protip>
+    <protip>
+      <title>Stereo Width Narrower, Mono-Check &amp; L/R Channel Swap Utility</title>
+      <settings>Placement = Post-Stereo Delay/Reverb, Pre-Out 1
+Channel A (50% Tight Live Stereo): Type = VOLUME, Gain = 10.00, Panl = -50, Panr = +50, Bal = 0, Input Select = STEREO, Bypass Mode = THRU
+Channel B (True L+R Mono Check): Panl = 0, Panr = 0, Input Select = STEREO
+Channel C (Swap L/R Stereo): Panl = +100, Panr = -100, Input Select = STEREO
+Channel D (Phase-Safe Mono): Panl = -100, Panr = +100, Input Select = LEFT ONLY</settings>
+      <why>Using one VolPan block's four channels provides instant FOH imaging control: narrowing Panl/Panr tightens wide stereo spreads without losing either channel, 0/0 audits mono summing, +100/-100 flips reversed stereo cables in software, and LEFT ONLY avoids comb filtering on phase-inverted stereo effects.</why>
+    </protip>
+    <protip>
+      <title>Transparent Post-Cab Clean Solo Boost Switch</title>
+      <settings>Placement = Post-Amp/Cab (pre- or post-Delay/Reverb)
+Type = VOLUME
+Gain = 10.00
+Taper = LINEAR
+Panl = -100
+Panr = +100
+Bal = 0
+Level = +3.5 dB
+Input Select = STEREO
+Bypass Mode = THRU</settings>
+      <why>Engaging the block delivers a surgical, zero-coloration +3.5 dB loudness lift via Level without altering amp saturation or EQ, while Bypass Mode = THRU returns seamlessly to 0.0 dB unity when bypassed via a footswitch or scene.</why>
+    </protip>
+    <protip>
+      <title>Pre-Amp Guitar-Volume-Knob Cleanup Pedal</title>
+      <settings>Placement = Post-In 1, Pre-Drive &amp; Pre-Amp
+Type = VOLUME
+Gain = 2.50 to 10.00 (External Expression Pedal Modifier)
+Taper = LOG 10A
+Level = 0.0 dB
+Input Select = STEREO
+Bypass Mode = THRU</settings>
+      <why>Placing VolPan before an edge-of-breakup or high-gain amp with LOG 10A mimics a vintage 10% audio guitar volume pot—letting your foot roll overdrive smoothly back into sparkling cleans with zero passive treble-bleed loss and both hands free on the instrument.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Volume/Pan Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Volume_and_Pan_block" title="Fractal Audio Wiki: Volume and Pan Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki: FM9 Firmware Release Notes (FW 8.01 Auto-Swell Overhaul)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_Axe-Fx_III" title="Fractal Audio Wiki: Axe-Fx III Firmware Release Notes (FW 27.01 Auto-Swell Overhaul)"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Cliff Chase Taper &amp; Auto-Swell Dynamic Detector Technical Notes"/>
+  </sources>
+</blockdocs>

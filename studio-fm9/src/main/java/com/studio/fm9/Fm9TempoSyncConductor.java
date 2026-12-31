@@ -116,6 +116,11 @@ public final class Fm9TempoSyncConductor implements AutoCloseable {
         }
     }
 
+    /** A panel that is closed must take its listener with it, or the conductor keeps the panel alive. */
+    public void removeSyncListener(Consumer<Integer> listener) {
+        syncListeners.remove(listener);
+    }
+
     public boolean isEnabled() {
         synchronized (lock) {
             return enabled;

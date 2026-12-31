@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Crossover" family="CROSSOVER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Crossover.md"/>
+  </meta>
+  <overview>The FM9 Crossover block ("X-Over", grid label XVR; 2 instances, 2 channels each, single Crossover type) is a two-way stereo electronic crossover built from 4th-order Linkwitz-Riley (LR-4) low-pass and high-pass filters. Each band rolls off at a steep 24 dB/octave and sits at -6 dB at the crossover point so the low and high outputs recombine perfectly flat and in-phase — its core advantage over pairing two independent Filter blocks. Left and right inputs are split into four streams (Left-low, Left-high, Right-low, Right-high), each with its own output gain and stereo pan, summed into the block's stereo output ahead of master Level, Balance/Pan, and Bypass Mode. Reach for it for bass bi-amp splits (clean lows, driven highs), mono-lows/wide-highs "big bottom" stereo imaging, multiband distortion/polyfuzz, separating bands onto two independent amp or effect rows, pure 24 dB/oct filtering, or opposite-phase dual-crossover harmonic tremolo.</overview>
+  <tab name="Crossover (CROSSOVER)">
+    <parameter pid="0" symbol="CROSSOVER_FREQ" label="Frequency" type="cont" min="40" max="800">
+      <summary>Sets the base Linkwitz-Riley crossover frequency (40 to 800 Hz) separating the low-pass and high-pass bands.</summary>
+      <technical>Logarithmic corner-frequency control spanning 40 to 800 Hz (default 100.0 Hz) for the paired 4th-order Linkwitz-Riley (LR-4) filters — two cascaded 2nd-order Butterworth sections per band producing 24 dB/octave slopes. Both the low-pass and high-pass bands are -6 dB at the effective crossover frequency and recombine in-phase with a flat summed frequency response.</technical>
+      <functional>This is the primary tonal control defining what belongs to the low band versus the high band. Set between 40 and 80 Hz to isolate only sub-bass and fundamentals (keeping deepest low end clean while processing everything above); use 100 to 250 Hz to separate low-end weight from string and pick attack (the classic bass bi-amp and mono-bass sweet spot); push to 400 to 800 Hz when the low band should carry note body while the high band isolates presence, fizz, or harmonic-tremolo treble (~800 Hz).</functional>
+      <interdependencies>Effective split point equals Frequency multiplied by Freqrange (40–800 Hz at X 1; 400–8000 Hz at X 10). Because LR-4 couples both filter corners together, Frequency always moves the LPF and HPF corners in lockstep (use two separate Filter blocks for asymmetric corners). If all four band gains remain at unity with matching stereo pans, Frequency is inaudible because the LR-4 bands sum flat; it becomes audible once band gains, pans, or downstream rows diverge.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="CROSSOVER_FREQRANGE" label="Freqrange" type="enum">
+      <summary>Range multiplier for Frequency, choosing either 1x (40–800 Hz) or 10x (400–8000 Hz) crossover operation.</summary>
+      <technical>Two-state multiplier ("Freq Multiplier") applied to Frequency, scaling the LR-4 crossover point by either 1 or 10 without altering the 24 dB/octave filter slopes or phase-coherent summing response.</technical>
+      <functional>Acts as a low/high gearbox over the same Frequency sweep. Leave on X 1 for standard guitar and bass low-versus-high splits; switch to X 10 to move the split into midrange and treble/air territory (400–8000 Hz) for isolating pick sparkle, taming high-frequency fizz, or building a hi-lo chorus that modulates only the top octave.</functional>
+      <interdependencies>Directly multiplies Frequency (effective split = Frequency x Freqrange).</interdependencies>
+      <types>
+        <value ordinal="0" painted="X 1">
+          <technical>Applies a 1x multiplier so Frequency operates at face value across 40 to 800 Hz for the LR-4 crossover point.</technical>
+          <functional>Default setting for almost all guitar and bass bi-amp splits, mono-bass imaging, and low-versus-mid/high multiband processing.</functional>
+        </value>
+        <value ordinal="1" painted="X 10">
+          <technical>Multiplies Frequency by 10, shifting the LR-4 crossover span upward to 400 to 8000 Hz while retaining identical 24 dB/octave slopes and flat recombination.</technical>
+          <functional>Choose when you need to split upper treble or air from midrange — such as isolating upper-octave shimmer for hi-lo stereo chorus or surgically rolling off high fizz.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="2" symbol="CROSSOVER_LOWGAINL" label="Lowgainl" type="cont" units="dB" min="0.0001" max="1">
+      <summary>Output level of the Left input channel's low-frequency band (below the crossover frequency).</summary>
+      <technical>Linear output gain coefficient for the Left input's LR-4 low-pass stream, spanning 0.0001 (effectively muted, -80 dB; displayed as 0.00 on the hardware UI) to 1 (unity gain, 0 dB; 0.5 is approximately -6 dB; default 1.00). Despite the catalog's dB unit tag, the underlying 0.0001–1 scale is a linear amplitude multiplier feeding the block's internal band mixer.</technical>
+      <functional>Leave at 1 (unity) for full Left-channel lows, pull down to 0.0001 (0.00) to mute Left lows completely, or dial intermediate values (~0.4–0.7) for a phase-coherent tilt-EQ cut. Setting both Lowgainl and Lowgainr to minimum turns the Crossover into a pure 24 dB/octave high-pass filter; keeping Lowgainl at 1 while zeroing Higainl isolates lows on the Left path for two-row band separation.</functional>
+      <interdependencies>At minimum (muted), Lowpanl has no audible effect because no Left low-band signal enters the mixer. Works with Lowgainr, Higainl, and Higainr to balance or isolate bands without phase artifacts as long as downstream paths preserve polarity. Precedes master Level and Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="CROSSOVER_HIGAINL" label="Higainl" type="cont" units="dB" min="0.0001" max="1">
+      <summary>Output level of the Left input channel's high-frequency band (above the crossover frequency).</summary>
+      <technical>Linear output gain coefficient for the Left input's LR-4 high-pass stream, spanning 0.0001 (effectively muted, -80 dB; displayed as 0.00 on the hardware UI) to 1 (unity gain, 0 dB; 0.5 is approximately -6 dB; default 1.00). Despite the catalog's dB unit tag, this 0.0001–1 range functions as a linear amplitude multiplier into the block's internal band mixer.</technical>
+      <functional>Keep at 1 for full Left-channel highs, set to 0.0001 (0.00) to mute Left highs entirely, or attenuate around 0.4–0.7 for a warmer, bass-forward tilt when summed with unity lows. Setting both Higainl and Higainr to minimum turns the Crossover into a pure 24 dB/octave low-pass filter; muting Higainl while leaving Lowgainl at 1 keeps the Left output path strictly low-band for downstream split routing.</functional>
+      <interdependencies>At minimum (muted), Hipanl becomes irrelevant since no Left high-band signal reaches the output mixer. Pairs with Lowgainl, Lowgainr, and Higainr for band isolation, pure filtering, or opposite-phase LFO modulation (harmonic tremolo). Precedes master Level and Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="CROSSOVER_LOWGAINR" label="Lowgainr" type="cont" units="dB" min="0.0001" max="1">
+      <summary>Output level of the Right input channel's low-frequency band (below the crossover frequency).</summary>
+      <technical>Linear output gain coefficient for the Right input's LR-4 low-pass stream, spanning 0.0001 (effectively muted, -80 dB; displayed as 0.00 on the hardware UI) to 1 (unity gain, 0 dB; 0.5 is approximately -6 dB; default 1.00). Despite the catalog's dB unit tag, the 0.0001–1 control operates as a linear amplitude multiplier into the block's band mixer.</technical>
+      <functional>Keep at 1 for full Right-channel lows, drop to 0.0001 (0.00) to mute Right lows, or trim smoothly for tonal tilt. Zero both Lowgainr and Lowgainl for a pure stereo 24 dB/octave high-pass filter, or mute Lowgainr while keeping Higainr at 1 (and mirroring on the Left side) to route only highs to the Right output for clean two-chain band separation.</functional>
+      <interdependencies>When set to minimum (muted), Lowpanr has no effect regardless of its pan position. Works alongside Lowgainl, Higainl, and Higainr ahead of master Level and Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="CROSSOVER_HIGAINR" label="Higainr" type="cont" units="dB" min="0.0001" max="1">
+      <summary>Output level of the Right input channel's high-frequency band (above the crossover frequency).</summary>
+      <technical>Linear output gain coefficient for the Right input's LR-4 high-pass stream, spanning 0.0001 (effectively muted, -80 dB; displayed as 0.00 on the hardware UI) to 1 (unity gain, 0 dB; 0.5 is approximately -6 dB; default 1.00). Despite the catalog's dB unit tag, this 0.0001–1 control acts as a linear gain multiplier feeding the block's output mixer.</technical>
+      <functional>Leave at 1 for unity Right-channel highs, pull to 0.0001 (0.00) to mute Right highs, or reduce toward ~0.5 for a darker summed balance. Zero both Higainr and Higainl for a pure 24 dB/octave low-pass filter, or keep Higainr at 1 with Lowgainr muted to dedicate the Right output channel to the high band for bi-amp or multiband effect routing.</functional>
+      <interdependencies>At minimum (muted), Hipanr has no audible effect. Coordinates with Lowgainl, Lowgainr, and Higainl for filtering, tilt-EQ, and dual-crossover LFO modulation ahead of master Level and Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="CROSSOVER_LOWPANL" label="Lowpanl" type="cont" min="0" max="100">
+      <summary>Places the Left input channel's low-frequency band anywhere across the stereo output field.</summary>
+      <technical>Unitless stereo pan position for the Left input's low-pass band, spanning 0 (hard left) through 50 (center) to 100 (hard right) in the firmware catalog (displayed on the hardware UI as -50 hard left, 0 center, +50 hard right; default hard left). The "L" suffix identifies the input channel being routed (Left input), not the destination side.</technical>
+      <functional>Leave at hard left (0; UI -50) with Lowpanr at hard right (100; UI +50) to preserve the incoming stereo low end. Center both Lowpanl and Lowpanr at 50 (UI 0) while leaving highs spread hard left/right to create "big bottom" mono lows with wide stereo highs. Pan hard left (0) alongside muted high-left/low-right gains to steer all lows exclusively onto the Left output channel for bi-amp separation.</functional>
+      <interdependencies>Audibly inactive if Lowgainl is at minimum (muted). Pairs with Lowpanr, Hipanl, and Hipanr to shape stereo imaging or feed downstream Vol/Pan, Amp, or Drive blocks whose Input Select is set to Left Only or Right Only. Precedes master Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="CROSSOVER_HIPANL" label="Hipanl" type="cont" min="0" max="100">
+      <summary>Places the Left input channel's high-frequency band anywhere across the stereo output field.</summary>
+      <technical>Unitless stereo pan position for the Left input's high-pass band, spanning 0 (hard left) through 50 (center) to 100 (hard right) in the firmware catalog (displayed on the hardware UI as -50 hard left, 0 center, +50 hard right; default hard left). The "L" suffix denotes the Left input channel, not the output side.</technical>
+      <functional>Keep at hard left (0; UI -50) with Hipanr at hard right (100; UI +50) to retain full stereo width in the upper band — including when the low bands are centered at 50 (UI 0) for tight mono bass. Pan hard right (100; UI +50) together with Hipanr to consolidate both channels' highs onto the Right output leg for two-row multiband splitting.</functional>
+      <interdependencies>Has no effect when Higainl is at minimum (muted). Works with Hipanr, Lowpanl, and Lowpanr to route separated bands into downstream Left-Only/Right-Only input-selecting blocks, ahead of master Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="CROSSOVER_LOWPANR" label="Lowpanr" type="cont" min="0" max="100">
+      <summary>Places the Right input channel's low-frequency band anywhere across the stereo output field.</summary>
+      <technical>Unitless stereo pan position for the Right input's low-pass band, spanning 0 (hard left) through 50 (center) to 100 (hard right) in the firmware catalog (displayed on the hardware UI as -50 hard left, 0 center, +50 hard right; default hard right). The "R" suffix refers to the Right input channel being routed.</technical>
+      <functional>Leave at hard right (100; UI +50) to maintain incoming stereo lows, center at 50 (UI 0) alongside Lowpanl for mono-summed bass under wide stereo highs, or pan hard left (0; UI -50) with Lowpanl to combine both inputs' lows onto the Left output channel for bi-amp routing.</functional>
+      <interdependencies>Ignored if Lowgainr is at minimum (muted). Coordinates with Lowpanl, Hipanl, and Hipanr to feed downstream blocks using Left-Only/Right-Only Input Select, prior to master Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="CROSSOVER_HIPANR" label="Hipanr" type="cont" min="0" max="100">
+      <summary>Places the Right input channel's high-frequency band anywhere across the stereo output field.</summary>
+      <technical>Unitless stereo pan position for the Right input's high-pass band, spanning 0 (hard left) through 50 (center) to 100 (hard right) in the firmware catalog (displayed on the hardware UI as -50 hard left, 0 center, +50 hard right; default hard right). The "R" suffix designates the Right input channel.</technical>
+      <functional>Keep at hard right (100; UI +50) paired with Hipanl at hard left (0; UI -50) for maximum stereo spread in the high band, center at 50 (UI 0) to collapse highs to mono, or keep hard right while sending lows hard left to dedicate the Right output channel exclusively to highs for bi-amp or multiband processing.</functional>
+      <interdependencies>Has no audible effect when Higainr is at minimum (muted). Pairs with Hipanl, Lowpanl, and Lowpanr to direct isolated frequency bands into downstream Left-Only/Right-Only input-selecting blocks, upstream of master Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="CROSSOVER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Master post-mix output level trim in dB for the summed stereo crossover output.</summary>
+      <technical>Standard Mix-page decibel gain stage spanning -80 to +20 dB (default 0.0 dB), applied after all four band streams have been scaled by their linear band gains and panned into the stereo output. Unlike the four linear band gains, this parameter is genuinely calibrated in decibels.</technical>
+      <functional>Leave at 0.0 dB for unity gain; adjust to match engaged and bypassed volume or to recover loudness when one or more band gains are attenuated (for example, in pure HPF/LPF or tilt-EQ setups, or as the modifier target in dual-crossover harmonic tremolo).</functional>
+      <interdependencies>Applies downstream of Lowgainl/Lowgainr/Higainl/Higainr and Lowpanl/Lowpanr/Hipanl/Hipanr, independently of Pan (Balance). Completely bypassed when Bypass Mode is set to THRU.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="CROSSOVER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Master post-mix stereo balance control (-100 to +100) tilting the summed left and right outputs.</summary>
+      <technical>Standard Mix-page unitless Balance control (catalog label "Pan") spanning -100 (left) through 0 (center, default) to +100 (right). Implements an attenuate-opposite balance law — moving left attenuates the right output channel and vice versa — rather than re-panning signals across channels.</technical>
+      <functional>Keep at 0 in nearly all crossover applications because the four per-band pan knobs provide targeted per-band stereo placement; adjust only when you want a global left/right level tilt on the recombined stereo output.</functional>
+      <interdependencies>Operates after all four band gains and band pans on the summed stereo output, alongside master Level. Completely bypassed when Bypass Mode is THRU.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="CROSSOVER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the Crossover passes full-range audio through or mutes the output.</summary>
+      <technical>Two-state Mix-page bypass routing switch (THRU or MUTE). Because the Crossover has no wet/dry Mix parameter and no time-based tails, only straight shunt pass-through and full output muting are offered.</technical>
+      <functional>Leave on THRU when the Crossover is wired in series so bypassing cleanly reconnects the full-range signal without a volume jump. Switch to MUTE when the block sits on a parallel row (such as a dual-crossover harmonic tremolo or parallel multiband leg) so bypassing silences that branch instead of leaking dry full-range signal.</functional>
+      <interdependencies>Directly governs whether Level, Pan, band gains, and filter splitting are replaced by a transparent shunt (THRU) or total silence (MUTE) when the block is bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Disengages all Crossover filters, gains, pans, and Mix-page Level/Pan controls on bypass, passing the input straight to the output identically to a grid shunt.</technical>
+          <functional>Default choice for series signal chains; bypassing simply stops the frequency split and restores full-range audio at unity.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both left and right block outputs completely whenever the Crossover is bypassed.</technical>
+          <functional>Choose when the Crossover occupies one leg of a parallel grid split (e.g., dual-crossover harmonic tremolo or parallel multiband fuzz) and you want bypass to mute that leg cleanly.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Bass Bi-Amp Split (Clean Lows, Driven Highs onto Two Rows)</title>
+      <settings>Frequency = 180 Hz
+Freqrange = X 1
+Lowgainl = 1
+Lowgainr = 0.0001
+Higainl = 0.0001
+Higainr = 1
+Lowpanl = 0
+Hipanr = 100
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Downstream Row 1 (Clean Bass Amp/DI): Input Select = Left Only
+Downstream Row 2 (Drive + Grit Amp): Input Select = Right Only</settings>
+      <why>Isolating sub-180 Hz fundamentals onto the Left output and string attack/harmonics onto the Right output lets downstream Left-Only and Right-Only blocks peel the bands cleanly onto separate rows; recombining them stays phase-flat thanks to LR-4 summing, preserving punchy clean lows beneath aggressive top-end grind.</why>
+    </protip>
+    <protip>
+      <title>Big Bottom Imaging (Mono Lows, Wide Stereo Highs)</title>
+      <settings>Frequency = 120 Hz
+Freqrange = X 1
+Lowgainl = 1
+Lowgainr = 1
+Higainl = 1
+Higainr = 1
+Lowpanl = 50
+Lowpanr = 50
+Hipanl = 0
+Hipanr = 100
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Centering both low-band pans (50 in catalog / 0 on UI) collapses bass below 120 Hz to solid mono while leaving highs hard left/right (0 and 100 in catalog / -50 and +50 on UI), giving stereo width up top without low-end phase cancellation in mono PA collapses.</why>
+    </protip>
+    <protip>
+      <title>Pure 24 dB/oct Linkwitz-Riley High-Pass Filter (Pre-Fuzz Tightener)</title>
+      <settings>Frequency = 95 Hz
+Freqrange = X 1
+Lowgainl = 0.0001
+Lowgainr = 0.0001
+Higainl = 1
+Higainr = 1
+Hipanl = 0
+Hipanr = 100
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Muting both low-band gains leaves only the steep 24 dB/octave LR-4 high-pass filter active, stripping sub-bass flub ahead of a Drive or Fuzz block more cleanly than a gentle 6 or 12 dB/octave roll-off (reverse by zeroing Higainl/Higainr for a pure 24 dB/oct low-pass fizz tamer).</why>
+    </protip>
+    <protip>
+      <title>Flint-Style Phase-Coherent Harmonic Tremolo (Dual Parallel Crossovers)</title>
+      <settings>Crossover 1 (Low Row): Frequency = 800 Hz, Freqrange = X 1, Lowgainl = 1, Lowgainr = 1, Higainl = 0.0001, Higainr = 0.0001, Bypass Mode = MUTE
+Crossover 1 Level Modifier: LFO1A (Sine, Phase 0 deg, Min = -12.0 dB, Max = +1.0 dB)
+Crossover 2 (High Row): Frequency = 800 Hz, Freqrange = X 1, Lowgainl = 0.0001, Lowgainr = 0.0001, Higainl = 1, Higainr = 1, Bypass Mode = MUTE
+Crossover 2 Level Modifier: LFO1B (Sine, Phase 180 deg, Min = -12.0 dB, Max = +1.0 dB)</settings>
+      <why>Running two identical parallel Crossover blocks at 800 Hz and modulating their output levels 180 degrees out of phase via LFO1A and LFO1B produces lush harmonic tremolo that throbs smoothly while keeping upper-string chords clear, avoiding the midrange phase cancellation that plagues two-Filter harmonic tremolo rigs.</why>
+    </protip>
+    <protip>
+      <title>Hi-Lo Sparkle Split for Wobble-Free Top-Octave Chorus</title>
+      <settings>Frequency = 450 Hz
+Freqrange = X 10
+Lowgainl = 1
+Lowgainr = 0.0001
+Higainl = 0.0001
+Higainr = 1
+Lowpanl = 0
+Hipanr = 100
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Downstream Chorus Row: Vol/Pan Input Select = Right Only into Chorus (100% Mix)</settings>
+      <why>Engaging X 10 shifts the split to 4500 Hz so only upper treble and pick air hit the parallel Chorus row while fundamentals below 4.5 kHz stay rock-solid and unmodulated, delivering shimmering stereo width with zero bass pitch wobble.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Crossover_block" title="Fractal Audio Wiki — Crossover block (LR-4 topology, bass bi-amp, Global blocks status)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — Crossover chapter p.30, product-comparison table, and Common Mix/Level Parameters"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Crossover block operation and Mix parameters"/>
+    <source url="https://forum.fractalaudio.com/threads/crossover-block-help-needed.148161/" title="Fractal Audio Forum — Crossover Block Help Needed (DLC86 &amp; Moke explanations of input-side pan naming, band muting, and two-row Vol/Pan isolation)"/>
+    <source url="https://forum.fractalaudio.com/threads/the-flint-tremolo-done-right.109107/" title="Fractal Audio Forum — The Flint Tremolo Done Right (GM Arts &amp; Yek dual-crossover harmonic tremolo recipe)"/>
+    <source url="https://www.ranecommercial.com/legacy/note160.html" title="Rane Corporation — Linkwitz-Riley Crossovers: A Primer (RaneNote 160, LR-4 24 dB/oct in-phase flat summing)"/>
+  </sources>
+</blockdocs>

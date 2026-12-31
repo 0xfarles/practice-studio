@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Flanger" family="FLANGER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Flanger.md"/>
+  </meta>
+  <overview>The FM9 Flanger block (grid label Flange; 2 instances, 4 channels each) is a short modulated delay-with-feedback comb filter (0.34 ms to 20 ms; above ~10 ms it enters chorus territory) rewritten in Fractal's Ares-12 architecture with 31 sub-types spanning analog BBD stompboxes, studio rack voicings, classic rock song tributes, and Auto/Manual Through-Zero tape flanging. Its sound ranges from shimmering low-feedback chorus (Feedback = 0%) and hollow A/DA-style negative-feedback sweeps to jet-plane screams, metallic robotic drainpipes, and foot-swept zero-crossing tape cancellations. Place it mono before an overdriven Amp block (Phase = 0 deg, Spread = 0% or mono feed) for tight, traditional Van Halen/MXR rock chug, or after the Amp and Cab blocks with stereo Phase and Spread opened up for expansive, dramatic jet and studio sweeps.</overview>
+  <tab name="Flanger (FLANGER)">
+    <parameter pid="0" symbol="FLANGER_TYPE" label="Type" type="enum">
+      <summary>Selects one of 31 FW 13.00 flanger models, loading hardware-matched delay range, VCO curve, filter, drive, and through-zero defaults.</summary>
+      <technical>31-option model selector governing core delay/BBD voicing and starting parameter presets across five families: core Digital/Analog/Rack models (Digital Mono, Digital Stereo, Analog Mono, Analog Stereo, Pop Flanger, 80's Rack Flanger, FAS Flanger); Fractal-confirmed pedal emulations (MXF-117 = MXR M-117, BBF-2 = Boss BF-2, Electric Mystery = EHX Electric Mistress, Deluxe Mystery = EHX Deluxe Electric Mistress, D/AD 185 = A/DA Flanger with Square-Law VCO); through-zero and jet engines (Thru-Zero, Zero Flanger differing only by Phase Reverse, Cancel Flange, Manual Thru-Zero Flanger, Stereo Jet); confirmed song-inspired voicings (Spirit Flange = Rush "The Spirit of Radio", Hemisflange = Rush "Hemispheres", Starship Flanger = Yes "Starship Trooper", Cuda Flange = Heart "Barracuda", Count of Flanging = Dream Theater "The Count of Tuscany"); and specialty/custom voicings (Step Flanger, Vowel Flanger, Binary Flange, Harmonoflange, Lofty Flange, Melodic Flange, Scion Stereo Flange, Trippy Flanger, and Tubular — the latter seven being Fractal custom/descriptive voicings with no confirmed external hardware referent).</technical>
+      <functional>Always choose Type first to jump straight into the right delay window, BBD darkness, VCO sweep law, and feedback character: pick Analog Mono or MXF-117 for warm pre-amp Van Halen rock flange, Electric Mystery for Andy Summers chorusy chime, D/AD 185 for hollow square-law sweeps, Stereo Jet or Cuda Flange for screaming jet swells, Thru-Zero or Manual Thru-Zero Flanger for authentic studio tape cancellations, and Step Flanger for quantized rhythmic arpeggiation.</functional>
+      <interdependencies>Changing Type automatically updates Min Time, Max Time, VCO Response, Drive, High Cut Freq, Phase Reverse, Thru-Zero, and other voicing defaults — dial individual controls after selecting Type rather than before.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="FLANGER_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet/dry balance between the delayed flanger signal and dry input from 0% (dry) to 100% (wet only).</summary>
+      <technical>Linear-taper wet/dry blend (0% to 100%, 0.1% step). Comb-filter notches and peaks rely on summing the modulated delay line with the dry signal; 50% equal blend produces the deepest phase cancellations (including full nulling at the zero-crossing point in Thru-Zero mode), while 100% removes the dry path completely, leaving only the modulated delay line (vibrato-like pitch modulation in series, or a pure wet signal for parallel routing).</technical>
+      <functional>Keep Mix at 50% for maximum jet-plane intensity, hollow A/DA comb depth, and dramatic through-zero tape cancellation. Pull Mix down to 25–40% for subtler, more organic wash on clean chords or lead lines. When placing the Flanger on a parallel row alongside a dry shunt (e.g., post-amp Stereo Jet), always set Mix to 100% and blend via Level.</functional>
+      <interdependencies>Paired tightly with Level and Bypass Mode: parallel routing requires Mix = 100% with Bypass Mode = MUTE OUT so bypassing does not leak a duplicate dry path (+6 dB boost and unwanted comb filtering). In Thru-Zero mode, 50% Mix is essential in series to hear the dramatic null at the Dry Delay crossing point.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="FLANGER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the block's overall output trim in dB (-80 to +20 dB) for unity loudness matching or parallel wet blending.</summary>
+      <technical>Linear-in-dB post-effect gain stage (-80.0 dB to +20.0 dB in 0.1 dB increments, default 0.0 dB) situated after the wet/dry mixer and stereo spread matrix without altering internal Drive saturation or feedback headroom.</technical>
+      <functional>In series, use Level to match engaged vs. bypassed volume cleanly across scenes — add +1.0 to +2.5 dB when tight pre-amp comb notches dip perceived loudness (as in "Unchained" recipes), or trim by -1.0 to -2.0 dB when high positive Feedback and Drive create loud resonant peaks. On a 100%-wet parallel branch, Level serves as your primary wet-send blend fader (typically -6.0 to -1.0 dB).</functional>
+      <interdependencies>Governed by Bypass Mode: bypassed transparently in THRU mode, remains active on the dry pass-through in MUTE FX OUT mode, and is silenced completely in MUTE OUT mode.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="FLANGER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the final left/right stereo output balance of the Flanger block from -100 (left) to +100 (right).</summary>
+      <technical>Linear stereo balance control (-100 to +100, default 0 center) applied at the block's output; negative values attenuate the right channel and positive values attenuate the left channel.</technical>
+      <functional>Leave centered at 0 for normal mono pre-amp or balanced stereo post-cab rigs. Offset left or right when balancing opposing parallel wet rows or compensating for asymmetric dual-amp/cab stereo setups.</functional>
+      <interdependencies>Distinct from Spread (which controls stereo width and left/right image inversion of the wet flanger channels) and LFO Phase (which offsets left vs. right modulation cycles). Remains active on dry pass-through when Bypass Mode is MUTE FX OUT.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="FLANGER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry and wet audio are routed when the Flanger block is bypassed.</summary>
+      <technical>Three-state bypass selector (THRU, MUTE FX OUT, MUTE OUT). Because a flanger operates at millisecond delay times (0.34–20 ms) without long echo spillover tails, Mute FX In is omitted.</technical>
+      <functional>Use THRU for standard serial placement before or after Amp/Cab (also cleanly bypassing any Thru-Zero dry-path latency when turned off). Use MUTE FX OUT in series if you want Level and Pan to keep shaping the dry signal on bypass. Always use MUTE OUT on a 100%-wet parallel row so bypassing silences the wet lane cleanly without leaking dry signal.</functional>
+      <interdependencies>Interacts with Mix, Level, Pan, and Thru-Zero: parallel branches require Mix = 100% plus Bypass Mode = MUTE OUT to prevent +6 dB dry doubling, and MUTE FX OUT keeps Level/Pan engaged on dry audio even while bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes input straight to output identically to a transparent shunt when bypassed, disengaging delay modulation, Thru-Zero dry delay, Level, and Pan.</technical>
+          <functional>Default choice for serial rigs before or after Amp/Cab. Never use on a parallel wet-only row alongside a dry shunt.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences the delayed/modulated wet output immediately on bypass while passing dry audio through the block's Level and Pan stage.</technical>
+          <functional>Use in serial chains when you want the block's Level boost/cut or Pan balance to remain consistent whether the flanger is engaged or bypassed.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences both wet and dry block outputs immediately whenever bypassed.</technical>
+          <functional>Mandatory for parallel wet-only flanger rows (with Mix = 100%) so bypassing cleanly mutes the wet branch without doubling dry signal.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="FLANGER_LPFREQ" label="High Cut Freq" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filter on the wet flanger path (200 Hz to 20,000 Hz) that tames metallic high-frequency fizz and emulates dark BBD roll-off.</summary>
+      <technical>Logarithmic-taper low-pass filter on the wet/delay signal path spanning 200 Hz to 20,000 Hz, with roll-off steepness set by High Cut Order (6 to 36 dB/oct). Leaves the dry signal untouched while rolling off upper harmonics in the modulated comb signal.</technical>
+      <functional>Leave wide open (12,000–20,000 Hz) for crystalline digital chime and sizzling jet-plane sweeps. Dial down to 5,000–8,000 Hz (Analog/BBD types default around ~8,000 Hz) to warm and thicken heavy rock flanging and tame shrill upper-end whistle under high gain or high Feedback. Pulling below 2,000 Hz creates dark, syrupy, vocal/hollow sweeps.</functional>
+      <interdependencies>Slope steepness is set by High Cut Order (6 dB/oct to 36 dB/oct). Complements Low Cut and Bass Focus on the opposite end of the wet spectrum, and is distinct from LFO High Cut (0.5–50 Hz), which smooths the LFO modulation signal rather than audio. Loaded with model-appropriate defaults whenever Type is changed.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="FLANGER_SPREAD" label="Spread" type="cont" units="%" min="-200" max="200">
+      <summary>Adjusts the wet flanger's stereo width and polarity spread from -200% (inverted hyper-wide) through 0% (mono) to +200% (hyper-wide).</summary>
+      <technical>Linear stereo width and cross-channel spatial matrix spanning -200% to +200% (0.2% step): 0% sums the wet stereo field to dead mono, +100% delivers full normal left/right stereo panning, and +101% to +200% applies psychoacoustic phase/spatial widening to expand apparent width beyond the physical speakers. Negative values mirror the stereo field (-1% to -100% progressively swaps/inverts left and right placement) and -101% to -200% combine inverted stereo imaging with psychoacoustic hyper-widening.</technical>
+      <functional>Use 0% for tight mono pre-amp stompbox behavior, +100% for natural wide post-cab stereo flanging, and +125% to +200% for expansive, wrap-around 1980s rack and psychedelic studio sweeps. Explore negative values (-100% to -200%) to flip sweep direction across the stereo stage or create an inside-out psychoacoustic swirl.</functional>
+      <interdependencies>Requires distinct left/right modulation to widen (raise LFO Phase above 0 deg, typically 90–180 deg, on post-cab stereo rigs; if LFO Phase is 0 deg on a mono feed, Spread has little L/R difference to expand). Keep at 0% (or place mono) before a mono Amp block, and check mono sum compatibility when pushing beyond +100% or below -100%.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="FLANGER_LFORESET" label="Lforeset" type="enum">
+      <summary>Controls whether bypassing the Flanger resets and holds the LFO at a chosen starting phase angle (OFF, 0, 90, 180, or 270 deg).</summary>
+      <technical>Five-option LFO Bypass Reset selector (OFF, 0 DEG, 90 DEG, 180 DEG, 270 DEG). When set to any phase angle other than OFF, bypassing the block resets the LFO phase accumulator to that exact position and holds it until re-engaged.</technical>
+      <functional>Leave on OFF for vintage free-running pedal behavior where the sweep enters wherever the LFO happens to be. Select 0, 90, 180, or 270 DEG when kicking in signature jet riffs or intros (like the downward jet dive of "Unchained" or a "Barracuda" swoop) so the comb sweep begins identically on the downbeat every single time.</functional>
+      <interdependencies>Turns footswitch or scene engagement into a repeatable LFO start trigger. Pairs tightly with Tempo sync for locked rhythmic sweeps. Has no effect when Depth = 0% (manual or expression-pedal tape flanging).</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables phase reset on bypass; the LFO oscillates continuously in the background while bypassed.</technical>
+          <functional>Default organic stompbox feel — engaging the flanger drops smoothly into the ongoing cycle without jumping to a fixed point.</functional>
+        </value>
+        <value ordinal="1" painted="0 DEG">
+          <technical>Resets and holds the LFO at 0 degrees (mid-sweep rising phase on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging starts mid-range and climbs steadily toward longer delay times (deeper pitch trough) for a predictable, smooth onset.</functional>
+        </value>
+        <value ordinal="2" painted="90 DEG">
+          <technical>Resets and holds the LFO at 90 degrees (upper delay-time peak on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging launches from maximum delay and sweeps briskly upward in comb-notch pitch toward the tight, metallic jet peak — ideal for "take-off" riffs.</functional>
+        </value>
+        <value ordinal="3" painted="180 DEG">
+          <technical>Resets and holds the LFO at 180 degrees (mid-sweep descending delay phase on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging begins mid-sweep heading swiftly toward the tightest, brightest high-frequency jet swoop.</functional>
+        </value>
+        <value ordinal="4" painted="270 DEG">
+          <technical>Resets and holds the LFO at 270 degrees (minimum delay trough on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging hits immediately at the brightest, tightest metallic comb peak and dives downward through the classic descending jet swoosh.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Van Halen "Unchained" Pre-Amp Analog Flange</title>
+      <settings>Type = Analog Mono
+Rate = 0.45 Hz
+Depth = 11%
+Feedback = 82.5%
+Min Time = 0.76 ms
+Auto Depth = OFF
+High Cut Freq = 8000 Hz
+Lforeset = 270 DEG
+Mix = 50%
+Level = +2.0 dB
+Spread = 0%
+Bypass Mode = THRU</settings>
+      <why>Low Depth (10–20%, per Cliff Chase's guidance) keeps comb intensity tight instead of smeared, while high positive Feedback, Auto Depth = OFF, and 8000 Hz High Cut Freq deliver the classic dark, chugging MXR metallic sweep before a cranked amp; Lforeset = 270 DEG launches the descending swoosh identically on every riff entry.</why>
+    </protip>
+    <protip>
+      <title>Parallel Post-Amp Stereo Jet (Yek / MXR Style)</title>
+      <settings>Type = Stereo Jet
+Rate = 0.30 Hz
+Depth = 20%
+Feedback = 75%
+Auto Depth = OFF
+LFO Phase = 0 deg
+High Cut Freq = 12000 Hz
+Spread = 100%
+Mix = 100%
+Level = -1.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT</settings>
+      <why>Placed on a parallel row after the Amp and Cab blocks, Mix = 100% and Bypass Mode = MUTE OUT prevent dry doubling while Level blends the roaring Stereo Jet sweep cleanly alongside the core tone; 12000 Hz High Cut Freq keeps jet sizzle airy without harsh fizz.</why>
+    </protip>
+    <protip>
+      <title>Hyper-Wide 80's Rack Post-Cab Stereo Sweep</title>
+      <settings>Type = 80's Rack Flanger
+Rate = 0.25 Hz
+Depth = 18%
+Feedback = 55%
+LFO Phase = 120 deg
+High Cut Freq = 10000 Hz
+Spread = 160%
+Mix = 45%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Opening LFO Phase to 120 deg creates distinct left/right comb trajectories for Spread = 160% to push psychoacoustically beyond the speakers, while High Cut Freq = 10000 Hz and slightly restrained 45% Mix yield a lush, hi-fi studio shimmer over clean chords.</why>
+    </protip>
+    <protip>
+      <title>Ultimate Foot-Swept Through-Zero Tape Flanger</title>
+      <settings>Type = Manual Thru-Zero Flanger
+Thru-Zero = MANUAL (SET DEPTH TO 0)
+Depth = 0%
+Manual = Expression Pedal (0.0–10.0, zero-crossing at 5.0)
+Dry Delay = 50%
+Feedback = 40%
+High Cut Freq = 9500 Hz
+Mix = 50%
+Level = 0.0 dB
+Bypass Mode = THRU</settings>
+      <why>Manual Thru-Zero delays the dry signal so the wet path can sweep cleanly past net-zero delay at Manual = 5.0; keeping Mix at 50% maximizes the unmistakable Abbey Road tape cancellation null as you rock the pedal across center, and THRU cleanly removes Thru-Zero latency when bypassed.</why>
+    </protip>
+    <protip>
+      <title>A/DA Hollow Odd/Even Sweep &amp; Jet Take-Off</title>
+      <settings>Type = D/AD 185
+Rate = 0.35 Hz
+Depth = 15%
+Feedback = -75% (or Expression Pedal 0% to +95% for take-off)
+VCO Response = SQUARE-LAW
+High Cut Freq = 6500 Hz
+Lforeset = 90 DEG
+Mix = 50%
+Level = +1.0 dB
+Bypass Mode = THRU</settings>
+      <why>D/AD 185 loads the original A/DA Flanger's Square-Law VCO curve; negative Feedback mimics the A/DA's hollow even/odd inversion switch, placing overdrive ahead of the block feeds rich harmonics into the comb filter, and High Cut Freq = 6500 Hz keeps extreme jet take-offs warm and musical.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Flanger_block" title="Fractal Audio Wiki — Flanger block (Ares-12 rewrite, 31 types, Cliff Chase Depth/Time/Feedback notes, Thru-Zero and Bass Focus)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems Blocks Guide (June 2023) — Flanger block, Stereo Spread (-200% to +200%), LFO Waveforms &amp; Phase, Tempo Cross Reference"/>
+    <source url="https://www.fractalaudio.com/" title="Fractal Audio Systems — Axe-Fx III Firmware 11.02 Flanger Update PDF and Axe-Fx III / FM9 Owner's Manual"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Van Halen Unchained, EVH/Yek Stereo Jet, A/DA Flanger emulation, and Leon Todd Flanger Tips &amp; Tricks threads"/>
+  </sources>
+</blockdocs>

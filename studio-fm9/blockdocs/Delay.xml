@@ -1,0 +1,838 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Delay" family="DELAY"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Delay.md"/>
+  </meta>
+  <overview>The FM9 Delay block is a deep, dedicated-DSP-core echo and temporal manipulation engine (two independent instances, four channels each, up to 16 seconds of buffer time) sharing the flagship Axe-Fx III algorithms without starving the main effects core. Its 29 voiced sub-types span analytically clean digital delays, early low-bit vintage digital racks, component-modeled bucket-brigade (BBD) analog pedals (TC 2290, Electro-Harmonix Deluxe Memory Man, Boss DM-2, MXR Carbon Copy), multi-head magnetic tape decks, diffused ambient washes, and spatial specialty types (Ping-Pong, Reverse, Sweep, Pan, Stereo Trem, Wandering, Surround). Selecting a Model locks both the underlying routing algorithm and hardware-authentic defaults for EQ, saturation, companding, phase inversion, and modulation. Reach for this block for everything from tight Haas stereo doubling and slapback to rhythmic dotted-eighth syncopation, warm BBD lead thickening, tape wow/flutter, infinite Hold drones, and psychoacoustic stereo soundscapes.</overview>
+  <tab name="Delay (DELAY)">
+    <parameter pid="0" symbol="DELAY_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet/dry blend between the delayed echoes and the direct dry signal.</summary>
+      <technical>Uses Fractal Audio's Mix Law across 0% to 100%: from 0% to 50%, dry remains at unity (0 dB) while wet rises from silence to unity; at 50% dry and wet are equally loud; above 50%, wet stays at unity while dry attenuates to silence at 100% (wet only).</technical>
+      <functional>In series routing, the primary working region is below 50% so you add echoes without losing dry punch — typically 10–20% for subtle lead thickening or slapback, 20–35% for standard rhythmic and solo delays, and 40–50% for prominent ambient beds. In parallel routing alongside a dry shunt, set Mix to 100% and adjust echo loudness with Level or Gain (Input Gain).</functional>
+      <interdependencies>Tightly coupled to Kill Dry, Level, Gain (Input Gain), and Bypass Mode. On a parallel grid branch, leaving Mix below 100% (with Kill Dry OFF) leaks a second dry path that causes +6 dB level jumps and phase/comb filtering; pair Mix = 100% with Bypass Mode MUTE IN or MUTE FX IN.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="DELAY_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the overall post-effect output gain of the Delay block in decibels.</summary>
+      <technical>Post-mix output gain trim spanning -80 dB to +20 dB (default 0 dB). Scales the combined block output cleanly without altering internal feedback headroom, Drive clipping, or compander dynamics.</technical>
+      <functional>In series, use Level to volume-match the engaged block against bypassed loudness — often 0 dB, or -1 to -4 dB when dense high-feedback repeats raise total perceived output energy and risk clipping downstream blocks. On a 100%-wet parallel branch, Level serves as the primary wet-return mix fader (typically -14 to -6 dB).</functional>
+      <interdependencies>Interacts critically with Bypass Mode: in MUTE FX IN and MUTE FX OUT modes, Level still scales the dry signal passing through the block when bypassed, so keep Level near 0 dB in series when using spillover bypass modes. Pairs with Mix and Kill Dry in parallel setups.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="DELAY_PAN" label="Echo Pan" type="cont" min="-100" max="100">
+      <summary>Controls the block-level stereo output balance/panning on the Mix stage (-100 left to +100 right).</summary>
+      <technical>Mix-page output stereo balance/pan parameter ranging from -100 (hard left, attenuating right) through 0 (centered stereo) to +100 (hard right, attenuating left). Distinct from the wet-only Echo Pan parameter (DELAY_DELAYPAN, pid 17) and Dual/Tape per-line Pan L/Pan R controls.</technical>
+      <functional>Leave centered at 0 for normal serial stereo operation so dry and wet signals remain evenly balanced. Offset left or right when running two Delay blocks in parallel panned opposite each other, or to correct stereo asymmetry in dual-amp rigs.</functional>
+      <interdependencies>Stacks with downstream Balance/Pan controls, wet-only Delaypan (DELAY_DELAYPAN), and per-channel Pan L/Pan R. In MUTE FX IN and MUTE FX OUT bypass modes, this Mix-page balance continues to affect the dry pass-through signal when bypassed.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="DELAY_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry pass-through and wet delay tails behave when the block is bypassed.</summary>
+      <technical>Selects one of five internal bypass routing topologies governing whether input and/or output gates cut the dry path, the wet delay buffer feed, or the wet output stage upon bypass.</technical>
+      <functional>Choose MUTE FX IN for most serial delays so repeats decay naturally (spillover) when switching scenes or bypassing; choose MUTE IN on 100%-wet parallel delay branches for spillover with zero dry bleed; choose THRU only for serial non-spillover use and NEVER on a parallel branch alongside a dry shunt.</functional>
+      <interdependencies>Directly interacts with Mix, Kill Dry, Level, and Balance (DELAY_PAN). Using THRU on a parallel branch passes a duplicate dry signal on bypass (+6 dB boost and comb filtering); using MUTE FX IN or MUTE FX OUT keeps Level and Balance active on the dry pass-through path while bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes the block input directly to the output unaltered upon bypass, disconnecting the wet engine and bypassing Level and Balance immediately.</technical>
+          <functional>Chops off delay tails abruptly when bypassed. Suitable for serial routing only when you want instant tail cutoff and true unity dry pass-through; never use on a parallel wet-only branch.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Immediately mutes the wet delay output upon bypass while allowing the dry signal to pass through at the block's Level and Balance settings (and continue feeding the buffer).</technical>
+          <functional>Use in series when you want echoes to stop cleanly on the beat with no tail spillover, while keeping dry level consistency governed by the block's Level knob.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences the entire block output (both dry and wet paths) instantaneously when bypassed.</technical>
+          <functional>Best for parallel wet-only delay branches when you want instant tail cutoff with zero risk of leaking dry audio. In series, bypassing mutes the entire signal chain.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Cuts new audio entering the wet delay buffer upon bypass while keeping the wet output open so already-recirculating echoes decay naturally; dry audio continues through at the block's Level and Balance.</technical>
+          <functional>The standard spillover choice for serial delays, letting lead trails ring out smoothly into dry rhythm scenes without abrupt cutoffs.</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes both dry and wet input feeds into the block on bypass while keeping the wet output open so existing buffer repeats fade out naturally.</technical>
+          <functional>The ideal spillover mode for 100%-wet parallel delay branches (Mix = 100% or Kill Dry = ON), preserving natural tail decay while guaranteeing zero dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="7" symbol="DELAY_KILLDRY" label="Kill Dry" type="numeric_enum" min="0" max="1">
+      <summary>Mutes the internal dry signal path regardless of the Mix knob position (0 = Off, 1 = On).</summary>
+      <technical>Binary switch (0 = OFF, 1 = ON) that removes the dry pass-through component inside the block, converting the Mix parameter into a pure wet-signal level control.</technical>
+      <functional>Set to 1 (ON) whenever placing the Delay block on a parallel grid branch alongside a separate dry path so no duplicate dry audio can ever leak into the rejoin node. Keep at 0 (OFF) for standard series placement.</functional>
+      <interdependencies>Overrides the dry portion of Mix. Pairs with Bypass Mode MUTE IN (for spillover) or MUTE OUT (for hard cutoff) and Level or Gain (Input Gain) to build comb-filter-free parallel delay routings.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="DELAY_MODEL" label="Model" type="enum">
+      <summary>Selects one of the 29 voiced FM9 Delay sub-types, locking both algorithm routing and tonal character.</summary>
+      <technical>29-option voiced model selector (ordinals 0–28) spanning pristine digital (Digital Mono/Stereo, 2290 w/ Modulation, Ducking Delay, Ping-Pong), vintage low-bit digital (Vintage Digital), diffused/ambient FAS originals (Ambient Stereo, Diffused Delay, Zephyr, Pan Delay, Stereo Trem Delay, Wandering Delays, Surround Delay, Sweep Delay, Reverse Delay, Dual Delay), BBD analog pedals (Analog Mono/Stereo, Mono/Stereo BBD, Deluxe/Stereo Mind Guy [EHX Deluxe Memory Man], DM-Two Delay [Boss DM-2], Graphite Copy Delay [MXR Carbon Copy]), and magnetic tape decks (Mono/Stereo Tape, Dual Head Tape, Lo-Fi Tape, Worn Tape). Selecting a Model locks the underlying DELAY_TYPE algorithm and loads hardware-matched defaults for EQ, Drive, Bit Reduction, Compander, pre-emphasis/de-emphasis, Phase Reverse, Diffusion, and LFO routing.</technical>
+      <functional>Always pick Model first because each sub-type imposes baked-in voicing and first-repeat degradation: reach for 2290 w/ Modulation or Digital Stereo for pristine rack clarity; Deluxe Mind Guy, DM-Two, or Graphite Copy for warm, dark BBD solos; Mono/Stereo/Dual Head/Lo-Fi/Worn Tape for saturated vintage echo and wow/flutter; Ambient Stereo, Diffused Delay, or Zephyr for low-CPU reverb-like washes; and Pan, Stereo Trem, Sweep, Reverse, or Surround for animated spatial effects.</functional>
+      <interdependencies>Locks DELAY_TYPE and determines which timing, feedback, tape, reverse, sweep, or surround controls are active. Watch three model-specific defaults: (1) 2290 w/ Modulation defaults Phase Reverse to RIGHT, which silently cancels repeats if summed to mono; (2) Deluxe Mind Guy, Stereo Mind Guy, DM-Two, and Graphite Copy enable Compander by default, which disables Repeat Stack/Hold; (3) DM-Two applies &gt;15 dB input pre-emphasis/de-emphasis, so switching away from DM-Two mid-tail can briefly make the first decaying repeats louder and brighter.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="DELAY_TYPE" label="Sweep Type" type="enum">
+      <summary>Identifies the underlying core delay routing algorithm (formerly Config), locked automatically by Model.</summary>
+      <technical>Eight-state core algorithm topology selector (MONO, STEREO, PING-PONG, DUAL, REVERSE, SWEEP, TAPE, SURROUND). In current FM9 firmware the old manual Config parameter was replaced by locked Model presets, so selecting a DELAY_MODEL automatically configures this algorithm engine and exposes its corresponding parameter set.</technical>
+      <functional>Switch routing topology by choosing a Model belonging to the desired configuration family (e.g., choose Dual Delay for four-way cross-feedback, Mono Tape or Dual Head Tape for virtual motor-speed tape physics, or Sweep Delay for post-delay resonant filter sweeps) rather than editing this parameter independently.</functional>
+      <interdependencies>Governed by DELAY_MODEL and directly gates which controls are active across the block — including L/R Time Ratio, independent Time R/Tempo R, L&gt;R/R&gt;L cross-feedback, Right Post Delay, Crossfade Time, Motor Speed, Surround Rotation, and the Sweep Delay filter parameters.</interdependencies>
+      <types>
+        <value ordinal="0" painted="MONO">
+          <technical>Single mono delay line with single Time, Feedback, Master Time, Master Feedback, Echo Pan, and post-feedback Right Post Delay (Haas stereo offset).</technical>
+          <functional>Used by Digital Mono, Analog Mono, 2290 w/ Modulation, Deluxe Mind Guy, DM-Two, Graphite Copy, Mono BBD, Vintage Digital, Diffused Delay, and Pan Delay. Ideal for focused classic pedal/rack echoes or Haas-widened stereo leads.</functional>
+        </value>
+        <value ordinal="1" painted="STEREO">
+          <technical>True stereo dual-channel architecture with independent Feedback L and Feedback R and an L/R Time Ratio scalar deriving Right time from Left time.</technical>
+          <functional>Used by Digital Stereo, Analog Stereo, Ambient Stereo, Ducking Delay, Stereo BBD, Stereo Mind Guy, Stereo Tape, Stereo Trem Delay, and Zephyr. The go-to workhorse for wide, transparent, or lush stereo echoes.</functional>
+        </value>
+        <value ordinal="2" painted="PING-PONG">
+          <technical>Cross-coupled stereo architecture where separate Left and Right delay lines alternate feeding each other, starting with the first repeat on the Left, scaled by L/R Time Ratio.</technical>
+          <functional>Used by Ping-Pong. Produces hard-panned alternating left/right stereo bounces and doubles as Fractal's recommended stereo-output verification test.</functional>
+        </value>
+        <value ordinal="3" painted="DUAL">
+          <technical>Two fully independent delay lines with separate Time 1/Time R, Tempo L/Tempo R, Level 1/Level R, Pan L/Pan R, and a complete 4-path feedback matrix (L&gt;L, R&gt;R, L&gt;R, R&gt;L).</technical>
+          <functional>Used by Dual Delay and Wandering Delays. The most flexible routing for interlocking polyrhythms (1/4 + dotted 1/8), hard-panned stereo halos, or simultaneous delay-plus-chorus setups.</functional>
+        </value>
+        <value ordinal="4" painted="REVERSE">
+          <technical>Mono reverse buffer looper that records incoming audio snippets and plays them backward, smoothing snippet boundaries via Crossfade Time (no Drive, Bit Reduction, or Compander).</technical>
+          <functional>Used by Reverse Delay. Produces psychedelic backward swells and ambient reversed textures; set Feedback to 0% for cleanest single reversed phrases.</functional>
+        </value>
+        <value ordinal="5" painted="SWEEP">
+          <technical>Stereo delay core followed by an LFO-driven stereo state-variable filter (Lowpass, Bandpass, or Highpass) swept between Start Frequency and Stop Frequency with adjustable Resonance (Filterq).</technical>
+          <functional>Used by Sweep Delay. Delivers rhythmic auto-wah, phaser-like, or evolving resonant filtered echoes without needing a separate Filter or Wah block.</functional>
+        </value>
+        <value ordinal="6" painted="TAPE">
+          <technical>Single record head plus two virtual playback heads (Head 1 and Head 2) driven by a shared Motor Speed variable where LFO 1/2 modulate tape speed and Head 2 Ratio sets the second head's spacing.</technical>
+          <functional>Used by Mono Tape, Dual Head Tape, Lo-Fi Tape, and Worn Tape. Mono Tape is the only type whose repeat pitch warbles organically on manual delay-time changes just like a physical tape machine; note Tape types are inherently lossy and cannot sustain infinite Hold loops.</functional>
+        </value>
+        <value ordinal="7" painted="SURROUND">
+          <technical>Psychoacoustic spatial delay engine whose echoes rotate sequentially around the stereo/surround soundstage by an angle set via Rotation, animated by LFO 1.</technical>
+          <functional>Used by Surround Delay. Creates immersive, trippy rotating echoes around the listener (e.g., front/right/back/left at 50% rotation) for psychedelic and ambient rigs.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="12" symbol="DELAY_TIME" label="Time" type="cont" units="ms" min="1" max="16000">
+      <summary>Sets the primary (or Left / Head 1) delay buffer duration in milliseconds, up to 16 seconds.</summary>
+      <technical>Delay buffer read-pointer length spanning 1 ms to 16000 ms. Serves as Time on Mono/Stereo/Ping-Pong/Reverse/Sweep/Surround types, Time 1 (Left) on Dual Delay, and Head 1 virtual tape distance on Tape types. Only Mono Tape pitch-shifts repeats when Time is adjusted manually; all other models crossfade smoothly to avoid pitch glitches unless modulated by a modifier or LFO.</technical>
+      <functional>Sets the rhythmic and spatial spacing of echoes: 1–25 ms creates comb filtering, flanging, or Haas micro-doubling; 60–150 ms yields classic rockabilly slapback; 300–550 ms covers iconic rock/arena lead delays (e.g., 450 ms for Gilmour 2290); 600–16000 ms creates long ambient cascades and phrase-length loops.</functional>
+      <interdependencies>Overridden and greyed out whenever Tempo (DELAY_TEMPO) is set to anything other than NONE — set Tempo to NONE to enter milliseconds manually. Multiplied by Master Time (25–400%), scaled by L/R Time Ratio (DELAY_RATIO) to compute Right time or Tape Head 2 distance, and scaled inversely by Motor Speed (DELAY_SPEED) on Tape algorithms.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="DELAY_RATIO" label="L/R Time Ratio" type="cont" units="%" min="1" max="100">
+      <summary>Derives the Right channel delay time (or Tape Head 2 spacing) as a percentage of the primary delay time.</summary>
+      <technical>Percentage multiplier from 1% to 100% applied to Time (or Tempo-derived time) to set Right delay time in Stereo and Ping-Pong types, and Playback Head 2's relative tape-path distance in Tape types (displayed as Head 2 Ratio on Tape tabs).</technical>
+      <functional>At 100% both sides share identical timing; 95–99% creates subtle wide stereo separation; 75% turns a quarter-note Left delay into a dotted-eighth Right bounce; 66.7% creates triplet interplay; 61.8% (the Golden Ratio) generates lush, musically non-repeating stereo trails that never stack awkwardly. On Dual Head Tape, 95% widens while whole fractions (87.5%, 75%, 66%, 50%) create classic syncopated multi-head tape grooves.</functional>
+      <interdependencies>Scales linearly with Time, Tempo, and Master Time, preserving exact rhythmic or Golden Ratio offsets automatically whenever global BPM changes. Active on Stereo, Ping-Pong, Dual, and Tape configurations.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="DELAY_FEED" label="Feedback" type="cont" units="%" min="-100" max="100">
+      <summary>Sets how much delayed output feeds back into the input buffer on single-feedback algorithms (-100% to +100%).</summary>
+      <technical>Regeneration gain from delay output back to input across -100% to +100% on Mono, Ping-Pong, Reverse, and Surround configurations. Positive values recirculate in phase; negative values invert signal polarity on every repeat pass.</technical>
+      <functional>0% produces a single discrete repeat (recommended starting point for cleanest Reverse Delay); 10–20% suits tight slapback and high-gain leads; 20–45% provides standard musical 3–6 repeat tails; 50–75% builds lush ambient and Surround beds (Surround defaults ~70%); values near ±100% approach infinite sustain. Negative values thin and hollow out echoes for retro, less intrusive tails.</functional>
+      <interdependencies>Multiplied by Master Feedback (0–200%), with effective feedback above 100% entering self-oscillation controlled by Drive's clipping limiter. Compounds on every pass with in-loop High Cut/Low Cut EQ, Drive, and Bit Reduction. Superseded by Stack Feedback or Hold Feedback whenever Repeat Stack/Hold is engaged.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="DELAY_FEEDL" label="Feedback L&gt;L" type="cont" units="%" min="-100" max="100">
+      <summary>Sets self-feedback regeneration for the Left delay channel (or Tape Head 1) from -100% to +100%.</summary>
+      <technical>Per-channel regeneration gain routing the Left delay line output back into its own input (L&gt;L) in Stereo and Dual Delay types, or Head 1 feedback in Tape types. Negative percentages invert polarity on every feedback pass.</technical>
+      <functional>On Stereo models (which often default asymmetrically, e.g., 40% Left vs 10% Right), contrasting L and R feedback creates organic stereo decay movement. On Dual Delay it controls Line 1's repeat count independently of cross-feedback. On Tape models, raise gradually because Head 1 and Head 2 both replay each other's feedback into the shared tape loop and density can escalate rapidly.</functional>
+      <interdependencies>Scaled globally by Master Feedback (DELAY_MSTRFDBK). In Dual Delay, combines additively with cross-feedback paths Feedback L&gt;R and Feedback R&gt;L — high combined values quickly trigger self-oscillation. Compounds on every pass with in-loop EQ and Drive.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="DELAY_FEEDR" label="Feedback R&gt;R" type="cont" units="%" min="-100" max="100">
+      <summary>Sets self-feedback regeneration for the Right delay channel (or Tape Head 2) from -100% to +100%.</summary>
+      <technical>Per-channel regeneration gain routing the Right delay line output back into its own input (R&gt;R) in Stereo and Dual Delay types, or Head 2 feedback in Tape types (where Head 2 defaults to -20%, phase-inverted). Negative percentages alternate polarity each repeat.</technical>
+      <functional>Match to Feedback L&gt;L for balanced stereo tails, set lower for asymmetric stereo pull, or use negative values (such as -20% on Tape Head 2) to hollow and separate the secondary repeat voice from Head 1/Left.</functional>
+      <interdependencies>Scaled by Master Feedback (DELAY_MSTRFDBK). In Dual Delay interacts closely with Feedback L&gt;L, Feedback L&gt;R, and Feedback R&gt;L; on Tape models shares loop headroom with Head 1 feedback so watch the clip LED as both increase.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="DELAY_DELAYPAN" label="Delaypan" type="cont" min="-100" max="100">
+      <summary>Positions wet echoes across the stereo field (Echo Pan) on Mono/Reverse types, or sets echo Rotation on Surround Delay.</summary>
+      <technical>Wet-only stereo panner ranging from -100 (hard left) through 0 (center) to +100 (hard right) on Mono and Reverse algorithms (displayed as Echo Pan on DelayTimeFB1/6, distinct from Mix-page output Balance DELAY_PAN). On Surround Delay, this bipolar -100..100 control acts as Rotation, setting how far each successive repeat rotates around the listener (100% = 180 deg front/back flip, 50% = 90 deg front/right/back/left sequence, negative values reverse rotation direction).</technical>
+      <functional>On Mono and Reverse types, pan repeats off-center while keeping your dry guitar dead-center to unclutter vocals or create contrast between two Delay blocks. On Pan Delay and Wandering Delays, it sets the center point around which LFO 4 (UI LFO 3) sweeps repeats. On Surround Delay, dial 50% for classic 90-degree circling echoes or 100% for front-to-back flipping.</functional>
+      <interdependencies>Directly modulated by internal LFO 4 (UI Modulation tab LFO 3) whenever DELAY_LFO4TARGET is set to PAN (powering Pan Delay and Wandering Delays). Pairs with Right Post Delay (DELAY_OFFSET) on mono models to build stereo width.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="DELAY_SPREAD" label="Spread" type="cont" units="%" min="-100" max="100">
+      <summary>Controls the stereo width and left/right channel separation of the wet delay output (-100% to +100%).</summary>
+      <technical>Wet-signal stereo width matrix spanning +100% (full normal stereo L/R separation) through 0% (wet channels summed to mono center) to -100% (full stereo width with Left and Right channels swapped).</technical>
+      <functional>Keep at 100% for wide stereo, ping-pong, and dual-delay soundstages; reduce toward 30–60% to focus echoes inside a busy mix; set to 0% to collapse wet repeats to mono; use negative values to mirror left and right echo placement without editing individual pans.</functional>
+      <interdependencies>Directly modulated by internal LFO 4 (UI Modulation tab LFO 3) when DELAY_LFO4TARGET is set to SPREAD, enabling animated stereo-width breathing. Watch Phase Reverse: collapsing Spread toward 0% while Phase Reverse is set to LEFT or RIGHT sums out-of-phase wet channels and cancels the repeats.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="DELAY_TEMPO" label="Tempo" type="enum">
+      <summary>Synchronizes the primary (or Left / Head 1) delay time to a musical note subdivision of the preset or global tempo.</summary>
+      <technical>79-option rhythmic subdivision table spanning NONE, straight, dotted, triplet, and fractional divisions (1/64 TRIP through 4 bars and 63/64). Any selection other than NONE derives DELAY_TIME automatically from the active BPM (for example, 1/4 = 500 ms and 1/8 DOT = 375 ms at 120 BPM).</technical>
+      <functional>Select NONE when you want fixed millisecond timing (rockabilly slapback, Haas micro-delays, or classic rack settings). Select 1/8 DOT (3/16) for signature syncopated Edge/U2 and worship cascades, 1/4 or 1/8 for locked rhythmic leads, triplets for blues/shuffle grooves, and 1/2 or 1 bar for slow ambient swells.</functional>
+      <interdependencies>Any value other than NONE overrides and greys out the Time (DELAY_TIME) knob. The tempo-derived duration is still multiplied by Master Time (DELAY_MSTRTIME) and L/R Time Ratio (DELAY_RATIO). When global Auto Delay is enabled in the Tempo menu, tapping a tempo automatically un-bypasses the Delay block. On Dual Delay, works independently alongside Tempo R (DELAY_TEMPOR).</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="DELAY_RATE1" label="LFO 1 Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the free-running oscillation frequency of LFO 1 (primary delay-time or tape motor-speed modulator) from 0.1 to 10 Hz.</summary>
+      <technical>Oscillator frequency for LFO 1 spanning 0.100 Hz to 10.000 Hz. On digital/BBD/stereo algorithms LFO 1 modulates delay buffer read time; on Tape algorithms it modulates virtual tape motor speed (producing authentic capstan wow); on Surround Delay it modulates spatial movement (default ~0.18 Hz).</technical>
+      <functional>Dial 0.1–0.8 Hz for slow, oceanic ambient drift and authentic vintage tape wow; 1.0–4.0 Hz for lush 2290 or Deluxe Memory Man chorus shimmer; 5.0–10.0 Hz for rapid vibrato or broken-machine warble.</functional>
+      <interdependencies>Overridden whenever LFO 1 Tempo (DELAY_LFO1TEMPO) is set to any subdivision other than NONE. Works with LFO 1 Depth (DELAY_DEPTH1), LFO Depth Range (DELAY_MAXDEPTH), and FM9's automatic rate-compensated depth scaling (which tames time excursion at higher rates to prevent extreme pitch swing).</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="DELAY_RATE2" label="Rate" type="cont" units="Hz" min="0.2" max="20">
+      <summary>Sets the free-running oscillation frequency of LFO 2 (secondary delay-time or tape motor-speed modulator) from 0.2 to 20 Hz.</summary>
+      <technical>Oscillator frequency for LFO 2 spanning 0.200 Hz to 20.000 Hz — twice the speed range of LFO 1 to cover faster mechanical modulation. Modulates delay read time on standard algorithms and virtual motor speed on Tape types (where Modulation 2 defaults to 4.6 Hz for tape flutter).</technical>
+      <functional>Pair LFO 2 at 4–12+ Hz (flutter) on top of a slow &lt;1 Hz LFO 1 (wow) to recreate heavily aged Worn Tape instability, or use a slightly detuned non-harmonic rate alongside LFO 1 for complex, non-cyclical stereo chorus tails.</functional>
+      <interdependencies>Overridden whenever LFO 2 Tempo (DELAY_LFO2TEMPO) is non-NONE. Produces no audible effect unless LFO 2 Depth (DELAY_DEPTH2, default 0%) is raised above 0%. Governed by LFO Depth Range (DELAY_MAXDEPTH) and FM9 auto-depth rate scaling.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="DELAY_DEPTH1" label="LFO 1 Depth" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation amplitude of LFO 1 applied to delay time or tape motor speed (0–100%).</summary>
+      <technical>Percentage scalar (0% to 100%, typically defaulting around 22–25% on modulated models) setting LFO 1's excursion ceiling inside FM9's auto-depth curve. On standard delays this translates to cyclic time/pitch detuning; on Tape models it varies virtual tape speed; on Surround Delay it sets movement depth.</technical>
+      <functional>0% turns LFO 1 off; 10–30% yields subtle chorus sheen or gentle tape warmth without noticeable pitch drift; 35–55% delivers signature Deluxe Memory Man modulation; 70–100% produces seasick warped-tape pitch bends and dramatic vibrato.</functional>
+      <interdependencies>Scaled by LFO Depth Range (LOW vs HIGH) and automatically rate-compensated by LFO 1 Rate (DELAY_RATE1). Directed to Left, Right, or Both lines by DELAY_LFO1TARGET, shaped by DELAY_LFO1TYPE, and stereo-offset by DELAY_LFO1PHASE.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="DELAY_DEPTH2" label="Depth" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation amplitude of LFO 2 applied to delay time or tape motor speed (0–100%).</summary>
+      <technical>Percentage scalar (0% to 100%, default 0%) governing the modulation excursion of secondary oscillator LFO 2 under FM9's auto-depth scaling curve.</technical>
+      <functional>Keep at 0% for simple single-LFO modulation; dial 5–20% with fast rates (5–15 Hz) and Log or Random shapes to layer realistic mechanical tape flutter over LFO 1's slow wow; push higher for complex dual-LFO pitch warble.</functional>
+      <interdependencies>Scaled by LFO Depth Range (LOW vs HIGH) and LFO 2 Rate (DELAY_RATE2). Routed by DELAY_LFO2TARGET, shaped by DELAY_LFO2TYPE (default Log), and stereo-offset by DELAY_LFO2PHASE.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="DELAY_GAIN" label="Gain" type="cont" units="%" min="0" max="100">
+      <summary>Sets the pre-delay wet-input send level (Input Gain) entering the delay engine without affecting dry signal or existing tails.</summary>
+      <technical>Pre-effect input send scalar from 0% (no new audio fed into the delay lines) to 100% (full unity send, default) located upstream of the delay buffers and feedback loops, leaving the dry pass-through untouched.</technical>
+      <functional>Attach an expression pedal or scene controller to Gain (Input Gain) to swell specific notes or chord blooms into a high-feedback ambient delay and then pull back to 0% so those trails ring out uninterrupted while you play dry phrases over them — much smoother than automating Mix.</functional>
+      <interdependencies>Sits upstream of Feedback, Drive, Compander, and Mix. Lowering Gain to 0% achieves the same tail-preserving input cutoff as Bypass Mode MUTE FX IN without bypassing the block. Also tames hot upstream signals before hitting Drive or Compander.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="DELAY_LFO1TYPE" label="Type" type="enum">
+      <summary>Selects the modulation waveform shape for LFO 1 (primary delay-time or tape motor-speed LFO).</summary>
+      <technical>Ten-waveform LFO generator shaping LFO 1's excursion curve (default SINE). Because delay-time pitch shift is proportional to the rate of change (slope/derivative) of the delay time, waveform geometry directly determines whether pitch modulation sounds smooth, stepped, one-directional, or erratic.</technical>
+      <functional>Use SINE for classic smooth chorus/vibrato, TRIANGLE for two-pitch constant-slope detune, RANDOM for authentic organic tape wow, LOG/EXP for curved non-mechanical wobble, and SQUARE/SAW/ASTABLE for bold experimental pitch-jump effects.</functional>
+      <interdependencies>Shapes the motion scaled by LFO 1 Depth, LFO Depth Range, and LFO 1 Rate/Tempo. Note that selecting RANDOM ignores LFO 1 Phase (DELAY_LFO1PHASE).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal wave whose slope varies continuously, peaking at zero-crossings and slowing smoothly to zero at crests and troughs.</technical>
+          <functional>The default, most musical waveform for lush 2290/DMM chorus shimmer and gentle, natural tape wow without abrupt pitch reversals.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Linear rising and falling ramps with constant magnitude slope that instantaneously reverses sign at each peak and valley.</technical>
+          <functional>Because pitch offset follows waveform slope, Triangle on delay time sounds like alternating steady up/down pitch shifts ("sounds like a square looks"), giving a slightly sharper vintage BBD vibrato feel than Sine.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Instantaneous two-state switching between minimum and maximum excursion values.</technical>
+          <functional>Creates abrupt, stepped pitch glitches and blocky trill-like jumps on delay repeats rather than smooth chorusing.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp followed by an instantaneous reset back to minimum.</technical>
+          <functional>Produces a steady, one-directional pitch drop across the ramp followed by a sudden snap reset — useful for sci-fi or rhythmic tape-drag effects.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to maximum followed by a linear downward ramp.</technical>
+          <functional>Mirror of Saw Up, producing a continuous upward pitch pull across the delay buffer before snapping back.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold generator producing stepped random amplitudes at each LFO cycle; ignores stereo Phase offset.</technical>
+          <functional>Ideal for unpredictable warped-tape wow, drifting lo-fi pitch instability, and organic non-repeating modulation.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic non-linear curve that rises rapidly and lingers near the top of the excursion before falling.</technical>
+          <functional>Delivers asymmetric, organic pitch modulation that feels less metronomic and more fluid than Sine or Triangle.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential non-linear curve that stays low initially and accelerates sharply toward the peak.</technical>
+          <functional>Produces accelerating, Doppler-like pitch pull toward the end of each cycle for dramatic, swooping modulation.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Linear ramps separated by flat dwell plateaus at both the minimum and maximum limits.</technical>
+          <functional>Hybrid of Triangle and Square: shifts smoothly between two steady pitch states and pauses momentarily at each extreme without the harsh pop of a pure Square wave.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style rounded pulse wave emulating a discrete astable oscillator circuit.</technical>
+          <functional>Imparts quirky, raw vintage-synth pitch pulsing with slightly softened edges compared to an ideal digital Square wave.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="29" symbol="DELAY_LFO2TYPE" label="Type" type="enum">
+      <summary>Selects the modulation waveform shape for LFO 2 (secondary delay-time or tape motor-speed LFO).</summary>
+      <technical>Ten-waveform LFO generator shaping LFO 2's excursion curve (defaults to LOG across FM9 Delay models). Combined with LFO 2's wider 0.2–20 Hz speed range, shapes secondary delay-time modulation or high-rate magnetic tape flutter.</technical>
+      <functional>Keep on LOG or choose RANDOM at fast rates (4–15 Hz) for authentic irregular tape flutter layered over LFO 1's slow Sine wow, or pick SINE/TRIANGLE to create dual-LFO multi-chorus complexity.</functional>
+      <interdependencies>Only audible when LFO 2 Depth (DELAY_DEPTH2) is above 0%. Scales with LFO Depth Range and LFO 2 Rate/Tempo; RANDOM ignores LFO 2 Phase (DELAY_LFO2PHASE).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal oscillation with continuously varying slope and rounded turnaround points.</technical>
+          <functional>Creates clean secondary chorus or rapid smooth vibrato to layer over LFO 1 without harsh harmonic clicks.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Constant-slope linear up/down ramps with sharp turnaround vertices.</technical>
+          <functional>Adds crisp, steady alternating pitch shift to the secondary modulator, giving a slightly more angular shimmer than Sine.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Binary two-level jump between minimum and maximum excursion.</technical>
+          <functional>Produces rapid rhythmic stutter-trills and stepped detune glitches when paired with LFO 2's high rate range.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear rising ramp with instantaneous downward reset.</technical>
+          <functional>Adds repeating one-way downward pitch pulls and rhythmic glitch resets on top of LFO 1's smooth sweep.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous upward jump followed by a linear falling ramp.</technical>
+          <functional>Adds repeating one-way upward pitch pulls for edgy, asymmetric rhythmic warble.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold stepped random values updating at LFO 2's rate; ignores stereo Phase offset.</technical>
+          <functional>Prime choice for chaotic mechanical flutter on Worn Tape and Lo-Fi Tape models when run at 5–15 Hz and low depth.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic curve rising steeply and curving gently near its upper dwell (FM9 default for LFO 2).</technical>
+          <functional>Breaks up periodic symmetry when combined with a Sine LFO 1, yielding natural, non-repetitive chorus and tape flutter.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponentially accelerating curve peaking sharply at the top of each cycle.</technical>
+          <functional>Imparts snappy, accelerating pitch flicks and expressive non-linear shimmer on faster modulation layers.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Ramped transitions separated by flat dwell plateaus at both extremes.</technical>
+          <functional>Produces stepped yet click-free secondary pitch modulation that sits cleanly between Triangle smoothness and Square abruptness.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style pulse waveform with rounded switching transitions.</technical>
+          <functional>Adds gritty, vintage analog-circuit flutter and erratic rhythmic pulsing when driven at higher LFO 2 rates.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="30" symbol="DELAY_TIMER" label="Time R" type="cont" units="ms" min="1" max="16000">
+      <summary>Sets the independent Right delay-line duration in milliseconds (1–16000 ms) on Dual Delay and Wandering Delays.</summary>
+      <technical>Dedicated Right buffer length from 1 ms to 16000 ms, active in the DUAL algorithm family (Dual Delay, Wandering Delays) where Left and Right lines operate completely independently rather than through a fixed ratio.</technical>
+      <functional>Offset from Time (Left) to build custom polyrhythms (e.g., 500 ms Left + 375 ms Right), stereo "halo" lead delays (e.g., 420 ms Left + 440 ms Right), or a hybrid delay-plus-chorus block (short 15–30 ms modulated line on one side, long 450 ms echo on the other).</functional>
+      <interdependencies>Overridden and greyed out whenever Tempo R (DELAY_TEMPOR) is set to any subdivision other than NONE. Scaled proportionally alongside Time by Master Time (DELAY_MSTRTIME, 25–400%).</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="DELAY_HOLD" label="Repeat Stack/Hold" type="enum">
+      <summary>Selects between normal echo decay, layered Stack overdubbing, and frozen Hold sustain.</summary>
+      <technical>Three-state loop-capture switch (OFF, STACK, HOLD) overriding normal Feedback with dedicated Stack Feedback or Hold Feedback parameters and controlling whether new input audio enters the delay buffer.</technical>
+      <functional>Assign to a footswitch or expression pedal (commonly Heel = OFF, mid-travel = STACK, Toe = HOLD) to build evolving sound-on-sound ambient layers in STACK mode or capture an infinite chord pad in HOLD mode to solo cleanly over.</functional>
+      <interdependencies>CRITICAL INTERACTION: Mutually exclusive with Compander — enabling DELAY_COMPANDER disables Stack/Hold. Additionally, true infinite Hold loops require Bit Reduction = 0 and a non-Tape model (Bit Reduction &gt; 0 and inherently lossy Tape algorithms cause held audio to decay over time). Directly activates Stack Feedback (DELAY_STACKFDBK) and Hold Feedback (DELAY_HOLDFDBK).</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Normal delay operation: input feeds the delay line normally and repeats decay according to Feedback/Master Feedback.</technical>
+          <functional>Standard performance state for conventional rhythmic, slapback, and ambient echoes.</functional>
+        </value>
+        <value ordinal="1" painted="STACK">
+          <technical>Keeps the wet input open so new audio continues recording into the delay buffer while recirculation switches to Stack Feedback (DELAY_STACKFDBK).</technical>
+          <functional>Use to layer multiple chords, swells, or harmonic textures on top of one another; older layers gradually fade on each pass according to Stack Feedback.</functional>
+        </value>
+        <value ordinal="2" painted="HOLD">
+          <technical>Mutes new audio entering the delay buffer and locks loop regeneration to Hold Feedback (DELAY_HOLDFDBK), freezing the captured audio segment.</technical>
+          <functional>Captures a sustained pad or ambient drone at Hold Feedback = 100% so you can play clean, un-delayed dry lead lines over the frozen backdrop without clouding the loop.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="32" symbol="DELAY_MSTRFDBK" label="Master Feedback" type="cont" units="%" min="0" max="200">
+      <summary>Globally scales all active per-tap feedback percentages from 0% to 200%, enabling controlled self-oscillation above 100%.</summary>
+      <technical>Multiplicative scalar (0% to 200%, default 100%) applied uniformly across all active feedback paths (Feedback, Feedback L&gt;L, R&gt;R, L&gt;R, R&gt;L, or Tape Head 1/2 Feedback). For example, 20% Feedback x 200% Master Feedback equals 40% effective feedback; pushing effective net feedback above 100% overloads the loop into runaway self-oscillation (note: on the Stereo-tab UI view, Master Feedback may display a -100%..+100% scale/invert range).</technical>
+      <functional>Leave at 100% for normal operation so individual Feedback knobs read at face value. Attach an expression pedal to sweep Master Feedback from ~80–100% up into 110–160%+ to swell echoes into roaring analog/tape runaway self-oscillation at song climaxes, then pull back smoothly to tame the wash.</functional>
+      <interdependencies>Multiplies all active feedback controls simultaneously. Oscillation onset varies by Model; Drive acts as the internal runaway limiter clipping self-oscillating peaks, while in-loop High Cut/Low Cut shapes the runaway tone. Watch output clipping LEDs when exceeding 100% effective feedback.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="DELAY_TEMPOR" label="Tempo R" type="enum">
+      <summary>Synchronizes the independent Right delay time (Time R) to a musical note subdivision on Dual Delay and Wandering Delays.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) operating exclusively on the Right delay line of DUAL-configuration models, independent of Left Tempo (DELAY_TEMPO).</technical>
+      <functional>Pair Tempo (Left) = 1/4 with Tempo R = 1/8 DOT for iconic wide worship and ambient cascades, or combine 1/8 with 1/8 TRIP for syncopated stereo polyrhythms that lock automatically to tap tempo. Set to NONE for manual millisecond entry via Time R.</functional>
+      <interdependencies>Any value other than NONE overrides and greys out Time R (DELAY_TIMER). Still scaled multiplicatively by Master Time (DELAY_MSTRTIME). Active only on DUAL-algorithm models (Dual Delay, Wandering Delays).</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="DELAY_FEEDLR" label="Feedback L&gt;R" type="cont" units="%" min="-100" max="100">
+      <summary>Sets cross-feedback routing the Left delay line's output into the Right delay line's input on Dual Delay (-100% to +100%).</summary>
+      <technical>Cross-channel feedback matrix gain (-100% to +100%) feeding the output of Delay Line 1 (Left) into the input of Delay Line 2 (Right) in DUAL-configuration types. Negative percentages phase-invert the cross-fed signal.</technical>
+      <functional>Set to 0% to keep Left and Right lines completely separate; raise alongside Feedback R&gt;L to create custom ping-pong bounces between asymmetric delay times (such as 1/4 bouncing into dotted 1/8) for swirling, interlocking stereo tap patterns.</functional>
+      <interdependencies>Scaled by Master Feedback (DELAY_MSTRFDBK) and sums with Feedback L&gt;L, Feedback R&gt;R, and Feedback R&gt;L — keep total combined loop gain conservative (e.g., 20–35% per path) unless intentional dense runaway wash is desired.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="DELAY_FEEDRL" label="Feedback R&gt;L" type="cont" units="%" min="-100" max="100">
+      <summary>Sets cross-feedback routing the Right delay line's output into the Left delay line's input on Dual Delay (-100% to +100%).</summary>
+      <technical>Cross-channel feedback matrix gain (-100% to +100%) feeding the output of Delay Line 2 (Right) into the input of Delay Line 1 (Left) in DUAL-configuration types. Negative values invert polarity on each cross-feed pass.</technical>
+      <functional>Pair with Feedback L&gt;R to bounce echoes repeatedly back and forth between unequal L/R delay times, or set only one cross-feedback path (e.g., R&gt;L = 30%, L&gt;R = 0%) for a one-way stereo cascade that settles on the Left side.</functional>
+      <interdependencies>Scaled by Master Feedback (DELAY_MSTRFDBK) and adds to total loop energy alongside Feedback L&gt;L, Feedback R&gt;R, and Feedback L&gt;R. High combined matrix feedback rapidly saturates Drive and triggers self-oscillation.</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="DELAY_LEVELL" label="Level 1" type="cont" units="%" min="0" max="100">
+      <summary>Controls the relative output level of Delay Line 1 (Left) in Dual Delay or Playback Head 1 in Tape models (0–100%).</summary>
+      <technical>Per-tap output scalar from 0% to 100% adjusting the wet contribution of Delay Line 1 (Left) on DUAL types (Dual Delay, Wandering Delays) and Head 1 on TAPE types (Mono Tape, Dual Head Tape, Lo-Fi Tape, Worn Tape), prior to the block Mix and Output Level stages.</technical>
+      <functional>Keep at 100% as the primary reference tap and balance Level R against it, or pull Level 1 down to let the secondary dotted-eighth tap or Head 2 rhythm dominate the stereo field.</functional>
+      <interdependencies>Works alongside Level R (DELAY_LEVELR), Pan L (DELAY_PANL), Mix, and block Level. Does not alter internal feedback regeneration sent back into the loop.</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="DELAY_LEVELR" label="Level R" type="cont" units="%" min="0" max="100">
+      <summary>Controls the relative output level of Delay Line 2 (Right) in Dual Delay or Playback Head 2 in Tape models (0–100%).</summary>
+      <technical>Per-tap output scalar from 0% to 100% governing the wet output contribution of Delay Line 2 (Right) on DUAL types and Playback Head 2 on TAPE types.</technical>
+      <functional>Set to 0% to turn a Dual Head Tape model into a classic single-head tape echo; dial 60–90% to tuck the rhythmic second head or Right tap subtly beneath the primary echo; match at 100% for equal stereo dual-tap balance.</functional>
+      <interdependencies>Balances against Level 1 (DELAY_LEVELL) and Pan R (DELAY_PANR) before overall block Mix and Level. Independent of Head 2 / Right feedback send.</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="DELAY_PANL" label="Pan L" type="cont" min="-100" max="100">
+      <summary>Positions Delay Line 1 (Left) in Dual Delay or Playback Head 1 in Tape models across the stereo panorama (-100 to +100).</summary>
+      <technical>Per-tap stereo panner ranging from -100 (hard left) through 0 (center) to +100 (hard right) for Line 1 on DUAL algorithms (defaults -100) and Head 1 on TAPE algorithms.</technical>
+      <functional>Keep hard-panned (-100) on Dual Delay for maximum wide stereo "halo" separation, pull inward (-50 to -70) for a more cohesive mix placement, or leave centered (0) for vintage single-speaker Mono Tape authenticity. On Dual Head Tape, panning Head 1 left and Head 2 right transforms multi-head grooves into wide stereo patterns.</functional>
+      <interdependencies>Pairs with Pan R (DELAY_PANR), overall wet Spread (DELAY_SPREAD), and Mix-page Balance (DELAY_PAN). Collapsed to mono if Spread = 0% or downstream routing is mono.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="DELAY_PANR" label="Pan R" type="cont" min="-100" max="100">
+      <summary>Positions Delay Line 2 (Right) in Dual Delay or Playback Head 2 in Tape models across the stereo panorama (-100 to +100).</summary>
+      <technical>Per-tap stereo panner ranging from -100 (hard left) through 0 (center) to +100 (hard right) for Line 2 on DUAL algorithms (defaults +100) and Head 2 on TAPE algorithms.</technical>
+      <functional>Pan opposite Pan L (e.g., +75 to +100) to separate interlocking rhythmic taps or dual tape heads cleanly across the stereo field, or pan both taps to the same side for asymmetric stacked echoes opposite a dry or opposing-delay channel.</functional>
+      <interdependencies>Pairs with Pan L (DELAY_PANL), Spread (DELAY_SPREAD), and block Balance (DELAY_PAN).</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="DELAY_LFO1PHASE" label="Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the stereo phase offset (0–180 deg) of LFO 1 between the Left and Right delay channels.</summary>
+      <technical>Phase shift in degrees (0° to 180°) applied to the Right channel's LFO 1 relative to the Left channel. At 0° both channels move identically; at 180° the Right channel's waveform is completely inverted relative to Left.</technical>
+      <functional>Use 0° for focused, mono-compatible chorus modulation; dial 90° for swirling circular motion; use 180° (the iconic 2290 w/ Modulation setting) so Left rises in pitch while Right falls, generating massive three-dimensional stereo chorus width.</functional>
+      <interdependencies>Only audible on stereo-modulated configurations with LFO 1 Depth &gt; 0% and LFO 1 Target = BOTH. Has no effect on mono delay lines or when LFO 1 Type is set to RANDOM.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="DELAY_LFO2PHASE" label="Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the stereo phase offset (0–180 deg) of LFO 2 between the Left and Right delay channels.</summary>
+      <technical>Phase shift in degrees (0° to 180°) offsetting the Right channel's LFO 2 cycle relative to the Left channel.</technical>
+      <functional>Set to 0° for unified dual-channel flutter or vibrato; raise toward 90–180° so LFO 2's faster flutter or secondary chorus moves out of phase across left and right for animated stereo shimmer.</functional>
+      <interdependencies>Only audible when LFO 2 Depth (DELAY_DEPTH2) &gt; 0% and LFO 2 Target = BOTH on stereo delay lines. Has no effect on mono delay algorithms or when LFO 2 Type is RANDOM.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="DELAY_SPLICETIME" label="Crossfade Time" type="cont" units="ms" min="1" max="255">
+      <summary>Controls how long reversed audio snippets fade across playback boundaries in Reverse Delay (1–255 ms).</summary>
+      <technical>Windowed crossfade duration in milliseconds (1 ms to 255 ms) smoothing the splice transition between successive backward-played buffer segments in the REVERSE algorithm.</technical>
+      <functional>Set near minimum (1–20 ms) for crisp, classic psychedelic tape-reversal attacks; raise toward 80–255 ms (especially paired with shorter Time and a touch of Diffusion) to blur snippet boundaries into smooth, rhythmic, exotic swelling washes without audible clicks.</functional>
+      <interdependencies>Active only in Reverse Delay (DELAY_TYPE = REVERSE). Interacts closely with Time (very long Crossfade relative to short Time heavily smears the entire snippet), Feedback (0% yields the cleanest discrete reverse), and Diffusion.</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="DELAY_RUN" label="Run" type="enum">
+      <summary>Legacy Reverse Delay looper transport start/stop parameter retained in the firmware table.</summary>
+      <technical>Two-state legacy parameter (OFF, ON) originating from earlier-generation Fractal Reverse Delay loopers to start or pause the reverse buffer. In modern FM9 firmware the Reverse Delay engine manages continuous buffer playback automatically, so this parameter reads as unused/legacy in FM9-Edit.</technical>
+      <functional>Leave at its default state on FM9 Reverse Delay presets; use Bypass, Gain (Input Gain), or Repeat Stack/Hold to control when audio enters or sustains in the buffer.</functional>
+      <interdependencies>Legacy companion to Mode (DELAY_MODE) and Crossfade Time (DELAY_SPLICETIME) within the Reverse Delay parameter group; no active interaction on current FM9 Reverse Delay operation.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Legacy stopped/paused transport state from earlier Reverse Delay implementations.</technical>
+          <functional>Historically halted reverse looper cycling; inactive on modern FM9 Reverse Delay where playback runs automatically.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Legacy running/active transport state from earlier Reverse Delay implementations.</technical>
+          <functional>Historically enabled continuous reverse buffer playback; modern FM9 Reverse Delay operates in continuous playback automatically.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="44" symbol="DELAY_MODE" label="Mode" type="enum">
+      <summary>Legacy Reverse Delay trigger-restart mode switch retained in the firmware parameter table.</summary>
+      <technical>Two-state legacy parameter (OFF, ON) corresponding to the historical Reverse Delay Trigger Restart (TRIG RESTART) option, which chose between free-running reverse cycling and input-amplitude-triggered buffer restarts. In current FM9 firmware Reverse Delay manages playback automatically and this control reads as unused/legacy in FM9-Edit.</technical>
+      <functional>Leave at default on FM9 presets; shape reverse phrase phrasing and attack smoothing using Time, Tempo, Feedback, Crossfade Time, and Diffusion instead.</functional>
+      <interdependencies>Legacy companion to Run (DELAY_RUN) in the Reverse Delay section; historically relied on input picking dynamics when active.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Legacy free-running reverse mode where buffer recording/playback cycles continuously without resetting on input transients.</technical>
+          <functional>Historically produced un-synchronized, psychedelic free-wheeling reverse playback; modern FM9 Reverse Delay manages cycle behavior automatically.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Legacy trigger-restart mode where loud incoming transients reset the reverse buffer recording pointer.</technical>
+          <functional>Historically aligned backward swells to newly struck notes; retained as a legacy firmware slot on current FM9 Reverse Delay.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="52" symbol="DELAY_LFO1TARGET" label="Target" type="enum">
+      <summary>Routes LFO 1 time modulation to the Left, Right, or Both stereo delay lines.</summary>
+      <technical>Three-way modulation router (BOTH, LEFT, RIGHT) directing LFO 1's delay-time excursion to one or both stereo lines. Mono-topology types (including Reverse and Tape) operate on a single line/motor path regardless of stereo target selection.</technical>
+      <functional>Leave on BOTH for balanced stereo chorus and 180°-phase 2290 shimmer; select LEFT or RIGHT to modulate only one side while keeping the opposite delay line pitch-stable, or pair opposite targets across LFO 1 and LFO 2 for rich asymmetric stereo animation.</functional>
+      <interdependencies>Works alongside LFO 1 Depth, LFO 1 Phase (only meaningful when Target = BOTH), and LFO 2 Target (DELAY_LFO2TARGET). On Tape models, LFO 1 always modulates the shared virtual tape motor speed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="BOTH">
+          <technical>Applies LFO 1 modulation to both Left and Right delay lines simultaneously (offset by LFO 1 Phase).</technical>
+          <functional>Standard setting for lush stereo chorus, Deluxe Memory Man vibrato, and wide 180°-phase 2290 trails.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Applies LFO 1 modulation exclusively to the Left delay line, leaving the Right line unaffected by LFO 1.</technical>
+          <functional>Creates subtle asymmetric stereo width by pairing a pitch-modulated Left trail with a static (or independently LFO 2-modulated) Right trail.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Applies LFO 1 modulation exclusively to the Right delay line, leaving the Left line unaffected by LFO 1.</technical>
+          <functional>Mirror of LEFT; pair with LFO 2 Target = LEFT at a different rate for non-repeating, ultra-organic dual-channel stereo shimmer.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="53" symbol="DELAY_LFO2TARGET" label="Target" type="enum">
+      <summary>Routes LFO 2 time modulation to the Left, Right, or Both stereo delay lines.</summary>
+      <technical>Three-way modulation router (BOTH, LEFT, RIGHT) directing LFO 2's delay-time excursion to one or both stereo channels on non-mono algorithms.</technical>
+      <functional>Set to BOTH to layer secondary modulation or flutter evenly across both sides, or assign opposite LFO 1 Target (e.g., LFO 1 = LEFT, LFO 2 = RIGHT) so each stereo channel drifts at its own independent rate and waveform.</functional>
+      <interdependencies>Only audible when LFO 2 Depth (DELAY_DEPTH2) &gt; 0%. LFO 2 Phase (DELAY_LFO2PHASE) only takes effect when Target = BOTH. On Tape models, LFO 2 modulates shared virtual motor speed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="BOTH">
+          <technical>Applies LFO 2 modulation to both Left and Right delay lines simultaneously (offset by LFO 2 Phase).</technical>
+          <functional>Standard setting when layering fast secondary flutter or dual-LFO vibrato symmetrically across a stereo delay.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Applies LFO 2 modulation exclusively to the Left delay line.</technical>
+          <functional>Pairs cleanly with LFO 1 Target = RIGHT to give Left and Right trails completely independent modulation rhythms.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Applies LFO 2 modulation exclusively to the Right delay line.</technical>
+          <functional>Pairs cleanly with LFO 1 Target = LEFT for un-linked stereo motion and complex chorus thickening.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="54" symbol="DELAY_LFO1TEMPO" label="Tempo" type="enum">
+      <summary>Synchronizes LFO 1's modulation cycle to a preset or global tempo note subdivision.</summary>
+      <technical>79-option rhythmic tempo subdivision selector (NONE through 63/64) calculating LFO 1's frequency from the active BPM instead of manual Hz.</technical>
+      <functional>Leave on NONE for natural free-running chorus and tape wow (which sound more organic un-synced); choose musical divisions (e.g., 1/2, 1 bar, 2 bars) when you want dramatic vibrato sweeps to rise and fall in strict lockstep with the song groove.</functional>
+      <interdependencies>Any value other than NONE overrides and greys out LFO 1 Rate (DELAY_RATE1). Effective excursion still follows LFO 1 Depth, LFO Depth Range, and FM9's rate-dependent auto-depth scaling.</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="DELAY_LFO2TEMPO" label="Tempo" type="enum">
+      <summary>Synchronizes LFO 2's modulation cycle to a preset or global tempo note subdivision.</summary>
+      <technical>79-option rhythmic tempo subdivision selector (NONE through 63/64) locking LFO 2's cycle period to the active BPM.</technical>
+      <functional>Keep on NONE for organic un-synced tape flutter, or sync to faster rhythmic subdivisions (such as 1/8 or 1/16) with Square/Saw waveforms for pulsing, tempo-locked pitch-modulation effects.</functional>
+      <interdependencies>Any value other than NONE overrides and greys out LFO 2 Rate (DELAY_RATE2). Requires LFO 2 Depth (DELAY_DEPTH2) &gt; 0% to be audible.</interdependencies>
+    </parameter>
+    <parameter pid="56" symbol="DELAY_RATE3" label="Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the free-running sweep frequency (Sweep Rate) of the Sweep Delay's post-delay filter LFO from 0.1 to 10 Hz.</summary>
+      <technical>Frequency in Hz (0.100–10.000 Hz) of internal LFO 3, dedicated exclusively to driving the post-delay stereo state-variable filter cutoff between Start Frequency and Stop Frequency in Sweep Delay (displayed as Sweep Rate on FM9-Edit's Sweep tab).</technical>
+      <functional>Use slow rates (0.15–0.8 Hz) for sweeping ambient filter pads and evolving psychedelic trails; 1.0–3.5 Hz for rhythmic auto-wah echoes; 4–10 Hz for bubbly, shimmering trem-wah filter chatter.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Overridden and greyed out whenever Sweep Tempo (DELAY_LFO3TEMPO) is set to any subdivision other than NONE. Drives the frequency span bounded by Start Frequency (DELAY_FSTART) and Stop Frequency (DELAY_FSTOP).</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="DELAY_LFO3TYPE" label="Type" type="enum">
+      <summary>Selects the LFO waveform shape (Sweep Type) driving the Sweep Delay's post-delay filter.</summary>
+      <technical>Ten-waveform oscillator selector shaping internal LFO 3's frequency trajectory between Start Frequency and Stop Frequency in Sweep Delay (displayed as Sweep Type on FM9-Edit's Sweep tab).</technical>
+      <functional>Use SINE or TRIANGLE for classic vocal auto-wah echoes, SAW DOWN for percussive synth-like downward filter sweeps, RANDOM for stepped sample-and-hold "robot/filter-matrix" echoes, and SQUARE for alternating bright/dark echo filtering.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Shapes the filter motion governed by Start Frequency, Stop Frequency, Filterq (Resonance), Filter Type, and Sweep Rate/Tempo. RANDOM ignores Sweep Phase (DELAY_LFO3PHASE).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal frequency sweep slowing gently at Start Frequency and Stop Frequency turnarounds.</technical>
+          <functional>Most natural choice for classic, vocal auto-wah and smooth phaser-like filtered echoes.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Constant-rate linear sweep up from Start Frequency to Stop Frequency and linearly back down.</technical>
+          <functional>Delivers even, metronomic wah sweeps that spend less dwell time at the dark and bright extremes than Sine.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Instantaneous two-state switching between Start Frequency and Stop Frequency.</technical>
+          <functional>Alternates echoes abruptly between two fixed cocked-wah tone positions for bold rhythmic filter contrast.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward filter sweep from Start Frequency to Stop Frequency followed by an immediate drop back to Start Frequency.</technical>
+          <functional>Creates dramatic rising resonant swells that brighten steadily before snapping dark on the next cycle.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to Stop Frequency followed by a linear downward sweep toward Start Frequency.</technical>
+          <functional>Produces punchy, synth-like percussive filter decays that start bright and melt smoothly into darkness.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold generator jumping to a new random cutoff frequency within the Start–Stop range on each cycle; ignores Sweep Phase.</technical>
+          <functional>Creates classic stepped synth "sample-and-hold" filter echoes reminiscent of Obi-Wah or vintage analog filter arpeggiators.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic sweep rising quickly toward Stop Frequency and lingering near the brighter upper end.</technical>
+          <functional>Keeps swept echoes open and present longer before dipping briefly down toward Start Frequency.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential sweep lingering in the lower frequencies before accelerating sharply up to Stop Frequency.</technical>
+          <functional>Keeps repeats warm and dark through most of the cycle with brief, expressive bright wah peaks.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Linear sweeps separated by flat dwell plateaus at both Start Frequency and Stop Frequency.</technical>
+          <functional>Holds momentarily on both the dark and bright filter voices while still gliding smoothly between them without Square-wave clicks.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style rounded pulse switching between low and high filter limits.</technical>
+          <functional>Delivers vintage analog-synth rhythmic pulsing across the filter range with softer edges than a pure Square wave.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="58" symbol="DELAY_LFO3PHASE" label="Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the stereo phase offset (Sweep Phase, 0–180 deg) between the Left and Right Sweep Delay filters.</summary>
+      <technical>Phase offset in degrees (0° to 180°) applied to the Right channel's filter sweep LFO relative to the Left channel in Sweep Delay (displayed as Sweep Phase on FM9-Edit's Sweep tab).</technical>
+      <functional>Set to 0° so both stereo echoes sweep dark and bright in unison; raise to 90–180° so the Left echo brightens while the Right echo darkens, creating lush, swirling opposing-wah stereo echoes.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP) on stereo output. Has no effect when Sweep Type (DELAY_LFO3TYPE) is set to RANDOM or when the wet signal is collapsed to mono.</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="DELAY_LFO3TEMPO" label="Tempo" type="enum">
+      <summary>Synchronizes the Sweep Delay filter LFO (Sweep Tempo) to a preset or global tempo note subdivision.</summary>
+      <technical>79-option rhythmic tempo subdivision selector (NONE through 63/64) locking internal LFO 3 (Sweep Delay filter sweep) to the active BPM instead of manual Hz (displayed as Sweep Tempo in FM9-Edit).</technical>
+      <functional>Sync to 1/2, 1 bar, or 1/4 notes so filter peaks land rhythmically on the beat alongside tempo-synced echoes; select NONE for free-running organic sweeps via Rate (DELAY_RATE3).</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Any selection other than NONE overrides and greys out Sweep Rate (DELAY_RATE3).</interdependencies>
+    </parameter>
+    <parameter pid="60" symbol="DELAY_FSTART" label="Start Frequency" type="cont" units="Hz" min="100" max="1000">
+      <summary>Sets the lower frequency boundary (100–1000 Hz) of the Sweep Delay's LFO-driven filter.</summary>
+      <technical>Minimum cutoff/center frequency in Hz (100 Hz to 1000 Hz) reached at the trough of the Sweep Delay state-variable filter's LFO cycle.</technical>
+      <functional>Lower toward 100–250 Hz for deep, dramatic dark-to-bright synth sweeps; raise to 300–600 Hz to keep filtered echoes focused in the vocal midrange and prevent muddy low-end buildup in dense mixes.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Defines the sweep span together with Stop Frequency (DELAY_FSTOP), shaped by Filter Type (DELAY_SVFTYPE) and Filterq (DELAY_FILTERQ).</interdependencies>
+    </parameter>
+    <parameter pid="61" symbol="DELAY_FSTOP" label="Stop Frequency" type="cont" units="Hz" min="500" max="5000">
+      <summary>Sets the upper frequency boundary (500–5000 Hz) of the Sweep Delay's LFO-driven filter.</summary>
+      <technical>Maximum cutoff/center frequency in Hz (500 Hz to 5000 Hz) reached at the crest of the Sweep Delay state-variable filter's LFO cycle.</technical>
+      <functional>Dial 1400–2500 Hz for classic guitar-wah midrange sweep peaks that sit cleanly behind a lead line; push to 3000–5000 Hz for sparkling, synth-like bright sweeps and airy high-frequency motion.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Pairs with Start Frequency (DELAY_FSTART) to bound the sweep travel, and interacts directly with Filterq (Resonance) and Filter Type.</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="DELAY_FILTERQ" label="Filterq" type="cont" min="0.1" max="10">
+      <summary>Controls the Resonance (Q factor) of the Sweep Delay's post-delay filter from 0.1 to 10.</summary>
+      <technical>Dimensionless quality factor / resonance control (0.1 to 10.0, default ~1.99; displayed as Resonance on FM9-Edit's Sweep tab) governing filter passband narrowness and resonant peak gain at the sweeping cutoff frequency.</technical>
+      <functional>Low values (0.5–1.5) create gentle, wide tonal shifting; mid values (2.0–4.0) produce classic expressive vocal auto-wah echoes; high values (6.0–10.0) create sharp, pronounced, synthesizer-style whistling peaks.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Interacts strongly with Filter Type (most vocal on BANDPASS; adds a pronounced cutoff bump on LOWPASS/HIGHPASS) and the Start/Stop Frequency range; high Q can increase perceived peak loudness on swept echoes.</interdependencies>
+    </parameter>
+    <parameter pid="71" symbol="DELAY_MAXDEPTH" label="LFO Depth Range" type="enum">
+      <summary>Selects the maximum modulation-depth ceiling (LOW or HIGH) for LFO 1 and LFO 2 auto-depth scaling.</summary>
+      <technical>Two-state ceiling switch (LOW, HIGH) governing FM9's rate-compensated auto-depth system for LFO 1 and LFO 2, which automatically scales down time/speed excursion at higher LFO rates to keep pitch modulation controllable.</technical>
+      <functional>Use LOW for refined, musical chorus shimmer and subtle vintage tape instability across the full Depth knob travel; switch to HIGH when you want extreme pitch vibrato, dramatic Deluxe Memory Man warble, or seasick warped-tape effects.</functional>
+      <interdependencies>Scales ONLY LFO 1 and LFO 2 (DELAY_DEPTH1 and DELAY_DEPTH2); has no effect on output modulator LFO 4 (UI LFO 3) or the Sweep Delay filter LFO.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LOW">
+          <technical>Sets a conservative maximum time/speed excursion ceiling for LFO 1 and LFO 2 auto-depth scaling.</technical>
+          <functional>Best for subtle chorus sheen, 2290-style stereo widening, and realistic tape wow/flutter where fine control near low pitch deviation matters most.</functional>
+        </value>
+        <value ordinal="1" painted="HIGH">
+          <technical>Raises the maximum time/speed excursion ceiling for LFO 1 and LFO 2 auto-depth scaling, allowing wide pitch sweeps.</technical>
+          <functional>Choose for dramatic vibrato, heavy seasick Deluxe Memory Man modulation, and overt warped-tape or sci-fi pitch bends.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="72" symbol="DELAY_SPEED" label="Motor Speed" type="cont" min="0.5" max="2">
+      <summary>Sets virtual tape transport speed (0.5x to 2.0x) on Tape delay algorithms, simultaneously scaling delay time and repeat pitch.</summary>
+      <technical>Unitless virtual tape-motor speed multiplier from 0.5 (half speed) to 2.0 (double speed, default 1.0) active on TAPE-configuration models (Mono Tape, Dual Head Tape, Lo-Fi Tape, Worn Tape). Increasing speed shortens effective delay time proportionally and shifts recirculating audio upward in pitch; halving speed doubles delay time and drops pitch by an octave when swept in real time. LFO 1 and LFO 2 modulate this virtual motor speed directly on Tape models.</technical>
+      <functional>Leave at 1.0 for normal tape calibration; lower toward 0.6–0.85 for darker, grittier, slowed-down vintage tape textures with longer echo times; raise toward 1.25–2.0 for brighter, tighter repeats; attach an expression pedal to sweep Motor Speed live for authentic physical tape-deck varispeed pitch dives and swoops.</functional>
+      <interdependencies>Active on TAPE-algorithm models. Directly multiplies the effective delay period set by Time/Tempo and Head 2 Ratio (DELAY_RATIO), and serves as the direct modulation target of LFO 1 (wow) and LFO 2 (flutter) on Tape tabs.</interdependencies>
+    </parameter>
+    <parameter pid="73" symbol="DELAY_OFFSET" label="Right Post Delay" type="cont" units="ms" min="0" max="100">
+      <summary>Adds a fixed post-feedback delay offset (0–100 ms) to the Right wet channel on Mono delay types for Haas stereo widening.</summary>
+      <technical>Post-loop time delay (0 ms to 100 ms) inserted exclusively on the Right wet output of MONO-configuration delay models (such as 2290 w/ Modulation, Digital Mono, Analog Mono, Deluxe Mind Guy, DM-Two, Graphite Copy, Mono BBD, Vintage Digital). Crucially sits AFTER the feedback loop, so the offset remains constant on every repeat rather than compounding.</technical>
+      <functional>Dial 1–20 ms (classically 17.9 ms on Gilmour's "Pulse" 2290 rig) to exploit the Haas precedence effect and stretch a mono delay across a huge, three-dimensional stereo field without shifting echo rhythm; use 25–100 ms for a distinct stereo offset double.</functional>
+      <interdependencies>Active on MONO-algorithm models. Pairs with Echo Pan (DELAY_DELAYPAN) and LFO Phase to build stereo space from mono voicings. Watch mono summing: short Haas offsets can introduce subtle comb filtering if collapsed to mono, and if Phase Reverse is also set to RIGHT (as defaulted on 2290), mono summing cancels the wet repeats altogether.</interdependencies>
+    </parameter>
+    <parameter pid="75" symbol="DELAY_COMPANDER" label="Compander" type="enum">
+      <summary>Enables or disables the modeled vintage analog BBD compression/expansion circuit inside the delay line.</summary>
+      <technical>Master enable switch (OFF, ON) for Fractal's modeled NE570/SA571-style compander circuit, which compresses audio prior to entering the delay line and expands it at the delay output to reduce noise floor and recreate classic analog BBD transient dynamics. Enabled by default on Deluxe Mind Guy, Stereo Mind Guy, DM-Two Delay, and Graphite Copy Delay.</technical>
+      <functional>Leave ON to capture the signature squeezed, percussive "thwack" and softened pick attack of vintage Deluxe Memory Man, Boss DM-2, and MXR Carbon Copy pedals; switch OFF for cleaner, more linear analog repeats, slightly lower CPU usage, or whenever you need Stack/Hold looping.</functional>
+      <interdependencies>CRITICAL INTERACTION: Enabling Compander disables Repeat Stack/Hold (DELAY_HOLD) and affects spillover level — turn Compander OFF whenever using Stack or infinite Hold drones. When ON, dynamic behavior is shaped by Compander Time (DELAY_COMPTIME) and Compander Threshold (DELAY_COMPTHRESH, default -60 dB).</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Bypasses the pre-delay compressor and post-delay expander completely, passing audio linearly through the delay buffer and freeing a small amount of DSP.</technical>
+          <functional>Mandatory for clean, infinite Repeat Stack/Hold pads and preferred when you want un-pumped, transparent repeat dynamics.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages pre-delay compression and post-delay expansion governed by Compander Time and Compander Threshold.</technical>
+          <functional>Delivers authentic vintage BBD transient softening and percussive compander "thwack" (hallmark of Deluxe Mind Guy, DM-Two, and Graphite Copy), at the cost of disabling Stack/Hold.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="78" symbol="DELAY_MSTRTIME" label="Master Time" type="cont" units="%" min="25" max="400">
+      <summary>Globally scales all active delay times uniformly from 25% to 400% while preserving L/R ratios.</summary>
+      <technical>Global multiplicative time scalar (25% to 400%, default 100%) applied uniformly to manual Time/Time R values and Tempo-derived durations across the block.</technical>
+      <functional>Ideal single macro or expression-pedal control: halve to 50% to compress an ambient multi-tap cluster into a denser, tighter reverb-like wash; double to 200% to stretch echoes to half-time; sweep in real time while trails are ringing for dramatic tape-reel pitch warps without disrupting crafted L/R offsets.</functional>
+      <interdependencies>Multiplies Time (DELAY_TIME), Time R (DELAY_TIMER), Tempo (DELAY_TEMPO), and Tempo R (DELAY_TEMPOR) proportionally while preserving L/R Time Ratio (DELAY_RATIO).</interdependencies>
+    </parameter>
+    <parameter pid="81" symbol="DELAY_LFO4TYPE" label="Lfo4type" type="enum">
+      <summary>Selects the waveform shape for internal LFO 4 (displayed as LFO 3 on FM9-Edit's Modulation page), driving wet output Level, Pan, or Spread.</summary>
+      <technical>Ten-waveform LFO generator (default SINE) controlling the modulation shape of the wet output-stage modulator (internal LFO 4, labeled LFO 3 in FM9-Edit) routed by DELAY_LFO4TARGET to wet Level, Echo Pan, or Spread.</technical>
+      <functional>Choose SINE or TRIANGLE for smooth stereo tremolo (Stereo Trem Delay) and graceful auto-panning (Pan Delay); EXP for Doppler-like accelerating pans; SQUARE or ASTABLE for rhythmic helicopter tremolo or hard ping-pong pan switching; RANDOM for unpredictable Wandering-style spatial jumps.</functional>
+      <interdependencies>Only audible when DELAY_LFO4TARGET is set to LEVEL, PAN, or SPREAD and Depth 4 (DELAY_DEPTH4) &gt; 0%. RANDOM ignores Lfo4phase (DELAY_LFO4PHASE).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal oscillation with gradual acceleration and deceleration at cycle extremes (default for UI LFO 3).</technical>
+          <functional>Most musical waveform for smooth stereo tremolo on echoes, natural left-to-right auto-panning, and gentle stereo-width breathing.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Constant-velocity linear ramps reversing direction sharply at minimum and maximum extremes.</technical>
+          <functional>Sweeps wet Level, Echo Pan, or Spread at a perfectly steady rate across the stereo field without lingering at the left/right edges.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Instantaneous two-state switching between minimum and maximum output modulation levels.</technical>
+          <functional>Creates choppy, gated helicopter tremolo on LEVEL, abrupt hard-left/hard-right jumping on PAN, or instant wide/mono flipping on SPREAD.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp followed by an instantaneous drop back to minimum.</technical>
+          <functional>Produces swelling reverse-like tremolo ramps on LEVEL, or repeating one-way left-to-right pan sweeps that snap back left on PAN.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to maximum followed by a linear downward ramp.</technical>
+          <functional>Creates percussive decaying tremolo pulses on LEVEL, or repeating one-way right-to-left pan drifts on PAN.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold stepped random levels updating at Rate 4 / Lfo4tempo; ignores stereo Phase offset.</technical>
+          <functional>Places successive echoes at unpredictable stereo positions (PAN), random volume accents (LEVEL), or shifting stereo widths (SPREAD).</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic curve rising quickly and dwelling near the top of the modulation swing.</technical>
+          <functional>Keeps tremolo echoes fuller for longer before brief dips, or holds auto-panned trails longer on one side for asymmetric stereo movement.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential curve accelerating sharply toward the upper peak of the cycle.</technical>
+          <functional>Delivers a pronounced Doppler-like sweeping feel on PAN and snappy, accented tremolo swells on LEVEL.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Linear ramps separated by flat dwell plateaus at both extremes.</technical>
+          <functional>Holds repeats clearly on left and right sides (PAN) or full and quiet states (LEVEL) while still transitioning smoothly without clicks.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style rounded pulse wave.</technical>
+          <functional>Adds vintage analog-pedal throb to wet-echo tremolo (LEVEL) or quirky, syncopated side-to-side panning (PAN).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="82" symbol="DELAY_RATE4" label="Rate 4" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the free-running frequency (0.1–10 Hz) of internal LFO 4 (UI LFO 3) modulating wet Level, Pan, or Spread.</summary>
+      <technical>Oscillator rate in Hz (0.100–10.000 Hz) for the wet output-stage modulator (internal LFO 4, labeled LFO 3 Rate in FM9-Edit). Drives pan speed in Pan Delay and Wandering Delays and tremolo speed in Stereo Trem Delay.</technical>
+      <functional>Dial 0.1–0.6 Hz for slow, hypnotic wandering stereo echoes or breathing stereo width; 1.0–4.0 Hz for rhythmic auto-panning; 3.0–8.0 Hz for classic pulsing tremolo trails on Stereo Trem Delay.</functional>
+      <interdependencies>Overridden whenever Lfo4tempo (DELAY_LFO4TEMPO) is set to any subdivision other than NONE. Audible only when DELAY_LFO4TARGET is not NONE and Depth 4 (DELAY_DEPTH4) &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="83" symbol="DELAY_LFO4TEMPO" label="Lfo4tempo" type="enum">
+      <summary>Synchronizes internal LFO 4 (UI LFO 3) to a preset or global tempo note subdivision for locked tremolo, auto-pan, or spread motion.</summary>
+      <technical>79-option rhythmic tempo subdivision table (NONE through 63/64) locking the wet output modulator (UI LFO 3) to the active BPM.</technical>
+      <functional>Lock to 1/8 or 1/16 notes for tight, tempo-synced pulsing tremolo tails on Stereo Trem Delay, or to 1/2 or 1 bar for smooth beat-synced left/right sweeping on Pan Delay; leave on NONE for organic un-synced drift on Wandering Delays.</functional>
+      <interdependencies>Any selection other than NONE overrides and greys out Rate 4 (DELAY_RATE4). Requires DELAY_LFO4TARGET != NONE and Depth 4 &gt; 0% to be heard.</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="DELAY_DEPTH4" label="Depth 4" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation depth (0–100%) of internal LFO 4 (UI LFO 3) on wet output Level, Pan, or Spread.</summary>
+      <technical>Percentage modulation amplitude (0% to 100%, typically defaulting to 100% on the Modulation tab) scaling how deeply UI LFO 3 sweeps wet Level, Echo Pan, or Spread. Unlike LFO 1 and LFO 2, it is linear and unaffected by LFO Depth Range.</technical>
+      <functional>At 100% produces full hard-left-to-hard-right panning (PAN) or deep choppy tremolo (LEVEL); back off to 30–65% for subtler narrow stereo wandering or gentle amplitude shimmer on ambient echoes.</functional>
+      <interdependencies>Gated by Target (DELAY_LFO4TARGET) — does nothing when Target = NONE. Independent of LFO Depth Range (DELAY_MAXDEPTH), which scales only LFO 1 and LFO 2.</interdependencies>
+    </parameter>
+    <parameter pid="85" symbol="DELAY_LFO4PHASE" label="Lfo4phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the stereo right-channel phase offset (0–180 deg) for internal LFO 4 (UI LFO 3).</summary>
+      <technical>Phase shift in degrees (0° to 180°, defaulting to 180° on the Modulation tab) offsetting the Right channel's UI LFO 3 wave relative to Left.</technical>
+      <functional>With Target = LEVEL, 0° applies classic mono-style simultaneous tremolo across both wet channels while 180° alternates loudness between Left and Right for hypnotic stereo tremolo/autopan pulsing.</functional>
+      <interdependencies>Most audible with Target = LEVEL on stereo output; has no effect when DELAY_LFO4TYPE is RANDOM, when DELAY_LFO4TARGET is NONE, or when summed to mono.</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="DELAY_LFO4TARGET" label="Target" type="enum">
+      <summary>Assigns internal LFO 4 (UI LFO 3) to modulate wet output Level, Echo Pan, or Stereo Spread (or disables it).</summary>
+      <technical>Four-state routing selector (NONE, LEVEL, PAN, SPREAD) directing UI LFO 3 to the delay output stage. This routing is the defining engine behind Stereo Trem Delay (LEVEL), Pan Delay (PAN), and Wandering Delays (PAN).</technical>
+      <functional>Leave on NONE for conventional delays; choose LEVEL to add tremolo exclusively to the echoes without affecting the dry guitar; choose PAN to sweep or wander repeats across the stereo panorama; choose SPREAD to dynamically breathe stereo width in and out.</functional>
+      <interdependencies>Gates all other LFO 4 (UI LFO 3) controls — Rate 4, Lfo4tempo, Depth 4, Lfo4type, and Lfo4phase have no audible effect while Target is set to NONE.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NONE">
+          <technical>Disconnects internal LFO 4 (UI LFO 3) from all output parameters (default for standard delay models).</technical>
+          <functional>Use whenever you do not want wet-output tremolo, auto-panning, or dynamic stereo-width modulation.</functional>
+        </value>
+        <value ordinal="1" painted="LEVEL">
+          <technical>Routes UI LFO 3 to modulate wet delay output amplitude (tremolo), leaving the dry path unmodulated.</technical>
+          <functional>Signature engine of Stereo Trem Delay — creates rhythmic, pulsing ambient echoes; pair with Lfo4phase = 180 deg for alternating stereo tremolo trails.</functional>
+        </value>
+        <value ordinal="2" painted="PAN">
+          <technical>Routes UI LFO 3 to modulate wet Echo Pan (DELAY_DELAYPAN) around its center position.</technical>
+          <functional>Signature engine of Pan Delay and Wandering Delays — sweeps or drifts successive repeats smoothly across the stereo field without needing a separate Panner block.</functional>
+        </value>
+        <value ordinal="3" painted="SPREAD">
+          <technical>Routes UI LFO 3 to modulate wet stereo Spread (DELAY_SPREAD).</technical>
+          <functional>Animates the stereo width of the delay tails continuously, breathing from wide stereo down to focused mono (or inverted stereo) for evolving ambient textures.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="87" symbol="DELAY_STACKFDBK" label="Stack Feedback" type="cont" units="%" min="0" max="100">
+      <summary>Controls loop regeneration (0–100%) when Repeat Stack/Hold is set to STACK for layered sound-on-sound overdubbing.</summary>
+      <technical>Dedicated feedback scalar (0% to 100%) substituted for normal Feedback whenever DELAY_HOLD is in the STACK state, while wet input remains open to record new audio into the buffer.</technical>
+      <functional>Set around 65–85% so older stacked chord layers gently recede as you paint new phrases over them without muddying out; push toward 95–100% for dense, non-decaying frippertronics sound-on-sound walls.</functional>
+      <interdependencies>Active only when Repeat Stack/Hold (DELAY_HOLD) = STACK and Compander (DELAY_COMPANDER) = OFF. Any Bit Reduction &gt; 0 or choosing a lossy Tape model will cause stacked layers to decay even at 100%.</interdependencies>
+    </parameter>
+    <parameter pid="88" symbol="DELAY_HOLDFDBK" label="Hold Feedback" type="cont" units="%" min="0" max="100">
+      <summary>Controls loop regeneration (0–100%) when Repeat Stack/Hold is set to HOLD for frozen sustain pads.</summary>
+      <technical>Dedicated feedback scalar (0% to 100%) substituted for normal Feedback whenever DELAY_HOLD is in the HOLD state while wet input is muted.</technical>
+      <functional>Set to 100% for an infinite frozen ambient drone you can solo cleanly over; dial slightly lower (90–98%) if you want the captured pad to slowly fade out naturally behind your playing.</functional>
+      <interdependencies>Active only when Repeat Stack/Hold (DELAY_HOLD) = HOLD. CRITICAL: True infinite sustain at 100% requires Compander = OFF (enabling Compander disables Stack/Hold), Bit Reduction = 0, and a non-Tape model (Tape algorithms are inherently lossy and cannot hold infinitely).</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="DELAY_SVFTYPE" label="Filter Type" type="enum">
+      <summary>Selects the filter response mode (LOWPASS, BANDPASS, or HIGHPASS) of the Sweep Delay's LFO-driven stereo filter.</summary>
+      <technical>Three-mode state-variable filter topology selector operating post-delay in the SWEEP configuration, swept between Start Frequency and Stop Frequency with resonance controlled by Filterq.</technical>
+      <functional>Leave on BANDPASS (default) for vocal auto-wah and phaser-like echoes, pick LOWPASS for warm synth-style dark-to-bright echo swells, or pick HIGHPASS for airy, thin ascending sweeps that stay out of the bass and low-mids.</functional>
+      <interdependencies>Active only in Sweep Delay (DELAY_TYPE = SWEEP). Interacts directly with Start Frequency (DELAY_FSTART), Stop Frequency (DELAY_FSTOP), Filterq (DELAY_FILTERQ), and the Sweep LFO controls (DELAY_RATE3, DELAY_LFO3TYPE, DELAY_LFO3PHASE, DELAY_LFO3TEMPO).</interdependencies>
+      <types>
+        <value ordinal="0" painted="LOWPASS">
+          <technical>Passes frequencies below the sweeping cutoff and attenuates frequencies above it, adding a resonant peak at the cutoff as Filterq increases.</technical>
+          <functional>Produces warm, full-bodied synth-filter swells on echoes that open from muffled darkness into full brightness.</functional>
+        </value>
+        <value ordinal="1" painted="BANDPASS">
+          <technical>Passes a resonant frequency band centered on the sweeping frequency while attenuating both lows and highs (Sweep Delay default).</technical>
+          <functional>Creates the classic focused vocal auto-wah and resonant phaser-echo character that sits distinctly inside a mix without low-end mud.</functional>
+        </value>
+        <value ordinal="2" painted="HIGHPASS">
+          <technical>Passes frequencies above the sweeping cutoff and rolls off low frequencies below it.</technical>
+          <functional>Yields light, airy, thinning filter sweeps that keep echoes shimmering above dense rhythm guitars and bass.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Gilmour "Pulse" 2290 Stadium Lead (Haas Stereo Width)</title>
+      <settings>Model = 2290 w/ Modulation
+Time = 450 ms
+Tempo = NONE
+Feedback = 48 %
+Master Feedback = 100 %
+Right Post Delay = 17.9 ms
+LFO 1 Type = SINE
+LFO 1 Phase = 180 deg
+Mix = 35 %
+Bypass Mode = MUTE FX IN
+Phase Reverse = RIGHT (stereo rigs only; set NONE for mono FOH)</settings>
+      <why>A 17.9 ms post-feedback Right Post Delay exploits the Haas precedence effect to push echoes wide outside the speakers while keeping the dry lead centered and articulate, and 180-degree LFO phase creates huge non-canceling stereo shimmer. Switch Phase Reverse to NONE if your output ever sums to mono, or the repeats will cancel completely.</why>
+    </protip>
+    <protip>
+      <title>The Edge Dotted-Eighth Rhythmic Engine (Deluxe Mind Guy)</title>
+      <settings>Model = Deluxe Mind Guy
+Tempo = 1/8 DOT
+Feedback = 28 %
+Master Feedback = 100 %
+Compander = ON
+LFO 1 Type = SINE
+LFO 1 Rate = 1.5 Hz
+LFO 1 Depth = 40 %
+LFO Depth Range = LOW
+Mix = 32 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Snapping Tempo to 1/8 DOT interlocks repeats cleanly between eighth-note picking strikes to turn single notes into syncopated arpeggios, while the modeled Compander adds the iconic percussive Deluxe Memory Man "thwack" and dark BBD chorus character.</why>
+    </protip>
+    <protip>
+      <title>Comb-Filter-Free Parallel Dual-Tap Ambient Wash</title>
+      <settings>Model = Dual Delay
+Mix = 100 %
+Kill Dry = 1 (ON)
+Level = -8 dB
+Bypass Mode = MUTE IN
+Tempo = 1/4
+Tempo R = 1/8 DOT
+Feedback L&gt;L = 55 %
+Feedback R&gt;R = 55 %
+Feedback L&gt;R = 20 %
+Feedback R&gt;L = 20 %
+Pan L = -100
+Pan R = 100
+Diffusion = 45 %
+High Cut Frequency = 2500 Hz</settings>
+      <why>Setting Mix = 100%, Kill Dry = ON, and Bypass Mode = MUTE IN guarantees zero dry doubling and smooth spillover on a parallel grid branch while Level controls wet depth cleanly. Pairing quarter-note Left and dotted-eighth Right with gentle cross-feedback and Diffusion creates an enveloping, reverb-like bed that never clashes with dry pick attacks.</why>
+    </protip>
+    <protip>
+      <title>Infinite Ambient Freeze Pad (Footswitch Stack/Hold)</title>
+      <settings>Model = Digital Stereo (or Ambient Stereo)
+Time = 500 ms
+L/R Time Ratio = 61.8 %
+Repeat Stack/Hold = HOLD (assign expression/switch: Heel = OFF, Mid = STACK, Toe = HOLD)
+Stack Feedback = 82 %
+Hold Feedback = 100 %
+Compander = OFF
+Bit Reduction = 0
+Mix = 35 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Turning Compander OFF, setting Bit Reduction to 0, and avoiding inherently lossy Tape models ensures Hold Feedback = 100% sustains a truly infinite frozen chord pad while muting new wet input so you can solo cleanly over it; the 61.8% Golden Ratio prevents rhythmic pulsing inside the held drone.</why>
+    </protip>
+    <protip>
+      <title>Dual-Head Rhythmic Tape Echo with Layered Wow &amp; Flutter</title>
+      <settings>Model = Dual Head Tape
+Motor Speed = 1.0
+Time = 420 ms
+L/R Time Ratio = 75 %
+Level 1 = 100 %
+Level R = 85 %
+Feedback L&gt;L = 35 %
+Feedback R&gt;R = -20 %
+Pan L = -75
+Pan R = 75
+LFO 1 Type = SINE
+LFO 1 Rate = 0.5 Hz
+LFO 1 Depth = 25 %
+LFO 2 Type = RANDOM
+Rate = 5.5 Hz
+Depth = 12 %
+LFO Depth Range = LOW
+Mix = 28 %</settings>
+      <why>Setting L/R Time Ratio (Head 2 Ratio) to 75% creates a classic dotted-eighth-against-quarter multi-head groove spread wide across stereo pans, while negative Head 2 feedback (-20%) phase-inverts and separates Head 2's repeats. Combining slow Sine LFO 1 (0.5 Hz wow) with fast Random LFO 2 (5.5 Hz flutter) on virtual Motor Speed recreates authentic aged tape-deck instability.</why>
+    </protip>
+    <protip>
+      <title>Stereo Opposing Auto-Wah Swept Echoes</title>
+      <settings>Model = Sweep Delay
+Tempo = 1/8 DOT
+L/R Time Ratio = 61.8 %
+Feedback L&gt;L = 42 %
+Feedback R&gt;R = 35 %
+Filter Type = BANDPASS
+Start Frequency = 300 Hz
+Stop Frequency = 2400 Hz
+Filterq = 2.8
+Type (LFO 3) = SINE
+Tempo (LFO 3) = 1/2
+Phase (LFO 3) = 180 deg
+Mix = 30 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>The post-delay Bandpass filter swept between 300 Hz and 2400 Hz at moderate Resonance (2.8) turns stereo Golden-Ratio echoes into vocal, wah-drenched textures without cluttering the lows, while 180-degree Sweep Phase sweeps Left bright as Right sweeps dark for swirling stereo motion.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Delay_block" title="Fractal Audio Wiki — Delay Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://www.manualslib.com/manual/1370891/Fractal-Audio-Axe-Fx-Iii.html?page=84" title="Axe-Fx III Owner's Manual — Mono Tape Delay &amp; LFO Waveforms/Phase (pp. 84, 141)"/>
+    <source url="https://forum.fractalaudio.com/threads/delay-block-update.173708/" title="Fractal Audio Forum — Delay Block Update (Cliff Chase on Compander, Drive &amp; Bit Reduction)"/>
+    <source url="https://forum.fractalaudio.com/threads/understanding-delay-feedback-and-master-feedback-for-oscillation.196046/" title="Fractal Audio Forum — Understanding Delay Feedback and Master Feedback for Oscillation"/>
+    <source url="https://forum.fractalaudio.com/threads/pan-wandering-stereo-trem-delay-lfo3.193646/" title="Fractal Audio Forum — Pan, Wandering &amp; Stereo Trem Delay LFO 3 Routing"/>
+    <source url="https://forum.fractalaudio.com/threads/approaches-to-delay-modulation.170177/" title="Fractal Audio Forum — Approaches to Delay Modulation &amp; LFO Shapes"/>
+    <source url="https://wiki.fractalaudio.com/gen1/index.php?title=Delay" title="Fractal Audio Gen-1 Wiki — Delay Legacy Parameter Reference (Reverse Run/Trigger Restart)"/>
+    <source url="https://www.soundonsound.com/reviews/tc-electronic-2290-p" title="Sound On Sound — TC Electronic 2290 Lineage &amp; Dynamic Delay"/>
+  </sources>
+</blockdocs>

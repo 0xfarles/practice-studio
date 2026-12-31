@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Multiplexer" family="MUX"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Multiplexer.md"/>
+  </meta>
+  <overview>The FM9 Multiplexer block (MUX, grid label Mux; 2 independent instances, 4 channels A-D each, ~1% CPU) is a click-free, mutually exclusive 1-of-11 stereo source selector switch. Unlike the Mixer block (which sums multiple rows simultaneously), the Multiplexer passes exactly one selected source at a time—either any of the six horizontal grid rows wired into its input (ROW 1 through ROW 6), any of the FM9's three physical analog hardware inputs (INPUT 1, INPUT 2, INPUT 3), or computer stereo playback streams (USB 5/6, USB 7/8) tapped directly without needing upstream Input blocks. Reach for it for gapless dual-amp or FW 13.00 Amp + NAM Player switching without risking amp-bypass THRU raw-DI bleed, multi-guitar input switching (Main, Backup/Wireless, Acoustic Piezo, or DAW re-amp), parallel Drive/Modulation "radio-button" hubs, or instant Pre-Cab vs. Post-Cab effect routing swaps. Always verify Bypass Mode (set to MUTE on multi-row switchers), because accidentally bypassing a Multiplexer in THRU mode sums all connected incoming rows together at unity gain.</overview>
+  <tab name="Multiplexer (MUX)">
+    <parameter pid="0" symbol="MULTIPLEXER_INPUTSEL" label="Input Select" type="enum">
+      <summary>Selects which single audio source (grid Rows 1-6, physical Inputs 1-3, or USB 5/6 and 7/8) feeds through the Multiplexer.</summary>
+      <technical>Eleven-option mutually exclusive stereo source switch (ordinals 0-10) operating ahead of Inputmode, Level, and Pan. Ordinals 0-5 read stereo grid wires entering the Multiplexer's left input edge from horizontal Rows 1-6 (regardless of which row the Mux block itself sits on; unwired rows output digital silence). Ordinals 6-8 directly tap physical hardware inputs INPUT 1, INPUT 2, and INPUT 3 without upstream Input blocks, and ordinals 9-10 directly tap computer playback streams USB 5/6 and USB 7/8 from the FM9's 8x8 USB Audio interface. Stored independently across Channels A-D and assignable to real-time Modifiers (Control Switches, Scene Controllers, Expression Pedals, External MIDI CCs, LFO, Sequencer).</technical>
+      <functional>Use ROW 1-ROW 6 to switch cleanly between parallel Amp blocks, Amp 1 + FW 13.00 NAM 2 rows, parallel Drive/Modulation chains, or Pre/Post-Cab paths (or select an unwired row for a click-free mute state). Use INPUT 1-3 and USB 5/6-7/8 at the front of a preset to swap hands-free between Main Electric, Backup/Wireless, Acoustic Piezo, DAW dry DI re-amping, or stereo backing tracks without re-patching cables or opening SETUP &gt; I/O menus. Switch via Channels A-D when sources also need tailored Level, Pan, or Inputmode trims, or attach a Control Switch / Scene Controller Modifier to toggle independently of scenes or address all 6 grid rows.</functional>
+      <interdependencies>For ROW 1-6, rows map strictly to cables entering the Multiplexer's left edge—if Row 3 merges into Row 2 upstream, selecting ROW 3 yields silence. Direct hardware taps (INPUT 1-3) skip dedicated Input blocks' built-in Noise Gates and Input 1 variable analog impedance (INPUT_Z); wire In 1-3 onto Rows 1-3 into Mux (or add a downstream Gate/Expander) when source gating is required. Pair mono hardware/USB taps with Inputmode = LEFT or RIGHT to avoid one-sided audio. Enable universal Scene Ignore = ON when using Mux Channels as a multi-guitar selector so scene changes do not revert your active instrument. Completely bypassed when Bypass Mode triggers THRU (summing all connected rows and dropping direct hardware/USB taps) or MUTE.</interdependencies>
+      <types>
+        <value ordinal="0" painted="ROW 1">
+          <technical>Routes the stereo grid signal entering the Multiplexer directly from Grid Row 1 (topmost horizontal row of the 6x14 FM9 layout); outputs digital silence if Row 1 is unwired.</technical>
+          <functional>Choose when your primary chain, dry shunt bypass lane, clean amp, or first parallel effect occupies Row 1 at the top of the grid.</functional>
+        </value>
+        <value ordinal="1" painted="ROW 2">
+          <technical>Routes the stereo grid signal entering the Multiplexer directly from Grid Row 2; outputs digital silence if Row 2 is unwired.</technical>
+          <functional>Standard Channel A anchor in most FM9 layouts (where In 1 -&gt; Amp 1 -&gt; Cab 1 conventionally resides on Row 2) for dual-amp or Amp 1 + NAM 2 switching.</functional>
+        </value>
+        <value ordinal="2" painted="ROW 3">
+          <technical>Routes the stereo grid signal entering the Multiplexer directly from Grid Row 3; outputs digital silence if Row 3 is unwired.</technical>
+          <functional>Classic Channel B partner beneath Row 2 for parallel Amp 2, FW 13.00 NAM 2 neural captures, secondary Drive/Modulation lanes, or Pre/Post-Cab routing swaps.</functional>
+        </value>
+        <value ordinal="3" painted="ROW 4">
+          <technical>Routes the stereo grid signal entering the Multiplexer directly from Grid Row 4; outputs digital silence if Row 4 is unwired.</technical>
+          <functional>Select for a third or fourth parallel effect chain (e.g., Flanger/Rotary row in a Master Modulation Hub) or an auxiliary acoustic/piezo row below dual amp lanes.</functional>
+        </value>
+        <value ordinal="4" painted="ROW 5">
+          <technical>Routes the stereo grid signal entering the Multiplexer directly from Grid Row 5; outputs digital silence if Row 5 is unwired.</technical>
+          <functional>Extends parallel switching to five-lane routing hubs (such as a fifth modulation, drive, or synth row stepped via Scene Controller or Modifier).</functional>
+        </value>
+        <value ordinal="5" painted="ROW 6">
+          <technical>Routes the stereo grid signal entering the Multiplexer directly from Grid Row 6 (bottommost horizontal row of the FM9 grid); outputs digital silence if Row 6 is unwired.</technical>
+          <functional>Completes full 6-row switching for Master Modulation/Drive hubs, bottom-row Feedback Return or Looper paths, or a clean digital mute slot when intentionally left unwired.</functional>
+        </value>
+        <value ordinal="6" painted="INPUT 1">
+          <technical>Directly taps the FM9's primary Input 1 audio feed (rear 1/4" mono TS "Secret Sauce" instrument input, or global S/PDIF/USB if reassigned in SETUP &gt; I/O &gt; Audio) without needing an upstream In 1 block.</technical>
+          <functional>Use as Channel A in a compact Multi-Guitar Input Selector for your main electric guitar; wire In 1 -&gt; ROW 1 instead (or place a Gate block downstream) if you need Input 1's built-in noise gate and variable INPUT_Z pickup loading.</functional>
+        </value>
+        <value ordinal="7" painted="INPUT 2">
+          <technical>Directly taps the FM9's rear stereo balanced 1/4" TRS Input 2 hardware pair (+20 dBu max, fixed 1 MOhm, Left and Right) without needing an upstream In 2 block.</technical>
+          <functional>Ideal for a backup or wireless electric guitar (pair with Inputmode = LEFT when plugged mono into In 2 L), an external stereo pedal/loop return (STEREO), or dual-output magnetic/piezo guitars feeding Left and Right of one stereo TRS input.</functional>
+        </value>
+        <value ordinal="8" painted="INPUT 3">
+          <technical>Directly taps the FM9's rear stereo balanced 1/4" TRS Input 3 hardware pair (+20 dBu max, fixed 1 MOhm, Left and Right) without needing an upstream In 3 block.</technical>
+          <functional>Go-to direct tap for a third plugged-in instrument (acoustic piezo or bass with Inputmode = LEFT), a 4-Cable Method tube-amp preamp return, or an auxiliary stereo synth/line feed (STEREO).</functional>
+        </value>
+        <value ordinal="9" painted="USB 5/6">
+          <technical>Directly taps stereo computer playback channels USB 5 and 6 from the FM9's 8x8 USB Audio interface (the standard DAW re-amping/digital playback stream) without requiring an Input block or global I/O menu edits.</technical>
+          <functional>Enables effortless one-click studio re-amping—send a dry DAW guitar DI to FM9 USB Out 5/6, select USB 5/6 with Inputmode = LEFT (for mono Ch 5 DI) or STEREO, and toggle instantly between live guitar and DAW DI without touching SETUP &gt; I/O.</functional>
+        </value>
+        <value ordinal="10" painted="USB 7/8">
+          <technical>Directly taps stereo computer playback channels USB 7 and 8 from the FM9's 8x8 USB Audio interface (the secondary computer-to-grid stereo return shared with the In USB block) without placing an In USB block on the grid.</technical>
+          <functional>Ideal for instant toggling to DAW backing tracks, studio reference mixes, or stereo computer stems (Inputmode = STEREO) to audition or process computer audio right through the preset.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="MULTIPLEXER_INPUTMODE" label="Inputmode" type="enum">
+      <summary>Controls whether the selected source passes as true STEREO, isolates LEFT or RIGHT to dual-mono, or sums L+R to mono.</summary>
+      <technical>Four-mode stereo channel formatter (STEREO, LEFT, RIGHT, SUM L+R) situated directly between Input Select and Level/Pan. STEREO preserves independent L/R paths; LEFT and RIGHT discard the opposite side and copy the chosen channel equally to both L and R outputs (dual-mono); SUM L+R combines both sides into centered dual-mono with level compensation. Stored independently per Channel (A-D).</technical>
+      <functional>Leave on STEREO for stereo grid rows (dual Dyna-Cabs, stereo delays/modulations) and stereo USB/line sources. Choose LEFT when a mono guitar, wireless receiver, piezo, or mono DAW DI (USB Ch 5) feeds only the Left jack so signal centers cleanly across both speakers instead of playing left-only. Choose RIGHT to isolate a second mono instrument on the Right jack of INPUT 2/3 or split the piezo half of a TRS mag/piezo cable. Use SUM L+R to collapse stereo tracks or rows cleanly to mono.</functional>
+      <interdependencies>Coupled closely with Input Select (per-channel storage allows Channel A to use INPUT 2 + LEFT for magnetic pickups while Channel B uses INPUT 2 + RIGHT for piezo and Channel C uses USB 7/8 + STEREO). Also dictates how Pan behaves: Pan acts as a true smooth stereo panner on dual-mono modes (LEFT, RIGHT, SUM L+R), whereas on STEREO it acts as a balance attenuator that turns down the opposite channel. Avoid SUM L+R downstream of phase-inverted stereo effects (such as 2290 delay or Enhancer) where LEFT is phase-safer.</interdependencies>
+      <types>
+        <value ordinal="0" painted="STEREO">
+          <technical>Passes Left and Right channels of the selected source independently (L to L, R to R) into Level and Pan with full stereo separation intact.</technical>
+          <functional>Default choice for stereo grid rows, dual-cab feeds, stereo modulation/delay/reverb hubs, and stereo USB 5/6 or USB 7/8 streams; avoid when tapping a single mono TS guitar plugged only into INPUT 2 L or INPUT 3 L.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Discards the Right channel of the selected source and duplicates the Left channel identically to both Left and Right outputs (dual-mono).</technical>
+          <functional>Essential for mono instruments plugged into the Left (Mono) jack of INPUT 2 or INPUT 3, mono DAW re-amp DIs on USB Channel 5, isolating the Left leg of a split TRS mag/piezo cable, or extracting a phase-safe mono feed from phase-inverted stereo effects.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Discards the Left channel of the selected source and duplicates the Right channel identically to both Left and Right outputs (dual-mono).</technical>
+          <functional>Mirror of LEFT—isolates a second mono instrument plugged into the Right jack of INPUT 2 or INPUT 3, the piezo leg of a stereo TRS guitar cable, or mono DAW DI Channel 6 on USB 5/6 and centers it across both outputs.</functional>
+        </value>
+        <value ordinal="3" painted="SUM L+R">
+          <technical>Combines Left and Right channels of the selected source into a level-compensated centered dual-mono signal feeding both Left and Right outputs equally.</technical>
+          <functional>Use to fold true stereo backing tracks (USB 7/8), stereo external synths, or stereo grid rows to mono ahead of mono processing or mono PA feeds; prefer LEFT if upstream stereo effects use phase inversion that comb-filters when summed.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="2" symbol="MULTIPLEXER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the transparent stereo output gain (-80 to +20 dB) per channel for unity level-matching or clean boosts.</summary>
+      <technical>Linear-in-dB digital output gain stage spanning -80.0 dB to +20.0 dB in 0.1 dB increments (0.0 dB unity default), positioned after Input Select and Inputmode and before Pan. Introduces zero harmonic distortion, compression, or EQ coloration. Stored independently across Channels A-D and supports real-time Modifiers.</technical>
+      <functional>Leave at 0.0 dB for calibrated unity pass-through. Use per-channel Level (-12.0 to +6.0 dB) to match loudness seamlessly when switching between a clean Amp 1 and a louder crunch Amp 2 or FW 13.00 NAM 2 capture, trim a hot active piezo (-4.5 dB), lift a low-output vintage backup guitar (+2.0 to +4.0 dB), offset perceived mid-dip on a parallel Phaser/Rotary row (+1.0 to +1.5 dB), or pull down hot USB 7/8 backing tracks (-12.0 to -6.0 dB).</functional>
+      <interdependencies>Per-channel Level storage is the key reason to switch via Channels A-D instead of modifying Input Select alone when source loudnesses differ. Grid placement changes its effect: pre-Amp boosts drive downstream Amp/Drive/NAM saturation harder, whereas post-Amp/Cab trims adjust pure clean volume without changing tone. Ignored whenever the Multiplexer is bypassed (THRU or MUTE).</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="MULTIPLEXER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Adjusts left/right stereo output balance (-100 left to +100 right, labeled Balance in FM9-Edit) by attenuating the opposite channel.</summary>
+      <technical>Linear-tapered stereo balance attenuator spanning -100.0 (full Left; Right muted to -infinity dB) through 0.0 (centered unity default) to +100.0 (full Right; Left muted to -infinity dB) in 0.2 steps (raw -1.0 to +1.0; labeled Balance in the Blocks Guide and FM9-Edit). Positioned downstream of Level, stored independently per Channel A-D, and assignable to real-time Modifiers.</technical>
+      <functional>Keep centered at 0.0 for normal mono and stereo switching. Apply subtle offsets (-15 to +15) to correct L/R imbalances from asymmetric dual-cab rows or external line inputs; hard-pan (-100 or +100) on dual-mono sources to dedicate Left Output 1 to electric guitar and Right Output 1 to acoustic piezo; or attach an LFO/Expression Modifier for dynamic stereo positioning.</functional>
+      <interdependencies>Behavior depends directly on Inputmode: on dual-mono modes (LEFT, RIGHT, SUM L+R), Pan smoothly steers the entire signal across the stereo field; on STEREO, moving toward -100 or +100 attenuates and discards the opposite stereo channel rather than folding both sides together (set SUM L+R first if you must steer a stereo source to one side without losing content). Hard-right panning (+100) vanishes completely if Global Output Mode is set to Copy L-&gt;R. Ignored when bypassed.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="MULTIPLEXER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the Multiplexer sums all connected incoming rows straight through (THRU) or silences output completely (MUTE).</summary>
+      <technical>Two-state bypass selector (THRU or MUTE) governing output behavior when the Multiplexer block is bypassed (MULTIPLEXER_BYPASS). Available on FM9 FW 13.00 hardware despite earlier Blocks Guide editions describing Multiplexer as lacking bypass modes.</technical>
+      <functional>In almost all multi-row and multi-guitar Multiplexer presets, keep the block continuously engaged and set Bypass Mode = MUTE as a defensive safety lock (preventing accidental row summing and doubling as a dead-silent kill switch). Use THRU only on single-row serial chains or deliberately when you want bypassing the Multiplexer to act as a "combine all connected parallel rows" toggle.</functional>
+      <interdependencies>Classic routing trap: on the FM9 grid, a bypassed block set to THRU acts like a wire shunt that sums EVERY grid row wired into its left edge simultaneously at unity gain—causing an instant +3 to +6 dB+ volume spike, dual-amp clashing, or phase cancellation if accidentally bypassed on a parallel amp or modulation hub. Furthermore, bypassing in THRU drops direct hardware/USB taps (INPUT 1-3, USB 5/6, USB 7/8) because they are not grid wires. Neither THRU nor MUTE retains Level, Pan, or Inputmode when bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Turns the bypassed Multiplexer into a passive shunt that passes and sums all connected incoming grid rows at unity gain while bypassing Input Select, Inputmode, Level, Pan, and all direct hardware/USB taps.</technical>
+          <functional>Caution on multi-row switchers: accidentally bypassing in THRU blasts every connected parallel row together at once! Choose only for single-row serial setups or intentionally as a creative "blend both amps / stack all rows" bypass footswitch.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both Left and Right outputs completely (-infinity dB) whenever the Multiplexer block is bypassed, blocking all incoming grid rows and direct hardware/USB sources.</technical>
+          <functional>Recommended defensive default for all multi-row switchers (dual amps, Amp + NAM, parallel drives/modulations) and multi-guitar input selectors—prevents catastrophic row summing on accidental bypass and doubles as a clean guitar-swap mute switch.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Gapless Dual-Amp A/B Switcher</title>
+      <settings>Grid: In 1 splits to Row 2 (Amp 1, Clean) and Row 3 (Amp 2, High-Gain), both continuously engaged -&gt; Mux 1 -&gt; Cab 1 -&gt; Stereo Delay/Reverb -&gt; Out 1
+Mux 1 Channel A (Clean Amp 1): Input Select = ROW 2, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel B (Crunch/Lead Amp 2): Input Select = ROW 3, Inputmode = STEREO, Level = -1.5 dB, Pan = 0.0, Bypass Mode = MUTE</settings>
+      <why>Keeping both Amp blocks active and switching downstream with Mux 1 eliminates switching gaps and prevents the classic Amp-bypass THRU raw-DI bleed trap, while per-channel Level matches crunch volume cleanly to clean unity ahead of shared stereo spillover trails.</why>
+    </protip>
+    <protip>
+      <title>Multi-Guitar Input Selector (Main / Backup Wireless / Acoustic Piezo)</title>
+      <settings>Grid: Mux 1 at Column 1 (universal Scene Ignore = ON) -&gt; Gate/Expander -&gt; Preset Chain
+Mux 1 Channel A (Main Electric on In 1): Input Select = INPUT 1, Inputmode = LEFT, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel B (Backup/Wireless on In 2 Left): Input Select = INPUT 2, Inputmode = LEFT, Level = +2.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel C (Acoustic Piezo on In 3 Left): Input Select = INPUT 3, Inputmode = LEFT, Level = -4.5 dB, Pan = 0.0, Bypass Mode = MUTE</settings>
+      <why>Direct hardware tapping switches three instruments from one block with Inputmode = LEFT centering mono TS plugs across both stereo channels and per-channel Level normalizing pickup/piezo gain into the amp; Scene Ignore = ON keeps scene changes from resetting your active guitar and Bypass Mode = MUTE provides a silent guitar-swap kill switch.</why>
+    </protip>
+    <protip>
+      <title>Parallel Pedalboard Path Selector (Master Modulation / Drive Hub)</title>
+      <settings>Grid: Parallel rows Row 1 (Dry Shunt), Row 2 (Chorus 1), Row 3 (Phaser 1), Row 4 (Rotary 1) wired into Mux 1 -&gt; Delay/Reverb -&gt; Out 1
+Mux 1 Channel A (Dry): Input Select = ROW 1, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel B (Chorus): Input Select = ROW 2, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel C (Phaser): Input Select = ROW 3, Inputmode = STEREO, Level = +1.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel D (Rotary): Input Select = ROW 4, Inputmode = STEREO, Level = +1.5 dB, Pan = 0.0, Bypass Mode = MUTE</settings>
+      <why>Enforces radio-button mutual exclusivity so one Mux channel change swaps effects without accidentally stacking clashing modulations or drives, while per-channel Level compensates phaser/rotary mid-dips and Bypass Mode = MUTE blocks accidental multi-row summing (attach a Scene Controller Modifier to Input Select to expand up to 6 rows).</why>
+    </protip>
+    <protip>
+      <title>Instant Pre-Cab vs. Post-Cab Effect Routing Swap (Mux 1 + Mux 2)</title>
+      <settings>Grid: Amp 1 (Row 2) -&gt; VolPan 1 (Row 2, Bypass Mode = MUTE) + Dry Shunt (Row 3); Return 1 (Row 1, Retlevel = 100 %, Level = 0.0 dB, Bypass Mode = MUTE OUT) &amp; VolPan 1 -&gt; FX (Row 2) -&gt; splits to Mux 1 (Row 2) &amp; Mux 2 (Row 2); Mux 1 -&gt; Cab 1 (Row 3) -&gt; splits to Mux 2 (Row 3) &amp; Send 1 (Row 4, Sendlevel = 100 %, Outlevel = -80.0 dB); Mux 2 -&gt; Out 1
+Scene 1 (Pre-Cab: Amp -&gt; FX -&gt; Cab): Mux 1 Ch A (Input Select = ROW 2, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE), Mux 2 Ch A (Input Select = ROW 3, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE), VolPan 1 Engaged, Return 1 Bypassed
+Scene 2 (Post-Cab: Amp -&gt; Cab -&gt; FX): Mux 1 Ch B (Input Select = ROW 3, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE), Mux 2 Ch B (Input Select = ROW 2, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE), VolPan 1 Bypassed, Return 1 Engaged</settings>
+      <why>Coordinating both FM9 Multiplexers with Send 1/Return 1 and a VolPan 1 mute gate flips a single Phaser, Rotary, EQ, or Delay block cleanly between gritty speaker-filtered Pre-Cab coloration and full-bandwidth Post-Cab stereo with zero duplicate FX blocks and guaranteed feedback-loop isolation.</why>
+    </protip>
+    <protip>
+      <title>Dual-Amp + NAM Hybrid Selector (Amp 1 + NAM 2, FW 13.00)</title>
+      <settings>Grid: In 1 splits to Row 2 (Amp 1 Cygnus X-4 -&gt; Cab 1 Dyna-Cab) and Row 3 (NAM 2 Full-Rig CAB capture, bypassing Cab 1) -&gt; Mux 1 -&gt; Stereo Delay/Reverb -&gt; Out 1
+Mux 1 Channel A (Cygnus Amp 1 + Cab 1): Input Select = ROW 2, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel B (NAM 2 Full-Rig Capture): Input Select = ROW 3, Inputmode = STEREO, Level = -2.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel C (DAW Reference Track): Input Select = USB 7/8, Inputmode = STEREO, Level = -8.0 dB, Pan = 0.0, Bypass Mode = MUTE</settings>
+      <why>Respects FM9 FW 13.00's dual dedicated amp DSP cores (pairing Amp 1 with NAM 2 on opposite cores) while preventing muddy double-cab filtering on Full-Rig NAM captures; Mux 1 toggles instantaneously between modeled tube amp, neural capture, and a studio USB 7/8 reference track with independent unity Level trims.</why>
+    </protip>
+    <protip>
+      <title>Zero-Menu-Diving Live Guitar / DAW Re-Amp (USB 5/6) Switcher</title>
+      <settings>Grid: In 1 (Row 1, keeping built-in Noise Gate &amp; INPUT_Z) -&gt; Mux 1 (Col 2) -&gt; Drive -&gt; Amp 1 -&gt; Cab 1 -&gt; Out 1
+Mux 1 Channel A (Live Guitar via In 1): Input Select = ROW 1, Inputmode = STEREO, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel B (DAW Mono Dry DI Re-Amp): Input Select = USB 5/6, Inputmode = LEFT, Level = 0.0 dB, Pan = 0.0, Bypass Mode = MUTE
+Mux 1 Channel C (DAW Stereo Stem): Input Select = USB 7/8, Inputmode = STEREO, Level = -6.0 dB, Pan = 0.0, Bypass Mode = MUTE</settings>
+      <why>Routing live guitar through In 1 on Row 1 preserves hardware variable pickup impedance and input noise gating during tracking, while Channel B directly taps DAW USB 5/6 (Inputmode = LEFT for mono Ch 5 DI) for instant lossless re-amping without ever changing global SETUP &gt; I/O Input 1 Source.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Multiplexer Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Grid Routing, Modifiers &amp; 8x8 USB Audio"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Multiplexer_block" title="Fractal Audio Wiki: Multiplexer Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Mixer_block" title="Fractal Audio Wiki: Mixer Block (Multiplexer vs. Mixer)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki: FM9 Firmware Release Notes (FW 13.00 NAM Player Core Allocation)"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Gapless Dual-Amp, Multi-Guitar &amp; Master Modulation MUX Routing Discussions"/>
+  </sources>
+</blockdocs>

@@ -1,0 +1,1005 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Pitch" family="PITCH" split="core"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Pitch-Core-Whammy-Harmony.md"/>
+  </meta>
+  <overview>The FM9 Pitch block ("Pitch", grid label Pit, family PITCH; 2 instances, 4 channels each, 16 FW 13.00 sub-types) is Fractal Audio's flagship pitch-shifting, harmonizing, micro-detuning, drop-tuning, whammy, and vintage sub-octave engine, upgraded in FW 13.00 with a lower-latency statistical pitch detector, Formant Correct / Formant Shift, and Arpeggiator envelope triggering. Across its 16 algorithms it spans whole-guitar polyphonic transposition (Virtual Capo), Eventide H910/H3000-style studio stereo widening (Dual Detune, Quad Detune, Dual Detune Delay), fixed chromatic and intelligent scale-aware harmonies (Dual/Quad Chromatic &amp; Diatonic, Custom Shifter, and post-shift-feedback Quad Chromatic/Diatonic Delay), DigiTech Whammy expression bending (Classic &amp; Advanced Whammy), analog flip-flop sub-octaves (Octave Divider), and granular/sequenced textures (Crystal Echoes and 16-step Arpeggiator, whose dedicated splice/step parameters live in Pitch-Crystals-Arp). Place Virtual Capo, Whammy, and Octave Divider first after Input 1 (pre-Amp); place Diatonic/Custom harmonies post-Amp/Cab with Source = INPUT 1 for clean DI sidechain tracking without intermodulation distortion; and place Detune or Pitch Delays post-Cab in series or parallel wet-only (Mix = 100%, Kill Dry = ON, Bypass Mode = MUTE IN / MUTE FX IN).</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Dual Detune">
+      <summary>Two-voice micro-pitch detuner (±50 cents) with independent voice delays, pre-shift feedback, LFO modulation, and Mono/Stereo input, modeled after Eventide H910/H949/H3000 MicroPitch and 1980s studio rack doublers. Reach for it post-Cab at -9/+9 cents with asymmetric 10–20 ms delays and Lfodepth = 0% for massive EVH-style Wet/Dry/Wet stereo width without chorus wobble.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Quad Detune">
+      <summary>Four-voice studio rack micro-pitch detuner with independent delays, Individual or Summed feedback, Master scalers (Mdelay/Mfdbk/Mpan/Mlevel), and quadrature-phased (0/90/180/270-degree) LFO modulation. Produces ultra-dense, silky 1980s Lexicon/Eventide multi-voice chorusing and lush clean/ambient stereo spreads without phase hollowing.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Dual Chromatic">
+      <summary>Two-voice fixed semitone pitch shifter (±24 semitones plus ±50 cents detune) with independent delays, Formant controls, Mono/Stereo input, and pre-shift feedback loops. Excels at fixed octave/fifth doubling at Feedback = 0% or recursively climbing/falling shimmer cascades when Feedback is raised above 0%.</summary>
+    </subtype>
+    <subtype ordinal="3" name="Quad Chromatic">
+      <summary>Four-voice fixed semitone shifter (±24 semitones plus fine detune) with pre-shift Individual/Summed feedback, Master scalers, and Formant controls. Builds towering POG/organ octave-and-fifth stacks, four-part parallel chords, and dense spiraling shimmer waterfalls.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Dual Diatonic">
+      <summary>Two-voice intelligent scale-aware harmonizer (Harm 1–2 from -25 to +25 scale degrees) with 17 built-in scales plus inline Custom scales, real-time Learn, Equal/Just intonation, Glide, Formant controls, and pre-shift delay/feedback. The studio standard for Thin Lizzy, Iron Maiden, Boston, and Queen twin- or triple-guitar lead harmonies; place post-Amp with Source = INPUT 1 for glitch-free tracking.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Quad Diatonic">
+      <summary>Four-voice intelligent scale-aware harmonizer (Harm 1–4) adding Individual/Summed pre-shift feedback and Master scalers to the full Diatonic engine. Transforms a single guitar line into a five-part Brian May guitar orchestra or lush Just-intonated chordal swell.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Classic Whammy">
+      <summary>Single-voice expression-controlled pitch bender modeled directly after the iconic DigiTech Whammy WH-1, offering six fixed octave sweep presets (Pitchmode), unipolar/bipolar Control (Uctrl/Ctrl), and Smooth or Stepped quantization. Place pre-Amp with Mix = 100% and Auto-Engage for classic Tom Morello, Jack White, Dimebag Darrell, and Matt Bellamy screams and dive-bombs.</summary>
+    </subtype>
+    <subtype ordinal="7" name="Octave Divider">
+      <summary>Vintage monophonic analog flip-flop sub-octave generator (Boss OC-2 / Mu-Tron Octave Divider lineage) producing fixed -1 octave (Voice 1) and -2 octave (Voice 2) sub-harmonics with independent Level/Pan and Low/High Cut filters. Tracks best on clean single-note lines above the 5th fret placed pre-Drive/Amp for raw, woody, synth-like bass-plus-guitar riffs.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Crystal Echoes">
+      <summary>Dual reverse/forward spliced chromatic pitch-shifted echo engine modeled after the legendary Eventide H3000 "Crystals" preset, combining two chromatic pitch voices with splice buffers, crossfade windowing, Dual/Both/Ping-Pong feedback, and diffusion (dedicated splice/diffusion controls documented in Pitch-Crystals-Arp). Creates ethereal reverse-swelling ambient shimmer clouds.</summary>
+    </subtype>
+    <subtype ordinal="9" name="Advanced Whammy">
+      <summary>Programmable single-voice expression pitch bender that replaces Classic Whammy's fixed octave presets with arbitrary heel-down (Shift 1) and toe-down (Shift 2) semitone boundaries (±24 st), Smooth/Stepped quantization, Glide, and Formant controls. Ideal for whole-step pedal-steel bends (0 to +2 st), custom interval throws, or LFO/Sequencer-automated pitch warps.</summary>
+    </subtype>
+    <subtype ordinal="10" name="Arpeggiator">
+      <summary>16-step tempo-synced diatonic/chromatic pitch sequencer pairing Key, Scale, Glide, Formant, and FW 13.00 envelope Threshold re-triggering with step intervals and amplitude/pan shaping (dedicated step controls documented in Pitch-Crystals-Arp). Turns sustained chords or single notes into pulsing BPM-locked synth-style arpeggios.</summary>
+    </subtype>
+    <subtype ordinal="11" name="Custom Shifter">
+      <summary>Dual-voice intelligent harmonizer driven by two independent Global Custom Scales (Customscale 1 &amp; 2, selecting Global Scales 1–32 configured in Setup) where every one of the 12 chromatic pitch classes triggers an arbitrary ±24 semitone offset. Indispensable for non-diatonic, modal-mixture, and song-specific composed harmonies like Hotel California or The Trooper.</summary>
+    </subtype>
+    <subtype ordinal="12" name="Quad Chromatic Delay">
+      <summary>Four-voice fixed chromatic pitch shifter paired with 2000 ms tempo-syncable delay lines where feedback is routed AFTER the pitch shifters, keeping every repeat locked cleanly at its initial shifted interval rather than cascading endlessly in pitch. Ideal for stable octave/fifth rhythmic stereo echoes and wide ambient chord beds.</summary>
+    </subtype>
+    <subtype ordinal="13" name="Quad Diatonic Delay">
+      <summary>Four-voice intelligent scale-aware harmonizer integrated with 2000 ms delay lines and post-shift feedback, ensuring repeating harmonized echoes stay strictly locked to their in-key pitch throughout decay. Built for soaring harmonized stereo lead delays (The Edge, Steve Vai, Brian May) without runaway pitch drift.</summary>
+    </subtype>
+    <subtype ordinal="14" name="Virtual Capo">
+      <summary>Dedicated low-latency polyphonic whole-instrument transposition engine (DigiTech Drop / Whammy DT lineage) defaulting to Mix = 100%, upgraded in FW 13.00 with a statistical pitch detector and Formant Correct / Formant Shift. Always place first in the chain right after Input 1 for instant Eb, D, C#, B drop-tuning or capo transposition without changing guitars.</summary>
+    </subtype>
+    <subtype ordinal="15" name="Dual Detune Delay">
+      <summary>Studio rack hybrid combining two Eventide-style micro-pitch detune voices (±50 cents) with two 2000 ms delay lines, post-shift feedback (preventing pitch drift on repeats), a full 2x2 self/cross-feedback matrix (Feedback 1–4), and LFO modulation. Delivers iconic EVH/Lukather/Landau Wet/Dry/Wet widening and lush detuned stereo/ping-pong delays in one block.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Pitch — Core Pitch, Virtual Capo, Whammy, Detune, Harmony &amp; Formant">
+    <parameter pid="0" symbol="PITCH_TYPE" label="Type" type="enum">
+      <summary>Selects which of the 16 FM9 FW 13.00 Pitch block algorithms drives the block's voice architecture and routing.</summary>
+      <technical>16-state algorithm selector (ordinals 0–15) that reconfigures voice count (1, 2, or 4), feedback tap location (pre-shift vs post-shift), LFO/splice/arpeggiator sub-engines, and exposed parameter pages while loading type-specific defaults.</technical>
+      <functional>Always choose Type first before dialing controls: Virtual Capo for whole-guitar drop/up-tuning, Dual/Quad Detune or Dual Detune Delay for Eventide stereo widening, Dual/Quad Diatonic or Custom Shifter for in-key harmonies, Dual/Quad Chromatic for fixed shifts or cascading shimmer, Quad Chromatic/Diatonic Delay for stable pitch echoes, Classic/Advanced Whammy for expression pitch bends, Octave Divider for vintage analog sub-octaves, and Crystal Echoes or Arpeggiator for granular/sequenced textures.</functional>
+      <interdependencies>Resets type-specific defaults (for example, Virtual Capo and Whammy default Mix to 100%) and gates active parameter subsets across both the core and crystals_arp splits. Use Channels A–D to host up to four different Pitch types in a single block.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Dual Detune">
+          <technical>Two-voice micro-pitch detuner (±50 cents) with independent 2000 ms voice delays, pre-shift feedback, LFO modulation, and selectable Mono/Stereo input.</technical>
+          <functional>Choose post-Cab at ±8 to ±12 cents (classic EVH -9/+9) with 10–20 ms offset delays for wide Eventide H910/H3000 stereo doubling without chorus wobble.</functional>
+        </value>
+        <value ordinal="1" painted="Quad Detune">
+          <technical>Four-voice micro-pitch detuner with four delays, Individual/Summed feedback, Master scalers, and quadrature-phased (0/90/180/270-degree) LFO modulation.</technical>
+          <functional>Choose for ultra-lush, enveloping 1980s studio rack chorusing, dense clean arpeggio widening, and wide ambient pads.</functional>
+        </value>
+        <value ordinal="2" painted="Dual Chromatic">
+          <technical>Two-voice fixed semitone shifter (±24 st plus ±50 cents detune) with Formant controls, Mono/Stereo input, and pre-shift feedback loops.</technical>
+          <functional>Choose for fixed-interval octave/fifth layering at Feedback = 0% or ascending/descending cascading shimmer echoes when Feedback is raised.</functional>
+        </value>
+        <value ordinal="3" painted="Quad Chromatic">
+          <technical>Four-voice fixed semitone shifter (±24 st) with pre-shift Individual/Summed feedback, Master scalers, and Formant controls.</technical>
+          <functional>Choose for four-voice organ/POG stacks, parallel chord shifts, or complex multi-directional cascading shimmer clouds.</functional>
+        </value>
+        <value ordinal="4" painted="Dual Diatonic">
+          <technical>Two-voice scale-aware harmonizer (Harm 1–2, Key/Scale/Custom, Learn, Equal/Just temperament, Glide, Formant) with pre-shift voice delays and feedback.</technical>
+          <functional>Choose for classic twin- and triple-guitar rock/metal harmonies (Thin Lizzy, Iron Maiden, Queen, Boston), ideally post-Amp with Source = INPUT 1.</functional>
+        </value>
+        <value ordinal="5" painted="Quad Diatonic">
+          <technical>Four-voice scale-aware harmonizer (Harm 1–4) with Individual/Summed pre-shift feedback, Master scalers, Temperament, Glide, and Formant.</technical>
+          <functional>Choose for five-part Brian May guitar orchestras, rich Just-intonated chordal swells, and cascading in-key arpeggio trails.</functional>
+        </value>
+        <value ordinal="6" painted="Classic Whammy">
+          <technical>Single-voice DigiTech Whammy WH-1 emulation using six fixed octave Pitchmode presets swept by Uctrl or bipolar Ctrl with Smooth/Stepped quantization.</technical>
+          <functional>Choose pre-Amp with Mix = 100% and an Auto-Engage expression pedal for classic +1/+2 octave screams, dive-bombs, and octave-down riffs.</functional>
+        </value>
+        <value ordinal="7" painted="Octave Divider">
+          <technical>Vintage analog flip-flop monophonic frequency divider outputting fixed -1 octave (Voice 1) and -2 octave (Voice 2) sub-harmonics with independent Level/Pan and filters.</technical>
+          <functional>Choose pre-Drive/Amp for gritty, woody Boss OC-2 / Mu-Tron analog sub-bass doubling on single-note riffs played above the 5th fret.</functional>
+        </value>
+        <value ordinal="8" painted="Crystal Echoes">
+          <technical>Dual reverse/forward spliced chromatic pitch-shifted echo engine with crossfade windowing, Dual/Both/Ping-Pong feedback, and diffusion (Eventide H3000 Crystals lineage).</technical>
+          <functional>Choose post-Cab for ethereal reverse-swelling shimmer clouds and cinematic ambient Eno/Edge/Vai soundscapes.</functional>
+        </value>
+        <value ordinal="9" painted="Advanced Whammy">
+          <technical>Single-voice programmable expression pitch bender sweeping via Uctrl between arbitrary Shift 1 (Start) and Shift 2 (Stop) semitone bounds (±24 st), with Smooth/Stepped quantization and Formant.</technical>
+          <functional>Choose for custom pedal-steel +2 st bends, arbitrary interval sweeps, drop-tune toggles, or LFO/Sequencer-automated pitch warps.</functional>
+        </value>
+        <value ordinal="10" painted="Arpeggiator">
+          <technical>16-step tempo-synced diatonic/chromatic pitch sequencer with amp/pan shaping, Key/Scale/Glide/Formant, and FW 13.00 Threshold envelope triggering.</technical>
+          <functional>Choose to transform held chords or picked notes into pulsing BPM-locked synthesizer arpeggio patterns.</functional>
+        </value>
+        <value ordinal="11" painted="Custom Shifter">
+          <technical>Dual-voice intelligent harmonizer driven by two independent Global Custom Scales (Customscale 1 &amp; 2, slots 1–32) assigning custom ±24 st shifts to each chromatic note.</technical>
+          <functional>Choose for songs with modal mixture, accidental passing tones, or bespoke note-by-note twin/triple harmonies that standard scales cannot follow.</functional>
+        </value>
+        <value ordinal="12" painted="Quad Chromatic Delay">
+          <technical>Four-voice fixed chromatic shifter with 2000 ms tempo-syncable delays and post-shift Individual/Summed feedback, Master scalers, and Mono/Stereo input.</technical>
+          <functional>Choose when you want rhythmic octave/fifth stereo echoes that stay strictly locked at their shifted pitch rather than spiraling on each repeat.</functional>
+        </value>
+        <value ordinal="13" painted="Quad Diatonic Delay">
+          <technical>Four-voice intelligent scale-aware harmonizer with 2000 ms delays and post-shift Individual/Summed feedback, Master scalers, Temperament, Glide, and Formant.</technical>
+          <functional>Choose for soaring harmonized rhythmic stereo delays that decay cleanly in key without re-shifting on every repeat.</functional>
+        </value>
+        <value ordinal="14" painted="Virtual Capo">
+          <technical>Dedicated single-voice low-latency polyphonic whole-instrument transposition engine (Shift 1, Detune 1, Trackmode, Tracking, Formant, Formantshift) defaulting to Mix = 100%.</technical>
+          <functional>Choose first in the grid right after Input 1 for clean, immediate Eb, D, C#, B drop-tuning or virtual capo up-tuning without swapping guitars.</functional>
+        </value>
+        <value ordinal="15" painted="Dual Detune Delay">
+          <technical>Two-voice micro-pitch detuner paired with two 2000 ms delays, post-shift feedback, full 2x2 self/cross-feedback matrix (Feedback 1–4), and LFO modulation.</technical>
+          <functional>Choose post-Cab as an all-in-one EVH/Eventide H3000 MicroPitch stereo widener and lush detuned stereo/ping-pong delay whose repeats never drift out of tune.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="PITCH_PITCHMODE" label="Pitchmode" type="enum">
+      <summary>Selects one of six classic DigiTech Whammy octave sweep ranges (UI: Whammy Mode) for Classic Whammy.</summary>
+      <technical>Six-state interval-range selector (ordinals 0–5) active exclusively in Classic Whammy, defining the fixed octave start/end boundaries mapped across Uctrl (unipolar modes) or Ctrl (bipolar modes).</technical>
+      <functional>Pick UP 1 OCT or UP 2 OCT for iconic Tom Morello/Matt Bellamy screams, DOWN 1 OCT for faux-bass riffs, DOWN 2 OCT for slack-string dive-bombs, and UP|DN 1 OCT or UP|DN 2 OCT for bidirectional pitch-wheel bends.</functional>
+      <interdependencies>Active only when Type = Classic Whammy. Unidirectional modes (ordinals 0–3) are controlled by Uctrl (0–100%); bipolar modes (ordinals 4–5) are controlled by Ctrl (-100 to +100%). Shaped by Quantize (SMOOTH vs STEPPED).</interdependencies>
+      <types>
+        <value ordinal="0" painted="UP 1 OCT">
+          <technical>Unipolar sweep from unison (0 st at Uctrl = 0%) up to +12 semitones (+1 octave at Uctrl = 100%).</technical>
+          <functional>Choose for musical single-octave lead jumps, soaring upper-register bends, and classic Jack White / Satriani rises.</functional>
+        </value>
+        <value ordinal="1" painted="DOWN 1 OCT">
+          <technical>Unipolar sweep from unison (0 st at Uctrl = 0%) down to -12 semitones (-1 octave at Uctrl = 100%).</technical>
+          <functional>Choose for instant bass-octave riffs (Seven Nation Army style), baritone transitions, and controlled sub-octave drops.</functional>
+        </value>
+        <value ordinal="2" painted="UP 2 OCT">
+          <technical>Unipolar sweep from unison (0 st at Uctrl = 0%) up to +24 semitones (+2 octaves at Uctrl = 100%).</technical>
+          <functional>Choose for the signature Rage Against the Machine / Radiohead / Muse piercing two-octave harmonic shriek.</functional>
+        </value>
+        <value ordinal="3" painted="DOWN 2 OCT">
+          <technical>Unipolar sweep from unison (0 st at Uctrl = 0%) down to -24 semitones (-2 octaves at Uctrl = 100%).</technical>
+          <functional>Choose for classic Whammy Dive Bomb effects emulating extreme slack-string Floyd Rose whammy-bar drops.</functional>
+        </value>
+        <value ordinal="4" painted="UP|DN 1 OCT">
+          <technical>Bipolar sweep from -12 semitones (Ctrl = -100%) through unison (Ctrl = 0%) to +12 semitones (Ctrl = +100%).</technical>
+          <functional>Choose with a spring-centered expression pedal, pitch wheel, or bipolar LFO for synth-style up/down octave bending.</functional>
+        </value>
+        <value ordinal="5" painted="UP|DN 2 OCT">
+          <technical>Bipolar sweep from -24 semitones (Ctrl = -100%) through unison (Ctrl = 0%) to +24 semitones (Ctrl = +100%).</technical>
+          <functional>Choose for extreme four-octave bidirectional sweeps combining full dive-bombs and two-octave screams on one controller.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="2" symbol="PITCH_CTRL" label="Ctrl" type="cont" units="%" min="-100" max="100">
+      <summary>Bipolar Whammy pitch-sweep position (-100% full dive, 0% center unison, +100% full rise; UI: Control).</summary>
+      <technical>Linear bipolar controller input spanning -100% to +100% (0% = unshifted pitch), driving Classic Whammy whenever Pitchmode is set to a bidirectional mode (UP|DN 1 OCT or UP|DN 2 OCT).</technical>
+      <functional>Assign a center-detented or spring-return expression pedal, MIDI pitch wheel, or bipolar LFO modifier. Rocking back toward -100% dives down 1 or 2 octaves; rocking forward toward +100% rises up 1 or 2 octaves; centering at 0% returns cleanly to concert pitch.</functional>
+      <interdependencies>Active in Classic Whammy bipolar modes (UP|DN 1 OCT, UP|DN 2 OCT); unidirectional modes and Advanced Whammy use Uctrl instead. Governed by Quantize (SMOOTH vs STEPPED) and Modifier Damping (10–25 ms recommended).</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="PITCH_UCTRL" label="Uctrl" type="cont" units="%" min="0" max="100">
+      <summary>Unipolar Whammy sweep position (0% heel-down start pitch to 100% toe-down target pitch; UI: Control).</summary>
+      <technical>Linear unipolar controller input spanning 0% to 100%, sweeping unidirectional Classic Whammy modes (UP/DOWN 1 or 2 OCT) from 0 st to target octave, and sweeping Advanced Whammy from Shift 1 (Start Shift at 0%) to Shift 2 (Stop Shift at 100%).</technical>
+      <functional>Primary modifier target for a standard guitar expression pedal. Leave at 0% heel-down and rock to 100% for bends, dives, or pedal-steel throws, or attach a tempo-synced LFO/Sequencer for hands-free rhythmic pitch leaps.</functional>
+      <interdependencies>Active in unidirectional Classic Whammy modes and Advanced Whammy (interpolating between Shift 1 and Shift 2). Pair with Modifier Auto-Engage (Fast Pos, Off Val = 5%, Damping = 10–25 ms) for automatic bypass at heel-down; shaped by Quantize.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="PITCH_HARM1" label="Harm 1" type="enum">
+      <summary>Sets Voice 1's intelligent diatonic scale-degree harmony interval (-25 to -2 descending, 1 unison, +2 to +25 ascending).</summary>
+      <technical>49-option diatonic interval selector (-25..-2, 1..25; no 0 or -1 because unison is 1 in music-theory notation) for Voice 1 in Dual Diatonic, Quad Diatonic, and Quad Diatonic Delay, dynamically computing exact semitone shifts within Key and Scale.</technical>
+      <functional>Carries the primary harmony voice: set to 3 for classic Iron Maiden/Thin Lizzy twin-guitar 3rds above, -3 for warm lower 3rds, 5 for triumphant 5ths, -4 for inverted 5ths, 6 or -6 for soaring 6ths, and 8 / -8 for octaves.</functional>
+      <interdependencies>Governed by Key, Scale (plus Customnotes/Note 2–8 when Scale = CUSTOM), Temperament, Glide, Source, Trackmode, and Tracking; fine-tuned in cents by Detune 1 and balanced via Level 1, Pan 1, Delay 1, and Feedback 1.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="PITCH_HARM2" label="Harm 2" type="enum">
+      <summary>Sets Voice 2's intelligent diatonic scale-degree harmony interval (-25 to -2, 1 unison, +2 to +25) in Dual/Quad Diatonic types.</summary>
+      <technical>49-option diatonic interval selector (-25..-2, 1..25; unison = 1) for Voice 2 in Dual Diatonic, Quad Diatonic, and Quad Diatonic Delay, tracking Key and Scale independently of Voice 1.</technical>
+      <functional>Complements Voice 1 for 3-part harmonies — pair Harm 1 = 3 with Harm 2 = 5 (triad above) or Harm 2 = -6 (wide Queen/Boston spread). For pure single-voice twin-guitar leads, leave Harm 2 neutral and set Level 2 = 0%.</functional>
+      <interdependencies>Governed by Key, Scale, Temperament, Glide, Source, Trackmode, and Tracking; paired with Detune 2, Level 2, Pan 2, Delay 2, and Feedback 2.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="PITCH_HARM3" label="Harm 3" type="enum">
+      <summary>Sets Voice 3's intelligent diatonic scale-degree harmony interval (-25 to -2, 1 unison, +2 to +25) in Quad Diatonic types.</summary>
+      <technical>49-option diatonic interval selector (-25..-2, 1..25; unison = 1) for Voice 3, active exclusively in Quad Diatonic and Quad Diatonic Delay.</technical>
+      <functional>Adds a third harmonized voice for four- or five-part Brian May guitar orchestras and chordal swells — commonly set to 8 (octave up), -3 (3rd down), or 6 (6th up) to fill out the upper/lower triad extensions.</functional>
+      <interdependencies>Active only in Quad Diatonic and Quad Diatonic Delay; governed by Key, Scale, Temperament, Glide, Source, and Master scalers alongside Detune 3, Level 3, Pan 3, Delay 3, and Feedback 3.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="PITCH_HARM4" label="Harm 4" type="enum">
+      <summary>Sets Voice 4's intelligent diatonic scale-degree harmony interval (-25 to -2, 1 unison, +2 to +25) in Quad Diatonic types.</summary>
+      <technical>49-option diatonic interval selector (-25..-2, 1..25; unison = 1) for Voice 4, active exclusively in Quad Diatonic and Quad Diatonic Delay.</technical>
+      <functional>Completes full four-voice harmonized stacks or outer stereo rhythmic delay taps — commonly set to -8 (octave down), -6 (6th down), or 15 (two octaves up) for lush wide orchestral bloom.</functional>
+      <interdependencies>Active only in Quad Diatonic and Quad Diatonic Delay; governed by Key, Scale, Temperament, Glide, Source, and Master scalers alongside Detune 4, Level 4, Pan 4, Delay 4, and Feedback 4.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="PITCH_KEY" label="Key" type="enum">
+      <summary>Sets the chromatic root/tonic note (A through Ab) anchoring all intelligent scale and custom-shifter harmony calculations.</summary>
+      <technical>Twelve-state chromatic tonic selector (ordinals 0–11: A, Bb, B, C, Db, D, Eb, E, F, Gb, G, Ab) establishing scale degree 1 for Dual/Quad Diatonic, Quad Diatonic Delay, Custom Shifter, and Arpeggiator.</technical>
+      <functional>Match Key to the song's tonal center (e.g., E with AEOLIAN MIN for E minor metal leads, G with IONIAN MAJ for G major rock). Switch keys mid-song using Pitch Channels A–D, Scene Controllers, or real-time Learn.</functional>
+      <interdependencies>Works directly with Scale, Customscale 1–2 (transposing Global Custom Scales to Key), Temperament (JUST ratios reference Key directly), and Learn (which overwrites Key live from a played note).</interdependencies>
+      <types>
+        <value ordinal="0" painted="A">
+          <technical>Anchors scale degree 1 (tonic) to pitch class A.</technical>
+          <functional>Choose for A Minor / A Major rock, blues, and metal harmonies.</functional>
+        </value>
+        <value ordinal="1" painted="Bb">
+          <technical>Anchors scale degree 1 (tonic) to pitch class B-flat (A#).</technical>
+          <functional>Choose for horn-section jazz/R&amp;B keys, Bb blues/rock, or Eb-tuned guitars playing B shapes.</functional>
+        </value>
+        <value ordinal="2" painted="B">
+          <technical>Anchors scale degree 1 (tonic) to pitch class B.</technical>
+          <functional>Choose for B Minor / B Major classic-rock and metal leads (e.g., Hotel California / Comfortably Numb).</functional>
+        </value>
+        <value ordinal="3" painted="C">
+          <technical>Anchors scale degree 1 (tonic) to pitch class C.</technical>
+          <functional>Choose for C Major / C Minor pop, prog, and natural white-key harmonies.</functional>
+        </value>
+        <value ordinal="4" painted="Db">
+          <technical>Anchors scale degree 1 (tonic) to pitch class D-flat (C#).</technical>
+          <functional>Choose for C# Minor / Db Major modern rock/metal leads and Eb-tuned D shapes.</functional>
+        </value>
+        <value ordinal="5" painted="D">
+          <technical>Anchors scale degree 1 (tonic) to pitch class D.</technical>
+          <functional>Choose for Drop-D metal/rock riffs (D Minor / D Dorian) and bright D Major rock/country leads.</functional>
+        </value>
+        <value ordinal="6" painted="Eb">
+          <technical>Anchors scale degree 1 (tonic) to pitch class E-flat (D#).</technical>
+          <functional>Choose for half-step-down guitar standards (Hendrix, SRV, EVH, Alice in Chains, Guns N' Roses).</functional>
+        </value>
+        <value ordinal="7" painted="E">
+          <technical>Anchors scale degree 1 (tonic) to pitch class E.</technical>
+          <functional>Choose for classic standard-tuning E Minor / E Major twin-guitar rock and metal solos.</functional>
+        </value>
+        <value ordinal="8" painted="F">
+          <technical>Anchors scale degree 1 (tonic) to pitch class F.</technical>
+          <functional>Choose for F Major / F Minor jazz, pop, soul, and neoclassical shred passages.</functional>
+        </value>
+        <value ordinal="9" painted="Gb">
+          <technical>Anchors scale degree 1 (tonic) to pitch class G-flat (F#).</technical>
+          <functional>Choose for F# Minor hard-rock/metal harmonies and Eb-tuned G shapes.</functional>
+        </value>
+        <value ordinal="10" painted="G">
+          <technical>Anchors scale degree 1 (tonic) to pitch class G.</technical>
+          <functional>Choose for bright classic-rock, country, folk, and Mixolydian jam harmonies in G.</functional>
+        </value>
+        <value ordinal="11" painted="Ab">
+          <technical>Anchors scale degree 1 (tonic) to pitch class A-flat (G#).</technical>
+          <functional>Choose for G# Minor / Ab Major rock, R&amp;B, and Eb-tuned guitars playing A shapes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="9" symbol="PITCH_SCALE" label="Scale" type="enum">
+      <summary>Selects the musical scale formula (17 built-in scales plus inline CUSTOM) used by Diatonic and Arpeggiator types.</summary>
+      <technical>18-state scale-table selector (ordinals 0–17) defining the pitch-class semitone intervals relative to Key for mapping Harm 1–4 or Arpeggiator Step 1–16 scale degrees into exact chromatic shifts.</technical>
+      <functional>Covers all seven diatonic church modes, Melodic and Harmonic Minor, symmetrical jazz/tension scales, Major/Minor Pentatonic, Blues, Chromatic, and an inline 4–8 note Custom scale builder. Switch Type to Custom Shifter when a solo modulates or uses chromatic passing-tone harmonies.</functional>
+      <interdependencies>Anchored by Key. Choosing CUSTOM activates Customnotes (4–8), fixed Tonic (0), and Note 2–8. Unused in Custom Shifter (which uses Global Customscale 1–2), Chromatic, Detune, Whammy, Virtual Capo, Octave Divider, and Crystal Echoes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="IONIAN MAJ">
+          <technical>Major scale: 1 - 2 - 3 - 4 - 5 - 6 - 7 (semitones 0, 2, 4, 5, 7, 9, 11).</technical>
+          <functional>Choose for bright, uplifting pop, country, Boston, Queen, and Allman Brothers major-key twin leads.</functional>
+        </value>
+        <value ordinal="1" painted="DORIAN">
+          <technical>2nd mode of Major: 1 - 2 - b3 - 4 - 5 - 6 - b7 (semitones 0, 2, 3, 5, 7, 9, 10).</technical>
+          <functional>Choose for smooth minor-with-natural-6th Santana, Pink Floyd, fusion, and jam-rock harmonies.</functional>
+        </value>
+        <value ordinal="2" painted="PHRYGIAN">
+          <technical>3rd mode of Major: 1 - b2 - b3 - 4 - 5 - b6 - b7 (semitones 0, 1, 3, 5, 7, 8, 10).</technical>
+          <functional>Choose for dark Spanish/Middle-Eastern and aggressive thrash/metal harmonies featuring the tense b2 interval.</functional>
+        </value>
+        <value ordinal="3" painted="LYDIAN">
+          <technical>4th mode of Major: 1 - 2 - 3 - #4 - 5 - 6 - 7 (semitones 0, 2, 4, 6, 7, 9, 11).</technical>
+          <functional>Choose for dreamy, soaring Steve Vai and Joe Satriani raised-4th major-key harmonies.</functional>
+        </value>
+        <value ordinal="4" painted="MIXOLYDIAN">
+          <technical>5th mode of Major: 1 - 2 - 3 - 4 - 5 - 6 - b7 (semitones 0, 2, 4, 5, 7, 9, 10).</technical>
+          <functional>Choose for bluesy dominant-7th major rock, classic southern rock, and Grateful Dead/Allman Brothers jams.</functional>
+        </value>
+        <value ordinal="5" painted="AEOLIAN MIN">
+          <technical>Natural Minor (6th mode of Major): 1 - 2 - b3 - 4 - 5 - b6 - b7 (semitones 0, 2, 3, 5, 7, 8, 10).</technical>
+          <functional>Choose as the go-to rock and heavy-metal twin-guitar harmony scale (Iron Maiden, Thin Lizzy, Metallica).</functional>
+        </value>
+        <value ordinal="6" painted="LOCRIAN">
+          <technical>7th mode of Major (half-diminished): 1 - b2 - b3 - 4 - b5 - b6 - b7 (semitones 0, 1, 3, 5, 6, 8, 10).</technical>
+          <functional>Choose for tense, dissonant half-diminished metal passages and dark cinematic sound design.</functional>
+        </value>
+        <value ordinal="7" painted="MEL. MINOR">
+          <technical>Jazz / ascending Melodic Minor: 1 - 2 - b3 - 4 - 5 - 6 - 7 (semitones 0, 2, 3, 5, 7, 9, 11).</technical>
+          <functional>Choose for sophisticated modern jazz, fusion, and minor-major-7th chordal harmonies.</functional>
+        </value>
+        <value ordinal="8" painted="HARM. MINOR">
+          <technical>Harmonic Minor: 1 - 2 - b3 - 4 - 5 - b6 - 7 (semitones 0, 2, 3, 5, 7, 8, 11).</technical>
+          <functional>Choose for neoclassical shred (Yngwie Malmsteen, Randy Rhoads, Avenged Sevenfold) with strong leading-tone tension.</functional>
+        </value>
+        <value ordinal="9" painted="DIMINISHED">
+          <technical>Symmetric 8-note Whole-Half Diminished octatonic: 1 - 2 - b3 - 4 - b5 - b6 - 6 - 7 (semitones 0, 2, 3, 5, 6, 8, 9, 11).</technical>
+          <functional>Choose for symmetrical diminished arpeggios, neoclassical tension climbs, and dark jazz passing chords.</functional>
+        </value>
+        <value ordinal="10" painted="WHOLE TONE">
+          <technical>Symmetric 6-note Whole-Tone scale: 1 - 2 - 3 - #4 - #5 - b7 (semitones 0, 2, 4, 6, 8, 10).</technical>
+          <functional>Choose for dreamy, floating, rootless augmented-chord washes and sci-fi ambient transitions.</functional>
+        </value>
+        <value ordinal="11" painted="DOM. SEVEN">
+          <technical>Symmetric 8-note Half-Whole Diminished / Dominant 7th scale: 1 - b2 - #2 - 3 - #4 - 5 - 6 - b7 (semitones 0, 1, 3, 4, 6, 7, 9, 10).</technical>
+          <functional>Choose for jazz/fusion altered-dominant V7 tension lines (b9/#9/#11/13) resolving cleanly to the tonic.</functional>
+        </value>
+        <value ordinal="12" painted="DIM. WHOLE">
+          <technical>Diminished Whole-Tone / Altered / Super Locrian (7th mode of Melodic Minor): 1 - b2 - #2 - 3 - #4 - #5 - b7 (semitones 0, 1, 3, 4, 6, 8, 10).</technical>
+          <functional>Choose for maximum outside jazz-fusion V7alt dominant harmonies combining b9, #9, #11, and b13 tensions.</functional>
+        </value>
+        <value ordinal="13" painted="PENTA. MAJ">
+          <technical>5-note Major Pentatonic scale: 1 - 2 - 3 - 5 - 6 (semitones 0, 2, 4, 7, 9).</technical>
+          <functional>Choose for open, consonant country, gospel, and classic-rock harmonies free of dissonant 4th/7th clashes.</functional>
+        </value>
+        <value ordinal="14" painted="PENTA. MIN">
+          <technical>5-note Minor Pentatonic scale: 1 - b3 - 4 - 5 - b7 (semitones 0, 3, 5, 7, 10).</technical>
+          <functional>Choose for punchy blues-rock and hard-rock pentatonic solos where harmonies stay strictly inside box notes.</functional>
+        </value>
+        <value ordinal="15" painted="BLUES">
+          <technical>6-note Minor Blues scale: 1 - b3 - 4 - b5 - 5 - b7 (semitones 0, 3, 5, 6, 7, 10).</technical>
+          <functional>Choose for gritty blues-rock harmonies that explicitly honor the flat-5th blue note.</functional>
+        </value>
+        <value ordinal="16" painted="CHROMATIC">
+          <technical>All 12 chromatic semitones (0 through 11); every scale step equals exactly one semitone.</technical>
+          <functional>Choose to convert diatonic interval/step selectors into uniform fixed semitone intervals, especially in Arpeggiator patterns.</functional>
+        </value>
+        <value ordinal="17" painted="CUSTOM">
+          <technical>Activates the Pitch block's inline Custom Scale builder defined by Customnotes (4–8), fixed Tonic (0), and Note 2–8.</technical>
+          <functional>Choose to harmonize exotic scales (Phrygian Dominant, Hungarian Minor, Hirajoshi) or strict 4-note chord arpeggios without editing Global Custom Scales.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="10" symbol="PITCH_QUANTIZE" label="Quantize" type="enum">
+      <summary>Chooses whether Whammy pitch sweeps glide smoothly through microtones (SMOOTH) or snap to discrete semitones (STEPPED).</summary>
+      <technical>Two-state pitch-trajectory quantizer (SMOOTH, STEPPED) processing the real-time output of Ctrl and Uctrl in Classic Whammy and Advanced Whammy.</technical>
+      <functional>Keep on SMOOTH for authentic continuous DigiTech Whammy bends, vocal glissandos, and pedal-steel slides; switch to STEPPED for robotic chromatic staircase sweeps and synth/video-game effects.</functional>
+      <interdependencies>Shapes pitch sweeps driven by Ctrl and Uctrl in Classic Whammy and Advanced Whammy; stepped jumps can be slightly rounded with Glide (where active) or Modifier Damping.</interdependencies>
+      <types>
+        <value ordinal="0" painted="SMOOTH">
+          <technical>Interpolates pitch continuously with full microtonal resolution across the entire pedal or controller throw.</technical>
+          <functional>Choose for natural DigiTech Whammy bends, Floyd Rose dive-bombs, and smooth pedal-steel sweeps.</functional>
+        </value>
+        <value ordinal="1" painted="STEPPED">
+          <technical>Rounds the instantaneous pitch shift to discrete integer semitone steps, suppressing in-between microtones.</technical>
+          <functional>Choose for chiptune staircase runs, glitchy electronic bends, and quantized chromatic sweeps.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="11" symbol="PITCH_DETUNE1" label="Detune 1" type="cont" min="-50" max="50">
+      <summary>Fine micro-pitch offset for Voice 1 in cents (-50 to +50 cents, ±0.5 semitone).</summary>
+      <technical>Linear fine pitch-shift offset (-50 to +50 cents) serving as Voice 1's primary pitch control in Detune types and secondary fine-tuning/sweetening offset in Virtual Capo, Chromatic, Diatonic, Custom Shifter, Crystal Echoes, and Advanced Whammy.</technical>
+      <functional>Set around -7 to -12 cents (iconic EVH -9) opposite Detune 2 (+9) for lush Eventide H910/H3000 stereo width; add ±3 to ±5 cents to Diatonic leads to humanize twin guitars; or dial approx -32 cents in Virtual Capo (Shift 1 = 0) for A=432 Hz reference tuning.</functional>
+      <interdependencies>Sums with Shift 1 or Harm 1, is modulated dynamically around its center by Lforate/LFO Tempo and Lfodepth in Detune types, and pairs closely with Delay 1 (8–20 ms) and Pan 1 (-100) for phase-coherent stereo widening.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="PITCH_DETUNE2" label="Detune 2" type="cont" min="-50" max="50">
+      <summary>Fine micro-pitch offset for Voice 2 in cents (-50 to +50 cents, ±0.5 semitone).</summary>
+      <technical>Linear fine pitch-shift offset (-50 to +50 cents) for Voice 2 across all 2- and 4-voice Detune, Chromatic, Diatonic, Custom Shifter, and Crystal Echoes algorithms.</technical>
+      <functional>Typically set symmetrical and opposite to Detune 1 (e.g., +9 cents against Detune 1 = -9 cents) for balanced Eventide MicroPitch stereo doubling so overall perceived pitch stays centered at concert pitch.</functional>
+      <interdependencies>Sums with Shift 2 or Harm 2, is modulated by the Detune LFO (90-degree quadrature offset in Quad Detune), and pairs with asymmetric Delay 2 (e.g., 16–22 ms vs Delay 1 = 8–12 ms) and Pan 2 (+100).</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="PITCH_DETUNE3" label="Detune 3" type="cont" min="-50" max="50">
+      <summary>Fine micro-pitch offset for Voice 3 in cents (-50 to +50 cents) on four-voice Quad types.</summary>
+      <technical>Linear fine pitch-shift offset (-50 to +50 cents) for Voice 3, active exclusively in Quad Detune, Quad Chromatic, Quad Diatonic, Quad Chromatic Delay, and Quad Diatonic Delay.</technical>
+      <functional>In Quad Detune, pair inner voices at -6/+6 cents with wider outer values like Detune 3 = -14 cents (against Detune 4 = +14 cents) for lush 1980s rack chorus depth without center-pitch drift.</functional>
+      <interdependencies>Active only on 4-voice Quad types; sums with Shift 3 or Harm 3 and receives a 180-degree quadrature LFO phase offset in Quad Detune.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="PITCH_DETUNE4" label="Detune 4" type="cont" min="-50" max="50">
+      <summary>Fine micro-pitch offset for Voice 4 in cents (-50 to +50 cents) on four-voice Quad types.</summary>
+      <technical>Linear fine pitch-shift offset (-50 to +50 cents) for Voice 4, active exclusively in Quad Detune, Quad Chromatic, Quad Diatonic, Quad Chromatic Delay, and Quad Diatonic Delay.</technical>
+      <functional>Typically set symmetrical and positive opposite Detune 3 (e.g., +14 cents vs -14 cents) to complete a wide, balanced four-voice detune or harmony spread.</functional>
+      <interdependencies>Active only on 4-voice Quad types; sums with Shift 4 or Harm 4 and receives a 270-degree quadrature LFO phase offset in Quad Detune.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="PITCH_SHIFT1" label="Shift 1" type="numeric_enum" min="-24" max="24">
+      <summary>Sets Voice 1 fixed chromatic shift (-24 to +24 semitones), Virtual Capo transposition, or Advanced Whammy Start Shift.</summary>
+      <technical>Integer semitone transposition control (-24 = two octaves down to +24 = two octaves up, 0 = unison) serving as Voice 1 pitch in Dual/Quad Chromatic, Quad Chromatic Delay, and Crystal Echoes; global tuning shift in Virtual Capo; and heel-down Start Shift (0%) in Advanced Whammy.</technical>
+      <functional>Set -1 (Eb), -2 (D Standard), -5 (B Standard), or +2 (Capo 2) in Virtual Capo; +12 or -12 for octave layers/shimmer in Chromatic and Crystal Echoes; or 0 (heel unison) in Advanced Whammy.</functional>
+      <interdependencies>Sums with Detune 1. In Advanced Whammy, Uctrl sweeps between Shift 1 (0%) and Shift 2 (100%). Large shifts (&gt;= ±3 st) benefit substantially from Formant = ON and Low/High Cut filtering; unused in Diatonic (uses Harm 1) and fixed internally in Octave Divider (-12 st).</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="PITCH_SHIFT2" label="Shift 2" type="numeric_enum" min="-24" max="24">
+      <summary>Sets Voice 2 fixed chromatic shift (-24 to +24 semitones) or Advanced Whammy toe-down Stop Shift.</summary>
+      <technical>Integer semitone transposition control (-24 to +24 semitones) serving as Voice 2 pitch in Dual/Quad Chromatic, Quad Chromatic Delay, and Crystal Echoes, and as the toe-down Stop Shift (100%) endpoint in Advanced Whammy.</technical>
+      <functional>Pair with Shift 1 for octave-up + octave-down organ stacks (+12 / -12), shimmer fifths + octaves (+7 / +12), or set Shift 2 = +2 (pedal-steel whole-step bend), +7 (fifth rise), or -12 (dive) in Advanced Whammy.</functional>
+      <interdependencies>Sums with Detune 2. In Advanced Whammy, defines the exact target pitch at Uctrl = 100%; fixed internally at -24 st (-2 octaves) in Octave Divider.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="PITCH_SHIFT3" label="Shift 3" type="numeric_enum" min="-24" max="24">
+      <summary>Sets Voice 3 fixed chromatic pitch shift (-24 to +24 semitones) in Quad Chromatic and Quad Chromatic Delay.</summary>
+      <technical>Integer semitone transposition control (-24 to +24 semitones) active exclusively for Voice 3 in Quad Chromatic and Quad Chromatic Delay.</technical>
+      <functional>Adds upper-octave/fifth/chordal layers such as +7 (fifth), +19 (octave + fifth), or +24 (two octaves up) to build dense organ stacks or wide non-cascading stereo pitch delays.</functional>
+      <interdependencies>Active only in Quad Chromatic and Quad Chromatic Delay; sums with Detune 3 and pairs with Level 3, Pan 3, Delay 3, and Feedback 3.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="PITCH_SHIFT4" label="Shift 4" type="numeric_enum" min="-24" max="24">
+      <summary>Sets Voice 4 fixed chromatic pitch shift (-24 to +24 semitones) in Quad Chromatic and Quad Chromatic Delay.</summary>
+      <technical>Integer semitone transposition control (-24 to +24 semitones) active exclusively for Voice 4 in Quad Chromatic and Quad Chromatic Delay.</technical>
+      <functional>Completes four-voice chromatic chords, symmetrical octave spreads (-12, +12, +7, +24), or outer stereo shimmer/delay voices.</functional>
+      <interdependencies>Active only in Quad Chromatic and Quad Chromatic Delay; sums with Detune 4 and pairs with Level 4, Pan 4, Delay 4, and Feedback 4.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="PITCH_LEVEL1" label="Level 1" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 1 output amplitude (0% to 100%) in all multi-voice Pitch types and Octave Divider (-1 Oct voice).</summary>
+      <technical>Linear per-voice wet-bus level control spanning 0% (silent) to 100% (unity voice level) for Voice 1 prior to the Master Level and Mix stages; controls the -1 octave sub-harmonic in Octave Divider.</technical>
+      <functional>Keep at 100% for primary harmony, stereo detune left voice, or full-strength -1 octave sub-bass; pull back (50–80%) when balancing a bright upper octave subtly behind a lower voice.</functional>
+      <interdependencies>Multiplied by Mlevel (Master Level) in Quad types, then blended by Mix (or Kill Dry) and trimmed by block Level.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="PITCH_LEVEL2" label="Level 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 2 output amplitude (0% to 100%) in multi-voice types and Octave Divider (-2 Oct voice).</summary>
+      <technical>Linear per-voice wet-bus level control spanning 0% to 100% for Voice 2; controls the -2 octave sub-harmonic in Octave Divider.</technical>
+      <functional>Match to Level 1 (100%) for symmetrical stereo EVH detune; dial 25–50% in Octave Divider for controlled -2 octave subterranean girth without mud; or drop to 0% in Dual Diatonic/Chromatic/Custom Shifter when you want a clean single-voice harmony.</functional>
+      <interdependencies>Multiplied by Mlevel in Quad types and blended into the wet bus upstream of Mix and block Level.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="PITCH_LEVEL3" label="Level 3" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 3 output amplitude (0% to 100%) in four-voice Quad Pitch types.</summary>
+      <technical>Linear per-voice wet-bus level control spanning 0% to 100% for Voice 3, active exclusively in Quad Detune, Quad Chromatic, Quad Diatonic, Quad Chromatic Delay, and Quad Diatonic Delay.</technical>
+      <functional>Often tapered slightly (70–90%) beneath Voices 1–2 so outer detune or upper-octave harmony voices add lush halo rather than overpowering the core melody; set 0% to run a 3-voice stack.</functional>
+      <interdependencies>Active only on Quad types; globally scaled by Mlevel upstream of Mix and block Level.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="PITCH_LEVEL4" label="Level 4" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 4 output amplitude (0% to 100%) in four-voice Quad Pitch types.</summary>
+      <technical>Linear per-voice wet-bus level control spanning 0% to 100% for Voice 4, active exclusively in four-voice Quad algorithms.</technical>
+      <functional>Balance symmetrically with Level 3 (e.g., 65–85%) for wide four-voice detune or harmonized stereo delay tails, or mute at 0% when only three voices are needed.</functional>
+      <interdependencies>Active only on Quad types; globally scaled by Mlevel upstream of Mix and block Level.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="PITCH_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>Positions Voice 1 across the stereo panorama (-100 hard left, 0 center, +100 hard right).</summary>
+      <technical>Linear stereo panner (-100 to +100) placing Voice 1 (or the -1 octave voice in Octave Divider) into the wet stereo bus.</technical>
+      <functional>Set -100 (hard left) opposite Pan 2 = +100 for wide EVH Dual Detune / Dual Detune Delay; set -35 to -50 for cohesive live twin/triple harmonies; or keep at 0 (center) for punchy focused Octave Divider sub-bass.</functional>
+      <interdependencies>Scaled (and inverted at negative values) by Mpan (Master Pan) in Quad types, and sits upstream of Mix-page Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="PITCH_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>Positions Voice 2 across the stereo panorama (-100 hard left, 0 center, +100 hard right).</summary>
+      <technical>Linear stereo panner (-100 to +100) placing Voice 2 (or the -2 octave voice in Octave Divider) into the wet stereo bus.</technical>
+      <functional>Set +100 (hard right) opposite Pan 1 = -100 for classic Eventide stereo widening, +35 to +50 for stereo harmonies, or 0 for centered sub-octave punch.</functional>
+      <interdependencies>Scaled/inverted by Mpan in Quad types and further balanced by Mix-page Pan.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="PITCH_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>Positions Voice 3 across the stereo panorama (-100 left to +100 right) in four-voice Quad types.</summary>
+      <technical>Linear stereo panner (-100 to +100) for Voice 3, active exclusively in Quad Detune, Quad Chromatic, Quad Diatonic, Quad Chromatic Delay, and Quad Diatonic Delay.</technical>
+      <functional>Commonly set to an outer or complementary left position (e.g., -100 outer left while Pan 1 sits at -45 inner left) to fan four voices evenly across the stereo stage.</functional>
+      <interdependencies>Active only on Quad types; globally scaled or inverted by Mpan.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="PITCH_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>Positions Voice 4 across the stereo panorama (-100 left to +100 right) in four-voice Quad types.</summary>
+      <technical>Linear stereo panner (-100 to +100) for Voice 4, active exclusively in four-voice Quad Pitch types.</technical>
+      <functional>Commonly set symmetrical opposite Pan 3 (e.g., +100 outer right against Pan 3 = -100) to balance wide four-voice choruses and rhythmic harmonized stereo echoes.</functional>
+      <interdependencies>Active only on Quad types; globally scaled or inverted by Mpan.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="PITCH_DELAY1" label="Delay 1" type="cont" units="ms" min="0" max="2000">
+      <summary>Sets Voice 1 delay time in milliseconds (0 to 2000 ms) when Dtempo 1 is NONE.</summary>
+      <technical>Linear voice delay line spanning 0 ms to 2000 ms for Voice 1 across Detune, Chromatic, Diatonic, Custom Shifter, Crystal Echoes, and Pitch Delay algorithms.</technical>
+      <functional>Keep at 0 ms for tight locked harmonies; dial 8–14 ms (asymmetric against Delay 2 = 16–24 ms) for classic EVH Eventide Haas micro-pitch widening or humanizing twin leads; or use 250–1000+ ms for shimmer cascades and detuned echoes.</functional>
+      <interdependencies>Overridden and locked whenever Dtempo 1 is set to anything other than NONE. Scaled globally by Mdelay in Quad types.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="PITCH_DELAY2" label="Delay 2" type="cont" units="ms" min="0" max="2000">
+      <summary>Sets Voice 2 delay time in milliseconds (0 to 2000 ms) when Dtempo 2 is NONE.</summary>
+      <technical>Linear voice delay line spanning 0 ms to 2000 ms for Voice 2 across all 2- and 4-voice Detune, Chromatic, Diatonic, Custom Shifter, Crystal Echoes, and Pitch Delay algorithms.</technical>
+      <functional>Offset slightly longer than Delay 1 (e.g., 18–22 ms vs 10 ms) in Dual Detune to prevent static comb filtering and enhance Haas stereo depth, or set rhythmic stereo echoes (e.g., 375 ms vs 500 ms) in Dual Detune Delay.</functional>
+      <interdependencies>Overridden whenever Dtempo 2 is not NONE. Scaled globally by Mdelay in Quad types.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="PITCH_DELAY3" label="Delay 3" type="cont" units="ms" min="0" max="2000">
+      <summary>Sets Voice 3 delay time in milliseconds (0 to 2000 ms) on Quad types when Dtempo 3 is NONE.</summary>
+      <technical>Linear voice delay line spanning 0 ms to 2000 ms for Voice 3, active exclusively in four-voice Quad Pitch types.</technical>
+      <functional>Stagger slightly (e.g., 22–30 ms) in Quad Detune for thick non-phasing rack chorus, or space rhythmically (400–800 ms) in Quad Chromatic/Diatonic Delay for multi-tap harmonized beds.</functional>
+      <interdependencies>Active only on Quad types; overridden whenever Dtempo 3 is not NONE and scaled globally by Mdelay.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="PITCH_DELAY4" label="Delay 4" type="cont" units="ms" min="0" max="2000">
+      <summary>Sets Voice 4 delay time in milliseconds (0 to 2000 ms) on Quad types when Dtempo 4 is NONE.</summary>
+      <technical>Linear voice delay line spanning 0 ms to 2000 ms for Voice 4, active exclusively in four-voice Quad Pitch types.</technical>
+      <functional>Stagger opposite Delay 3 (e.g., 28–38 ms in Quad Detune, or longest tap 600–1200 ms in Quad Pitch Delays) to create expansive, interlocking stereo pitch trails.</functional>
+      <interdependencies>Active only on Quad types; overridden whenever Dtempo 4 is not NONE and scaled globally by Mdelay.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="PITCH_FEEDBACK1" label="Feedback 1" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 1 regeneration percentage (0% to 100%; 1-&gt;1 self-feedback in Dual Detune Delay).</summary>
+      <technical>Linear feedback gain (0% single echo to 100% near-infinite loop) for Voice 1. Feeds back pre-shift in Dual/Quad Detune, Chromatic, Diatonic, Custom Shifter, and Crystal Echoes (causing progressive pitch cascading), and post-shift in Quad Chromatic/Diatonic Delay and Dual Detune Delay (holding pitch constant on repeats; maps to 1-&gt;1 self-feedback in Dual Detune Delay).</technical>
+      <functional>Keep at 0% for clean micro-pitch widening and tight harmonies; use 20–45% in Dual Detune Delay or Quad Pitch Delays for stable musical repeats; or dial 25–55% with +12 st in Dual/Quad Chromatic for ascending shimmer cascades.</functional>
+      <interdependencies>Scaled by Mfdbk and routed per Fdbkmode in Quad types (lower feedback before switching Fdbkmode to SUMMED!). In Dual Detune Delay, total energy combines with cross-feedback Feedback 3–4.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="PITCH_FEEDBACK2" label="Feedback 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 2 regeneration percentage (0% to 100%; 2-&gt;2 self-feedback in Dual Detune Delay).</summary>
+      <technical>Linear feedback gain (0% to 100%) for Voice 2 (pre-shift in standard Dual/Quad/Crystal types; post-shift 2-&gt;2 self-feedback in Dual Detune Delay and post-shift Voice 2 feedback in Quad Delay types).</technical>
+      <functional>Keep at 0% for static stereo doubling; match or slightly offset against Feedback 1 (20–45%) for balanced stereo harmonized or detuned delay tails.</functional>
+      <interdependencies>Scaled by Mfdbk and governed by Fdbkmode in Quad types; interacts with cross-feedback Feedback 3–4 in Dual Detune Delay.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="PITCH_FEEDBACK3" label="Feedback 3" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 3 feedback (0% to 100%) in Quad types, or 1-&gt;2 cross-feedback in Dual Detune Delay.</summary>
+      <technical>Linear regeneration gain (0% to 100%) serving dual roles by algorithm: Voice 3 feedback in Quad Detune, Quad Chromatic, Quad Diatonic, and Quad Chromatic/Diatonic Delay; and Voice 1-to-Voice 2 (1-&gt;2) post-shift cross-feedback in Dual Detune Delay.</technical>
+      <functional>In Quad Pitch Delays, dial 15–40% for balanced outer-voice echo decay. In Dual Detune Delay, raise Feedback 3 and Feedback 4 (25–55% with Feedback 1–2 low or 0%) to create swirling Eventide ping-pong cross-fed ambient stereo echoes.</functional>
+      <interdependencies>Scaled by Mfdbk and governed by Fdbkmode in Quad types. In Dual Detune Delay, keep combined self-feedback (Feedback 1–2) plus cross-feedback (Feedback 3–4) conservative to avoid runaway oscillation.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="PITCH_FEEDBACK4" label="Feedback 4" type="cont" units="%" min="0" max="100">
+      <summary>Sets Voice 4 feedback (0% to 100%) in Quad types, or 2-&gt;1 cross-feedback in Dual Detune Delay.</summary>
+      <technical>Linear regeneration gain (0% to 100%) serving as Voice 4 feedback in four-voice Quad types and Voice 2-to-Voice 1 (2-&gt;1) post-shift cross-feedback in Dual Detune Delay.</technical>
+      <functional>Match symmetrically to Feedback 3 for even outer stereo decay in Quad delays, or pair with Feedback 3 in Dual Detune Delay for seamless left-to-right-to-left detuned ping-pong ambient washes.</functional>
+      <interdependencies>Scaled by Mfdbk and governed by Fdbkmode in Quad types; sums loop energy with Feedback 1–3 in Dual Detune Delay.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="PITCH_TRACKMODE" label="Trackmode" type="enum">
+      <summary>Optimizes the FW 13.00 statistical pitch detector and splice engine for single-note speed (NOTES) or polyphonic chord stability (CHORDS).</summary>
+      <technical>Two-state tracking-mode selector (NOTES, CHORDS; UI: Pitch Tracking; replaces legacy Mono/Poly labels) determining whether the pitch-shifting algorithm prioritizes minimal buffer latency for monophonic fundamentals or harmonic-preserving polyphonic splicing.</technical>
+      <functional>Use NOTES for fast single-note solos, Diatonic harmonies, Whammy screams, and ultra-tight palm-muted Virtual Capo metal riffing where snappy pick feel is paramount; use CHORDS for strummed Virtual Capo rhythm playing, open/barre chords, and polyphonic Chromatic or Whammy chord shifts.</functional>
+      <interdependencies>Pairs directly with Tracking (0–10), Source, and Formant. NOTES plus low Tracking (1.0–2.5) yields minimum latency; CHORDS plus mid Tracking (3.0–5.0) maximizes polyphonic clarity.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NOTES">
+          <technical>Configures the statistical pitch detector and splice timing for monophonic single-note tracking with minimum processing latency.</technical>
+          <functional>Choose for single-note lead harmonies, fast Whammy bends, and tight palm-muted Virtual Capo riffing where immediate attack trumps complex chord strumming.</functional>
+        </value>
+        <value ordinal="1" painted="CHORDS">
+          <technical>Engages polyphonic analysis and stability-weighted splicing engineered to preserve simultaneous multi-string intervals cleanly.</technical>
+          <functional>Choose as the default for Virtual Capo chord strumming, drop-tuned rhythm guitar, and polyphonic Whammy or Chromatic chords.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="36" symbol="PITCH_TRACKING" label="Tracking" type="cont" min="0" max="10">
+      <summary>Fine-tunes the pitch-shifter analysis/splice window (0 to 10), trading minimum latency against maximum tracking stability.</summary>
+      <technical>Linear window-length adjustment spanning 0.0 to 10.0 (UI: Tracking / legacy Tracking Adjust) controlling the internal audio splice buffer duration used to track and resynthesize shifted pitch cycles.</technical>
+      <functional>Lower values (0.5–2.5) deliver the lowest latency and tightest pick feel for fast metal riffing and Whammy runs at the risk of slight flutter on complex chords; mid values (3.0–5.5) hit the everyday Virtual Capo and harmony sweet spot; higher values (6.0–10.0) maximize smoothness on bass, dense jazz chords, or huge shifts at higher perceived lag.</functional>
+      <interdependencies>Refines Trackmode (NOTES vs CHORDS) and works atop FW 13.00's upgraded statistical pitch detector (which tracks noticeably faster and cleaner across the entire 0–10 scale than legacy firmware).</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="PITCH_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends the pitch-shifted wet signal with the direct dry signal (0% dry only, 50% equal, 100% wet only).</summary>
+      <technical>Standard Fractal Audio Mix Law crossfade from 0% to 100%: 0–50% keeps dry at unity while raising wet from silence to unity; 50% equals 50/50 dry/wet; 50–100% holds wet at unity while attenuating dry to complete silence at 100%.</technical>
+      <functional>Mandatory 100% for Virtual Capo, full-bend Whammy, and all parallel wet-only grid rows; use 25–35% for post-Cab EVH Dual Detune widening; use 40–50% for bold twin-guitar Diatonic 3rds leads; and use 30–45% for Octave Divider sub-bass blending.</functional>
+      <interdependencies>Defaults automatically to 100% on Virtual Capo and Whammy. On parallel grid lanes, always pair Mix = 100% with Kill Dry = ON and Bypass Mode = MUTE IN (or MUTE OUT / MUTE FX IN) to avoid +6 dB dry doubling and comb filtering.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="PITCH_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Master post-mix output gain trim in decibels (-80.0 to +20.0 dB) for unity matching or parallel wet-return mixing.</summary>
+      <technical>Post-mix output amplifier calibrated in decibels (-80 dB to +20 dB, default 0 dB) that trims final block loudness without altering pitch-detector sensitivity or internal feedback loop gain.</technical>
+      <functional>In series, keep near 0.0 dB (trim -1 to -3 dB if dense multi-voice harmonies sound louder than bypassed dry, or nudge +1 dB if heavy Virtual Capo drop-tuning feels softer). On a 100%-wet parallel branch, use Level (-14 to -4 dB) as your primary wet-return fader.</functional>
+      <interdependencies>In Bypass Mode = MUTE FX IN or MUTE FX OUT (with Kill Dry = OFF), Level continues to scale the dry pass-through signal when bypassed — keep Level near 0 dB in serial spillover rigs.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="PITCH_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Controls block-level stereo output balance (-100 hard left to +100 hard right; UI: Balance).</summary>
+      <technical>Mix-page output stereo balance control spanning -100 (left only) through 0 (centered unity stereo) to +100 (right only), located after all per-voice panners and Master Pan.</technical>
+      <functional>Leave centered at 0 for normal serial and stereo operation so dry and wet Pan 1–4 placements remain symmetrical; offset only for specialized asymmetric parallel rows or dual-amp stereo correction.</functional>
+      <interdependencies>Downstream of Pan 1–4 and Mpan. Remains active on the dry pass-through signal when bypassed in MUTE FX IN or MUTE FX OUT modes (unless Kill Dry = ON).</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="PITCH_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry pass-through and wet pitch/delay tails behave when the Pitch block is bypassed.</summary>
+      <technical>Five-state internal bypass routing switch (THRU, MUTE FX OUT, MUTE OUT, MUTE FX IN, MUTE IN) controlling dry/wet input and output gates upon block bypass.</technical>
+      <functional>Use THRU for serial Virtual Capo, Whammy, Octave Divider, and zero-feedback harmonies; use MUTE FX IN for serial pitch-delays/Crystal Echoes spillover; and on 100%-wet parallel branches (Kill Dry = ON), use MUTE IN (or MUTE FX IN with Kill Dry = ON) for spillover or MUTE OUT for instant cutoff — NEVER THRU.</functional>
+      <interdependencies>Tightly coupled to Mix, Kill Dry, Level, and Pan. Using THRU on a parallel lane leaks duplicate dry audio on bypass (+6 dB boost and comb filtering); MUTE FX IN and MUTE FX OUT keep Level and Pan active on dry pass-through when Kill Dry = OFF.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes block input straight to output unaltered on bypass, immediately disconnecting the pitch engine, Level, and Pan.</technical>
+          <functional>Standard choice for serial Virtual Capo, Whammy, Octave Divider, and non-delayed harmonies; never use on a parallel wet-only branch.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Immediately silences the wet pitch/delay output on bypass while passing dry audio through at the block's Level and Pan settings.</technical>
+          <functional>Choose in series when you want pitch-delay tails to cut off cleanly on the beat while keeping dry gain governed by block Level.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences both dry and wet outputs immediately at the block exit when bypassed.</technical>
+          <functional>Choose on parallel wet-only branches for instant tail cutoff with zero dry bleed; in series, bypassing mutes the entire signal chain.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Cuts new audio entering the pitch/delay engine on bypass while allowing existing delay tails to decay naturally; dry audio passes through at block Level/Pan unless Kill Dry = ON.</technical>
+          <functional>Standard spillover choice for serial pitch delays, harmonized echoes, and Crystal Echoes — and works cleanly on parallel branches when paired with Kill Dry = ON.</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes both dry and wet inputs entering the block on bypass while keeping the wet output open so active delay tails ring out naturally.</technical>
+          <functional>The bulletproof spillover choice for 100%-wet parallel branches (Mix = 100%, Kill Dry = ON), preserving smooth tail decay with zero dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="43" symbol="PITCH_GAIN" label="Gain" type="cont" units="%" min="0" max="100">
+      <summary>Controls wet-path input feed level (0% to 100%; UI: Input Gain) before pitch shifters and delay lines without cutting tails.</summary>
+      <technical>Linear wet-side input attenuator (0% muted to 100% unity) placed ahead of the pitch/delay engines while leaving dry pass-through and recirculating feedback trails unaffected.</technical>
+      <functional>Leave at 100% normally, or attach an expression pedal/momentary switch modifier (0% to 100%) to throw isolated solo phrases into Dual Detune Delay, Quad Diatonic Delay, or Crystal Echoes while letting active echoes ring out cleanly when rolled back to 0%.</functional>
+      <interdependencies>Independent of dry signal and wet feedback loops; pairs cleanly with spillover Bypass Modes (MUTE FX IN / MUTE IN) or serves as an input-side send fader on parallel wet-only rows.</interdependencies>
+    </parameter>
+    <parameter pid="49" symbol="PITCH_DTEMPO1" label="Dtempo 1" type="enum">
+      <summary>Syncs Voice 1 delay time to global/preset BPM (79 subdivisions from NONE through 1/64 TRIP to 63/64).</summary>
+      <technical>79-option musical note-value selector locking Voice 1 delay time to FM9 BPM (clamped at 2000 ms maximum) across all delayed Pitch algorithms.</technical>
+      <functional>Keep at NONE for fixed-millisecond EVH/Haas micro-pitch offsets (8–25 ms); choose musical rhythms like 1/4, 1/8 DOT, or 1/8 in Dual Detune Delay, Quad Chromatic/Diatonic Delay, and Crystal Echoes.</functional>
+      <interdependencies>Any option other than NONE overrides and locks manual Delay 1; resulting time is still scaled by Mdelay in Quad types.</interdependencies>
+    </parameter>
+    <parameter pid="50" symbol="PITCH_DTEMPO2" label="Dtempo 2" type="enum">
+      <summary>Syncs Voice 2 delay time to global/preset BPM (79 subdivisions from NONE through 1/64 TRIP to 63/64).</summary>
+      <technical>79-option musical note-value selector locking Voice 2 delay time to FM9 BPM (up to 2000 ms max) across 2- and 4-voice Pitch types.</technical>
+      <functional>Leave NONE for fixed Haas widening, or pair a complementary polyrhythm against Dtempo 1 (such as 1/8 DOT on Voice 2 against 1/4 on Voice 1 in Dual Detune Delay) for wide rhythmic stereo interplay.</functional>
+      <interdependencies>Any option other than NONE overrides manual Delay 2; scaled globally by Mdelay in Quad types.</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="PITCH_DTEMPO3" label="Dtempo 3" type="enum">
+      <summary>Syncs Voice 3 delay time to global/preset BPM on Quad types (79 subdivisions from NONE to 63/64).</summary>
+      <technical>79-option musical note-value selector locking Voice 3 delay time to FM9 BPM (up to 2000 ms max), active exclusively in four-voice Quad Pitch types.</technical>
+      <functional>Use staggered subdivisions (e.g., 1/4 DOT or 1/2 TRIP) in Quad Chromatic Delay and Quad Diatonic Delay to build cascading BPM-locked harmonic tap patterns.</functional>
+      <interdependencies>Active only on Quad types; any option other than NONE overrides manual Delay 3 and is scaled globally by Mdelay.</interdependencies>
+    </parameter>
+    <parameter pid="52" symbol="PITCH_DTEMPO4" label="Dtempo 4" type="enum">
+      <summary>Syncs Voice 4 delay time to global/preset BPM on Quad types (79 subdivisions from NONE to 63/64).</summary>
+      <technical>79-option musical note-value selector locking Voice 4 delay time to FM9 BPM (up to 2000 ms max), active exclusively in four-voice Quad Pitch types.</technical>
+      <functional>Often set to the longest subdivision (e.g., 1/2 or 3/8) in Quad Pitch Delays so outer harmonized echoes bloom smoothly behind Voices 1–3.</functional>
+      <interdependencies>Active only on Quad types; any option other than NONE overrides manual Delay 4 and is scaled globally by Mdelay.</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="PITCH_LPFREQ" label="High Cut Freq" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filter rolling off treble on the wet pitch-shifted signal (200 to 20000 Hz; UI: High Cut).</summary>
+      <technical>Log-tapered wet-path low-pass filter spanning 200 Hz to 20000 Hz, shaping shifted voices (and darkening delay repeats on pitch-delay types) while leaving dry audio untouched.</technical>
+      <functional>Trim to 5000–8000 Hz in Dual Detune / Dual Detune Delay for warm 1980s Eventide H910/H3000 converter silkiness; pull to 4500–7500 Hz on Virtual Capo, Whammy, and high harmonies to eliminate brittle digital fizz; or roll down to 800–2500 Hz on Octave Divider for woody analog Boss OC-2 sub-bass.</functional>
+      <interdependencies>Pairs with Low Cut Freq (PITCH_HPFREQ) to frame the wet band and works alongside Formant to keep shifted voices natural; at Mix = 100% or Kill Dry = ON, filters the entire block output.</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="PITCH_GLIDE" label="Glide" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets portamento slide duration (1 to 1000 ms) when pitch intervals change in intelligent harmony and sequencer modes.</summary>
+      <technical>Log-tapered pitch-slew time constant (1 ms to 1000 ms) controlling how quickly shifted voices interpolate from the previous interval to the newly computed target pitch.</technical>
+      <functional>Keep fast (1–15 ms) for crisp, tight rock/metal twin-guitar harmony tracking and snappy arpeggios; dial 40–150 ms for vocal or slide-guitar legato bends between harmony notes; push 250–1000 ms for liquid synth portamento swoops.</functional>
+      <interdependencies>Most audible in Dual/Quad Diatonic, Quad Diatonic Delay, Custom Shifter, Arpeggiator, and Advanced Whammy whenever target shift values step between notes. Excessive Glide combined with high Tracking makes fast runs feel sluggish.</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="PITCH_MDELAY" label="Mdelay" type="cont" units="%" min="0" max="100">
+      <summary>Global multiplier scaling all four voice delay times simultaneously (0% to 100%; UI: Master Delay) on Quad types.</summary>
+      <technical>Linear macro multiplier (0% to 100%) applied uniformly across Delay 1–4 (and BPM-derived Dtempo 1–4) in four-voice Quad algorithms.</technical>
+      <functional>Leave at 100% for unscaled times, or attach an expression pedal/modifier to contract an entire four-voice rhythmic pitch-delay pattern smoothly in proportion without editing four separate parameters.</functional>
+      <interdependencies>Active on Quad Detune, Quad Chromatic, Quad Diatonic, Quad Chromatic Delay, and Quad Diatonic Delay; multiplies Delay 1–4 / Dtempo 1–4 (0% zeroes all voice delays).</interdependencies>
+    </parameter>
+    <parameter pid="60" symbol="PITCH_MFDBK" label="Mfdbk" type="cont" units="%" min="0" max="100">
+      <summary>Global multiplier scaling all four voice feedback levels simultaneously (0% to 100%; UI: Master Feedback) on Quad types.</summary>
+      <technical>Linear macro multiplier (0% to 100%) scaling Feedback 1–4 proportionally across four-voice Quad algorithms.</technical>
+      <functional>Ideal single-knob macro or expression-pedal modifier target for swelling ambient pitch-delay washes toward infinite sustain (80–100%) and pulling them cleanly back (20–50%) for tight rhythm verses.</functional>
+      <interdependencies>Active on four-voice Quad types; multiplies Feedback 1–4 and serves as an essential safety throttle whenever switching Fdbkmode to SUMMED.</interdependencies>
+    </parameter>
+    <parameter pid="61" symbol="PITCH_MPAN" label="Mpan" type="cont" units="%" min="-100" max="100">
+      <summary>Bipolar stereo-width scaler (-100% inverted L/R, 0% mono, +100% full width; UI: Master Pan) for Quad voice pans.</summary>
+      <technical>Linear bipolar multiplier (-100% to +100%) scaling Pan 1–4 simultaneously in Quad types; +100% preserves full programmed spread, 0% collapses all voices to center mono, and negative values progressively invert left/right panning.</technical>
+      <functional>Use at +100% for full studio width, +40 to +65% for cohesive live PA stereo imaging, 0% to audit mono phase compatibility, or attach a slow LFO (-100% to +100%) to slowly rotate a four-voice harmony/detune cloud across the soundstage.</functional>
+      <interdependencies>Active on four-voice Quad types; multiplies Pan 1–4 upstream of Mix-page Pan (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="62" symbol="PITCH_MLEVEL" label="Mlevel" type="cont" units="%" min="0" max="100">
+      <summary>Global multiplier scaling all four voice levels simultaneously (0% to 100%; UI: Master Level) on Quad types.</summary>
+      <technical>Linear macro multiplier (0% to 100%) scaling Level 1–4 proportionally in four-voice Quad algorithms prior to the Mix stage.</technical>
+      <functional>Leave at 100% normally, or attach an expression pedal/modifier to swell a four-part harmony choir or quad detune cloud smoothly in and out while maintaining exact internal voice balances.</functional>
+      <interdependencies>Active on four-voice Quad types; multiplies Level 1–4 upstream of Mix and block Level.</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="PITCH_CUSTOMNOTES" label="Customnotes" type="numeric_enum" min="4" max="8">
+      <summary>Sets how many notes (4 to 8) define the Pitch block's inline Custom Scale when Scale = CUSTOM.</summary>
+      <technical>Integer scale-length selector (4 to 8 pitch classes) controlling the size of the block-local scale table (Note 1 = fixed Tonic 0, followed by Note 2 through Note N) when PITCH_SCALE = CUSTOM.</technical>
+      <functional>Pick 4 for strict four-note chord-tone arpeggios (Maj7, Min7, Dim7), 5 for exotic pentatonics (Hirajoshi, In-Sen), 6 for hexatonic/augmented scales, 7 for exotic heptatonic scales (Phrygian Dominant, Hungarian Minor), or 8 for custom bebop/octatonic scales.</functional>
+      <interdependencies>Active only when Scale = CUSTOM (in Dual/Quad Diatonic, Quad Diatonic Delay, and Arpeggiator). Gates how many of Note 2–8 participate in harmony calculation.</interdependencies>
+    </parameter>
+    <parameter pid="64" symbol="PITCH_NOTE2" label="Note 2" type="cont" min="1" max="6">
+      <summary>Sets the 2nd degree interval (1 to 6 semitones above Tonic) in the inline Scale = CUSTOM builder.</summary>
+      <technical>Semitone offset above Tonic (0) for the second note of the inline Custom Scale (1 = b2, 2 = 2, 3 = b3, 4 = 3, 5 = 4, 6 = b5), constrained to preserve ascending scale order.</technical>
+      <functional>Dial 1 for Phrygian Dominant or Hirajoshi b2 color, 2 for standard major-2nd scales (Hungarian Minor), 3 for Minor-7th arpeggios, or 4 for Major-7th arpeggios.</functional>
+      <interdependencies>Active only when Scale = CUSTOM; must remain strictly lower than Note 3 for clean ascending diatonic indexing.</interdependencies>
+    </parameter>
+    <parameter pid="65" symbol="PITCH_NOTE3" label="Note 3" type="cont" min="2" max="7">
+      <summary>Sets the 3rd degree interval (2 to 7 semitones above Tonic) in the inline Scale = CUSTOM builder.</summary>
+      <technical>Semitone offset above Tonic (0) for the third note of the inline Custom Scale (2 = 2 through 7 = perfect 5th).</technical>
+      <functional>Dial 4 (major 3rd) for Phrygian Dominant, 3 (minor 3rd) for Hungarian Minor, or 7 (5th) for 4-note chord arpeggios.</functional>
+      <interdependencies>Active only when Scale = CUSTOM; keep strictly between Note 2 and Note 4.</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="PITCH_NOTE4" label="Note 4" type="cont" min="3" max="8">
+      <summary>Sets the 4th degree interval (3 to 8 semitones above Tonic) in the inline Scale = CUSTOM builder.</summary>
+      <technical>Semitone offset above Tonic (0) for the fourth note of the inline Custom Scale (3 = b3 through 8 = b6).</technical>
+      <functional>Dial 5 (perfect 4th) for Phrygian Dominant, 6 (#4) for Hungarian Minor, or 7–8 for pentatonic/arpeggio custom tables.</functional>
+      <interdependencies>Active only when Scale = CUSTOM (always active since Customnotes minimum is 4); keep strictly higher than Note 3 and lower than Note 5 (when Customnotes &gt;= 5).</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="PITCH_NOTE5" label="Note 5" type="cont" min="4" max="9">
+      <summary>Sets the 5th degree interval (4 to 9 semitones above Tonic) in the inline Scale = CUSTOM builder.</summary>
+      <technical>Semitone offset above Tonic (0) for the fifth note of the inline Custom Scale (4 = 3 through 9 = major 6th).</technical>
+      <functional>Dial 7 (perfect 5th) for 7-note scales like Phrygian Dominant and Hungarian Minor, or 8–9 for exotic 5-note pentatonic upper degrees.</functional>
+      <interdependencies>Active only when Scale = CUSTOM and Customnotes &gt;= 5; keep strictly between Note 4 and Note 6.</interdependencies>
+    </parameter>
+    <parameter pid="68" symbol="PITCH_NOTE6" label="Note 6" type="cont" min="5" max="10">
+      <summary>Sets the 6th degree interval (5 to 10 semitones above Tonic) in the inline Scale = CUSTOM builder.</summary>
+      <technical>Semitone offset above Tonic (0) for the sixth note of the inline Custom Scale (5 = 4 through 10 = b7).</technical>
+      <functional>Dial 8 (minor 6th) for Phrygian Dominant or Hungarian Minor, or 9–10 for hexatonic and jazz custom scales.</functional>
+      <interdependencies>Active only when Scale = CUSTOM and Customnotes &gt;= 6; keep strictly between Note 5 and Note 7.</interdependencies>
+    </parameter>
+    <parameter pid="69" symbol="PITCH_NOTE7" label="Note 7" type="cont" min="6" max="11">
+      <summary>Sets the 7th degree interval (6 to 11 semitones above Tonic) in the inline Scale = CUSTOM builder.</summary>
+      <technical>Semitone offset above Tonic (0) for the seventh note of the inline Custom Scale (6 = b5 through 11 = major 7th).</technical>
+      <functional>Dial 10 (b7) for Phrygian Dominant or 11 (major 7th) for Hungarian Minor and Double Harmonic major/minor scales.</functional>
+      <interdependencies>Active only when Scale = CUSTOM and Customnotes &gt;= 7; keep strictly higher than Note 6 (and lower than Note 8 when Customnotes = 8).</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="PITCH_NOTE8" label="Note 8" type="cont" min="7" max="12">
+      <summary>Sets the 8th degree interval (7 to 12 semitones above Tonic) in 8-note inline Scale = CUSTOM tables.</summary>
+      <technical>Semitone offset above Tonic (0) for the eighth note of an 8-note inline Custom Scale (7 = 5 through 12 = octave).</technical>
+      <functional>Used exclusively when building 8-note bebop or custom octatonic scales (e.g., setting 11 for the leading-tone passing note in a Dominant Bebop scale).</functional>
+      <interdependencies>Active only when Scale = CUSTOM and Customnotes = 8; must be strictly higher than Note 7.</interdependencies>
+    </parameter>
+    <parameter pid="71" symbol="PITCH_CUSTOMSCALE1" label="Customscale 1" type="numeric_enum" min="0" max="31">
+      <summary>Selects which of the 32 Global Custom Scales (catalog 0–31; UI: Scale 1, slots 1–32) drives Voice 1 in Custom Shifter.</summary>
+      <technical>Zero-indexed selector (0–31 mapping to Global Custom Scales 1–32 configured in SETUP &gt; Global Settings &gt; Custom Scales) assigning an arbitrary 12-note chromatic-to-semitone shift map (±24 st per note) to Custom Shifter Voice 1.</technical>
+      <functional>Recall pre-programmed song-specific harmony maps (e.g., Hotel California upper voice, The Trooper, or Brian May non-diatonic passages) that standard diatonic scales cannot play accurately.</functional>
+      <interdependencies>Active exclusively when Type = Custom Shifter; transposed dynamically by Key (and Learn). Distinct from Diatonic's inline Scale = CUSTOM builder.</interdependencies>
+    </parameter>
+    <parameter pid="72" symbol="PITCH_CUSTOMSCALE2" label="Customscale 2" type="numeric_enum" min="0" max="31">
+      <summary>Selects which of the 32 Global Custom Scales (catalog 0–31; UI: Scale 2, slots 1–32) drives Voice 2 in Custom Shifter.</summary>
+      <technical>Zero-indexed selector (0–31 mapping to Global Custom Scales 1–32 in Global Settings) assigning an independent 12-note chromatic shift map to Custom Shifter Voice 2.</technical>
+      <functional>Assign a different Global Custom Scale from Customscale 1 to generate completely independent three-part custom harmonized arrangements from one guitar line, or leave Voice 2 muted via Level 2 = 0% for two-part leads.</functional>
+      <interdependencies>Active exclusively when Type = Custom Shifter; transposed by Key (and Learn) alongside Customscale 1.</interdependencies>
+    </parameter>
+    <parameter pid="99" symbol="PITCH_SOURCE" label="Source" type="enum">
+      <summary>Selects which audio signal feeds the pitch detector sidechain (BLOCK IN or raw physical INPUT 1, 2, or 3; UI: Pitch Source).</summary>
+      <technical>Four-state pitch-detector sidechain tap (BLOCK IN, INPUT 1, INPUT 2, INPUT 3; replaces legacy Local/Global options) routing clean reference audio to the FW 13.00 statistical pitch detector independently of the audio passing through the pitch shifter.</technical>
+      <functional>Critical routing secret: whenever placing Diatonic/Custom harmonies or Arpeggiator AFTER Drive or Amp blocks (so harmonies never intermodulate inside amp gain), set Source = INPUT 1 so the detector tracks pristine raw strings while shifting your saturated tone. Keep BLOCK IN when Pitch sits first in the chain or tracks upstream delays/loopers.</functional>
+      <interdependencies>Feeds Trackmode, Tracking, Key/Scale tracking, Learn, and Arpeggiator Threshold detection without changing the actual audio routed through the Pitch block.</interdependencies>
+      <types>
+        <value ordinal="0" painted="BLOCK IN">
+          <technical>Taps the signal arriving directly at the Pitch block's grid input for pitch detection (legacy Local behavior).</technical>
+          <functional>Choose when Pitch sits first after Input 1 (Virtual Capo, Whammy) or must track upstream loopers, synths, or delay tails.</functional>
+        </value>
+        <value ordinal="1" painted="INPUT 1">
+          <technical>Sidechain-taps physical hardware Input 1 (clean pre-grid guitar DI) directly into the pitch detector (legacy Global behavior).</technical>
+          <functional>Essential whenever placing Dual/Quad Diatonic, Quad Diatonic Delay, Custom Shifter, or Arpeggiator post-Drive/post-Amp for rock-solid, glitch-free tracking.</functional>
+        </value>
+        <value ordinal="2" painted="INPUT 2">
+          <technical>Sidechain-taps physical hardware Input 2 directly into the pitch detector.</technical>
+          <functional>Choose in 4-Cable Method rigs, dual-instrument presets, or vocal/acoustic setups where the tracked source enters Input 2.</functional>
+        </value>
+        <value ordinal="3" painted="INPUT 3">
+          <technical>Sidechain-taps physical hardware Input 3 directly into the pitch detector.</technical>
+          <functional>Choose when tracking a secondary instrument, dedicated vocal mic, or clean piezo/DI sidechain routed into Input 3.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="100" symbol="PITCH_INMODE" label="Inmode" type="enum">
+      <summary>Determines whether incoming stereo audio is summed to mono (MONO) or processed as discrete left/right channels (STEREO; UI: Input Mode).</summary>
+      <technical>Two-state audio-input topology switch (MONO, STEREO) governing whether Left and Right inputs sum prior to pitch shifting or feed paired independent voices on stereo-capable types (Dual Detune, Dual Detune Delay, Dual Chromatic, Quad Chromatic Delay).</technical>
+      <functional>Leave MONO (default) for cleanest tracking pre-Amp, Virtual Capo, Whammy, and Diatonic leads; switch to STEREO when running Detune or Chromatic Delay post-Cab or after stereo modulation/delay so upstream stereo imaging stays intact.</functional>
+      <interdependencies>Independent of Source (which routes only the pitch-detector sidechain). In STEREO, paired voices preserve L/R separation into Pan 1–4 and Mpan.</interdependencies>
+      <types>
+        <value ordinal="0" painted="MONO">
+          <technical>Sums Left and Right block inputs to mono prior to pitch shifting, generating stereo width strictly via per-voice Pan 1–4.</technical>
+          <functional>Default safest choice for mono guitar chains, pre-Amp placement, optimal tracking accuracy, and maximum stereo control.</functional>
+        </value>
+        <value ordinal="1" painted="STEREO">
+          <technical>Processes Left and Right block inputs independently through paired pitch-shifting voices to preserve upstream stereo imaging.</technical>
+          <functional>Choose post-Cab or post-stereo-FX in Dual Detune, Dual Detune Delay, Dual Chromatic, or Quad Chromatic Delay when preserving dual-cab/stereo separation.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="101" symbol="PITCH_LEARN" label="Learn" type="enum">
+      <summary>Real-time pitch-detector key capture switch (OFF/ON) that sets Key automatically to the next note you play.</summary>
+      <technical>Two-state live tonic-capture mode (OFF, ON) coupling the pitch detector directly to PITCH_KEY so any detected note immediately overwrites the active Key pitch class.</technical>
+      <functional>Attach a momentary Control Switch or footswitch modifier to Learn, press it while striking one clean root note before a song or key change, and release (OFF) to lock the harmonizer into the new key effortlessly on stage.</functional>
+      <interdependencies>Overwrites Key using the signal tapped by Source. Always switch Learn back to OFF immediately after capturing the root note, or every subsequent note will continuously shift Key.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables live key capture; Key stays locked at its current pitch class.</technical>
+          <functional>Normal performance state for all intelligent harmony and arpeggiator playing.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Routes pitch-detector output directly to Key, dynamically updating tonic to match every incoming note.</technical>
+          <functional>Engage momentarily (ideally via momentary footswitch) while playing a single root note to teach the Pitch block a new key on the fly.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="102" symbol="PITCH_HPFREQ" label="Low Cut Freq" type="cont" units="Hz" min="20" max="2000">
+      <summary>High-pass filter removing sub-bass mud from the wet pitch-shifted signal (20 to 2000 Hz; UI: Low Cut).</summary>
+      <technical>Log-tapered wet-path high-pass filter spanning 20 Hz to 2000 Hz, rolling off lows on shifted voices (and inside feedback loops on pitch-delay types) while leaving dry audio unaltered.</technical>
+      <functional>Raise to 60–110 Hz on Virtual Capo heavy drop-tuning (-3 to -7 st) to keep palm mutes tight before high-gain amps; set 40–70 Hz on Octave Divider to trim useless sub-40 Hz mud; dial 120–250 Hz on Dual Detune, Diatonic harmonies, and Crystal Echoes so wet voices stay clear above dry bass weight.</functional>
+      <interdependencies>Pairs with High Cut Freq (PITCH_LPFREQ) to sculpt the wet frequency window; never set above High Cut Freq. Filters the entire block output when Mix = 100% or Kill Dry = ON.</interdependencies>
+    </parameter>
+    <parameter pid="103" symbol="PITCH_FDBKMODE" label="Fdbkmode" type="enum">
+      <summary>Selects whether Quad voice feedback loops stay isolated per voice (INDIVIDUAL) or cross-sum into all four voices (SUMMED; UI: Feedback Mode).</summary>
+      <technical>Two-state four-voice feedback topology selector (INDIVIDUAL, SUMMED) active in Quad Detune, Quad Chromatic, Quad Diatonic, Quad Chromatic Delay, and Quad Diatonic Delay.</technical>
+      <functional>Use INDIVIDUAL for clean, independent per-voice echo tails; switch to SUMMED with low feedback values (5–20%) for lush, interweaving reverberant pitch clouds. Always lower Feedback 1–4 or Mfdbk BEFORE switching to SUMMED to prevent instant runaway oscillation.</functional>
+      <interdependencies>Directly governs Feedback 1–4 and Mfdbk routing in all four-voice Quad types.</interdependencies>
+      <types>
+        <value ordinal="0" painted="INDIVIDUAL">
+          <technical>Routes each voice's feedback exclusively back into its own delay/shift line (1-&gt;1, 2-&gt;2, 3-&gt;3, 4-&gt;4).</technical>
+          <functional>Default choice for clean, predictable, discrete multi-voice echoes without cross-channel buildup.</functional>
+        </value>
+        <value ordinal="1" painted="SUMMED">
+          <technical>Combines outputs of all four voices into a mono/composite feedback bus routed simultaneously into all four voice inputs.</technical>
+          <functional>Choose for dense, swirling reverb-like pitch clouds; keep individual feedback levels conservative (5–20%) to prevent runaway self-oscillation.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="104" symbol="PITCH_LFORATE" label="Lforate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the modulation frequency (0.1 to 10.0 Hz; UI: LFO Rate) of the internal Detune LFO when LFO Tempo is NONE.</summary>
+      <technical>Log-tapered LFO frequency control spanning 0.1 Hz to 10.0 Hz, cyclically modulating voice detune in Dual Detune, Quad Detune (automatically quadrature-phased 0/90/180/270 degrees across Voices 1–4), and Dual Detune Delay.</technical>
+      <functional>Dial 0.15–0.60 Hz for slow, liquid studio movement; 0.8–2.5 Hz for lush 1980s stereo rack chorus; or 4.0–10.0 Hz for warbling vibrato/rotary shimmer.</functional>
+      <interdependencies>Overridden whenever LFO Tempo (PITCH_LFOTEMPO) is set to anything other than NONE; inaudible when Lfodepth = 0%.</interdependencies>
+    </parameter>
+    <parameter pid="105" symbol="PITCH_LFOTEMPO" label="LFO Tempo" type="enum">
+      <summary>Syncs the internal Detune LFO speed to global/preset BPM (79 subdivisions from NONE to 63/64).</summary>
+      <technical>79-option musical note-value selector locking the Dual Detune, Quad Detune, and Dual Detune Delay LFO rate to FM9 preset/global BPM.</technical>
+      <functional>Leave at NONE for organic free-running Hz modulation (Lforate), or select slow bar-synced divisions (1/1, 2/1, 4/1) for hypnotic ambient chorus breathing locked to song tempo.</functional>
+      <interdependencies>Any option other than NONE overrides manual Lforate; requires Lfodepth &gt; 0% to have an audible effect.</interdependencies>
+    </parameter>
+    <parameter pid="106" symbol="PITCH_LFODEPTH" label="Lfodepth" type="cont" units="%" min="0" max="100">
+      <summary>Controls how deeply the internal LFO modulates voice detune (0% static to 100% deep vibrato; UI: LFO Depth).</summary>
+      <technical>Linear modulation depth control (0% to 100%) scaling LFO excursion around the static Detune 1–4 settings in Dual Detune, Quad Detune, and Dual Detune Delay.</technical>
+      <functional>Keep at 0% for classic static EVH / Eventide H910 &amp; H3000 MicroPitch stereo widening with zero periodic chorus pitch wobble; dial 10–30% for subtle alive rack chorus shimmer; push 50–100% for lush, warbling vibrato and animated ambient pitch delays.</functional>
+      <interdependencies>Driven by Lforate or LFO Tempo and modulates around Detune 1–4. At 0%, Lforate and LFO Tempo have zero audible impact.</interdependencies>
+    </parameter>
+    <parameter pid="107" symbol="PITCH_TONIC" label="Tonic" type="cont" min="0" max="0">
+      <summary>Fixed zero-semitone reference anchor (0..0) representing Note 1 (Tonic) of the inline Scale = CUSTOM builder.</summary>
+      <technical>Non-editable zero-semitone structural reference anchor (fixed catalog range 0 to 0) representing degree 1 of the block-local custom scale table when PITCH_SCALE = CUSTOM; actual song key transposition is governed solely by PITCH_KEY.</technical>
+      <functional>Serves as the fixed 0-semitone baseline above which Note 2 through Note 8 define ascending custom scale intervals. Leave at 0 and change Key to transpose your custom scale into any musical key.</functional>
+      <interdependencies>Displayed alongside Customnotes (4–8) and Note 2–8 when Scale = CUSTOM; actual harmonic root is always determined by Key.</interdependencies>
+    </parameter>
+    <parameter pid="108" symbol="PITCH_TEMPERAMENT" label="Temperament" type="enum">
+      <summary>Selects standard 12-tone equal temperament (EQUAL) or pure harmonic overtone-series ratios (JUST) for harmonies.</summary>
+      <technical>Two-state tuning-system selector (EQUAL, JUST) controlling fractional-cent interval calculation in intelligent harmony modes relative to Key (e.g., JUST tunes major 3rds to pure 5:4 ratio ≈ -13.7 cents and minor 3rds to 6:5 ≈ +15.6 cents).</technical>
+      <functional>Choose EQUAL when locking tightly with keyboards, pianos, or fixed-fret rhythm tracks; switch to JUST for distorted twin- and quad-guitar leads where pure harmonic ratios eliminate sour beating on 3rds, 5ths, and 6ths.</functional>
+      <interdependencies>Active on Dual/Quad Diatonic, Quad Diatonic Delay, Custom Shifter, and Arpeggiator; pure JUST ratios reference Key directly and stack with Detune 1–4.</interdependencies>
+      <types>
+        <value ordinal="0" painted="EQUAL">
+          <technical>Computes shifted harmony frequencies using standard 12-tone equal temperament (exact 100-cent semitone steps).</technical>
+          <functional>Choose when harmonizing alongside pianos, synths, or fretted ensemble instruments requiring strict equal-tempered pitch alignment.</functional>
+        </value>
+        <value ordinal="1" painted="JUST">
+          <technical>Computes shifted harmony frequencies using pure whole-number harmonic overtone ratios anchored to Key.</technical>
+          <functional>Choose for remarkably sweet, smooth, beat-free rock and metal guitar harmonies — especially noticeable on 3rds and 6ths under high gain.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="112" symbol="PITCH_KILLDRY" label="Kill Dry" type="enum">
+      <summary>Permanently removes internal dry pass-through audio (OFF/ON) for comb-filter-free parallel wet-only routing.</summary>
+      <technical>Binary dry-path mute switch (OFF, ON) that severs direct dry audio inside the Pitch block regardless of Mix position, converting Mix into a pure wet-signal level attenuator.</technical>
+      <functional>Keep OFF for standard serial chains (Virtual Capo, Whammy, serial Detune/Harmony); set ON whenever running Pitch on a parallel grid row alongside a dry shunt so no duplicate dry signal can ever bleed through and cause phasing.</functional>
+      <interdependencies>Overrides the dry portion of Mix. On parallel wet-only lanes, pair Kill Dry = ON with Mix = 100% (using Level to set wet blend) and Bypass Mode = MUTE IN (spillover) or MUTE OUT (hard cut) — or MUTE FX IN since Kill Dry = ON blocks dry pass-through.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Allows dry pass-through to be blended normally via Fractal Audio's Mix Law (PITCH_MIX).</technical>
+          <functional>Standard setting for all series-routed Pitch applications including Virtual Capo, Whammy, and serial harmonies/detune.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Unconditionally mutes the internal dry signal path so the block outputs strictly wet shifted audio.</technical>
+          <functional>Mandatory safeguard on parallel grid branches (post-Cab Detune, Quad Pitch Delays, Crystal Echoes) to guarantee zero phase cancellation or dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="113" symbol="PITCH_THRESH" label="Threshold" type="cont" units="dB" min="-100" max="0">
+      <summary>Envelope trigger threshold (-100 dB OFF to 0 dB) that dynamically restarts the Arpeggiator pattern on picked note attacks.</summary>
+      <technical>Linear input-level trigger threshold (-100 dB to 0 dB, added in Axe-Fx III FW 31.03 / FM9 FW 13.00) active in the Arpeggiator type; at minimum (-100 dB, displayed as OFF), dynamic triggering is disabled, whereas higher values trigger and reset the 16-step sequence back to Step 1 whenever incoming signal exceeds Threshold.</technical>
+      <functional>Leave at -100 dB (OFF) for continuous free-running arpeggiator operation via Arprun, or dial between -55 dB and -25 dB (matched to pickup output) so every picked note or chord cleanly launches the rhythmic arpeggio right on your pick transient.</functional>
+      <interdependencies>Active in Type = Arpeggiator alongside Arprun, Numsteps, Numrepeats, and Tempo (documented in Pitch-Crystals-Arp). Setting Source = INPUT 1 ensures crisp uncompressed dry guitar transients hit Threshold consistently even when Pitch is placed post-Amp.</interdependencies>
+    </parameter>
+    <parameter pid="114" symbol="PITCH_FORMANT" label="Formant" type="enum">
+      <summary>Preserves the instrument's natural body/vocal spectral resonances (OFF/ON; UI: Formant Correct) during pitch shifting.</summary>
+      <technical>Real-time spectral-envelope preservation engine (OFF, ON; introduced in Axe-Fx III FW 33.00 / FM9 FW 13.00 alongside the statistical pitch detector) that decouples acoustic formant peaks from fundamental pitch transposition across Virtual Capo, Chromatic, Diatonic, Custom Shifter, Arpeggiator, and Advanced Whammy.</technical>
+      <functional>Turn ON to eliminate synthetic "chipmunk" thinness on upward shifts and muddy "ogre" bloat on Virtual Capo drop-tunings (-2 to -7 st) or wide Diatonic harmonies, preserving realistic guitar timbre. Leave OFF for classic synthetic Whammy/shifter color or slightly lower CPU load on ±1 st shifts.</functional>
+      <interdependencies>Pairs directly with Formantshift (-12 to +12 semitones) and is most audible on shifts of ±2 semitones or wider; works synergistically with Low Cut and High Cut.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables spectral-envelope preservation so instrument resonances shift proportionally with fundamental pitch.</technical>
+          <functional>Choose for minimum CPU overhead, subtle ±1 st shifts, or intentionally synthetic classic pitch-shifter/Whammy artifacts.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Anchors the input's natural acoustic formant envelope while transposing pitch fundamentals independently.</technical>
+          <functional>Choose for organic, natural-sounding Virtual Capo drop/up-tuning, lifelike wide Diatonic/Custom guitar harmonies, and realistic vocal pitch shifting.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="115" symbol="PITCH_FORMANTSHIFT" label="Formantshift" type="cont" min="-12" max="12">
+      <summary>Independently shifts acoustic body/vocal formant resonances (-12 to +12 semitones; UI: Formant Shift) with or without pitch shifting.</summary>
+      <technical>Linear spectral-envelope transposition control (-12 to +12 semitones, 0 = neutral; added in Axe-Fx III FW 33.00 / FM9 FW 13.00) that moves formant peaks up or down independently of note pitch across formant-capable pitch types.</technical>
+      <functional>With active Virtual Capo down-tuning, nudge -0.5 to -2.0 for authentic baritone warmth without mud; at Shift = 0 (zero pitch change, Mix = 100%), dial -3 to -6 to morph a standard electric guitar into a deep baritone body or +4 to +8 for bright mandolin-like resonance and vocal talk-box sweeps.</functional>
+      <interdependencies>Coupled to the FW 13.00 Formant engine (active across Virtual Capo, Chromatic, Diatonic, Custom Shifter, Arpeggiator, and Advanced Whammy) and interacts closely with Formant, Low Cut Freq, and High Cut Freq.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Virtual Capo — Tight Eb / Drop-D Whole-Guitar Transposition (Pre-Amp)</title>
+      <settings>Grid Placement = FIRST block immediately after Input 1 (before Wah, Drive, Amp, Cab)
+Type = Virtual Capo
+Shift 1 = -1 (use -2 for D Standard, -5 for B Standard)
+Detune 1 = 0
+Trackmode = CHORDS (use NOTES on a separate channel for ultra-tight palm-muted metal riffing)
+Tracking = 3.0 (try 1.5–2.0 in NOTES mode for minimum latency)
+Formant = ON
+Formantshift = -0.5
+Source = BLOCK IN
+Low Cut Freq = 75 Hz
+High Cut Freq = 7000 Hz
+Mix = 100 %
+Kill Dry = OFF
+Level = 0.0 dB
+Bypass Mode = THRU</settings>
+      <why>Placing Virtual Capo first feeds raw, uncolored dry strings directly into FW 13.00's low-latency statistical pitch detector while letting downstream Drive and Amp blocks react organically to the lower tuning. Enabling Formant = ON prevents muddy resonance bloat, and 75 Hz / 7000 Hz filtering keeps heavy palm mutes tight and artifact-free.</why>
+    </protip>
+    <protip>
+      <title>EVH / Eventide H910 &amp; H3000 ±9-Cent Micro-Pitch Stereo Widener (Post-Cab)</title>
+      <settings>Grid Placement = Post-Cab (series or parallel wet-only), before Delay/Reverb
+Type = Dual Detune
+Detune 1 = -9
+Detune 2 = 9
+Delay 1 = 10 ms
+Delay 2 = 20 ms
+Dtempo 1 = NONE
+Dtempo 2 = NONE
+Feedback 1 = 0 %
+Feedback 2 = 0 %
+Level 1 = 100 %
+Level 2 = 100 %
+Pan 1 = -100
+Pan 2 = 100
+Lfodepth = 0 %
+Inmode = STEREO
+Low Cut Freq = 150 Hz
+High Cut Freq = 6500 Hz
+Mix = 30 % (or Mix = 100 %, Kill Dry = ON, Level = -7.0 dB, Bypass Mode = MUTE OUT on a parallel branch)
+Bypass Mode = THRU</settings>
+      <why>Symmetrical -9/+9 cents with Lfodepth = 0% recreates Eddie Van Halen's iconic Eventide H910/H3000 Wet/Dry/Wet stereo widening without periodic chorus wobble, while asymmetric 10 ms / 20 ms delays eliminate hollow phase cancellation and a 6500 Hz High Cut imparts warm vintage rack converter silkiness.</why>
+    </protip>
+    <protip>
+      <title>Classic DigiTech Whammy WH-1 +2 Octave Screamer with Auto-Engage</title>
+      <settings>Grid Placement = First after Input 1 (pre-Drive / pre-Amp)
+Type = Classic Whammy
+Pitchmode = UP 2 OCT (or UP 1 OCT for musical jumps; DOWN 2 OCT for dive-bombs)
+Uctrl = 0 % (attach Expression Pedal modifier; Auto-Engage = Fast Pos, Off Val = 5 %, Damping = 15 ms)
+Quantize = SMOOTH
+Trackmode = NOTES
+Tracking = 2.0
+Source = BLOCK IN
+Low Cut Freq = 80 Hz
+High Cut Freq = 6000 Hz
+Mix = 100 %
+Kill Dry = OFF
+Level = 0.0 dB
+Bypass Mode = THRU</settings>
+      <why>Trackmode = NOTES and low Tracking = 2.0 deliver hair-trigger Tom Morello / Matt Bellamy pick response with minimal latency, while High Cut Freq = 6000 Hz tames harsh two-octave treble spikes before hitting amp distortion and Auto-Engage bypasses cleanly at heel-down.</why>
+    </protip>
+    <protip>
+      <title>Thin Lizzy / Iron Maiden Twin-Guitar Diatonic 3rds Lead (Post-Amp Sidechain)</title>
+      <settings>Grid Placement = Post-Amp / Post-Cab (before Delay/Reverb)
+Type = Dual Diatonic
+Key = E
+Scale = AEOLIAN MIN
+Harm 1 = 3
+Harm 2 = 1
+Level 1 = 100 %
+Level 2 = 0 % (raise Level 2 = 85 % with Harm 2 = -6 or 5 for 3-part leads)
+Detune 1 = 4
+Pan 1 = 35
+Delay 1 = 12 ms
+Feedback 1 = 0 %
+Source = INPUT 1
+Trackmode = NOTES
+Tracking = 2.5
+Temperament = JUST
+Glide = 5 ms
+Formant = ON
+Formantshift = 0
+Low Cut Freq = 120 Hz
+High Cut Freq = 7500 Hz
+Mix = 45 %
+Bypass Mode = THRU</settings>
+      <why>Placing Dual Diatonic after the Amp/Cab prevents ugly intermodulation distortion between lead and harmony notes, while Source = INPUT 1 sidechains pristine dry guitar strings directly to the pitch detector for glitch-free tracking. Temperament = JUST tunes 3rds to beat-free pure ratios and 4 cents + 12 ms offset makes it feel like a real second guitarist.</why>
+    </protip>
+    <protip>
+      <title>Vintage Analog Sub-Bass Riff Monster (Octave Divider)</title>
+      <settings>Grid Placement = First after Input 1 (pre-Drive / pre-Amp; single notes above 5th fret)
+Type = Octave Divider
+Level 1 = 100 %
+Level 2 = 35 %
+Pan 1 = 0
+Pan 2 = 0
+Low Cut Freq = 45 Hz
+High Cut Freq = 1800 Hz
+Mix = 45 %
+Kill Dry = OFF
+Level = 1.0 dB
+Bypass Mode = THRU</settings>
+      <why>Driving the analog flip-flop -1 and -2 octave voices into a gritty amp or overdrive produces massive Royal Blood / Jack White unison guitar-and-bass riffs, while rolling High Cut Freq down to 1800 Hz smooths harsh square-wave edges into warm Boss OC-2 analog girth.</why>
+    </protip>
+    <protip>
+      <title>Non-Cascading Harmonized Stereo Lead Echoes (Quad Diatonic Delay, Parallel Wet-Only)</title>
+      <settings>Grid Placement = Parallel branch post-Cab alongside a straight dry shunt
+Type = Quad Diatonic Delay
+Key = A
+Scale = AEOLIAN MIN
+Harm 1 = 3
+Harm 2 = 5
+Harm 3 = 8
+Harm 4 = -8
+Dtempo 1 = 1/8 DOT
+Dtempo 2 = 1/4
+Dtempo 3 = 1/4 DOT
+Dtempo 4 = 1/2
+Feedback 1 = 35 %
+Feedback 2 = 35 %
+Feedback 3 = 25 %
+Feedback 4 = 20 %
+Fdbkmode = INDIVIDUAL
+Level 1 = 100 %
+Level 2 = 95 %
+Level 3 = 75 %
+Level 4 = 65 %
+Pan 1 = -70
+Pan 2 = 70
+Pan 3 = -100
+Pan 4 = 100
+Source = INPUT 1
+Temperament = JUST
+Formant = ON
+Low Cut Freq = 160 Hz
+High Cut Freq = 5500 Hz
+Mix = 100 %
+Kill Dry = ON
+Level = -8.0 dB
+Bypass Mode = MUTE IN</settings>
+      <why>Post-shift feedback locks every harmonized echo strictly to its in-key 3rd, 5th, and octave pitch without spiraling out of tune on repeats, while the parallel wet-only triple (Mix = 100%, Kill Dry = ON, Bypass Mode = MUTE IN) preserves pristine dry tone with zero comb filtering and natural spillover trails on bypass.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Pitch_block" title="Fractal Audio Wiki: Pitch Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Virtual_Capo" title="Fractal Audio Wiki: Virtual Capo"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (Official Reference)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://www.fractalaudio.com/fm9-downloads/" title="Fractal Audio FM9 Firmware Downloads &amp; Release Notes (FW 13.00)"/>
+    <source url="https://forum.fractalaudio.com/forums/fm9-discussion.132/" title="Fractal Audio Forum: FM9 Discussion (Cliff Chase, Leon Todd, Cooper Carter &amp; Yek Threads)"/>
+  </sources>
+</blockdocs>

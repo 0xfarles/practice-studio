@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="MultibandComp" family="MULTICOMP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/MultibandComp.md"/>
+  </meta>
+  <overview>The FM9 MultibandComp block ("M-Comp", grid label MBC; two independent instances with four channels each, no Global Blocks support) is a clean, uncolored three-band studio dynamics processor that splits the input via two Linkwitz-Riley crossovers (12 or 24 dB/oct) into Low, Mid, and High bands, compresses each band independently, and recombines them at the output. Because gain reduction in one band never pumps adjacent bands, it excels as a dynamic problem-solver (the Andy Sneap palm-mute low-mid tightening trick, single-coil/high-gain fizz control, and acoustic-IR resonance leveling), a surgical three-band tone shaper via per-band makeup Levels, and a transparent mastering-style output "glue" compressor after Amp and Cab. Unlike the single-band Compressor block, it models no colored vintage hardware; its character comes entirely from crossover placement, per-band envelopes, and relative band levels. This FW 13.00 document covers the per-band manual Attack, Release, and Mute audition controls alongside the block-level Mix, Level, Pan (Balance), and Bypass Mode output parameters.</overview>
+  <tab name="MultibandComp (MULTICOMP)">
+    <parameter pid="4" symbol="MULTICOMP_ATTACK1" label="Attack 1" type="cont" units="ms" min="1" max="100">
+      <summary>Sets how quickly the Low-band compressor engages once signal below the Low/Mid crossover exceeds Low Threshold (1 to 100 ms).</summary>
+      <technical>Per-band envelope attack time constant spanning 1.0 to 100.0 ms for Band 1 (frequencies below Low/Mid Crossover, MULTICOMP_FREQ1). Governs the onset speed of gain reduction after the Low-band detector signal crosses Low Threshold (MULTICOMP_THRESH1).</technical>
+      <functional>Fast settings (1 to 10 ms) immediately clamp resonant palm-mute spikes and booming sub-bass transients for tight, focused high-gain rhythm guitar and even bass fundamentals. Moderate-to-slow settings (20 to 60 ms) let initial string thump and pick punch pass through before tightening sustained lows; very slow settings (70 to 100 ms) produce an exaggerated "popping" leading edge as uncompressed transient peaks slip past before gain reduction takes hold.</functional>
+      <interdependencies>Works as a coupled envelope system with Release 1 (MULTICOMP_RELEASE1), Low Threshold (MULTICOMP_THRESH1), Low Ratio (MULTICOMP_RATIO1), Low Detector (MULTICOMP_DETECT1), and global Knee Type (MULTICOMP_KNEE). Nullified whenever Low Ratio is set to 1.000 (band bypassed). When global Auto Att/Rel (MULTICOMP_AUTO) is ON, program-dependent timing overrides or scales the manual Attack 1 setting (appearing greyed/blank in FM9-Edit readbacks); turn Auto Att/Rel OFF for deterministic hand-tuned palm-mute clamping. Pair very fast Attack 1 with Release 1 cautiously on low frequencies to avoid waveform ripple distortion.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="MULTICOMP_RELEASE1" label="Release 1" type="cont" units="ms" min="10" max="1000">
+      <summary>Sets how quickly the Low-band compressor recovers to unity gain once signal falls below Low Threshold (10 to 1000 ms).</summary>
+      <technical>Per-band envelope release time constant spanning 10.0 to 1000.0 ms for Band 1 (below MULTICOMP_FREQ1). Determines how fast gain reduction decays back toward 0 dB after the Low-band detector drops beneath Low Threshold (MULTICOMP_THRESH1).</technical>
+      <functional>Fast-to-moderate settings (20 to 50 ms) are the Fractal community standard for the Andy Sneap palm-mute tightening workflow — clamping booming low-end chugs and releasing rapidly so open chords immediately regain full low-end weight. Medium-to-slow settings (150 to 400 ms) deliver smooth, invisible bass-guitar anchoring and mastering glue without audible pumping. Avoid pairing minimum release (10 to 15 ms) with fast attack and heavy gain reduction on bass fundamentals, which can cause low-frequency modulation distortion.</functional>
+      <interdependencies>Interacts directly with Attack 1 (MULTICOMP_ATTACK1), Low Threshold (MULTICOMP_THRESH1), Low Ratio (MULTICOMP_RATIO1), and Low Detector (MULTICOMP_DETECT1; RMS detection is more forgiving of fast release times than Peak detection). Nullified when Low Ratio = 1.000. Superseded or dynamically scaled when global Auto Att/Rel (MULTICOMP_AUTO) is ON.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="MULTICOMP_MUTE1" label="Mute 1" type="enum">
+      <summary>Mutes the output of Band 1 (Low band) so you can solo adjacent bands or verify the Low/Mid crossover boundary.</summary>
+      <technical>Two-state post-compressor band output mute switch (OFF or MUTE) placed on Band 1 (frequencies below MULTICOMP_FREQ1) prior to three-band recombination. Disables Band 1 audio without altering its compression parameters or the crossover filter split.</technical>
+      <functional>Primarily a setup and auditioning utility: leave Mute 1 OFF while setting Mute 2 and Mute 3 to MUTE to solo the Low band and hear exactly how the Low/Mid crossover, threshold, attack, and release are grabbing palm mutes or sub-bass weight. Return all three Mute toggles to OFF once balanced; leaving Mute 1 engaged acts as a steep high-pass cutoff removing all low end below MULTICOMP_FREQ1.</functional>
+      <interdependencies>Auditions the exact frequency slice defined by Low/Mid Crossover (MULTICOMP_FREQ1) and Crossover Slope (MULTICOMP_ORDER, 12 or 24 dB/oct), including Low Level (MULTICOMP_LEVEL1). Operates upstream of master Level (MULTICOMP_LEVEL) and Pan (MULTICOMP_PAN), and is bypassed when the block is bypassed in THRU mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Passes the compressed Band 1 (Low) signal normally into the three-band output summer at its configured Low Level (default).</technical>
+          <functional>Normal active operating state for full-range multiband compression, or when soloing the Low band with Mute 2 and Mute 3 set to MUTE.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences Band 1 (Low) post-compression so no energy below MULTICOMP_FREQ1 reaches the block's output summer.</technical>
+          <functional>Engage alongside Mute 3 to solo the Mid band, alongside Mute 2 to solo the High band, or alone to check how much low-end weight Band 1 contributes to the tone.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="11" symbol="MULTICOMP_ATTACK2" label="Attack 2" type="cont" units="ms" min="1" max="100">
+      <summary>Sets how quickly the Mid-band compressor engages once signal between both crossovers exceeds Mid Threshold (1 to 100 ms).</summary>
+      <technical>Per-band envelope attack time constant spanning 1.0 to 100.0 ms for Band 2 (frequencies between Low/Mid Crossover MULTICOMP_FREQ1 and Mid/High Crossover MULTICOMP_FREQ2). Controls gain-reduction onset speed once the Mid-band detector crosses Mid Threshold (MULTICOMP_THRESH2).</technical>
+      <functional>Fast settings (2 to 12 ms) rein in honky midrange pick spikes, vocal-region guitar bark, and woody piezo/acoustic-IR body resonances. Moderate settings (15 to 40 ms) preserve articulate pick attack and string snap while gently leveling chord body and lead sustain. Slower settings (50 to 100 ms) accentuate percussive midrange punch by letting initial transients slip through uncompressed.</functional>
+      <interdependencies>Coupled with Release 2 (MULTICOMP_RELEASE2), Mid Threshold (MULTICOMP_THRESH2), Mid Ratio (MULTICOMP_RATIO2; bypassed at 1.000), Mid Detector (MULTICOMP_DETECT2), and global Knee Type (MULTICOMP_KNEE). Overridden or dynamically scaled when Auto Att/Rel (MULTICOMP_AUTO) is ON. Band 2's spectral width depends strictly on the gap between MULTICOMP_FREQ1 and MULTICOMP_FREQ2.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="MULTICOMP_RELEASE2" label="Release 2" type="cont" units="ms" min="10" max="1000">
+      <summary>Sets how quickly the Mid-band compressor recovers to unity gain once signal falls below Mid Threshold (10 to 1000 ms).</summary>
+      <technical>Per-band envelope release time constant spanning 10.0 to 1000.0 ms for Band 2 (between MULTICOMP_FREQ1 and MULTICOMP_FREQ2). Governs how rapidly Mid-band gain reduction returns to 0 dB after signal drops below Mid Threshold (MULTICOMP_THRESH2).</technical>
+      <functional>Quick-to-moderate settings (40 to 120 ms) keep guitar midrange lively and responsive during fast rhythm passages and solos without sucking life out of trailing notes. Slower settings (150 to 350 ms) smooth sustained chord pads, acoustic simulations, and mastering-style output glue transparently. Excessively fast release (&lt;25 ms) under heavy Mid compression can introduce gritty midrange modulation.</functional>
+      <interdependencies>Pairs with Attack 2 (MULTICOMP_ATTACK2), Mid Threshold (MULTICOMP_THRESH2), Mid Ratio (MULTICOMP_RATIO2; inactive at 1.000), and Mid Detector (MULTICOMP_DETECT2). Overridden or dynamically scaled when global Auto Att/Rel (MULTICOMP_AUTO) is ON.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="MULTICOMP_MUTE2" label="Mute 2" type="enum">
+      <summary>Mutes the output of Band 2 (Mid band) to audition the Mid range alone or isolate Low and High bands during setup.</summary>
+      <technical>Two-state post-compressor band output mute switch (OFF or MUTE) placed on Band 2 (between MULTICOMP_FREQ1 and MULTICOMP_FREQ2) prior to three-band recombination.</technical>
+      <functional>Use as a diagnostic soloing switch: keep Mute 2 OFF while muting Mute 1 and Mute 3 to isolate the exact midrange slice between the two crossovers before setting Mid Threshold, Ratio, and Level. Always return Mute 2 to OFF for normal playing unless intentionally creating an extreme scooped midrange cutout.</functional>
+      <interdependencies>Auditions the band bounded by Low/Mid Crossover (MULTICOMP_FREQ1), Mid/High Crossover (MULTICOMP_FREQ2), and Crossover Slope (MULTICOMP_ORDER), post Mid Level (MULTICOMP_LEVEL2). Upstream of master Level and Pan.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Passes the compressed Band 2 (Mid) signal normally into the block's three-band summer at its configured Mid Level (default).</technical>
+          <functional>Standard active operating position for normal playback, or when soloing the Mid band with Mute 1 and Mute 3 set to MUTE.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences Band 2 (Mid) post-compression so frequencies between MULTICOMP_FREQ1 and MULTICOMP_FREQ2 do not reach the output summer.</technical>
+          <functional>Engage alongside Mute 3 to solo the Low band, alongside Mute 1 to solo the High band, or temporarily to evaluate how midrange energy sits between lows and highs.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="MULTICOMP_ATTACK3" label="Attack 3" type="cont" units="ms" min="1" max="100">
+      <summary>Sets how quickly the High-band compressor engages once treble above the Mid/High crossover exceeds High Threshold (1 to 100 ms).</summary>
+      <technical>Per-band envelope attack time constant spanning 1.0 to 100.0 ms for Band 3 (frequencies above Mid/High Crossover, MULTICOMP_FREQ2). Controls gain-reduction onset speed once the High-band detector crosses High Threshold (MULTICOMP_THRESH3).</technical>
+      <functional>Very fast settings (1 to 6 ms) catch brittle single-coil pick transients, ice-pick treble spikes, and harsh high-gain fizz immediately for smooth de-essing and de-fizzing. Moderate settings (12 to 35 ms) let crisp string chime and pick articulation punch through before gently controlling bright top-end sustain, keeping the tone lively rather than dull or "behind a blanket."</functional>
+      <interdependencies>Interacts with Release 3 (MULTICOMP_RELEASE3), High Threshold (MULTICOMP_THRESH3), High Ratio (MULTICOMP_RATIO3; bypassed at 1.000), High Detector (MULTICOMP_DETECT3; Peak + fast attack excels at de-fizzing, while RMS + moderate attack produces silky air glue), and global Knee Type (MULTICOMP_KNEE). Overridden or dynamically scaled when Auto Att/Rel (MULTICOMP_AUTO) is ON.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="MULTICOMP_RELEASE3" label="Release 3" type="cont" units="ms" min="10" max="1000">
+      <summary>Sets how quickly the High-band compressor recovers to unity gain once treble drops below High Threshold (10 to 1000 ms).</summary>
+      <technical>Per-band envelope release time constant spanning 10.0 to 1000.0 ms for Band 3 (above MULTICOMP_FREQ2). Determines how quickly High-band gain reduction releases back to 0 dB after the detector drops beneath High Threshold (MULTICOMP_THRESH3).</technical>
+      <functional>Fast settings (20 to 80 ms) allow top-end air and shimmer to bounce back right after clamping a sharp pick spike so chords stay open and vibrant. Slower settings (120 to 300 ms) smoothly tame sustained high-gain fizz or harsh upper-register acoustic harmonics without choppy treble pumping.</functional>
+      <interdependencies>Coupled with Attack 3 (MULTICOMP_ATTACK3), High Threshold (MULTICOMP_THRESH3), High Ratio (MULTICOMP_RATIO3; nullified at 1.000), and High Detector (MULTICOMP_DETECT3). Overridden or dynamically scaled when Auto Att/Rel (MULTICOMP_AUTO) is ON.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="MULTICOMP_MUTE3" label="Mute 3" type="enum">
+      <summary>Mutes the output of Band 3 (High band) to audition high-end fizz/sparkle alone or isolate lower bands during dialing.</summary>
+      <technical>Two-state post-compressor band output mute switch (OFF or MUTE) placed on Band 3 (above MULTICOMP_FREQ2) prior to three-band recombination.</technical>
+      <functional>Keep Mute 3 OFF while setting Mute 1 and Mute 2 to MUTE to solo treble, presence, and fizz above the Mid/High crossover so you can precisely place MULTICOMP_FREQ2 and set de-fizzing compression without guessing. Return all three Mute controls to OFF for full-range operation.</functional>
+      <interdependencies>Auditions the upper frequency slice defined by Mid/High Crossover (MULTICOMP_FREQ2), Crossover Slope (MULTICOMP_ORDER), and High Level (MULTICOMP_LEVEL3), upstream of master Level and Pan.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Passes the compressed Band 3 (High) signal normally into the three-band output summer at its configured High Level (default).</technical>
+          <functional>Standard active state for full-range playback, or when soloing the High band with Mute 1 and Mute 2 set to MUTE.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences Band 3 (High) post-compression so frequencies above MULTICOMP_FREQ2 do not reach the output summer.</technical>
+          <functional>Engage alongside Mute 2 to solo the Low band, alongside Mute 1 to solo the Mid band, or briefly to judge how much presence and fizz the High band adds.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="23" symbol="MULTICOMP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Wet/dry blend between the recombined three-band compressed output and unprocessed dry input (0% dry to 100% wet; conventionally 100%).</summary>
+      <technical>Block-level wet/dry balance parameter exposed in the FW 13.00 catalog spanning 0% (unprocessed dry only) to 100% (100% multiband-processed output, default 100%). Note that Fractal's Blocks Guide treats the MBC as a 100%-wet processor (and FM9-Edit's Mix page readout defaults to 100.0%); unlike the single-band Compressor block, parallel blending is not the primary MBC workflow because recombining crossover-filtered wet bands against unfiltered dry audio can introduce crossover phase interaction.</technical>
+      <functional>Leave at 100% for virtually all multiband compression, palm-mute tightening, tone-shaping, and mastering-glue presets so each band's dynamics and Level adjustments act cleanly across the full signal. Only lower below 100% when intentionally experimenting with subtle parallel multiband thickening (listening carefully around the crossover points for phase coloration), or place the MBC at Mix = 100% on a parallel grid row if separate wet routing is desired.</functional>
+      <interdependencies>Interacts with Level (MULTICOMP_LEVEL) and Bypass Mode (MULTICOMP_BYPASSMODE): at 100% Mix, MUTE FX OUT completely silences the block on bypass, whereas at Mix &lt; 100% any dry component passes through scaled by Level and Pan. At 0% Mix, all band compression, crossovers, and Mute 1–3 settings become inaudible.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="MULTICOMP_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Master post-recombination output trim in dB for unity-gain matching without disturbing relative band levels (-80 to +20 dB).</summary>
+      <technical>Standard Mix-page output gain stage spanning -80.0 to +20.0 dB (default 0.0 dB), applied after the Low, Mid, and High bands have been compressed, scaled by their per-band makeup Levels (Low/Mid/High Level), and recombined.</technical>
+      <functional>Use master Level to match overall engaged and bypassed volume cleanly across scenes after dialing per-band compression and tonal balance. Because per-band Low/Mid/High Level controls default to +6 dB each (acting as makeup gain and a 3-band tilt EQ), master Level lets you trim overall loudness back to unity without disturbing an asymmetric spectral curve (such as a midrange scoop or treble air boost).</functional>
+      <interdependencies>Applies downstream of Low Level, Mid Level, High Level, Mute 1–3, and Mix, alongside Pan (MULTICOMP_PAN). Completely bypassed in THRU bypass mode; in MUTE FX OUT mode, scales any remaining dry pass-through if Mix &lt; 100%.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="MULTICOMP_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Master post-recombination stereo Balance control tilting left/right output level (-100 left to +100 right).</summary>
+      <technical>Standard Mix-page unitless stereo Balance control (labeled Balance on FM9-Edit's Mix page) spanning -100 (left) through 0 (center, default) to +100 (right). Uses an attenuate-opposite balance law — moving left attenuates the right output channel and vice versa — rather than summing stereo channels together.</technical>
+      <functional>Leave centered at 0 for virtually all serial post-Amp/Cab tightening, acoustic leveling, and mastering-glue chains. Offset only to compensate an asymmetric stereo rig or to position a parallel multiband branch to one side of the stereo image.</functional>
+      <interdependencies>Operates after three-band recombination alongside Level (MULTICOMP_LEVEL) and stacks with downstream stereo Balance controls. Completely bypassed when Bypass Mode is THRU.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="MULTICOMP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the MultibandComp passes full-range audio straight through (THRU) or mutes the processed output (MUTE FX OUT).</summary>
+      <technical>Two-state Mix-page bypass routing selector offering THRU (unprocessed shunt pass-through) and MUTE FX OUT (historically labeled MUTE in older Fractal firmware, immediately silencing the multiband-compressed wet output while preserving any dry pass-through scaled by Level/Pan).</technical>
+      <functional>Leave on THRU for standard serial placement before or after the Amp/Cab so bypassing cleanly removes all crossover splitting, compression, and master Level/Pan trim. Switch to MUTE FX OUT when placing the MultibandComp at Mix = 100% on a parallel grid row so bypassing mutes that branch cleanly without leaking a duplicate dry signal.</functional>
+      <interdependencies>Coupled with Mix (MULTICOMP_MIX) and Level (MULTICOMP_LEVEL): at Mix = 100%, MUTE FX OUT produces total branch silence on bypass (safe for parallel routing), whereas THRU bypasses master Level and Pan entirely and must never be used on a parallel wet row alongside a dry shunt.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Bypasses the crossover filters, all three band compressors, per-band Levels/Mutes, and master Level/Pan completely, routing input directly to output identically to a grid shunt.</technical>
+          <functional>Default, cleanest choice for serial post-Amp/Cab or pre-Amp placement so A/B toggling compares compressed vs. untouched signal accurately.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Immediately mutes the recombined multiband wet output on bypass (formerly labeled MUTE); when Mix is at 100%, this silences the block output completely, while any dry bleed at Mix &lt; 100% remains scaled by Level and Pan.</technical>
+          <functional>Choose when running the MultibandComp on a parallel row alongside a dry path (with Mix = 100%) so bypassing removes the multiband branch cleanly without causing a +6 dB dry jump.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Andy Sneap High-Gain Palm-Mute Tightener (Post-Amp/Cab)</title>
+      <settings>Attack 1 = 3 ms
+Release 1 = 35 ms
+Mute 1 = OFF
+Mute 2 = OFF
+Mute 3 = OFF
+Mix = 100%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Bands/Advanced: Low/Mid Crossover = 120 Hz (or up to 250–300 Hz for extra low-mid woof), Low Ratio = 4.0, Low Threshold = -33 dB, Low Detector = PEAK, Mid Ratio = 1.0, High Ratio = 1.0, Crossover Slope = 24 dB/oct, Knee Type = HARD, Auto Att/Rel = OFF</settings>
+      <why>Clamping only Band 1 with fast Attack 1 (3 ms), snappy Release 1 (35 ms), and manual Auto Att/Rel OFF grabs booming palm-mute low-end buildup and lets open chords recover immediately while Mid and High Ratios at 1.0 leave the rest of the guitar tone untouched.</why>
+    </protip>
+    <protip>
+      <title>Single-Coil Ice-Pick &amp; High-Gain Fizz Tamer (Band 3 De-Fizzer)</title>
+      <settings>Attack 3 = 2 ms
+Release 3 = 45 ms
+Mute 1 = OFF
+Mute 2 = OFF
+Mute 3 = OFF
+Mix = 100%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Bands/Advanced: Mid/High Crossover = 2500 Hz (2–4 kHz range), High Ratio = 3.0, High Threshold = -31 dB, High Detector = PEAK, Low Ratio = 1.0, Mid Ratio = 1.0, Crossover Slope = 12 dB/oct, Knee Type = SOFT, Auto Att/Rel = OFF</settings>
+      <why>Ultra-fast Attack 3 catches brittle single-coil pick spikes or fizzy high-gain upper harmonics above 2.5 kHz while a brisk 45 ms Release 3 restores sparkle immediately between notes so the tone stays open rather than sounding blanketed; place pre-Amp to smooth pickup feel or post-Cab to polish mix-ready treble.</why>
+    </protip>
+    <protip>
+      <title>Transparent Mastering-Style Output Glue (All Three Bands)</title>
+      <settings>Attack 1 = 25 ms
+Release 1 = 200 ms
+Attack 2 = 20 ms
+Release 2 = 160 ms
+Attack 3 = 15 ms
+Release 3 = 120 ms
+Mute 1 = OFF
+Mute 2 = OFF
+Mute 3 = OFF
+Mix = 100%
+Level = -4.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Bands/Advanced: Low/Mid Crossover = 120 Hz, Mid/High Crossover = 2000 Hz, Low/Mid/High Ratio = 1.5, Low/Mid/High Detector = RMS, Low/Mid/High Level = +6 dB (equal), Thresholds tuned for 1–2 dB gain reduction each, Crossover Slope = 12 dB/oct, Knee Type = SOFT, Auto Att/Rel = ON (optional)</settings>
+      <why>Gentle RMS detection, Soft knee, gradual 12 dB/oct crossovers, and relaxed Attack/Release times across all three bands deliver transparent album-style dynamic glue without pumping; keeping per-band Levels equal preserves tonal balance while trimming master Level matches bypassed loudness.</why>
+    </protip>
+    <protip>
+      <title>Precision Crossover &amp; Dynamics Audition Workflow (Band Soloing)</title>
+      <settings>Step 1 (Solo Low): Mute 1 = OFF, Mute 2 = MUTE, Mute 3 = MUTE
+Step 2 (Solo Mid): Mute 1 = MUTE, Mute 2 = OFF, Mute 3 = MUTE
+Step 3 (Solo High): Mute 1 = MUTE, Mute 2 = MUTE, Mute 3 = OFF
+Step 4 (Perform): Mute 1 = OFF, Mute 2 = OFF, Mute 3 = OFF
+Mix = 100%
+Bypass Mode = THRU</settings>
+      <why>Muting two bands isolates the third so you can hear the exact crossover boundaries, catch pumping or distortion on Attack/Release extremes, and balance Low/Mid/High Levels accurately by ear before unmuting all three bands for full-range playback.</why>
+    </protip>
+    <protip>
+      <title>Bass Guitar Low-End Anchor &amp; Dynamic Control</title>
+      <settings>Attack 1 = 15 ms
+Release 1 = 180 ms
+Attack 2 = 25 ms
+Release 2 = 150 ms
+Attack 3 = 8 ms
+Release 3 = 60 ms
+Mute 1 = OFF
+Mute 2 = OFF
+Mute 3 = OFF
+Mix = 100%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Bands/Advanced: Low/Mid Crossover = 135 Hz, Mid/High Crossover = 1800 Hz, Low Ratio = 4.5, Low Detector = RMS, Mid Ratio = 1.5, High Ratio = 2.0, High Detector = PEAK, Crossover Slope = 24 dB/oct, Knee Type = SOFT, Auto Att/Rel = OFF</settings>
+      <why>Slower Attack 1 (15 ms) and Release 1 (180 ms) with RMS detection lock wandering low-string bass fundamentals into a solid floor without distorting sub wavelengths, while faster High-band timing tames aggressive slap/pick clank independently so string definition cuts cleanly through the mix.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Multiband_Compressor_block" title="Fractal Audio Wiki — Multiband Compressor block (architecture, placement, MULTICOMP PLEXI factory preset, availability)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — MultibandComp chapter p.55 (Attack, Release, Mute, Crossover Slope, Knee, Detector, Mix page)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — MultibandComp block and universal Mix/Level/Bypass Mode parameters"/>
+    <source url="https://wiki.fractalaudio.com/gen1/index.php?title=MultiBand_compressor_tutorial" title="Fractal Audio Wiki — MultiBand Compressor Tutorial (Yek/widrace per-band setup and auditioning)"/>
+    <source url="https://forum.fractalaudio.com/threads/anyone-using-the-multiband-comp.198283/" title="Fractal Audio Forum — Anyone using the Multiband Comp? (Cooper Carter, macfly Bogner BE settings, KyleHowdy single-coil smoothing)"/>
+    <source url="https://forum.fractalaudio.com/threads/multiband-comp-on-heavy-guitars.143014/" title="Fractal Audio Forum — Multiband Comp on Heavy Guitars (Leon Todd / 2112 Andy Sneap palm-mute trick and crossover strategy)"/>
+    <source url="https://forum.fractalaudio.com/threads/multiband-compressor-tightening-the-low-end-in-high-gain-rhythm-gtrs.69332/" title="Fractal Audio Forum — Multiband Compressor: tightening the low end in high gain rhythm guitars (fast attack/release palm-mute recipe)"/>
+    <source url="https://forum.fractalaudio.com/threads/axe-fx-iii-firmware-release-version-12-07.160081/" title="Fractal Audio Forum — Axe-Fx III Firmware 12.07 release notes (Auto Attack/Release Multiband Compressor improvements)"/>
+    <source url="https://forum.fractalaudio.com/threads/fm9-firmware-version-12-0.221547/" title="Fractal Audio Forum — FM9 Firmware Version 12.0 release notes (Axe-Fx III parity)"/>
+  </sources>
+</blockdocs>

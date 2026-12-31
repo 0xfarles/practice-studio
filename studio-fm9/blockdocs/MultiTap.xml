@@ -1,0 +1,1363 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="MultiTap" family="MULTITAP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/MultiTap.md"/>
+  </meta>
+  <overview>The FM9 MultiTap (Multitap Delay / Multi-Delay) block is a flagship four-tap/four-line delay, modulation, and spatial-diffusion engine (two instances, four channels each, up to 2,000 ms per tap) built on six core DSP architectures (Quad-Tap Delay, Quad Parallel Delay, Quad Series Delay, Diffusor, Quad Tape Delay, and Quad-Tap Band Delay) and 39 factory-voiced sub-types. It fuses classic studio rack and pedal lineages—including Lexicon PCM70 Circular/Pan and MPX 1 Aerosol, TC Electronic 1210 stereo spatial chorus, Allan Holdsworth's Yamaha UD-Stomp clusters and swells, Keeley Halo cross-feedback (Aurora Delay), and Roland Space Echo / Meazzi / Binson multi-head tape delays—inside one block. Beyond four independent delay paths, it integrates per-tap Bandpass filters (in-loop or out-of-loop), per-line Comb Filters, Ring Modulators, per-line Chorus LFOs, a four-way Cross-Feedback matrix, a modulated Global Diffuser, sidechain Ducker, Input Envelope Follower auto-swell, wet EQ, and twelve Master macro scalers ideal for expression pedals. Reach for MultiTap whenever you need complex stereo rhythms, lush 4-voice rack chorusing, diffused faux-reverbs, hands-free synth-pad swells, or multi-head tape warps.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Quad-Tap Delay">
+      <summary>Foundational template for the Quad-Tap Delay engine: four independent read taps off a shared buffer with per-tap timing, level, pan, feedback, and resonant Bandpass filters inside the feedback loop. Reach for it as a clean canvas for custom four-tap rhythms or vintage filtered echoes whose repeats narrow progressively.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Quad Parallel Delay">
+      <summary>Baseline template for the Quad Parallel Delay engine, running four separate parallel delay lines each equipped with Bandpass filters, Comb Filters, Ring Modulators, Chorus modulation, and 4-way Cross-Feedback (12/23/34/41). Reach for it for ultra-wide stereo chorus/delay hybrids, Keeley Halo-style cross-coupled echoes, or bespoke four-voice ambient sound design.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Quad Series Delay">
+      <summary>Baseline template for the Quad Series Delay engine, chaining four delay lines end-to-end so times compound sequentially while tapping out at each stage with selectable Feedback Send routing. Reach for it for cascading, compounding echo trains and dense serial-regeneration ambient washes.</summary>
+    </subtype>
+    <subtype ordinal="3" name="Quad Diffusor">
+      <summary>Four-stage coupled stereo diffusion matrix (Diffusor engine) with compound feedback, stereo spread, modulated diffusion, and LFO filter sweep that smears transients into a plush reverb-like cloud. Reach for it as a lush, lower-CPU ambient reverb alternative or billowing post-rock chord wash.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Quad Tape Delay">
+      <summary>Baseline four-head magnetic tape delay (Quad Tape Delay engine) modeled after vintage multi-head space-echo decks with warm saturation, wow/flutter, selectable feedback head, and real-time Motor Speed varispeed pitch warping. Reach for it for authentic multi-head tape rhythms and expressive expression-pedal tape-speed dives.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Quad Tap Band Delay">
+      <summary>Baseline template for the Quad-Tap Band Delay engine, identical to Quad-Tap Delay except its four resonant Bandpass filters sit outside the feedback loop so repeats stay rich and full. Reach for it when sculpting crisp, frequency-colored stereo tap cascades that should not thin out on subsequent echoes.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Ambient Quad Tape">
+      <summary>Atmospheric four-head tape voicing (Quad Tape Delay engine) pairing wide staggered playback heads, generous diffusion, organic modulation, and dark vintage high-cut damping. Reach for it for expansive ambient chord swells, warm stereo pads, and dreamy post-rock washes with tape grit.</summary>
+    </subtype>
+    <subtype ordinal="7" name="Ambient Tape Delay">
+      <summary>Smooth, dreamy multi-head tape voicing (Quad Tape Delay engine) tuned for soft, reverb-adjacent vintage tape trails that sit effortlessly behind clean arpeggios and edge-of-breakup leads. Reach for it as an always-on warm ambient cushion with zero distracting slap.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Circular Delays">
+      <summary>Classic 1980s studio rotating-echo configuration that sweeps repeats cyclically in a 360-degree stereo arc across left, center, and right with staggered timing and feedback interplay. Reach for it to add swirling kinetic width around clean arpeggios, funk chords, and wide stereo leads.</summary>
+    </subtype>
+    <subtype ordinal="9" name="Comb Filter Delay">
+      <summary>Resonant sound-design voicing engaging per-line Comb Filters (Feedback/Feedforward) inside the multi-tap feedback structure to impart hollow, metallic, pitched, or jet-flanger tube resonances onto repeats. Reach for it for cinematic metallic percussion, robotic ambient drones, and exotic flanged echoes.</summary>
+    </subtype>
+    <subtype ordinal="10" name="Filtered Mod Band Delay">
+      <summary>Animated four-band delay combining per-tap Bandpass filters with active Filter LFO and delay modulation so echoes shimmer, chorus, and sweep across distinct frequency bands simultaneously. Reach for it on lush fusion clean voicings, synth-guitar comping, and swirling psychedelic rhythms.</summary>
+    </subtype>
+    <subtype ordinal="11" name="Quad Chorus">
+      <summary>Ultra-lush four-voice stereo chorus harnessing short modulated delay lines with quadrature LFO phasing (0/90/180/270 deg) for deep, velvety 1980s rack modulation without seasick pitch drift. Reach for it when you want wider, richer stereo dimension than a standard dual-voice Chorus block.</summary>
+    </subtype>
+    <subtype ordinal="12" name="Pealing Bells">
+      <summary>Chiming, metallic ambient voicing engaging the per-line Ring Modulators alongside staggered multi-tap repeats to turn picked notes into cascading, shimmering church-bell overtones. Reach for it for bell-chime ambient intros, experimental soundscapes, and glistening sci-fi swells.</summary>
+    </subtype>
+    <subtype ordinal="13" name="Rhythmic Bands">
+      <summary>Syncopated rhythmic groove assigning each of the four taps its own Bandpass frequency center and stereo pan so successive beats hop melodically across both timbre and the stereo field. Reach for it on crisp funk/pop clean picking, rhythmic hooks, and studio-produced stereo arpeggios.</summary>
+    </subtype>
+    <subtype ordinal="14" name="MD Chorus">
+      <summary>Classic Fractal Multi-Delay Chorus voicing using four closely spaced, smoothly modulated taps for liquid, glass-clear stereo thickening and rack clean shimmer. Reach for it on 1980s studio clean arpeggios and wide lead fattening with minimal pitch wobble.</summary>
+    </subtype>
+    <subtype ordinal="15" name="Mono Diffuser">
+      <summary>Centered, mono-collapsed diffusion network (Diffusor lineage) that smears pick transients into a dense, focused early-reflection cloud right behind the dry signal without stereo spread. Reach for it on mono rigs, tight centered room thickening, or vintage pre-cab smear.</summary>
+    </subtype>
+    <subtype ordinal="16" name="1210">
+      <summary>Modeled after the legendary TC Electronic 1210 Spatial Expander + Stereo Chorus/Flanger, combining short cross-modulated micro-delays with phase-inverted stereo taps for huge 1980s LA-session width. Reach for it (a Leon Todd favorite) on stereo cleans and wide soaring rock leads.</summary>
+    </subtype>
+    <subtype ordinal="17" name="Aerosol">
+      <summary>Derived from the celebrated Aerosol preset of the Lexicon MPX 1 studio multi-effects processor, blending finely diffused, subtly modulated multi-taps into an airy, mist-like spatial sheen. Reach for it when clean guitars need gossamer dimensional polish without audible discrete repeats.</summary>
+    </subtype>
+    <subtype ordinal="18" name="PCM Circular">
+      <summary>Modeled after the iconic Lexicon PCM70 Circular Delays algorithm, weaving smoothly diffused, modulated multi-tap echoes in a swirling stereo rotation around your dry tone. Reach for it for authentic 1980s studio rack ambience on ballads, cleans, and atmospheric leads.</summary>
+    </subtype>
+    <subtype ordinal="19" name="PCM Pan">
+      <summary>Modeled after the classic Lexicon PCM70 Panning Delays algorithm, delivering crisp, articulate multi-tap echoes fanned gracefully across left, center, and right with studio rack modulation. Reach for it when you want classic PCM70 stereo bounce with clearer rhythmic definition than PCM Circular.</summary>
+    </subtype>
+    <subtype ordinal="20" name="A.H. Clean Short">
+      <summary>Inspired by Allan Holdsworth's Yamaha UD-Stomp short clean presets: tightly clustered, lushly modulated multi-taps wrapping clean chord voicings in a rich, liquid chorus halo. Reach for it for jazz-fusion chord melodies and complex voicings that need shimmer without washout.</summary>
+    </subtype>
+    <subtype ordinal="21" name="A.H. Clean Long">
+      <summary>Extended-time companion to A.H. Clean Short (Allan Holdsworth / Yamaha UD-Stomp lineage), stretching the multi-voice modulated cluster into a wider, deeper, lingering ambient stereo bed. Reach for it on spacious fusion clean passages and slow harmonic arpeggios.</summary>
+    </subtype>
+    <subtype ordinal="22" name="A.H. Lead Short">
+      <summary>Allan Holdsworth / Yamaha UD-Stomp-inspired lead voicing using tight, softly diffused, subtly detuned multi-taps to give smooth horn-like overdrive leads 3D sustain without blurring rapid legato phrasing. Reach for it behind fluid fusion and modern shred solos.</summary>
+    </subtype>
+    <subtype ordinal="23" name="A.H. Lead Long">
+      <summary>Longer-tail Allan Holdsworth / Yamaha UD-Stomp lead ambience, opening tap spacing and stereo modulation so sustained legato phrases float on an expansive stereo cushion. Reach for it on soaring instrumental ballads and expressive sustained leads.</summary>
+    </subtype>
+    <subtype ordinal="24" name="A.H. Swell Short">
+      <summary>Inspired by Allan Holdsworth's signature Yamaha UD-Stomp chordal swell patches, pairing dense modulated multi-taps and diffusion with the Input Envelope Follower for quick, velvety bowed blooms. Reach for it for smooth volume-pedal-free chord swells on clean and mid-gain tones.</summary>
+    </subtype>
+    <subtype ordinal="25" name="A.H. Swell Long">
+      <summary>Cathedral-scale Allan Holdsworth swell voicing extending envelope attack and diffused multi-tap sustain so picked guitar chords transform into seamless synthesizer-like string pads. Reach for it on cinematic intros, ambient breakdowns, and lush sustained drones.</summary>
+    </subtype>
+    <subtype ordinal="26" name="Ya-Ya Delay">
+      <summary>Expressive filter-modulated multi-tap voicing sweeping resonant Bandpass taps with the Filter LFO to impart a vocal, vowel-like 'ya-ya' auto-wah cadence across repeating trails. Reach for it on funky rhythmic grooves, psychedelic lead accents, and quirky synth-guitar hooks.</summary>
+    </subtype>
+    <subtype ordinal="27" name="L-C-R-C">
+      <summary>Classic studio Left-Center-Right-Center four-tap stereo sequence marching echoes predictably across the soundstage (Pan 1 left, Pan 2 center, Pan 3 right, Pan 4 center). Reach for it for wide, balanced rhythmic clarity that sits cleanly in stereo mixes.</summary>
+    </subtype>
+    <subtype ordinal="28" name="Space Tape">
+      <summary>Vintage multi-head tape echo (Quad Tape Delay engine) inspired by classic Roland RE-201 Space Echo machines, emphasizing warm saturation, dark filtered repeats, organic wow/flutter, and rhythmic multi-head bounce. Reach for it for dub, indie, psychedelic rock, and warm lo-fi stereo tails.</summary>
+    </subtype>
+    <subtype ordinal="29" name="Shadows Taps">
+      <summary>Classic mono/focused rhythmic multi-head echo inspired by Hank Marvin (The Shadows) and vintage Meazzi Echomatic / Binson Echorec multi-head units, nailing the galloping bounce of 1960s instrumental guitar. Reach for it on bright Stratocaster clean melodies and retro surf/instrumental tracks.</summary>
+    </subtype>
+    <subtype ordinal="30" name="Stereo Shadows">
+      <summary>Wide stereo-panned modernization of Shadows Taps, spreading Hank Marvin-style cascading multi-head echo rhythms across left and right channels while preserving classic syncopated head spacing. Reach for it for iconic Shadows bounce expanded into a lush modern stereo rig.</summary>
+    </subtype>
+    <subtype ordinal="31" name="Swing Ping">
+      <summary>Grooving stereo ping-pong multi-tap voicing whose asymmetric tap spacing imparts a relaxed, swung/triplet lilt as echoes bounce left to right. Reach for it on blues shuffles, soul-funk grooves, and jazz-rock rhythms where stiff straight subdivisions sound too rigid.</summary>
+    </subtype>
+    <subtype ordinal="32" name="Dub Echo">
+      <summary>Heavy, dark, band-limited reggae/dub multi-head tape delay (Quad Tape Delay engine) tuned for aggressive saturation, deep regeneration, smoky filtering, and live Motor Speed / feedback dub-siren manipulation. Reach for it for skank chords, dub stabs, and runaway self-oscillating breakdowns.</summary>
+    </subtype>
+    <subtype ordinal="33" name="Aurora Delay">
+      <summary>Fractal's acclaimed recreation of the Keeley Electronics Halo (Andy Timmons signature dual-echo pedal), built on Quad Parallel Delay with Cross-Feedback (12/23/34/41), dotted-eighth/quarter interlocking bounce, soft diffusion, and warm modulation. Reach for it for singing modern rock leads and lush stereo cleans that bloom into a reverb-like halo.</summary>
+    </subtype>
+    <subtype ordinal="34" name="Kilimanjaro">
+      <summary>Expansive, high-altitude factory ambient voicing crafted for towering stereo depth with spacious multi-tap staging, generous diffusion, and sculpted EQ so chords stay clear beneath vast trails. Reach for it for epic post-rock, worship climaxes, and wide-screen ambient soundscapes.</summary>
+    </subtype>
+    <subtype ordinal="35" name="Camera Obscura">
+      <summary>Dark, shadowy, heavily diffused factory ambient voicing that smears multi-tap echoes into an enigmatic, warm, modulated cinema-like wash. Reach for it on moody intros, film-score guitar beds, and brooding psychedelic textures.</summary>
+    </subtype>
+    <subtype ordinal="36" name="Strange Things">
+      <summary>Retro-sci-fi / synthwave-inspired factory voicing weaving eerie modulation, evocative filtering/coloration, and spatial tap interplay into uncanny, otherworldly trails. Reach for it for 1980s synth-guitar atmospheres, dramatic transitions, and experimental ambient leads.</summary>
+    </subtype>
+    <subtype ordinal="37" name="Matterhorn">
+      <summary>Alpine-scale ambient multi-head tape voicing (Quad Tape Delay engine) combining spacious four-head tape geometry, lush diffusion, and organic tape modulation for huge, warm mountain-echo washes. Reach for it when cavernous ambience should feel anchored by warm magnetic tape rather than clinical digital repeats.</summary>
+    </subtype>
+    <subtype ordinal="38" name="Centaurus X-3">
+      <summary>Cosmic, pulsar-inspired factory ambient voicing (named after X-ray binary pulsar Centaurus X-3) pairing cyclical modulated multi-taps, rhythmic pulsing, and expansive diffusion into evolving sci-fi soundscapes. Reach for it for hypnotic ambient drones, space-rock intros, and animated stereo textures.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="MultiTap (MULTITAP)">
+    <parameter pid="0" symbol="MULTITAP_BASETYPE" label="Algorithm Type" type="enum">
+      <summary>Selects which of the six core DSP delay/diffusion architectures drives the MultiTap block.</summary>
+      <technical>Six-option core topology selector (ordinals 0-5) configuring whether the four taps share one buffer (Quad-Tap, Quad-Tap Band), run as four independent parallel or serial lines with per-line comb/ring/chorus/cross-feedback (Quad Parallel, Quad Series), form a coupled diffusion matrix (Diffusor), or run the 4-head virtual tape engine (Quad Tape Delay).</technical>
+      <functional>Normally set automatically when choosing Type (MULTITAP_PRESETS); edit directly when designing custom multitap rigs or switching Quad-Tap to Quad-Tap Band Delay to move bandpass filters outside the feedback loop.</functional>
+      <interdependencies>Master structural gate governing which sub-engines and parameters are active (e.g., Speed on Quad Tape; Comb, Ring, Drate/Ddepth, and Feedback 12-41 on Quad Parallel/Series; Fbksend on Quad Series/Tape). Overridden whenever MULTITAP_PRESETS is changed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Quad-Tap Delay">
+          <technical>Single shared delay line (up to 2,000 ms) with four independent playback taps, dual LFOs, Filter LFO, Diffuser, and per-tap Bandpass filters placed INSIDE the feedback loop.</technical>
+          <functional>Workhorse for rhythmic four-tap delays, L-C-R-C, and vintage filtered echoes whose repeats narrow and darken progressively on each feedback cycle.</functional>
+        </value>
+        <value ordinal="1" painted="Quad Parallel Delay">
+          <technical>Four fully independent parallel delay lines each featuring Bandpass filter, Comb Filter, Ring Modulator, Chorus LFO (Drate/Ddepth), self-feedback, and 4-way Cross-Feedback (12/23/34/41).</technical>
+          <functional>Deepest Swiss-army architecture powering Aurora Delay (Keeley Halo), 1210, Quad Chorus, Comb Filter Delay, and Pealing Bells.</functional>
+        </value>
+        <value ordinal="2" painted="Quad Series Delay">
+          <technical>Four delay lines chained sequentially end-to-end (compounding delay times down the chain while outputting taps 1-4) with selectable Fbksend, cross-feedback, Comb, Ring, Bandpass, and Chorus.</technical>
+          <functional>Choose for cascading, accelerating/compounding echo sequences and dense serial-regeneration sound design.</functional>
+        </value>
+        <value ordinal="3" painted="Diffusor">
+          <technical>Four-stage coupled diffusion matrix with compound feedback, stereo output spread, modulated diffusion, and LFO-controlled filtering.</technical>
+          <functional>Choose to dissolve discrete echoes into lush, reverb-like Quad Diffusor or focused Mono Diffuser ambient clouds.</functional>
+        </value>
+        <value ordinal="4" painted="Quad Tape Delay">
+          <technical>Proprietary four-head magnetic tape delay model featuring virtual Motor Speed (0.5-2.0) pitch-warping, shared Feedback with selectable Fbksend, wow/flutter modulation, and diffusion.</technical>
+          <functional>Powers Quad Tape Delay, Ambient Quad Tape, Ambient Tape Delay, Space Tape, Dub Echo, and Matterhorn for authentic multi-head tape echo and live varispeed dives.</functional>
+        </value>
+        <value ordinal="5" painted="Quad-Tap Band Delay">
+          <technical>Identical four-tap architecture to Quad-Tap Delay except the four resonant Bandpass filters sit OUTSIDE (post-) the feedback loop.</technical>
+          <functional>Choose over Quad-Tap Delay whenever you want clear, frequency-colored stereo taps (Rhythmic Bands) whose sustained repeats remain rich rather than thinning out.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="MULTITAP_TIME1" label="Time 1" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay duration (1-2000 ms) for Tap/Line/Head 1.</summary>
+      <technical>Linear delay buffer length spanning 1 to 2000 ms for Tap/Line 1 (compounds sequentially in Quad Series Delay; sets Head 1 tape distance in Quad Tape Delay).</technical>
+      <functional>Earliest anchor tap — use 4-25 ms for 1210/chorus micro-detuning, 100-250 ms for slap/Shadows first bounce, or 300-500 ms for primary rhythmic echoes.</functional>
+      <interdependencies>Overridden whenever Tempo 1 (MULTITAP_TEMPO1) is non-NONE. Scaled globally by Mstrtime (0-100%) and inversely by Speed (0.5-2.0) on Quad Tape Delay.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="MULTITAP_TIME2" label="Time 2" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay duration (1-2000 ms) for Tap/Line/Head 2.</summary>
+      <technical>Linear delay buffer length spanning 1 to 2000 ms for Tap/Line 2 (compounds sequentially in Quad Series Delay; sets Head 2 tape distance in Quad Tape Delay).</technical>
+      <functional>Second tap — offset +5-15 ms from Tap 1 for wide Haas/chorus doubling, set to 75% of Tap 1 for dotted-eighth interplay, or use non-integer ratios (~647 ms vs 400 ms) in Diffusor.</functional>
+      <interdependencies>Overridden whenever Tempo 2 (MULTITAP_TEMPO2) is non-NONE. Scaled globally by Mstrtime (0-100%) and inversely by Speed (0.5-2.0) on Quad Tape Delay.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="MULTITAP_TIME3" label="Time 3" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay duration (1-2000 ms) for Tap/Line/Head 3.</summary>
+      <technical>Linear delay buffer length spanning 1 to 2000 ms for Tap/Line 3 (compounds sequentially in Quad Series Delay; sets Head 3 tape distance in Quad Tape Delay).</technical>
+      <functional>Third tap — completes L-C-R-C or triplet/quad rhythmic spacing (e.g., ~1047 ms in Golden-Ratio Quad Diffusor) or serves as Playback Head 3 on Quad Tape / Shadows Taps.</functional>
+      <interdependencies>Overridden whenever Tempo 3 (MULTITAP_TEMPO3) is non-NONE. Scaled globally by Mstrtime (0-100%) and inversely by Speed (0.5-2.0) on Quad Tape Delay.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="MULTITAP_TIME4" label="Time 4" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay duration (1-2000 ms) for Tap/Line/Head 4.</summary>
+      <technical>Linear delay buffer length spanning 1 to 2000 ms for Tap/Line 4 (compounds sequentially in Quad Series Delay; sets Head 4 tape distance in Quad Tape Delay).</technical>
+      <functional>Fourth/longest tap — anchors the final beat of a four-tap pattern (e.g., 1694 ms in staggered Quad Diffusor clouds or Head 4 on Space Tape) and commonly drives main loop feedback.</functional>
+      <interdependencies>Overridden whenever Tempo 4 (MULTITAP_TEMPO4) is non-NONE. Scaled globally by Mstrtime (0-100%) and inversely by Speed (0.5-2.0) on Quad Tape Delay.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="MULTITAP_TEMPO1" label="Tempo 1" type="enum">
+      <summary>Synchronizes Tap/Line 1's delay time to a musical note subdivision of the preset or global tempo.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) calculating Tap/Line 1's duration automatically from active BPM.</technical>
+      <functional>Select NONE for fixed millisecond timing (1210 chorus, Shadows Taps, Golden-Ratio Diffusor), or choose rhythmic subdivisions (e.g., 1/16, 1/8, 1/8 DOT, 1/4) to lock Tap 1 tightly to song tempo.</functional>
+      <interdependencies>Any value other than NONE overrides Time 1 (MULTITAP_TIME1). Tempo-derived duration remains scaled by Mstrtime (MULTITAP_MSTRTIME) up to the 2000 ms per-tap ceiling.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="MULTITAP_TEMPO2" label="Tempo 2" type="enum">
+      <summary>Synchronizes Tap/Line 2's delay time to a musical note subdivision of the preset or global tempo.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) calculating Tap/Line 2's duration automatically from active BPM.</technical>
+      <functional>Select NONE for fixed millisecond timing (1210 chorus, Shadows Taps, Golden-Ratio Diffusor), or choose rhythmic subdivisions (e.g., 1/16, 1/8, 1/8 DOT, 1/4) to lock Tap 2 tightly to song tempo.</functional>
+      <interdependencies>Any value other than NONE overrides Time 2 (MULTITAP_TIME2). Tempo-derived duration remains scaled by Mstrtime (MULTITAP_MSTRTIME) up to the 2000 ms per-tap ceiling.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="MULTITAP_TEMPO3" label="Tempo 3" type="enum">
+      <summary>Synchronizes Tap/Line 3's delay time to a musical note subdivision of the preset or global tempo.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) calculating Tap/Line 3's duration automatically from active BPM.</technical>
+      <functional>Select NONE for fixed millisecond timing (1210 chorus, Shadows Taps, Golden-Ratio Diffusor), or choose rhythmic subdivisions (e.g., 1/16, 1/8, 1/8 DOT, 1/4) to lock Tap 3 tightly to song tempo.</functional>
+      <interdependencies>Any value other than NONE overrides Time 3 (MULTITAP_TIME3). Tempo-derived duration remains scaled by Mstrtime (MULTITAP_MSTRTIME) up to the 2000 ms per-tap ceiling.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="MULTITAP_TEMPO4" label="Tempo 4" type="enum">
+      <summary>Synchronizes Tap/Line 4's delay time to a musical note subdivision of the preset or global tempo.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) calculating Tap/Line 4's duration automatically from active BPM.</technical>
+      <functional>Select NONE for fixed millisecond timing (1210 chorus, Shadows Taps, Golden-Ratio Diffusor), or choose rhythmic subdivisions (e.g., 1/16, 1/8, 1/8 DOT, 1/4) to lock Tap 4 tightly to song tempo.</functional>
+      <interdependencies>Any value other than NONE overrides Time 4 (MULTITAP_TIME4). Tempo-derived duration remains scaled by Mstrtime (MULTITAP_MSTRTIME) up to the 2000 ms per-tap ceiling.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="MULTITAP_LEVEL1" label="Level 1" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar output level (-100% to +100%) and polarity of Tap/Line 1.</summary>
+      <technical>Bipolar linear output scalar (-100% to +100%) for Tap/Line 1 prior to Mix; 0% mutes Tap 1, while negative values invert its audio polarity by 180 degrees.</technical>
+      <functional>Dial 50-100% to balance Tap 1 rhythmically, 0% to silence Tap 1 while keeping it active as a hidden feedback relay, or negative values (e.g., -85% to -100% on alternating stereo taps) for classic TC 1210 spatial widening.</functional>
+      <interdependencies>Scaled globally by Mstrlvl (MULTITAP_MSTRLVL) and independent of internal Feedback 1. Verify mono summing whenever using negative phase-inverted tap levels.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="MULTITAP_LEVEL2" label="Level 2" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar output level (-100% to +100%) and polarity of Tap/Line 2.</summary>
+      <technical>Bipolar linear output scalar (-100% to +100%) for Tap/Line 2 prior to Mix; 0% mutes Tap 2, while negative values invert its audio polarity by 180 degrees.</technical>
+      <functional>Dial 50-100% to balance Tap 2 rhythmically, 0% to silence Tap 2 while keeping it active as a hidden feedback relay, or negative values (e.g., -85% to -100% on alternating stereo taps) for classic TC 1210 spatial widening.</functional>
+      <interdependencies>Scaled globally by Mstrlvl (MULTITAP_MSTRLVL) and independent of internal Feedback 2. Verify mono summing whenever using negative phase-inverted tap levels.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="MULTITAP_LEVEL3" label="Level 3" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar output level (-100% to +100%) and polarity of Tap/Line 3.</summary>
+      <technical>Bipolar linear output scalar (-100% to +100%) for Tap/Line 3 prior to Mix; 0% mutes Tap 3, while negative values invert its audio polarity by 180 degrees.</technical>
+      <functional>Dial 50-100% to balance Tap 3 rhythmically, 0% to silence Tap 3 while keeping it active as a hidden feedback relay, or negative values (e.g., -85% to -100% on alternating stereo taps) for classic TC 1210 spatial widening.</functional>
+      <interdependencies>Scaled globally by Mstrlvl (MULTITAP_MSTRLVL) and independent of internal Feedback 3. Verify mono summing whenever using negative phase-inverted tap levels.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="MULTITAP_LEVEL4" label="Level 4" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar output level (-100% to +100%) and polarity of Tap/Line 4.</summary>
+      <technical>Bipolar linear output scalar (-100% to +100%) for Tap/Line 4 prior to Mix; 0% mutes Tap 4, while negative values invert its audio polarity by 180 degrees.</technical>
+      <functional>Dial 50-100% to balance Tap 4 rhythmically, 0% to silence Tap 4 while keeping it active as a hidden feedback relay, or negative values (e.g., -85% to -100% on alternating stereo taps) for classic TC 1210 spatial widening.</functional>
+      <interdependencies>Scaled globally by Mstrlvl (MULTITAP_MSTRLVL) and independent of internal Feedback 4. Verify mono summing whenever using negative phase-inverted tap levels.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="MULTITAP_FEEDBACK1" label="Feedback 1" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar self-feedback regeneration (-100% to +100%) for Tap/Line 1.</summary>
+      <technical>Bipolar linear feedback gain (-100% to +100%) routing Tap/Line 1's output back to its input; negative values invert polarity on each regeneration pass.</technical>
+      <functional>Dial 0% for a single discrete hit on Tap 1, 20-55% for smooth sustained trails, or negative values (-15% to -40%) to hollow and thin dense multi-tap decays.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and sums with Cross-Feedback (12/23/34/41) in Quad Parallel/Series — keep combined loop gain conservative to prevent runaway overload.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="MULTITAP_FEEDBACK2" label="Feedback 2" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar self-feedback regeneration (-100% to +100%) for Tap/Line 2.</summary>
+      <technical>Bipolar linear feedback gain (-100% to +100%) routing Tap/Line 2's output back to its input; negative values invert polarity on each regeneration pass.</technical>
+      <functional>Dial 0% for a single discrete hit on Tap 2, 20-55% for smooth sustained trails, or negative values (-15% to -40%) to hollow and thin dense multi-tap decays.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and sums with Cross-Feedback (12/23/34/41) in Quad Parallel/Series — keep combined loop gain conservative to prevent runaway overload.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="MULTITAP_FEEDBACK3" label="Feedback 3" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar self-feedback regeneration (-100% to +100%) for Tap/Line 3.</summary>
+      <technical>Bipolar linear feedback gain (-100% to +100%) routing Tap/Line 3's output back to its input; negative values invert polarity on each regeneration pass.</technical>
+      <functional>Dial 0% for a single discrete hit on Tap 3, 20-55% for smooth sustained trails, or negative values (-15% to -40%) to hollow and thin dense multi-tap decays.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and sums with Cross-Feedback (12/23/34/41) in Quad Parallel/Series — keep combined loop gain conservative to prevent runaway overload.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="MULTITAP_FEEDBACK4" label="Feedback 4" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar self-feedback regeneration (-100% to +100%) for Tap/Line 4.</summary>
+      <technical>Bipolar linear feedback gain (-100% to +100%) routing Tap/Line 4's output back to its input; negative values invert polarity on each regeneration pass.</technical>
+      <functional>Dial 0% for a single discrete hit on Tap 4, 20-55% for smooth sustained trails, or negative values (-15% to -40%) to hollow and thin dense multi-tap decays.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and sums with Cross-Feedback (12/23/34/41) in Quad Parallel/Series — keep combined loop gain conservative to prevent runaway overload.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="MULTITAP_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>Positions Tap/Line 1 across the stereo panorama (-100 hard left to +100 hard right).</summary>
+      <technical>Linear stereo pan control spanning -100 (hard left) through 0 (center) to +100 (hard right) for Tap/Line 1.</technical>
+      <functional>Commonly panned hard left (-100 to -85) on wide stereo, L-C-R-C, 1210, and Aurora layouts, or 0 for centered mono Shadows/Diffuser.</functional>
+      <interdependencies>Scaled globally by Mstrpan (MULTITAP_MSTRPAN, where 0% collapses to mono and negative values mirror L/R) and sits upstream of output Balance (MULTITAP_PAN).</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="MULTITAP_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>Positions Tap/Line 2 across the stereo panorama (-100 hard left to +100 hard right).</summary>
+      <technical>Linear stereo pan control spanning -100 (hard left) through 0 (center) to +100 (hard right) for Tap/Line 2.</technical>
+      <functional>Commonly placed center (0) on L-C-R-C, mid-left (-40 to -30) on wide quad spreads, or hard right (+100) opposing Tap 1 on 1210/Aurora.</functional>
+      <interdependencies>Scaled globally by Mstrpan (MULTITAP_MSTRPAN, where 0% collapses to mono and negative values mirror L/R) and sits upstream of output Balance (MULTITAP_PAN).</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="MULTITAP_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>Positions Tap/Line 3 across the stereo panorama (-100 hard left to +100 hard right).</summary>
+      <technical>Linear stereo pan control spanning -100 (hard left) through 0 (center) to +100 (hard right) for Tap/Line 3.</technical>
+      <functional>Commonly panned hard right (+100) on L-C-R-C, mid-right (+30 to +40) on quad spreads, or mid-left (-65 to -55) on alternating 1210/Aurora layouts.</functional>
+      <interdependencies>Scaled globally by Mstrpan (MULTITAP_MSTRPAN, where 0% collapses to mono and negative values mirror L/R) and sits upstream of output Balance (MULTITAP_PAN).</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="MULTITAP_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>Positions Tap/Line 4 across the stereo panorama (-100 hard left to +100 hard right).</summary>
+      <technical>Linear stereo pan control spanning -100 (hard left) through 0 (center) to +100 (hard right) for Tap/Line 4.</technical>
+      <functional>Commonly centered (0) on L-C-R-C or panned wide right (+65 to +100) on quad spreads, Quad Chorus, 1210, and Aurora builds.</functional>
+      <interdependencies>Scaled globally by Mstrpan (MULTITAP_MSTRPAN, where 0% collapses to mono and negative values mirror L/R) and sits upstream of output Balance (MULTITAP_PAN).</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="MULTITAP_RATE1" label="Rate 1" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the free-running oscillation frequency (0.1-10 Hz) of primary delay-time modulator LFO 1.</summary>
+      <technical>Logarithmic LFO frequency control spanning 0.1 to 10 Hz driving LFO 1's delay-time modulation across the four taps (or slow capstan wow on Quad Tape Delay).</technical>
+      <functional>Dial 0.15-0.7 Hz for slow ambient shimmer, subtle 1210/PCM width, or authentic tape wow; 1.0-3.5 Hz for lush chorusing; 5-10 Hz for fast vibrato warble.</functional>
+      <interdependencies>Overridden whenever LFO 1 Tempo (MULTITAP_LFOTEMPO1) is non-NONE. Scaled globally by Mstrrate (MULTITAP_MSTRRATE) and audible only when Depth 1 &gt; 0% and Mstrdepth &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="MULTITAP_RATE2" label="Rate 2" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the free-running oscillation frequency (0.1-10 Hz) of secondary delay-time modulator LFO 2.</summary>
+      <technical>Logarithmic LFO frequency control spanning 0.1 to 10 Hz driving LFO 2's secondary delay-time modulation (or faster mechanical flutter on Quad Tape Delay).</technical>
+      <functional>Offset non-harmonically from Rate 1 (e.g., 0.9-2.5 Hz) for rich non-repeating multi-voice chorus, or push 4-9 Hz at low depth with Random/Log shape for realistic tape flutter.</functional>
+      <interdependencies>Overridden whenever LFO 2 Tempo (MULTITAP_LFOTEMPO2) is non-NONE. Scaled globally by Mstrrate (MULTITAP_MSTRRATE) and audible only when Depth 2 &gt; 0% and Mstrdepth &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="MULTITAP_DEPTH1" label="Depth 1" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation depth (0-100%) of primary delay-time oscillator LFO 1.</summary>
+      <technical>Linear modulation amplitude scalar (0% to 100%) setting LFO 1's delay-time excursion and resulting pitch/chorus sweep intensity across the taps.</technical>
+      <functional>0% disables LFO 1; 8-25% adds refined studio polish and gentle tape warmth; 30-60% delivers lush Quad Chorus / 1210 shimmer; 70-100% creates dramatic vibrato and warped-tape pitch bends.</functional>
+      <interdependencies>Scaled globally by Mstrdepth (MULTITAP_MSTRDEPTH). Shaped by LFO 1 Type, paced by Rate 1 or LFO 1 Tempo, and distributed across taps via LFO 1 Phase.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="MULTITAP_DEPTH2" label="Depth 2" type="cont" units="%" min="0" max="100">
+      <summary>Controls the modulation depth (0-100%) of secondary delay-time oscillator LFO 2.</summary>
+      <technical>Linear modulation amplitude scalar (0% to 100%) setting LFO 2's delay-time excursion across the taps.</technical>
+      <functional>Keep at 0% for simple single-LFO modulation; dial 5-20% at higher rates for authentic tape flutter over LFO 1's slow wow, or 25-50% for complex dual-LFO stereo chorusing.</functional>
+      <interdependencies>Scaled globally by Mstrdepth (MULTITAP_MSTRDEPTH). Shaped by LFO 2 Type, paced by Rate 2 or LFO 2 Tempo, and offset across taps via LFO 2 Phase.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="MULTITAP_LFOTYPE1" label="LFO 1 Type" type="enum">
+      <summary>Selects the modulation waveform shape for primary delay-time oscillator LFO 1.</summary>
+      <technical>Ten-waveform LFO shape selector (SINE through ASTABLE) governing LFO 1's delay-time trajectory; waveform slope directly determines the audible pitch-shift contour.</technical>
+      <functional>Use SINE for smooth chorus and wow, TRIANGLE for classic BBD modulation, RANDOM for organic tape instability, LOG/EXP for asymmetric shimmer, and SQUARE/SAW/ASTABLE for bold experimental pitch leaps.</functional>
+      <interdependencies>Active when Depth 1 &gt; 0% and Mstrdepth &gt; 0%. Selecting RANDOM ignores LFO 1 Phase (MULTITAP_LFOPHASE1).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal oscillation whose slope varies continuously, peaking at zero-crossings and easing smoothly through turnaround crests and troughs.</technical>
+          <functional>Default, most musical waveform for silky rack chorusing (1210, Quad Chorus), natural vintage tape wow, and smooth ambient drift without abrupt pitch edges.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Linear upward and downward ramps with constant slope magnitude that reverse sign instantaneously at each peak and valley.</technical>
+          <functional>Produces steady alternating up/down pitch detune (reminiscent of classic analog BBD choruses) with a slightly crisper turnaround feel than Sine.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Instantaneous two-state step switching abruptly between minimum and maximum excursion extremes.</technical>
+          <functional>Creates blocky stepped pitch-glitch jumps and quirky robotic trills rather than smooth chorusing.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp followed by an instantaneous drop reset back to minimum.</technical>
+          <functional>Imparts a steady one-way downward pitch pull across each ramp before snapping back — useful for experimental tape-drag or sci-fi effects.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to maximum followed by a linear downward ramp.</technical>
+          <functional>Mirror of Saw Up, creating a steady one-way upward pitch pull across each cycle before snapping back.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold generator updating to a fresh random excursion value each cycle; ignores LFO Phase offset.</technical>
+          <functional>Prime choice for unpredictable warped-tape wow/flutter (Space Tape, Dub Echo) and organic non-repeating ambient drift.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic non-linear curve rising rapidly and lingering smoothly near the upper excursion peak.</technical>
+          <functional>Breaks up periodic symmetry when layered on LFO 2 against a Sine LFO 1 for natural, non-cyclical chorus and tape flutter.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential non-linear curve staying low initially before accelerating steeply toward its upper crest.</technical>
+          <functional>Creates dramatic, accelerating Doppler-like pitch swoops toward the end of each modulation cycle.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Linear ramps separated by flat dwell plateaus at both minimum and maximum extremes.</technical>
+          <functional>Smooth hybrid of Triangle and Square that glides cleanly between two steady pitch states and pauses briefly without harsh pops.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style rounded pulse wave emulating a discrete analog oscillator.</technical>
+          <functional>Adds gritty vintage-synth rhythmic wobble and raw analog pulsing with softer switching edges than pure Square.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="26" symbol="MULTITAP_LFOTYPE2" label="LFO 2 Type" type="enum">
+      <summary>Selects the modulation waveform shape for secondary delay-time oscillator LFO 2.</summary>
+      <technical>Ten-waveform LFO shape selector (SINE through ASTABLE) governing LFO 2's secondary delay-time or tape-flutter trajectory.</technical>
+      <functional>Pair LOG or RANDOM on LFO 2 against a SINE LFO 1 for realistic tape flutter and non-cyclical multi-voice chorus complexity, or use SQUARE/SAW for rhythmic glitch accents.</functional>
+      <interdependencies>Active when Depth 2 &gt; 0% and Mstrdepth &gt; 0%. Selecting RANDOM ignores LFO 2 Phase (MULTITAP_LFOPHASE2).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal oscillation whose slope varies continuously, peaking at zero-crossings and easing smoothly through turnaround crests and troughs.</technical>
+          <functional>Default, most musical waveform for silky rack chorusing (1210, Quad Chorus), natural vintage tape wow, and smooth ambient drift without abrupt pitch edges.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Linear upward and downward ramps with constant slope magnitude that reverse sign instantaneously at each peak and valley.</technical>
+          <functional>Produces steady alternating up/down pitch detune (reminiscent of classic analog BBD choruses) with a slightly crisper turnaround feel than Sine.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Instantaneous two-state step switching abruptly between minimum and maximum excursion extremes.</technical>
+          <functional>Creates blocky stepped pitch-glitch jumps and quirky robotic trills rather than smooth chorusing.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp followed by an instantaneous drop reset back to minimum.</technical>
+          <functional>Imparts a steady one-way downward pitch pull across each ramp before snapping back — useful for experimental tape-drag or sci-fi effects.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to maximum followed by a linear downward ramp.</technical>
+          <functional>Mirror of Saw Up, creating a steady one-way upward pitch pull across each cycle before snapping back.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold generator updating to a fresh random excursion value each cycle; ignores LFO Phase offset.</technical>
+          <functional>Prime choice for unpredictable warped-tape wow/flutter (Space Tape, Dub Echo) and organic non-repeating ambient drift.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic non-linear curve rising rapidly and lingering smoothly near the upper excursion peak.</technical>
+          <functional>Breaks up periodic symmetry when layered on LFO 2 against a Sine LFO 1 for natural, non-cyclical chorus and tape flutter.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential non-linear curve staying low initially before accelerating steeply toward its upper crest.</technical>
+          <functional>Creates dramatic, accelerating Doppler-like pitch swoops toward the end of each modulation cycle.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Linear ramps separated by flat dwell plateaus at both minimum and maximum extremes.</technical>
+          <functional>Smooth hybrid of Triangle and Square that glides cleanly between two steady pitch states and pauses briefly without harsh pops.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style rounded pulse wave emulating a discrete analog oscillator.</technical>
+          <functional>Adds gritty vintage-synth rhythmic wobble and raw analog pulsing with softer switching edges than pure Square.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="27" symbol="MULTITAP_LFOTEMPO1" label="LFO 1 Tempo" type="enum">
+      <summary>Synchronizes LFO 1's modulation cycle to a preset or global tempo note subdivision.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) calculating LFO 1's oscillation period from active BPM instead of manual Hz.</technical>
+      <functional>Leave on NONE for organic un-synced chorus and tape wow; select musical divisions (1/2, 1 BAR, 1/4) to lock sweeping vibrato or stepped Square pitch pulses to the beat.</functional>
+      <interdependencies>Any selection other than NONE overrides Rate 1 (MULTITAP_RATE1). Requires Depth 1 &gt; 0% and Mstrdepth &gt; 0% to be audible.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="MULTITAP_LFOTEMPO2" label="LFO 2 Tempo" type="enum">
+      <summary>Synchronizes LFO 2's modulation cycle to a preset or global tempo note subdivision.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) locking LFO 2's cycle period to active BPM instead of manual Hz.</technical>
+      <functional>Keep on NONE for natural un-synced tape flutter, or choose fast subdivisions (1/8, 1/16) with Square/Saw waveforms for tempo-locked rhythmic warble.</functional>
+      <interdependencies>Any selection other than NONE overrides Rate 2 (MULTITAP_RATE2). Requires Depth 2 &gt; 0% and Mstrdepth &gt; 0% to be audible.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="MULTITAP_LFOPHASE1" label="LFO 1 Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the quad-tap modulation phase offset (0-180 deg) for LFO 1 across Taps 1-4.</summary>
+      <technical>Linear phase-offset control (0 to 180 deg) setting Tap 2's phase relative to Tap 1 (0 deg), while Tap 3 is automatically locked 180 deg opposite Tap 1 and Tap 4 is locked 180 deg opposite Tap 2.</technical>
+      <functional>At 90 deg (default), Taps 1-4 rotate in exact 0/90/180/270 deg quadrature for revolving four-voice stereo chorus (Quad Chorus, 1210, A.H. Clean); 0 deg groups Taps 1&amp;2 opposite 3&amp;4.</functional>
+      <interdependencies>Audible only when Depth 1 &gt; 0% and Mstrdepth &gt; 0%. Ignored when LFO 1 Type (MULTITAP_LFOTYPE1) is set to RANDOM.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="MULTITAP_LFOPHASE2" label="LFO 2 Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the quad-tap modulation phase offset (0-180 deg) for LFO 2 across Taps 1-4.</summary>
+      <technical>Linear phase-offset control (0 to 180 deg) offsetting Tap 2 relative to Tap 1 (0 deg) for LFO 2, with Tap 3 locked 180 deg opposite Tap 1 and Tap 4 locked 180 deg opposite Tap 2.</technical>
+      <functional>Set to 90 deg for smooth quadrature stereo flutter/chorus animation across all four voices, or contrast against LFO 1 Phase (e.g., 45 or 135 deg) for dense, non-repeating spatial shimmer.</functional>
+      <interdependencies>Audible only when Depth 2 &gt; 0% and Mstrdepth &gt; 0%. Ignored when LFO 2 Type (MULTITAP_LFOTYPE2) is set to RANDOM.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="MULTITAP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet/dry blend between the MultiTap wet engine and dry input signal (0-100%).</summary>
+      <technical>Linear wet/dry scalar using Fractal Audio's Mix Law: 0-50% keeps dry at unity while bringing wet up to unity; 50% balances wet and dry equally; 50-100% holds wet at unity while fading dry out to silence at 100%.</technical>
+      <functional>In series, dial 15-30% for rhythmic/lead delays (Aurora, L-C-R-C, Shadows), 30-50% for choruses (1210, Quad Chorus) and ambient washes (Quad Diffusor), and 70-100% for A.H. Swell pads. On parallel branches, ALWAYS set Mix = 100% (or Kill Dry = ON) and blend via Level.</functional>
+      <interdependencies>Coupled directly to Kill Dry (MULTITAP_KILLDRY), Level, Input Gain, and Bypass Mode. Leaving Mix &lt; 100% with Kill Dry OFF on a parallel branch causes +6 dB dry doubling and comb filtering.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="MULTITAP_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the overall post-mix output gain of the MultiTap block (-80 to +20 dB).</summary>
+      <technical>Linear post-mix output gain trim (-80 dB to +20 dB, unity at 0.0 dB) scaling final block loudness without altering internal feedback headroom, Drive saturation, or ducker thresholds.</technical>
+      <functional>In series, trim near 0 dB (or -1 to -3 dB if four loud summed taps boost perceived level) for clean scene unity matching. On a 100%-wet parallel branch, Level is your main wet-return fader (typically -14 to -6 dB).</functional>
+      <interdependencies>Interacts critically with Bypass Mode: in MUTE FX IN and MUTE FX OUT modes, Level continues scaling the dry pass-through signal when bypassed, so keep Level near 0 dB in series spillover rigs.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="MULTITAP_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the block-level left/right stereo output balance (-100 left to +100 right).</summary>
+      <technical>Linear post-mix stereo balance control (-100 to +100, centered at 0; labeled Balance in FM9-Edit), attenuating the opposite channel as you pan off center.</technical>
+      <functional>Leave at 0 for normal stereo rigs; offset left or right when running two MultiTap blocks in opposing parallel lanes or balancing an asymmetric dual-amp stereo output.</functional>
+      <interdependencies>Operates downstream of per-tap Pan 1-4 and Mstrpan. Continues to affect dry pass-through when bypassed in MUTE FX IN or MUTE FX OUT bypass modes.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="MULTITAP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry pass-through and wet MultiTap tails behave when the block is bypassed.</summary>
+      <technical>Five-state bypass routing switch (THRU, MUTE FX OUT, MUTE OUT, MUTE FX IN, MUTE IN) controlling input/output muting across dry and wet paths on bypass.</technical>
+      <functional>Use MUTE FX IN for serial delays so tails spill over smoothly across scenes; use MUTE IN (or MUTE FX IN with Mix = 100% / Kill Dry = ON) on parallel wet branches for spillover with zero dry leak; NEVER use THRU on a parallel branch.</functional>
+      <interdependencies>Directly interacts with Mix, Kill Dry, Level, and Pan (Balance). MUTE FX IN and MUTE FX OUT keep Level and Pan active on the dry path even when bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes block input straight to output unprocessed upon bypass, disconnecting the wet engine and bypassing Level and Pan immediately.</technical>
+          <functional>Chops off tails abruptly; suitable only for serial non-spillover routing and NEVER on a parallel wet-only branch alongside a dry shunt.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences the wet MultiTap output immediately on bypass while passing dry signal through the block's Level and Pan.</technical>
+          <functional>Use in series when repeats must cut off cleanly on a rhythmic cue without muting your dry guitar.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences the entire block output (both dry and wet paths) instantaneously upon bypass.</technical>
+          <functional>Safe hard-cutoff mode for parallel wet-only chorus/multitap branches (1210, Quad Chorus) with zero dry leak; in series it mutes the whole chain.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Cuts new audio entering the wet MultiTap engine while leaving the wet output open so active delay/diffuser tails decay naturally; dry continues through Level and Pan.</technical>
+          <functional>Gold-standard spillover mode for serial MultiTap rigs (and safe on parallel branches when Mix = 100% or Kill Dry = ON).</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes both dry and wet input feeds into the block on bypass while leaving the wet output open so existing trails fade naturally.</technical>
+          <functional>Ideal spillover choice for 100%-wet parallel MultiTap branches, ensuring smooth ambient tails with zero possibility of dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="36" symbol="MULTITAP_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>Controls pre-effect wet input send level (0-100%) without affecting dry volume or existing tails.</summary>
+      <technical>Linear wet-send gain (0% to 100%, default 100%) positioned ahead of the envelope follower, diffuser, delay lines, feedback loops, and Drive while leaving dry pass-through untouched.</technical>
+      <functional>Attach an expression pedal or scene controller to throw selected chords into a cavernous Quad Diffusor or Aurora Delay wash and pull back to 0% so trails float uninterrupted over dry playing.</functional>
+      <interdependencies>Upstream of Envelope Follower, Diffuser, Feedback, Drive, and Mix. Lowering to 0% yields the same tail-preserving cutoff as Bypass Mode MUTE FX IN without bypassing the block.</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="MULTITAP_DIFFMIX" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Blends the global all-pass diffusion network (0-100%) to smear discrete echoes into reverb-like washes.</summary>
+      <technical>Linear wet-mix control (0% to 100%) governing how strongly the global diffuser smears transients across the wet multi-tap signal path.</technical>
+      <functional>0% keeps razor-sharp discrete rhythmic echoes (Shadows Taps, L-C-R-C); 20-45% softens pick transients so trails melt behind leads (Aurora Delay, PCM Circular); 60-100% dissolves taps into plush reverb-like ambient clouds (Quad Diffusor, Aerosol, A.H. Swell).</functional>
+      <interdependencies>Pairs directly with Diffusion Time (MULTITAP_DIFFTIME) and Diffusion Mod Rate/Depth (MULTITAP_DIFFRATE/DIFFDEPTH). Pull High Cut to 3500-6000 Hz at high Diffusion to prevent glassy hiss.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="MULTITAP_DIFFTIME" label="Diffusion Time" type="cont" units="%" min="0" max="100">
+      <summary>Scales internal delay spacing (0-100%) of the global all-pass diffusion network.</summary>
+      <technical>Linear time-scaling control (0% to 100%) adjusting the internal all-pass stage lengths of the global diffuser to set perceived smear density and room size.</technical>
+      <functional>10-30% yields tight early-reflection thickening; 40-65% produces smooth Lexicon-style studio wash; 75-100% stretches the smear into sprawling, slow-bloom ambient spaces (Kilimanjaro, Camera Obscura).</functional>
+      <interdependencies>Audible only when Diffusion (MULTITAP_DIFFMIX) &gt; 0%. Longer Diffusion Time benefits from 15-30% Diffusion Mod Depth to eliminate static metallic ringing.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="MULTITAP_THRESH" label="Threshold" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the sidechain input trigger level (-80 to +20 dB) for the built-in wet Ducker.</summary>
+      <technical>Linear dry-input detector threshold (-80 dB to +20 dB) above which the wet MultiTap output is attenuated by Atten (MULTITAP_ATTEN).</technical>
+      <functional>Dial around -45 to -30 dB so fast picking ducks echoes cleanly out of the way while pauses let the ambient wash bloom forward; too high never triggers and too low stays permanently squashed.</functional>
+      <interdependencies>Inert whenever Atten (MULTITAP_ATTEN) = 0 dB. Works directly with Atten and Release (MULTITAP_RELEASE).</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="MULTITAP_MSTRTIME" label="Mstrtime" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales all four tap delay times (0-100%) proportionally while preserving rhythmic ratios.</summary>
+      <technical>Linear master time multiplier (0% to 100%; FM9-Edit Master Time) multiplying Time 1-4 and Tempo 1-4 durations uniformly.</technical>
+      <functional>Keep at 100% for nominal timing; pull down to 30-60% to tighten an ambient cascade into a dense reverb-like cluster on one knob, or assign an expression pedal to warp overall time live.</functional>
+      <interdependencies>Multiplies TIME1-4 and TEMPO1-4 simultaneously. Stacks alongside virtual Motor Speed (MULTITAP_SPEED) on Quad Tape Delay.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="MULTITAP_MSTRLVL" label="Mstrlvl" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales the summed output levels of all four taps (0-100%) prior to Mix.</summary>
+      <technical>Linear master tap-bus level multiplier (0% to 100%; FM9-Edit Master Level) scaling Level 1-4 uniformly inside the wet engine.</technical>
+      <functional>Trim to 60-85% if dense summed taps push internal wet headroom, or map to an expression pedal for smooth wet-cluster swells independent of dry guitar level.</functional>
+      <interdependencies>Stacks multiplicatively with LEVEL1-4, Input Gain, Mix, and post-mix output Level.</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="MULTITAP_MSTRPAN" label="Mstrpan" type="cont" units="%" min="-100" max="100">
+      <summary>Globally scales or mirrors stereo panning width across all four taps (-100% to +100%).</summary>
+      <technical>Bipolar linear stereo-spread multiplier (-100% to +100%; FM9-Edit Master Pan) scaling Pan 1-4 simultaneously: +100% is full programmed width, 0% collapses to mono center, and negative values mirror Left and Right.</technical>
+      <functional>Leave at +100% for wide stereo rigs, reduce to 40-65% to narrow spread in busy mixes, set to 0% for instant mono focus, or modulate with an LFO for breathing stereo width.</functional>
+      <interdependencies>Multiplies PAN1-4 directly and sits upstream of output Balance (MULTITAP_PAN).</interdependencies>
+    </parameter>
+    <parameter pid="44" symbol="MULTITAP_MSTRFREQ" label="Mstrfreq" type="cont" min="0.3162" max="3.162">
+      <summary>Globally multiplies the center frequencies of all four per-tap Bandpass filters (0.3162x to 3.162x).</summary>
+      <technical>Logarithmic master frequency multiplier (0.3162 to 3.162, spanning half a decade down to half a decade up around 1.0 unity; FM9-Edit Master Frequency) scaling Frequency 1-4 simultaneously.</technical>
+      <functional>Leave at 1.0 for nominal tap tuning; lower (0.4-0.8) to darken all four bands globally or sweep with an expression pedal to turn the entire four-tap array into a polyphonic stereo wah.</functional>
+      <interdependencies>Multiplies FREQ1-4 across all taps. Requires per-tap Q 1-4 and Mstrq (MULTITAP_MSTRQ) raised above minimum bypass to be audible.</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="MULTITAP_MSTRQ" label="Mstrq" type="cont" min="0.1" max="10">
+      <summary>Globally scales resonance (Q) across all four per-tap Bandpass filters (0.1 to 10).</summary>
+      <technical>Logarithmic master Q multiplier (0.1 to 10, unity at 1.0; FM9-Edit Master Q) scaling Q 1-4 across the four per-tap Bandpass filters simultaneously.</technical>
+      <functional>Important Blocks Guide quirk: at minimum (0.1), per-tap Bandpass filters are effectively bypassed/neutralized so Frequency 1-4 edits won't be heard; raise toward 1.0+ to engage resonant bandpass shaping or sweep upward on a pedal for blooming formant peaks.</functional>
+      <interdependencies>Multiplies Q1-4 and gates audibility of FREQ1-4, Mstrfreq, and Filter LFO modulation. High values inside Quad-Tap Delay (in-loop filtering) build strong feedback resonance.</interdependencies>
+    </parameter>
+    <parameter pid="46" symbol="MULTITAP_MSTRFDBK" label="Mstrfdbk" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales feedback regeneration across all four taps and cross-feedback paths (0-100%).</summary>
+      <technical>Linear master feedback multiplier (0% to 100%; FM9-Edit Master Feedback) scaling Feedback 1-4 and Cross-Feedback 12/23/34/41 proportionally (0% yields a single non-repeating pass).</technical>
+      <functional>Best one-knob decay-length control for complex presets like Aurora Delay, Quad Diffusor, or PCM Circular without disrupting crafted tap ratios; attach an expression pedal to swell from tight rhythms (35%) into endless washes (100%).</functional>
+      <interdependencies>Multiplies FEEDBACK1-4 and FEEDBACK12-41 simultaneously. Pairs with Input Gain and Bypass Mode MUTE FX IN for controlled spillover tails.</interdependencies>
+    </parameter>
+    <parameter pid="47" symbol="MULTITAP_MSTRRATE" label="Mstrrate" type="cont" units="%" min="1" max="100">
+      <summary>Globally scales the oscillation speeds of LFO 1 and LFO 2 simultaneously (1-100%).</summary>
+      <technical>Linear master modulation-rate multiplier (1% to 100%; FM9-Edit Master Rate) scaling Rate 1 and Rate 2 proportionally while preserving their relative ratio.</technical>
+      <functional>Keep at 100% for normal operation, or pull down (30-70%) to slow dual-LFO chorus or tape wobble uniformly across the block.</functional>
+      <interdependencies>Scales RATE1 and RATE2 only (separate from Mstrdrate for per-line chorus Drate 1-4, Filter LFO Rate, and Diffusion Mod Rate).</interdependencies>
+    </parameter>
+    <parameter pid="48" symbol="MULTITAP_MSTRDEPTH" label="Mstrdepth" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales the modulation depths of LFO 1 and LFO 2 simultaneously (0-100%).</summary>
+      <technical>Linear master modulation-depth multiplier (0% to 100%; FM9-Edit Master Depth) scaling Depth 1 and Depth 2 uniformly (0% mutes primary LFO delay modulation completely).</technical>
+      <functional>Quick macro to dial back pitch warble on high-gain leads (40-70%), audition pure dry rhythmic taps (0%), or swell from crisp digital echoes to lush chorus on an expression pedal.</functional>
+      <interdependencies>Scales DEPTH1 and DEPTH2 only (separate from Mstrddepth for per-line chorus Ddepth 1-4, Filter LFO Depth, and Diffusion Mod Depth).</interdependencies>
+    </parameter>
+    <parameter pid="49" symbol="MULTITAP_FREQ1" label="Frequency 1" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the Bandpass filter center frequency (100-10000 Hz) for Tap/Line 1.</summary>
+      <technical>Logarithmic bandpass center frequency (100 to 10,000 Hz) for Tap/Line 1 — located inside the feedback loop on Quad-Tap Delay and outside the loop on Quad-Tap Band Delay.</technical>
+      <functional>Often voiced in the warm low-mid zone (300-550 Hz) as the deepest band in Rhythmic Bands or Quad Tap Band Delay cascades.</functional>
+      <interdependencies>Scaled globally by Mstrfreq (0.3162-3.162) and swept by the Filter LFO. Audible only when Q 1 (MULTITAP_Q1) and Mstrq (MULTITAP_MSTRQ) are raised above minimum bypass.</interdependencies>
+    </parameter>
+    <parameter pid="50" symbol="MULTITAP_FREQ2" label="Frequency 2" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the Bandpass filter center frequency (100-10000 Hz) for Tap/Line 2.</summary>
+      <technical>Logarithmic bandpass center frequency (100 to 10,000 Hz) for Tap/Line 2 — located inside the feedback loop on Quad-Tap Delay and outside the loop on Quad-Tap Band Delay.</technical>
+      <functional>Often placed in the vocal midrange (750-1200 Hz) to step smoothly upward from Tap 1 in multi-band rhythmic progressions.</functional>
+      <interdependencies>Scaled globally by Mstrfreq (0.3162-3.162) and swept by the Filter LFO. Audible only when Q 2 (MULTITAP_Q2) and Mstrq (MULTITAP_MSTRQ) are raised above minimum bypass.</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="MULTITAP_FREQ3" label="Frequency 3" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the Bandpass filter center frequency (100-10000 Hz) for Tap/Line 3.</summary>
+      <technical>Logarithmic bandpass center frequency (100 to 10,000 Hz) for Tap/Line 3 — located inside the feedback loop on Quad-Tap Delay and outside the loop on Quad-Tap Band Delay.</technical>
+      <functional>Often tuned to upper-mid presence (1500-2400 Hz) for articulate melodic separation across stereo multi-band echoes.</functional>
+      <interdependencies>Scaled globally by Mstrfreq (0.3162-3.162) and swept by the Filter LFO. Audible only when Q 3 (MULTITAP_Q3) and Mstrq (MULTITAP_MSTRQ) are raised above minimum bypass.</interdependencies>
+    </parameter>
+    <parameter pid="52" symbol="MULTITAP_FREQ4" label="Frequency 4" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the Bandpass filter center frequency (100-10000 Hz) for Tap/Line 4.</summary>
+      <technical>Logarithmic bandpass center frequency (100 to 10,000 Hz) for Tap/Line 4 — located inside the feedback loop on Quad-Tap Delay and outside the loop on Quad-Tap Band Delay.</technical>
+      <functional>Often voiced in the bright presence/air zone (3000-5000 Hz) to cap ascending frequency-band cascades with crisp sparkle.</functional>
+      <interdependencies>Scaled globally by Mstrfreq (0.3162-3.162) and swept by the Filter LFO. Audible only when Q 4 (MULTITAP_Q4) and Mstrq (MULTITAP_MSTRQ) are raised above minimum bypass.</interdependencies>
+    </parameter>
+    <parameter pid="53" symbol="MULTITAP_Q1" label="Q 1" type="cont" min="0.01" max="10">
+      <summary>Sets the Bandpass filter resonance/bandwidth (0.01-10) for Tap/Line 1.</summary>
+      <technical>Logarithmic quality factor (0.01 to 10) controlling passband narrowness and resonant peak height around Frequency 1 on Tap/Line 1.</technical>
+      <functional>Keep low (0.01-0.3) for full-bandwidth transparency, 0.7-2.5 for clean studio band separation on Tap 1, or 3.0-8.0 for vocal Ya-Ya formant peaks.</functional>
+      <interdependencies>Scaled multiplicatively by Mstrq (MULTITAP_MSTRQ). In Quad-Tap Delay (in-loop filtering), high Q 1 compounds strongly with Feedback; switch to Quad-Tap Band Delay for non-thinning resonant bands.</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="MULTITAP_Q2" label="Q 2" type="cont" min="0.01" max="10">
+      <summary>Sets the Bandpass filter resonance/bandwidth (0.01-10) for Tap/Line 2.</summary>
+      <technical>Logarithmic quality factor (0.01 to 10) controlling passband narrowness and resonant peak height around Frequency 2 on Tap/Line 2.</technical>
+      <functional>Keep low (0.01-0.3) for full-bandwidth transparency, 0.7-2.5 for clean studio band separation on Tap 2, or 3.0-8.0 for vocal Ya-Ya formant peaks.</functional>
+      <interdependencies>Scaled multiplicatively by Mstrq (MULTITAP_MSTRQ). In Quad-Tap Delay (in-loop filtering), high Q 2 compounds strongly with Feedback; switch to Quad-Tap Band Delay for non-thinning resonant bands.</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="MULTITAP_Q3" label="Q 3" type="cont" min="0.01" max="10">
+      <summary>Sets the Bandpass filter resonance/bandwidth (0.01-10) for Tap/Line 3.</summary>
+      <technical>Logarithmic quality factor (0.01 to 10) controlling passband narrowness and resonant peak height around Frequency 3 on Tap/Line 3.</technical>
+      <functional>Keep low (0.01-0.3) for full-bandwidth transparency, 0.7-2.5 for clean studio band separation on Tap 3, or 3.0-8.0 for vocal Ya-Ya formant peaks.</functional>
+      <interdependencies>Scaled multiplicatively by Mstrq (MULTITAP_MSTRQ). In Quad-Tap Delay (in-loop filtering), high Q 3 compounds strongly with Feedback; switch to Quad-Tap Band Delay for non-thinning resonant bands.</interdependencies>
+    </parameter>
+    <parameter pid="56" symbol="MULTITAP_Q4" label="Q 4" type="cont" min="0.01" max="10">
+      <summary>Sets the Bandpass filter resonance/bandwidth (0.01-10) for Tap/Line 4.</summary>
+      <technical>Logarithmic quality factor (0.01 to 10) controlling passband narrowness and resonant peak height around Frequency 4 on Tap/Line 4.</technical>
+      <functional>Keep low (0.01-0.3) for full-bandwidth transparency, 0.7-2.5 for clean studio band separation on Tap 4, or 3.0-8.0 for vocal Ya-Ya formant peaks.</functional>
+      <interdependencies>Scaled multiplicatively by Mstrq (MULTITAP_MSTRQ). In Quad-Tap Delay (in-loop filtering), high Q 4 compounds strongly with Feedback; switch to Quad-Tap Band Delay for non-thinning resonant bands.</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="MULTITAP_ATTEN" label="Atten" type="cont" units="dB" min="0" max="80">
+      <summary>Sets the maximum wet-signal gain reduction (0-80 dB) applied by the built-in Ducker while playing.</summary>
+      <technical>Linear sidechain attenuation depth (0 dB to 80 dB; FM9-Edit Attenuation) determining how deeply wet echoes duck whenever dry input exceeds Threshold (0 dB disables ducking).</technical>
+      <functional>0 dB turns ducking off; 4-10 dB delivers transparent studio lead ducking; 15-30 dB creates bold 1980s TC 2290-style contrast where lush trails leap out during pauses; 40-80 dB nearly mutes wet echoes during active playing.</functional>
+      <interdependencies>Master enable/depth control for the built-in Ducker; requires Threshold (MULTITAP_THRESH) calibrated to guitar level and Release (MULTITAP_RELEASE) set for natural recovery. Leaves dry level unchanged.</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="MULTITAP_SPEED" label="Speed" type="cont" min="0.5" max="2">
+      <summary>Controls virtual tape transport Motor Speed (0.5x to 2.0x) on Quad Tape Delay subtypes.</summary>
+      <technical>Logarithmic virtual tape-motor speed multiplier spanning 0.5 (half speed, double delay time, octave-down pitch) to 2.0 (double speed, half time, octave-up pitch, unity at 1.0; FM9-Edit Motor Speed) active on the Quad Tape Delay engine.</technical>
+      <functional>Leave at 1.0 for calibrated head timing; drop to 0.65-0.85 for darker, slower vintage tape bounce; map an expression pedal to sweep Speed live for authentic physical tape-deck varispeed pitch dives and dub swells.</functional>
+      <interdependencies>Active on Quad Tape Delay architecture (Quad Tape Delay, Ambient Quad Tape, Ambient Tape Delay, Space Tape, Dub Echo, Matterhorn). Inversely scales TIME1-4 and interacts dramatically with Feedback for self-oscillating tape sweeps.</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="MULTITAP_FBKSEND" label="Fbksend" type="cont" min="0" max="3">
+      <summary>Selects which tap/head output (0-3, mapping Taps 1-4) feeds the shared master feedback loop.</summary>
+      <technical>Linear tap-index selector (0 to 3, mapping Tap/Head 1 through Tap/Head 4; FM9-Edit Feedback Send) routing the chosen tap output into the shared feedback return on Quad Series Delay and Quad Tape Delay architectures.</technical>
+      <functional>Select 3 (Tap/Head 4) so the full four-tap sequence completes cleanly before repeating; select 0, 1, or 2 to regenerate from an earlier head for tighter overlapping polyrhythms or faster dub tape oscillation.</functional>
+      <interdependencies>Directly coupled to shared Feedback (MULTITAP_FEEDBACK) — inert when Feedback = 0% — and governed by the timing of the selected tap/head.</interdependencies>
+    </parameter>
+    <parameter pid="61" symbol="MULTITAP_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>Sets the wet-path high-pass filter corner frequency (20-2000 Hz) to clear bass mud from echoes.</summary>
+      <technical>Logarithmic high-pass cutoff spanning 20 Hz to 2000 Hz applied exclusively to the wet MultiTap bus (dry guitar remains full-range).</technical>
+      <functional>Dial 100-250 Hz as the universal mix-ready sweet spot so four stacked taps or diffused clouds never muddy palm-mutes; raise to 350-900 Hz for airy, wispy ambient halos or 1000-2000 Hz for lo-fi dub/radio trails.</functional>
+      <interdependencies>Slope steepness is set by Low Cut Slope (MULTITAP_LOWSLOPE, 6-36 dB/OCT); slopes above 6 dB/OCT respond to Q (MULTITAP_Q). Crucial companion to high Feedback and dense Diffusion.</interdependencies>
+    </parameter>
+    <parameter pid="62" symbol="MULTITAP_HIGHCUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Sets the wet-path low-pass filter corner frequency (200-20000 Hz) to tame brightness and pick clicks.</summary>
+      <technical>Logarithmic low-pass cutoff spanning 200 Hz to 20000 Hz applied exclusively to the wet MultiTap bus.</technical>
+      <functional>Keep 10-20 kHz for crisp hi-fi 1210/PCM sparkle; dial 3000-6000 Hz so echoes sit warmly behind distorted leads and vocals; drop to 1200-2800 Hz for dark Space Tape, Dub Echo, or Camera Obscura warmth.</functional>
+      <interdependencies>Slope steepness is set by High Cut Slope (MULTITAP_HIGHSLOPE, 6-36 dB/OCT); slopes above 6 dB/OCT interact with Q (MULTITAP_Q). Essential for smoothing high Diffusion and Drive harmonics.</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="MULTITAP_FEEDBACK" label="Feedback" type="cont" units="%" min="0" max="100">
+      <summary>Controls shared master feedback regeneration (0-100%) on Quad Tape, Quad Series, and Diffusor loops.</summary>
+      <technical>Linear feedback gain (0% to 100%) returning the tap selected by Fbksend (or coupled matrix output) back to the wet input in shared-loop architectures.</technical>
+      <functional>0% produces a single four-head/four-tap pass; 20-45% gives musical multi-head decay; 55-80% builds expansive Ambient Quad Tape and Matterhorn washes; 85-100% triggers dub/space-echo self-oscillation.</functional>
+      <interdependencies>Pairs directly with Fbksend (MULTITAP_FBKSEND), virtual tape Speed (MULTITAP_SPEED), Drive (soft-clipping runaway peaks), and wet Low/High Cut.</interdependencies>
+    </parameter>
+    <parameter pid="64" symbol="MULTITAP_RELEASE" label="Release" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets how quickly ducked wet echoes recover to full volume (1-1000 ms) after playing stops.</summary>
+      <technical>Linear sidechain detector release time (1 ms to 1000 ms) governing the built-in Ducker's recovery curve once dry input falls below Threshold.</technical>
+      <functional>20-80 ms snaps echoes back rapidly between staccato notes; 120-300 ms delivers natural studio lead breathing; 400-1000 ms blooms ambient tails back slowly like a volume swell after chords decay.</functional>
+      <interdependencies>Active only when Atten (MULTITAP_ATTEN) &gt; 0 dB and dry playing triggers Threshold. Separate from Envrelease (MULTITAP_ENVRELEASE) on the Input Envelope Follower.</interdependencies>
+    </parameter>
+    <parameter pid="65" symbol="MULTITAP_DRIVE" label="Drive" type="cont" min="5" max="5000">
+      <summary>Adds analog/tape-style harmonic saturation and soft compression to wet MultiTap echoes (5-5000).</summary>
+      <technical>Linear wet-path saturation curve (FW 13.00 catalog scaled range 5 to 5000, raw 0.5-500.0 x10, matching Fractal's soft-clipping Drive architecture) introducing harmonic grit and dynamic limiting inside the wet engine while leaving dry audio clean.</technical>
+      <functional>Keep near minimum for pristine digital clarity (1210, PCM Pan, Quad Chorus); raise moderately to warm up repeats so they tuck naturally behind amp overdrive; push higher for gritty Dub Echo / lo-fi textures and smooth peak limiting near oscillation.</functional>
+      <interdependencies>Driven harder by higher Input Gain (MULTITAP_INGAIN) and compounds per pass with Feedback; pair elevated Drive with High Cut (2500-5000 Hz) to smooth upper-harmonic fizz.</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="MULTITAP_FLTRATE" label="Filter LFO Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the free-running sweep speed (0.1-10 Hz) of the dedicated Filter LFO modulating per-tap Bandpass filters.</summary>
+      <technical>Logarithmic oscillator rate (0.1 to 10 Hz) driving the dedicated Filter LFO that sweeps Frequency 1-4 across the four per-tap Bandpass filters.</technical>
+      <functional>Use 0.15-0.8 Hz for slow, evolving synth-pad filter drift on Quad Diffusor or ambient clouds; 1.0-3.5 Hz for expressive vocal Ya-Ya Delay / auto-wah echoes; 4-10 Hz for bubbly stepped sample-and-hold chatter.</functional>
+      <interdependencies>Overridden whenever Filter LFO Tempo (MULTITAP_FLTTEMPO) is non-NONE. Audible only when Filter LFO Depth &gt; 0% and per-tap bandpass Q / Mstrq is engaged above bypass minimum.</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="MULTITAP_FLTDEPTH" label="Filter LFO Depth" type="cont" units="%" min="0" max="100">
+      <summary>Controls how widely the Filter LFO sweeps per-tap Bandpass center frequencies (0-100%).</summary>
+      <technical>Linear modulation amplitude scalar (0% to 100%) governing the frequency-sweep excursion applied to Frequency 1-4 around their scaled Mstrfreq centers.</technical>
+      <functional>0% holds per-tap filters static; 15-40% adds subtle living tonal animation and phaser-like shimmer; 50-100% creates bold vocal Ya-Ya Delay vowel sweeps and dramatic auto-wah repeats.</functional>
+      <interdependencies>Requires Q 1-4 and Mstrq raised above minimum bypass to hear filtering; shaped by Filter LFO Type, paced by Filter LFO Rate/Tempo, and staggered across taps by Filter LFO Phase.</interdependencies>
+    </parameter>
+    <parameter pid="68" symbol="MULTITAP_FLTTYPE" label="Filter LFO Type" type="enum">
+      <summary>Selects the modulation waveform shape driving the dedicated per-tap Filter LFO.</summary>
+      <technical>Ten-waveform oscillator selector (SINE through ASTABLE) determining the frequency-sweep contour applied across the four per-tap Bandpass filters.</technical>
+      <functional>Choose SINE or TRIANGLE for smooth vocal Ya-Ya sweeps, SAW DOWN for percussive synth decays, RANDOM for stepped sample-and-hold filter arpeggios, and SQUARE/ASTABLE for bold alternating filter steps.</functional>
+      <interdependencies>Audible only when Filter LFO Depth &gt; 0% and bandpass filters are engaged via Q 1-4 / Mstrq. Selecting RANDOM ignores Filter LFO Phase (MULTITAP_FLTPHASE).</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal frequency sweep slowing naturally at the upper bright and lower dark filter turnarounds.</technical>
+          <functional>Most natural choice for vocal Ya-Ya Delay auto-wah sweeps and silky phaser-like movement across ambient washes.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Constant-velocity linear sweep up and down across the bandpass frequency range with sharp turnaround vertices.</technical>
+          <functional>Delivers even, metronomic wah sweeps spending less dwell time at dark and bright extremes than Sine.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Instantaneous two-state switching between lower dark and upper bright bandpass frequencies.</technical>
+          <functional>Alternates echoes abruptly between two fixed cocked-wah timbres for bold rhythmic filter contrast.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward filter sweep followed by an immediate drop reset back to the dark minimum.</technical>
+          <functional>Builds rising resonant sweeps across repeats before snapping dark at the start of the next cycle.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to the bright peak followed by a smooth linear sweep downward.</technical>
+          <functional>Creates classic percussive analog-synth filter decays that start bright and melt smoothly into warmth.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold generator jumping to a new random bandpass frequency each cycle; ignores Filter LFO Phase.</technical>
+          <functional>Produces retro synth sample-and-hold 'filter-matrix' echoes hopping unpredictably across tonal bands.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic sweep rising quickly and lingering near the brighter upper filter region.</technical>
+          <functional>Keeps filtered echoes open, airy, and articulated longer before dipping briefly darker.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential sweep dwelling in dark frequencies before accelerating steeply up to a bright peak.</technical>
+          <functional>Keeps ambient trails warm and unobtrusive most of the cycle with snappy, expressive bright wah accents.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Linear glides separated by flat dwell plateaus at both dark and bright frequency limits.</technical>
+          <functional>Holds momentarily on two distinct vowel/filter voices while gliding cleanly between them without Square clicks.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Asymmetric analog multivibrator-style rounded pulse switching between dark and bright cutoffs.</technical>
+          <functional>Adds vintage analog-synth rhythmic filter pulsing with slightly rounded edges compared to pure Square.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="69" symbol="MULTITAP_FLTTEMPO" label="Filter LFO Tempo" type="enum">
+      <summary>Synchronizes the dedicated Filter LFO sweep cycle to a preset or global tempo note subdivision.</summary>
+      <technical>79-option rhythmic subdivision table (NONE through 63/64) locking the Filter LFO period to active BPM instead of manual Hz.</technical>
+      <functional>Sync to 1/4, 1/2, or 1 BAR so Ya-Ya Delay or Filtered Mod Band Delay wah peaks land squarely on the beat; leave on NONE for free-running organic sweeps via Filter LFO Rate.</functional>
+      <interdependencies>Any value other than NONE overrides Filter LFO Rate (MULTITAP_FLTRATE). Audible only when Filter LFO Depth &gt; 0% and per-tap bandpass filters are active.</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="MULTITAP_FLTPHASE" label="Filter LFO Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the quad-tap phase offset (0-180 deg) staggering Filter LFO sweeps across Taps 1-4.</summary>
+      <technical>Linear phase-offset control (0 to 180 deg) offsetting Tap 2's filter sweep relative to Tap 1 (0 deg), while Tap 3 is locked 180 deg opposite Tap 1 and Tap 4 is locked 180 deg opposite Tap 2.</technical>
+      <functional>At 90 deg (0/90/180/270 deg quadrature), each tap brightens and darkens in revolving stereo sequence (essential for Filtered Mod Band Delay and animated Quad Diffusor clouds); 0 deg pits Taps 1&amp;2 against 3&amp;4.</functional>
+      <interdependencies>Ignored when Filter LFO Type is RANDOM or Filter LFO Depth = 0%.</interdependencies>
+    </parameter>
+    <parameter pid="71" symbol="MULTITAP_ENVTHRESH" label="Envthresh" type="cont" units="dB" min="-100" max="0">
+      <summary>Sets the input trigger threshold (-100 to 0 dB) for the built-in Input Envelope Follower auto-swell.</summary>
+      <technical>Linear wet-input envelope gate threshold (-100 dB to 0 dB; FM9-Edit Envelope Threshold) sitting upstream of the multi-tap engine; at -100 dB the envelope stays open (disabled), while higher thresholds gate and trigger automated swells on new notes.</technical>
+      <functional>Leave at -100 dB for immediate echoes; raise to -55 to -35 dB (just above resting guitar noise floor) so struck chords smoothly fade into A.H. Swell washes with zero pick attack.</functional>
+      <interdependencies>Directly gates Envattack (MULTITAP_ENVATTACK) and Envrelease (MULTITAP_ENVRELEASE). Pair with high Mix (70-100%) or parallel wet routing to hide dry pick transients during pure synth-pad swells.</interdependencies>
+    </parameter>
+    <parameter pid="72" symbol="MULTITAP_ENVATTACK" label="Envattack" type="cont" units="ms" min="10" max="10000">
+      <summary>Sets the auto-swell fade-in ramp time (10-10000 ms) of the built-in Input Envelope Follower.</summary>
+      <technical>Logarithmic attack ramp duration (10 ms to 10,000 ms; FM9-Edit Envelope Attack) controlling how gradually wet input opens after playing crosses Envthresh.</technical>
+      <functional>10-60 ms softens sharp pick clicks; 150-600 ms creates agile A.H. Swell Short bowed-guitar phrasing; 1000-4000 ms+ builds cathedral-scale A.H. Swell Long ambient chord pads without a volume pedal.</functional>
+      <interdependencies>Audible only when Envthresh (MULTITAP_ENVTHRESH) is raised above -100 dB so the detector resets between phrases. Pair with generous Diffusion and Feedback for seamless overlapping pads.</interdependencies>
+    </parameter>
+    <parameter pid="73" symbol="MULTITAP_ENVRELEASE" label="Envrelease" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets the detector reset/decay time (1-1000 ms) of the Input Envelope Follower once input drops.</summary>
+      <technical>Logarithmic release time constant (1 ms to 1000 ms; FM9-Edit Envelope Release) controlling how fast the input envelope closes back down below Envthresh to re-arm the next auto-swell.</technical>
+      <functional>20-100 ms re-arms rapidly between brisk chord changes; 200-600 ms holds the envelope open cleanly across legato melodies and vibrato without choppy re-triggering.</functional>
+      <interdependencies>Operates with Envthresh and Envattack; closing the envelope cuts only new wet input so existing delay and diffuser tails continue decaying smoothly.</interdependencies>
+    </parameter>
+    <parameter pid="74" symbol="MULTITAP_MSTRCOMBTIME" label="Mstrcombtime" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales the comb-filter micro-delay times (0-100%) across all four delay lines.</summary>
+      <technical>Linear master comb-time multiplier (0% to 100%; FM9-Edit Master Comb Time) scaling Combtime 1-4 proportionally on Quad Parallel and Quad Series architectures.</technical>
+      <functional>Keep at 100% for nominal comb tuning, or assign an expression pedal / LFO modifier to sweep all four comb pitches simultaneously for dramatic metallic jet-flanger swoops and tubular sci-fi drones.</functional>
+      <interdependencies>Multiplies COMBTIME1-4. Produces no audible effect unless Mstrcombgain (MULTITAP_MSTRCOMBGAIN) and at least one Combgain 1-4 are non-zero.</interdependencies>
+    </parameter>
+    <parameter pid="75" symbol="MULTITAP_MSTRCOMBGAIN" label="Mstrcombgain" type="cont" units="%" min="-100" max="100">
+      <summary>Globally scales or polar-inverts comb-filter intensity (-100% to +100%) across all four lines.</summary>
+      <technical>Bipolar linear master comb-depth multiplier (-100% to +100%; FM9-Edit Master Comb Depth/Gain) scaling Combgain 1-4 across Quad Parallel and Quad Series lines (negative values flip comb polarity).</technical>
+      <functional>Crucial Blocks Guide rule: defaults to 0% on baseline templates — you MUST move Mstrcombgain away from 0% to hear Combtime 1-4 and Combgain 1-4! Dial +/-25-60% for subtle hollow ambience or +/-70-95% for bold metallic ringing.</functional>
+      <interdependencies>Gates and scales COMBGAIN1-4 and interacts strongly with Combtype (FEEDBACK rings louder and more pitched than FEEDFORWARD). Watch headroom at extreme Feedback comb settings.</interdependencies>
+    </parameter>
+    <parameter pid="76" symbol="MULTITAP_COMBTYPE" label="Combtype" type="enum">
+      <summary>Switches all four per-line Comb Filters between recursive FEEDBACK resonance and non-recursive FEEDFORWARD notching.</summary>
+      <technical>Two-mode comb-filter topology selector (FEEDBACK = IIR recursive resonator; FEEDFORWARD = FIR non-recursive notched comb) active on Quad Parallel and Quad Series engines.</technical>
+      <functional>Pick FEEDBACK for pitched, ringing metallic/tube/string resonances (Comb Filter Delay); pick FEEDFORWARD for smoother, hollow flanger-like notches with zero runaway risk.</functional>
+      <interdependencies>Governs COMBTIME1-4, COMBGAIN1-4, Mstrcombtime, and Mstrcombgain; audible only when Mstrcombgain != 0% and at least one Combgain 1-4 != 0%.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FEEDBACK">
+          <technical>Recursive IIR comb filter routing each micro-delay output back into its input, generating sharp pitched resonant harmonic peaks spaced by 1 / Combtime.</technical>
+          <functional>Delivers bold, singing, metallic tube/string-like resonances (Comb Filter Delay); monitor output levels when pushing Combgain toward +/-90-100%.</functional>
+        </value>
+        <value ordinal="1" painted="FEEDFORWARD">
+          <technical>Non-recursive FIR comb filter summing direct audio with one micro-delayed copy (0-40 ms) to create evenly spaced spectral notches without feedback ringing.</technical>
+          <functional>Sounds hollower, softer, and flanger-like — ideal for subtle phasing coloration or acoustic-cavity ambience without runaway pitch resonance.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="77" symbol="MULTITAP_COMBTIME1" label="Combtime 1" type="cont" units="ms" min="0" max="40">
+      <summary>Sets the per-line Comb Filter micro-delay period (0-40 ms) for Line 1 on Quad Parallel/Series.</summary>
+      <technical>Linear comb micro-delay (0 to 40 ms) tuning harmonic notch/peak spacing (f = 1000 / ms, down to 25 Hz) on Delay Line 1.</technical>
+      <functional>Tune short values (2-12 ms) to musical chord intervals across Lines 1-4 for pitched ringing echoes, or irregular values for hollow metallic flanging textures on Line 1.</functional>
+      <interdependencies>Scaled globally by Mstrcombtime (0-100%). Audible only when Mstrcombgain (MULTITAP_MSTRCOMBGAIN) != 0% and Combgain 1 != 0%.</interdependencies>
+    </parameter>
+    <parameter pid="78" symbol="MULTITAP_COMBTIME2" label="Combtime 2" type="cont" units="ms" min="0" max="40">
+      <summary>Sets the per-line Comb Filter micro-delay period (0-40 ms) for Line 2 on Quad Parallel/Series.</summary>
+      <technical>Linear comb micro-delay (0 to 40 ms) tuning harmonic notch/peak spacing (f = 1000 / ms, down to 25 Hz) on Delay Line 2.</technical>
+      <functional>Tune short values (2-12 ms) to musical chord intervals across Lines 1-4 for pitched ringing echoes, or irregular values for hollow metallic flanging textures on Line 2.</functional>
+      <interdependencies>Scaled globally by Mstrcombtime (0-100%). Audible only when Mstrcombgain (MULTITAP_MSTRCOMBGAIN) != 0% and Combgain 2 != 0%.</interdependencies>
+    </parameter>
+    <parameter pid="79" symbol="MULTITAP_COMBTIME3" label="Combtime 3" type="cont" units="ms" min="0" max="40">
+      <summary>Sets the per-line Comb Filter micro-delay period (0-40 ms) for Line 3 on Quad Parallel/Series.</summary>
+      <technical>Linear comb micro-delay (0 to 40 ms) tuning harmonic notch/peak spacing (f = 1000 / ms, down to 25 Hz) on Delay Line 3.</technical>
+      <functional>Tune short values (2-12 ms) to musical chord intervals across Lines 1-4 for pitched ringing echoes, or irregular values for hollow metallic flanging textures on Line 3.</functional>
+      <interdependencies>Scaled globally by Mstrcombtime (0-100%). Audible only when Mstrcombgain (MULTITAP_MSTRCOMBGAIN) != 0% and Combgain 3 != 0%.</interdependencies>
+    </parameter>
+    <parameter pid="80" symbol="MULTITAP_COMBTIME4" label="Combtime 4" type="cont" units="ms" min="0" max="40">
+      <summary>Sets the per-line Comb Filter micro-delay period (0-40 ms) for Line 4 on Quad Parallel/Series.</summary>
+      <technical>Linear comb micro-delay (0 to 40 ms) tuning harmonic notch/peak spacing (f = 1000 / ms, down to 25 Hz) on Delay Line 4.</technical>
+      <functional>Tune short values (2-12 ms) to musical chord intervals across Lines 1-4 for pitched ringing echoes, or irregular values for hollow metallic flanging textures on Line 4.</functional>
+      <interdependencies>Scaled globally by Mstrcombtime (0-100%). Audible only when Mstrcombgain (MULTITAP_MSTRCOMBGAIN) != 0% and Combgain 4 != 0%.</interdependencies>
+    </parameter>
+    <parameter pid="81" symbol="MULTITAP_COMBGAIN1" label="Combgain 1" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar Comb Filter depth/feedback (-100% to +100%) for Line 1 on Quad Parallel/Series.</summary>
+      <technical>Bipolar linear comb gain (-100% to +100%) for Line 1; positive values reinforce fundamental/integer harmonics while negative values emphasize hollow odd harmonics.</technical>
+      <functional>Set 0% to bypass Line 1's comb filter, +/-30-65% for musical flanged hollowness, or +/-75-95% (in FEEDBACK mode) for singing metallic tube resonance.</functional>
+      <interdependencies>Scaled globally by Mstrcombgain (MULTITAP_MSTRCOMBGAIN, which defaults to 0% and must be turned up/down) and governed by Combtype (FEEDBACK vs FEEDFORWARD).</interdependencies>
+    </parameter>
+    <parameter pid="82" symbol="MULTITAP_COMBGAIN2" label="Combgain 2" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar Comb Filter depth/feedback (-100% to +100%) for Line 2 on Quad Parallel/Series.</summary>
+      <technical>Bipolar linear comb gain (-100% to +100%) for Line 2; positive values reinforce fundamental/integer harmonics while negative values emphasize hollow odd harmonics.</technical>
+      <functional>Set 0% to bypass Line 2's comb filter, +/-30-65% for musical flanged hollowness, or +/-75-95% (in FEEDBACK mode) for singing metallic tube resonance.</functional>
+      <interdependencies>Scaled globally by Mstrcombgain (MULTITAP_MSTRCOMBGAIN, which defaults to 0% and must be turned up/down) and governed by Combtype (FEEDBACK vs FEEDFORWARD).</interdependencies>
+    </parameter>
+    <parameter pid="83" symbol="MULTITAP_COMBGAIN3" label="Combgain 3" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar Comb Filter depth/feedback (-100% to +100%) for Line 3 on Quad Parallel/Series.</summary>
+      <technical>Bipolar linear comb gain (-100% to +100%) for Line 3; positive values reinforce fundamental/integer harmonics while negative values emphasize hollow odd harmonics.</technical>
+      <functional>Set 0% to bypass Line 3's comb filter, +/-30-65% for musical flanged hollowness, or +/-75-95% (in FEEDBACK mode) for singing metallic tube resonance.</functional>
+      <interdependencies>Scaled globally by Mstrcombgain (MULTITAP_MSTRCOMBGAIN, which defaults to 0% and must be turned up/down) and governed by Combtype (FEEDBACK vs FEEDFORWARD).</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="MULTITAP_COMBGAIN4" label="Combgain 4" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the bipolar Comb Filter depth/feedback (-100% to +100%) for Line 4 on Quad Parallel/Series.</summary>
+      <technical>Bipolar linear comb gain (-100% to +100%) for Line 4; positive values reinforce fundamental/integer harmonics while negative values emphasize hollow odd harmonics.</technical>
+      <functional>Set 0% to bypass Line 4's comb filter, +/-30-65% for musical flanged hollowness, or +/-75-95% (in FEEDBACK mode) for singing metallic tube resonance.</functional>
+      <interdependencies>Scaled globally by Mstrcombgain (MULTITAP_MSTRCOMBGAIN, which defaults to 0% and must be turned up/down) and governed by Combtype (FEEDBACK vs FEEDFORWARD).</interdependencies>
+    </parameter>
+    <parameter pid="85" symbol="MULTITAP_MSTRRINGFREQ" label="Mstrringfreq" type="cont" units="%" min="0" max="200">
+      <summary>Globally scales the carrier frequencies (0-200%) of all four per-line Ring Modulators.</summary>
+      <technical>Linear master ring-modulator frequency multiplier (0% to 200%, unity at 100%, 200% = double/octave-up pitch; FM9-Edit Master Ring Freq) scaling Ringfreq 1-4 simultaneously on Quad Parallel and Quad Series engines.</technical>
+      <functional>Retune all four Pealing Bells harmonic ratios globally to match a song key, or sweep live with an expression pedal from slow tremolo (5-15%) into clangorous metallic sci-fi sidebands (100-200%).</functional>
+      <interdependencies>Multiplies RINGFREQ1-4. Audible only when Mstrringmix (MULTITAP_MSTRRINGMIX) &gt; 0% and at least one Ringmix 1-4 &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="MULTITAP_MSTRRINGMIX" label="Mstrringmix" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales the wet mix (0-100%) of all four per-line Ring Modulators simultaneously.</summary>
+      <technical>Linear master ring-modulator mix multiplier (0% to 100%; FM9-Edit Master Ring Mix) scaling Ringmix 1-4 across Quad Parallel and Quad Series lines (0% bypasses ring modulation entirely).</technical>
+      <functional>Keep at 0% for clean delays; blend 10-30% for glistening glassy bell overtones (Pealing Bells); push 60-100% or map to an expression pedal to swell clangorous metallic chaos into normal echoes.</functional>
+      <interdependencies>Gates and scales RINGMIX1-4. Because per-line ring modulators sit inside the feedback loop, higher Feedback multiplies dissonant sidebands iteratively on every repeat.</interdependencies>
+    </parameter>
+    <parameter pid="87" symbol="MULTITAP_RINGFREQ1" label="Ringfreq 1" type="cont" min="0" max="2000">
+      <summary>Sets the Ring Modulator carrier sine frequency (0-2000 Hz) for Line 1 on Quad Parallel/Series.</summary>
+      <technical>Linear carrier-oscillator frequency (0 to 2000, Hz) multiplying Line 1's audio to generate sum and difference sidebands inside the delay path.</technical>
+      <functional>Dial 1-15 for tremolo pulsing on Line 1, 50-300 for gritty robotic sidebands, or 400-2000 staggered across Lines 1-4 (e.g., 220/330/440/660) for shimmering Pealing Bells overtones.</functional>
+      <interdependencies>Scaled globally by Mstrringfreq (0-200%). Audible only when Mstrringmix &gt; 0% and Ringmix 1 &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="88" symbol="MULTITAP_RINGFREQ2" label="Ringfreq 2" type="cont" min="0" max="2000">
+      <summary>Sets the Ring Modulator carrier sine frequency (0-2000 Hz) for Line 2 on Quad Parallel/Series.</summary>
+      <technical>Linear carrier-oscillator frequency (0 to 2000, Hz) multiplying Line 2's audio to generate sum and difference sidebands inside the delay path.</technical>
+      <functional>Dial 1-15 for tremolo pulsing on Line 2, 50-300 for gritty robotic sidebands, or 400-2000 staggered across Lines 1-4 (e.g., 220/330/440/660) for shimmering Pealing Bells overtones.</functional>
+      <interdependencies>Scaled globally by Mstrringfreq (0-200%). Audible only when Mstrringmix &gt; 0% and Ringmix 2 &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="MULTITAP_RINGFREQ3" label="Ringfreq 3" type="cont" min="0" max="2000">
+      <summary>Sets the Ring Modulator carrier sine frequency (0-2000 Hz) for Line 3 on Quad Parallel/Series.</summary>
+      <technical>Linear carrier-oscillator frequency (0 to 2000, Hz) multiplying Line 3's audio to generate sum and difference sidebands inside the delay path.</technical>
+      <functional>Dial 1-15 for tremolo pulsing on Line 3, 50-300 for gritty robotic sidebands, or 400-2000 staggered across Lines 1-4 (e.g., 220/330/440/660) for shimmering Pealing Bells overtones.</functional>
+      <interdependencies>Scaled globally by Mstrringfreq (0-200%). Audible only when Mstrringmix &gt; 0% and Ringmix 3 &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="90" symbol="MULTITAP_RINGFREQ4" label="Ringfreq 4" type="cont" min="0" max="2000">
+      <summary>Sets the Ring Modulator carrier sine frequency (0-2000 Hz) for Line 4 on Quad Parallel/Series.</summary>
+      <technical>Linear carrier-oscillator frequency (0 to 2000, Hz) multiplying Line 4's audio to generate sum and difference sidebands inside the delay path.</technical>
+      <functional>Dial 1-15 for tremolo pulsing on Line 4, 50-300 for gritty robotic sidebands, or 400-2000 staggered across Lines 1-4 (e.g., 220/330/440/660) for shimmering Pealing Bells overtones.</functional>
+      <interdependencies>Scaled globally by Mstrringfreq (0-200%). Audible only when Mstrringmix &gt; 0% and Ringmix 4 &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="91" symbol="MULTITAP_RINGMIX1" label="Ringmix 1" type="cont" units="%" min="0" max="100">
+      <summary>Blends the Ring Modulator wet level (0-100%) inside Delay Line 1 on Quad Parallel/Series.</summary>
+      <technical>Linear wet/dry blend (0% to 100%) mixing Line 1's ring-modulated sidebands against its clean delayed signal inside the feedback path.</technical>
+      <functional>Keep at 0% for clean repeats on Line 1, blend 15-40% for subtle glistening metallic shimmer, or push 60-100% for bold Pealing Bells and sci-fi dissonance.</functional>
+      <interdependencies>Scaled globally by Mstrringmix (MULTITAP_MSTRRINGMIX). Sitting inside the feedback loop means higher Feedback compounds ring-mod sidebands on successive echoes.</interdependencies>
+    </parameter>
+    <parameter pid="92" symbol="MULTITAP_RINGMIX2" label="Ringmix 2" type="cont" units="%" min="0" max="100">
+      <summary>Blends the Ring Modulator wet level (0-100%) inside Delay Line 2 on Quad Parallel/Series.</summary>
+      <technical>Linear wet/dry blend (0% to 100%) mixing Line 2's ring-modulated sidebands against its clean delayed signal inside the feedback path.</technical>
+      <functional>Keep at 0% for clean repeats on Line 2, blend 15-40% for subtle glistening metallic shimmer, or push 60-100% for bold Pealing Bells and sci-fi dissonance.</functional>
+      <interdependencies>Scaled globally by Mstrringmix (MULTITAP_MSTRRINGMIX). Sitting inside the feedback loop means higher Feedback compounds ring-mod sidebands on successive echoes.</interdependencies>
+    </parameter>
+    <parameter pid="93" symbol="MULTITAP_RINGMIX3" label="Ringmix 3" type="cont" units="%" min="0" max="100">
+      <summary>Blends the Ring Modulator wet level (0-100%) inside Delay Line 3 on Quad Parallel/Series.</summary>
+      <technical>Linear wet/dry blend (0% to 100%) mixing Line 3's ring-modulated sidebands against its clean delayed signal inside the feedback path.</technical>
+      <functional>Keep at 0% for clean repeats on Line 3, blend 15-40% for subtle glistening metallic shimmer, or push 60-100% for bold Pealing Bells and sci-fi dissonance.</functional>
+      <interdependencies>Scaled globally by Mstrringmix (MULTITAP_MSTRRINGMIX). Sitting inside the feedback loop means higher Feedback compounds ring-mod sidebands on successive echoes.</interdependencies>
+    </parameter>
+    <parameter pid="94" symbol="MULTITAP_RINGMIX4" label="Ringmix 4" type="cont" units="%" min="0" max="100">
+      <summary>Blends the Ring Modulator wet level (0-100%) inside Delay Line 4 on Quad Parallel/Series.</summary>
+      <technical>Linear wet/dry blend (0% to 100%) mixing Line 4's ring-modulated sidebands against its clean delayed signal inside the feedback path.</technical>
+      <functional>Keep at 0% for clean repeats on Line 4, blend 15-40% for subtle glistening metallic shimmer, or push 60-100% for bold Pealing Bells and sci-fi dissonance.</functional>
+      <interdependencies>Scaled globally by Mstrringmix (MULTITAP_MSTRRINGMIX). Sitting inside the feedback loop means higher Feedback compounds ring-mod sidebands on successive echoes.</interdependencies>
+    </parameter>
+    <parameter pid="95" symbol="MULTITAP_DRATE1" label="Drate 1" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO rate (0.1-10 Hz) for Delay Line 1.</summary>
+      <technical>Logarithmic LFO rate (0.1 to 10 Hz) modulating Delay Line 1's dedicated chorus voice independently on Quad Parallel and Quad Series architectures.</technical>
+      <functional>Typically set as the slowest chorus voice (e.g., 0.30-0.45 Hz) to anchor smooth, non-periodic four-voice stereo modulation.</functional>
+      <interdependencies>Scaled globally by Mstrdrate (1-100%). Audible only when Ddepth 1 (MULTITAP_DDEPTH1) &gt; 0% and Mstrddepth &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="96" symbol="MULTITAP_DRATE2" label="Drate 2" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO rate (0.1-10 Hz) for Delay Line 2.</summary>
+      <technical>Logarithmic LFO rate (0.1 to 10 Hz) modulating Delay Line 2's dedicated chorus voice independently on Quad Parallel and Quad Series architectures.</technical>
+      <functional>Offset to a non-integer multiple above Line 1 (e.g., 0.48-0.60 Hz) so chorus sweeps stay lush and non-repetitive.</functional>
+      <interdependencies>Scaled globally by Mstrdrate (1-100%). Audible only when Ddepth 2 (MULTITAP_DDEPTH2) &gt; 0% and Mstrddepth &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="97" symbol="MULTITAP_DRATE3" label="Drate 3" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO rate (0.1-10 Hz) for Delay Line 3.</summary>
+      <technical>Logarithmic LFO rate (0.1 to 10 Hz) modulating Delay Line 3's dedicated chorus voice independently on Quad Parallel and Quad Series architectures.</technical>
+      <functional>Staggered moderately faster (e.g., 0.67-0.80 Hz) to add mid-speed stereo animation across wider panned voices.</functional>
+      <interdependencies>Scaled globally by Mstrdrate (1-100%). Audible only when Ddepth 3 (MULTITAP_DDEPTH3) &gt; 0% and Mstrddepth &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="98" symbol="MULTITAP_DRATE4" label="Drate 4" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO rate (0.1-10 Hz) for Delay Line 4.</summary>
+      <technical>Logarithmic LFO rate (0.1 to 10 Hz) modulating Delay Line 4's dedicated chorus voice independently on Quad Parallel and Quad Series architectures.</technical>
+      <functional>Often set as the liveliest voice (e.g., 0.89-1.15 Hz) to complete organic, non-cyclical four-voice rack chorus texture.</functional>
+      <interdependencies>Scaled globally by Mstrdrate (1-100%). Audible only when Ddepth 4 (MULTITAP_DDEPTH4) &gt; 0% and Mstrddepth &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="99" symbol="MULTITAP_DDEPTH1" label="Ddepth 1" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO depth (0-100%) for Delay Line 1.</summary>
+      <technical>Linear modulation depth (0% to 100%) governing pitch/time chorus excursion for Delay Line 1's independent LFO on Quad Parallel and Quad Series engines.</technical>
+      <functional>Keep 10-30% for refined Aurora Delay halo sheen on Line 1, or 35-65% on short micro-delays for lush 1210 / Quad Chorus width; set 0% to leave Line 1 pitch-stable.</functional>
+      <interdependencies>Scaled globally by Mstrddepth (0-100%) and paced by Drate 1 (MULTITAP_DRATE1) x Mstrdrate.</interdependencies>
+    </parameter>
+    <parameter pid="100" symbol="MULTITAP_DDEPTH2" label="Ddepth 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO depth (0-100%) for Delay Line 2.</summary>
+      <technical>Linear modulation depth (0% to 100%) governing pitch/time chorus excursion for Delay Line 2's independent LFO on Quad Parallel and Quad Series engines.</technical>
+      <functional>Keep 10-30% for refined Aurora Delay halo sheen on Line 2, or 35-65% on short micro-delays for lush 1210 / Quad Chorus width; set 0% to leave Line 2 pitch-stable.</functional>
+      <interdependencies>Scaled globally by Mstrddepth (0-100%) and paced by Drate 2 (MULTITAP_DRATE2) x Mstrdrate.</interdependencies>
+    </parameter>
+    <parameter pid="101" symbol="MULTITAP_DDEPTH3" label="Ddepth 3" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO depth (0-100%) for Delay Line 3.</summary>
+      <technical>Linear modulation depth (0% to 100%) governing pitch/time chorus excursion for Delay Line 3's independent LFO on Quad Parallel and Quad Series engines.</technical>
+      <functional>Keep 10-30% for refined Aurora Delay halo sheen on Line 3, or 35-65% on short micro-delays for lush 1210 / Quad Chorus width; set 0% to leave Line 3 pitch-stable.</functional>
+      <interdependencies>Scaled globally by Mstrddepth (0-100%) and paced by Drate 3 (MULTITAP_DRATE3) x Mstrdrate.</interdependencies>
+    </parameter>
+    <parameter pid="102" symbol="MULTITAP_DDEPTH4" label="Ddepth 4" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent per-line Chorus/Delay Mod LFO depth (0-100%) for Delay Line 4.</summary>
+      <technical>Linear modulation depth (0% to 100%) governing pitch/time chorus excursion for Delay Line 4's independent LFO on Quad Parallel and Quad Series engines.</technical>
+      <functional>Keep 10-30% for refined Aurora Delay halo sheen on Line 4, or 35-65% on short micro-delays for lush 1210 / Quad Chorus width; set 0% to leave Line 4 pitch-stable.</functional>
+      <interdependencies>Scaled globally by Mstrddepth (0-100%) and paced by Drate 4 (MULTITAP_DRATE4) x Mstrdrate.</interdependencies>
+    </parameter>
+    <parameter pid="103" symbol="MULTITAP_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Chooses whether Left, Right, or summed L+R audio feeds the MultiTap wet processing core.</summary>
+      <technical>Three-way input routing switch (L+R, LEFT, RIGHT) selecting which upstream stereo channel(s) enter the MultiTap delay/diffusion engine.</technical>
+      <functional>Leave on L+R for standard mono and stereo rigs; select LEFT or RIGHT downstream of a hard-panned dual-amp or stereo-split chain to process only one isolated channel.</functional>
+      <interdependencies>Audible difference occurs only when upstream blocks produce distinct Left and Right signals.</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>Sums Left and Right incoming channels equally into the MultiTap processing core.</technical>
+          <functional>Default choice for standard guitar rigs and balanced stereo chains.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Routes only the Left input channel into the MultiTap engine and ignores the Right input.</technical>
+          <functional>Use to dedicate MultiTap exclusively to the left side of a hard-panned dual-amp or stereo split.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Routes only the Right input channel into the MultiTap engine and ignores the Left input.</technical>
+          <functional>Use to process exclusively the right side of a hard-panned dual-amp or stereo split.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="104" symbol="MULTITAP_MSTRDRATE" label="Mstrdrate" type="cont" units="%" min="1" max="100">
+      <summary>Globally scales the four independent per-line Chorus/Delay Mod LFO rates (1-100%).</summary>
+      <technical>Linear master rate multiplier (1% to 100%; FM9-Edit Master Chorus/Delay Mod Rate) scaling Drate 1-4 uniformly on Quad Parallel and Quad Series architectures while preserving staggered inter-line ratios.</technical>
+      <functional>Keep at 100% for normal operation, or pull down (30-70%) to slow four-voice rack chorus shimmer uniformly across Aurora Delay, 1210, or Quad Chorus builds.</functional>
+      <interdependencies>Scales DRATE1-4 exclusively (separate from Mstrrate for shared Rate 1-2 and Diffusion Mod Rate). Audible only when Mstrddepth &gt; 0% and at least one Ddepth 1-4 &gt; 0%.</interdependencies>
+    </parameter>
+    <parameter pid="105" symbol="MULTITAP_MSTRDDEPTH" label="Mstrddepth" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales the four independent per-line Chorus/Delay Mod LFO depths (0-100%).</summary>
+      <technical>Linear master depth multiplier (0% to 100%; FM9-Edit Master Chorus/Delay Mod Depth) scaling Ddepth 1-4 simultaneously across Quad Parallel and Quad Series lines (0% disables per-line chorus).</technical>
+      <functional>Single-knob shimmer macro: dial 20-50% for delicate studio halo polish (Aurora Delay), or 70-100% for lush 1980s four-voice rack chorusing (1210, Quad Chorus, A.H. Clean).</functional>
+      <interdependencies>Gates and scales DDEPTH1-4 exclusively (separate from Mstrdepth for shared Depth 1-2 and Diffusion Mod Depth).</interdependencies>
+    </parameter>
+    <parameter pid="106" symbol="MULTITAP_FILTER_TYPE" label="Filter Type" type="enum">
+      <summary>Selects the topology of the global programmable wet-bus EQ/filter (9 modes, NULL to TILT EQ).</summary>
+      <technical>Nine-mode wet-output EQ/filter selector operating alongside Low Cut and High Cut on the summed wet signal without coloring dry guitar tone.</technical>
+      <functional>Leave on NULL when Low/High Cut suffice; use PEAKING (-3 dB around 1-2.5 kHz) to carve a crisp lead pocket inside dense ambient washes, NOTCH to kill comb ringing, or TILT EQ for instant single-knob warm/bright wet rebalancing.</functional>
+      <interdependencies>Directly gates Frequency (MULTITAP_FREQ), Q (MULTITAP_Q), and Gain (MULTITAP_GAIN); Gain applies ONLY to LOWSHELF, HIGHSHELF, PEAKING, and TILT EQ.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NULL">
+          <technical>Flat-response bypass leaving the global programmable wet filter completely neutral.</technical>
+          <functional>Default transparent setting when Low Cut and High Cut already deliver the desired wet tone.</functional>
+        </value>
+        <value ordinal="1" painted="LOWPASS">
+          <technical>Resonant low-pass filter passing frequencies below Frequency and attenuating highs (Gain inactive).</technical>
+          <functional>Adds extra steep darkening or a synth-like resonant low-pass bump on top of High Cut.</functional>
+        </value>
+        <value ordinal="2" painted="BANDPASS">
+          <technical>Passes a resonant frequency band centered at Frequency with width set by Q, rejecting lows and highs (Gain inactive).</technical>
+          <functional>Creates instant telephone, megaphone, or dub-siren band-limited echoes across all four taps.</functional>
+        </value>
+        <value ordinal="3" painted="HIGHPASS">
+          <technical>Resonant high-pass filter cutting lows below Frequency (Gain inactive).</technical>
+          <functional>Adds extra bass clearing or airy high-pass resonance to shimmering ambient beds.</functional>
+        </value>
+        <value ordinal="4" painted="LOWSHELF">
+          <technical>Boosts or cuts all wet frequencies below Frequency by +/-12 dB via Gain.</technical>
+          <functional>Adds lush bass warmth to thin clean pads (+2 to +5 dB below 250 Hz) or gently softens low-end weight.</functional>
+        </value>
+        <value ordinal="5" painted="HIGHSHELF">
+          <technical>Boosts or cuts all wet frequencies above Frequency by +/-12 dB via Gain.</technical>
+          <functional>Adds glassy Lexicon-style air (+2 to +4 dB above 4 kHz) or gently darkens bright trails without a steep cliff.</functional>
+        </value>
+        <value ordinal="6" painted="PEAKING">
+          <technical>Constant-Q parametric bell filter boosting or cutting +/-12 dB around Frequency with width set by Q.</technical>
+          <functional>Premier studio mix tool — dip -2 to -5 dB at 800-2500 Hz so lush echoes frame your dry lead guitar cleanly.</functional>
+        </value>
+        <value ordinal="7" painted="NOTCH">
+          <technical>Band-reject filter deeply attenuating a narrow slice at Frequency set by Q (Gain inactive).</technical>
+          <functional>Surgically removes an intrusive ringing resonance inside high-feedback comb or diffuser washes.</functional>
+        </value>
+        <value ordinal="8" painted="TILT EQ">
+          <technical>Dual-slope see-saw EQ pivoting at Frequency, boosting one side by Gain while cutting the opposite side equally.</technical>
+          <functional>Fastest one-knob bright-to-dark wet macro — dial -2 to -4 dB to warm bright presets or +2 dB to lift dark tape washes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="107" symbol="MULTITAP_FREQ" label="Frequency" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the cutoff, center, shelf knee, or pivot frequency (100-10000 Hz) of the global wet Filter Type.</summary>
+      <technical>Logarithmic frequency control (100 Hz to 10,000 Hz) positioning the active global programmable wet EQ band (MULTITAP_FILTER_TYPE).</technical>
+      <functional>Dial 150-350 Hz for Low-Shelf body, 800-2500 Hz for Peaking lead-clarity pockets or Bandpass dub focus, ~1000 Hz for Tilt EQ pivots, and 4000-8000 Hz for High-Shelf air.</functional>
+      <interdependencies>Function depends on Filter Type (inert when Filter Type = NULL); pairs with Q (MULTITAP_Q) and Gain (MULTITAP_GAIN).</interdependencies>
+    </parameter>
+    <parameter pid="108" symbol="MULTITAP_Q" label="Q" type="cont" min="0.01" max="10">
+      <summary>Controls bandwidth/resonance (0.01-10) of the global wet filter and steep Low/High Cut corners.</summary>
+      <technical>Logarithmic quality factor (0.01 to 10, 0.707 = flat Butterworth) governing passband sharpness and resonance peak on Filter Type as well as corner resonance on Low/High Cut slopes steeper than 6 dB/OCT.</technical>
+      <functional>Use 0.4-0.9 for smooth, broad musical Peaking dips and shelves; raise to 2.0-8.0 for surgical Notch removal, vocal Bandpass focus, or resonant dub Low-Pass emphasis.</functional>
+      <interdependencies>Interacts with Filter Type, Frequency, Gain, and Low/High Cut Slopes above 6 dB/OCT. Distinct from per-tap Bandpass Q 1-4 (MULTITAP_Q1-4).</interdependencies>
+    </parameter>
+    <parameter pid="109" symbol="MULTITAP_GAIN" label="Gain" type="cont" units="dB" min="-12" max="12">
+      <summary>Boosts or cuts the global wet programmable filter (-12 to +12 dB) on gain-bearing EQ modes.</summary>
+      <technical>Linear boost/cut trim (-12 dB to +12 dB) applied by MULTITAP_FILTER_TYPE when set to LOWSHELF, HIGHSHELF, PEAKING, or TILT EQ.</technical>
+      <functional>Gentle +/-2 to 4 dB adjustments polish ambient trails effortlessly (e.g., -3 dB Peaking cut at 1.4 kHz for lead clarity, or -2.5 dB Tilt EQ to warm bright washes).</functional>
+      <interdependencies>Active ONLY on LOWSHELF, HIGHSHELF, PEAKING, and TILT EQ; completely ignored on NULL, LOWPASS, BANDPASS, HIGHPASS, and NOTCH.</interdependencies>
+    </parameter>
+    <parameter pid="110" symbol="MULTITAP_LOWSLOPE" label="Low Cut Slope" type="enum">
+      <summary>Selects the rolloff steepness (6 to 36 dB/OCT) of the wet-path Low Cut high-pass filter.</summary>
+      <technical>Six-option filter-order selector (6, 12, 18, 24, 30, 36 dB/OCT) controlling attenuation steepness below Low Cut (MULTITAP_LOWCUT).</technical>
+      <functional>Use 6-12 dB/OCT for natural vintage tape/ambient warmth, 18-24 dB/OCT for tight high-gain lead clarity, or 30-36 dB/OCT for aggressive dub/surgical sub cleanup.</functional>
+      <interdependencies>Pairs directly with Low Cut (MULTITAP_LOWCUT); slopes above 6 dB/OCT respond to Q (MULTITAP_Q) at the cutoff corner.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order passive-style high-pass rolloff (-6 dB per octave below Low Cut) with minimal phase shift and no resonant peak.</technical>
+          <functional>Most natural, organic low-end thinning for vintage Space Tape and warm ambient echoes.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order high-pass slope (-12 dB/oct) balancing decisive rumble cleanup with smooth musical transition.</technical>
+          <functional>Everyday studio default for keeping four-tap washes clean and focused in live mixes.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order steep high-pass slope (-18 dB/oct) clearing bass buildup rapidly below Low Cut.</technical>
+          <functional>Great for tight high-gain lead delays and heavy rhythm rigs where sub-bass bloom must vanish quickly.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order steep console/synth high-pass slope (-24 dB/oct) with strong bass rejection and cutoff Q response.</technical>
+          <functional>Ideal for dramatic Dub Echo band-limiting, tight Aurora Delay walls, and surgical mix separation.</functional>
+        </value>
+        <value ordinal="4" painted="30 dB/OCT">
+          <technical>5th-order ultra-steep high-pass rolloff (-30 dB/oct) imposing near-cliff attenuation below Low Cut.</technical>
+          <functional>Specialty choice for heavily band-limited lo-fi/radio effects and extreme ambient low-end isolation.</functional>
+        </value>
+        <value ordinal="5" painted="36 dB/OCT">
+          <technical>6th-order maximum-steepness high-pass wall (-36 dB/oct) removing virtually all sub-cutoff energy abruptly.</technical>
+          <functional>Use for hyper-surgical bass elimination on massive Quad Diffusor washes or aggressive dub-siren sculpting.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="111" symbol="MULTITAP_HIGHSLOPE" label="High Cut Slope" type="enum">
+      <summary>Selects the rolloff steepness (6 to 36 dB/OCT) of the wet-path High Cut low-pass filter.</summary>
+      <technical>Six-option filter-order selector (6, 12, 18, 24, 30, 36 dB/OCT) controlling treble attenuation steepness above High Cut (MULTITAP_HIGHCUT).</technical>
+      <functional>Use 6-12 dB/OCT for smooth analog/tape darkening, 18-24 dB/OCT to clear high-gain pick fizz decisively, or 30-36 dB/OCT for extreme dark dub/underwater walls.</functional>
+      <interdependencies>Pairs directly with High Cut (MULTITAP_HIGHCUT); slopes above 6 dB/OCT respond to Q (MULTITAP_Q) at the cutoff corner.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order gentle low-pass treble taper (-6 dB per octave above High Cut) with zero resonant peak.</technical>
+          <functional>Most organic analog/tape darkening that softens harsh clicks while keeping gentle upper air.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order classic low-pass slope (-12 dB/oct) emulating studio console and pedal tone filters.</technical>
+          <functional>Versatile workhorse slope for tucking bright multi-taps smoothly behind dry guitar articulation.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order steeper low-pass rolloff (-18 dB/oct) decisively removing fizz above High Cut.</technical>
+          <functional>Ideal for dark high-gain solo delays where cymbal-band hash must stay out of the repeats.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order steep low-pass slope (-24 dB/oct) rejecting upper treble aggressively with cutoff Q response.</technical>
+          <functional>Great for dark Dub Echo / Camera Obscura filtering and focused midrange-only trails.</functional>
+        </value>
+        <value ordinal="4" painted="30 dB/OCT">
+          <technical>5th-order cliff-like low-pass rolloff (-30 dB/oct) above High Cut.</technical>
+          <functional>Specialty choice for stark lo-fi AM-radio echoes or ultra-dark ambient beds tucked beneath vocals.</functional>
+        </value>
+        <value ordinal="5" painted="36 dB/OCT">
+          <technical>6th-order steepest possible low-pass wall (-36 dB/oct) above High Cut.</technical>
+          <functional>Maximum treble isolation for extreme dark pads, underwater effects, and aggressive dub sound design.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="112" symbol="MULTITAP_DIFFRATE" label="Diffusion Mod Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the modulation speed (0.1-10 Hz) of the dedicated LFO sweeping the global Diffuser.</summary>
+      <technical>Logarithmic LFO rate (0.1 to 10 Hz) driving internal modulation of the global all-pass diffuser network to break up static metallic resonances.</technical>
+      <functional>Dial 0.2-0.8 Hz for invisible, velvet-smooth Lexicon reverb smoothing; push 1.5-4.0 Hz for shimmering, chorused ambient clouds (Aerosol, Ambient Quad Tape).</functional>
+      <interdependencies>Audible only when both Diffusion (MULTITAP_DIFFMIX) &gt; 0% and Diffusion Mod Depth (MULTITAP_DIFFDEPTH) &gt; 0%. Independent of LFO 1/2, Filter LFO, and Drate 1-4.</interdependencies>
+    </parameter>
+    <parameter pid="113" symbol="MULTITAP_DIFFDEPTH" label="Diffusion Mod Depth" type="cont" units="%" min="0" max="100">
+      <summary>Sets the modulation depth (0-100%) of the dedicated LFO sweeping the global Diffuser.</summary>
+      <technical>Linear modulation amplitude (0% to 100%) governing pitch/time excursion inside the global all-pass diffusion network.</technical>
+      <functional>0% leaves the diffuser static (prone to metallic ring on sustained notes); 15-35% is the studio sweet spot for lush, organic reverb-like silk; 50-100% adds overt dreamy chorused shimmer.</functional>
+      <interdependencies>Requires Diffusion (MULTITAP_DIFFMIX) &gt; 0% and pairs directly with Diffusion Mod Rate (MULTITAP_DIFFRATE) and Diffusion Time.</interdependencies>
+    </parameter>
+    <parameter pid="114" symbol="MULTITAP_PRESETS" label="Type" type="enum">
+      <summary>Selects one of 39 factory-voiced MultiTap sub-types, loading both core Algorithm Type and curated defaults.</summary>
+      <technical>39-option discrete voiced-preset selector (ordinals 0-38, Quad-Tap Delay through Centaurus X-3) configuring MULTITAP_BASETYPE plus factory tunings for all four taps, modulation, filtering, diffusion, comb/ring FX, and tape behavior.</technical>
+      <functional>Always select Type first to audition iconic studio rack, tape, chorus, and ambient archetypes (Aurora Delay, 1210, PCM Circular, A.H. Swell Long, Quad Diffusor, Space Tape, Shadows Taps) before refining Mix, Master scalers, and EQ.</functional>
+      <interdependencies>Automatically sets MULTITAP_BASETYPE and overwrites tap, modulation, and FX defaults. Six subtypes (Quad Tape Delay, Ambient Quad Tape, Ambient Tape Delay, Space Tape, Dub Echo, Matterhorn) run specifically on the Quad Tape Delay engine.</interdependencies>
+    </parameter>
+    <parameter pid="116" symbol="MULTITAP_FEEDBACK12" label="Feedback 12" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar cross-feedback (-100% to +100%) routing Delay Line 1 output into Delay Line 2 input.</summary>
+      <technical>Bipolar linear cross-coupling matrix gain (-100% to +100%) feeding Line 1 output into Line 2 input on Quad Parallel and Quad Series engines; negative values invert phase at handoff.</technical>
+      <functional>Dial 25-55% (with modest self-feedback) for interlocking stereo chases—initiating a sequential cascade from Line 1 into Line 2 (key link in Aurora Delay and Circular Delays).</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and adds to total loop gain alongside Feedback 1-4 and sibling cross-feedback paths; keep combined loop gain moderate to avoid runaway oscillation.</interdependencies>
+    </parameter>
+    <parameter pid="117" symbol="MULTITAP_FEEDBACK23" label="Feedback 23" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar cross-feedback (-100% to +100%) routing Delay Line 2 output into Delay Line 3 input.</summary>
+      <technical>Bipolar linear cross-coupling matrix gain (-100% to +100%) feeding Line 2 output into Line 3 input on Quad Parallel and Quad Series engines; negative values invert phase at handoff.</technical>
+      <functional>Dial 25-55% (with modest self-feedback) for interlocking stereo chases—passing Line 2's echoes onward into Line 3 to expand rhythmic and stereo motion across the quad array.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and adds to total loop gain alongside Feedback 1-4 and sibling cross-feedback paths; keep combined loop gain moderate to avoid runaway oscillation.</interdependencies>
+    </parameter>
+    <parameter pid="118" symbol="MULTITAP_FEEDBACK34" label="Feedback 34" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar cross-feedback (-100% to +100%) routing Delay Line 3 output into Delay Line 4 input.</summary>
+      <technical>Bipolar linear cross-coupling matrix gain (-100% to +100%) feeding Line 3 output into Line 4 input on Quad Parallel and Quad Series engines; negative values invert phase at handoff.</technical>
+      <functional>Dial 25-55% (with modest self-feedback) for interlocking stereo chases—forwarding Line 3's echoes into Line 4 to complete a four-stage sweeping cascade across the soundstage.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and adds to total loop gain alongside Feedback 1-4 and sibling cross-feedback paths; keep combined loop gain moderate to avoid runaway oscillation.</interdependencies>
+    </parameter>
+    <parameter pid="119" symbol="MULTITAP_FEEDBACK41" label="Feedback 41" type="cont" units="%" min="-100" max="100">
+      <summary>Sets bipolar cross-feedback (-100% to +100%) routing Delay Line 4 output into Delay Line 1 input.</summary>
+      <technical>Bipolar linear cross-coupling matrix gain (-100% to +100%) feeding Line 4 output into Line 1 input on Quad Parallel and Quad Series engines; negative values invert phase at handoff.</technical>
+      <functional>Dial 25-55% (with modest self-feedback) for interlocking stereo chases—closing the 4-to-1 circular feedback loop so echoes orbit continuously around all four delay lines.</functional>
+      <interdependencies>Scaled globally by Mstrfdbk (MULTITAP_MSTRFDBK) and adds to total loop gain alongside Feedback 1-4 and sibling cross-feedback paths; keep combined loop gain moderate to avoid runaway oscillation.</interdependencies>
+    </parameter>
+    <parameter pid="120" symbol="MULTITAP_KILLDRY" label="Kill Dry" type="enum">
+      <summary>Mutes the block's internal dry signal path completely (OFF/ON) regardless of Mix.</summary>
+      <technical>Boolean switch (OFF, ON) removing internal dry pass-through so Mix functions strictly as a wet-path volume trim.</technical>
+      <functional>Set ON whenever placing MultiTap on a parallel grid row alongside a dry shunt so dry audio can never leak into the rejoin node; leave OFF for normal series routing.</functional>
+      <interdependencies>Overrides the dry portion of Mix (MULTITAP_MIX). Pair Kill Dry = ON (or Mix = 100%) with Bypass Mode MUTE IN or MUTE FX IN for comb-filter-free parallel wet buses.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Standard wet/dry blending controlled by Mix (MULTITAP_MIX).</technical>
+          <functional>Normal setting for all series signal chains.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Zeroes internal dry pass-through permanently so Mix adjusts wet output level only.</technical>
+          <functional>Recommended safeguard on every parallel wet-only MultiTap branch alongside a dry shunt.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Leon Todd 1210 Stereo Spatial Widener &amp; Rack Chorus</title>
+      <settings>Type = 1210
+Algorithm Type = Quad Parallel Delay
+Time 1 = 7 ms
+Time 2 = 11 ms
+Time 3 = 16 ms
+Time 4 = 22 ms
+Tempo 1 = NONE
+Tempo 2 = NONE
+Tempo 3 = NONE
+Tempo 4 = NONE
+Level 1 = 100 %
+Level 2 = -100 %
+Level 3 = 85 %
+Level 4 = -85 %
+Pan 1 = -100
+Pan 2 = 100
+Pan 3 = -65
+Pan 4 = 65
+Mstrpan = 100 %
+Mstrfdbk = 0 %
+Drate 1 = 0.35 Hz
+Drate 2 = 0.52 Hz
+Drate 3 = 0.71 Hz
+Drate 4 = 0.94 Hz
+Ddepth 1 = 35 %
+Ddepth 2 = 40 %
+Ddepth 3 = 38 %
+Ddepth 4 = 42 %
+Mstrdrate = 100 %
+Mstrddepth = 65 %
+Low Cut = 120 Hz
+High Cut = 8000 Hz
+Mix = 38 %
+Bypass Mode = MUTE FX OUT</settings>
+      <why>Four short non-repeating micro-delays (7-22 ms) driven by staggered non-harmonic per-line chorus LFOs with phase-inverted opposing stereo taps (negative Level 2 and 4) recreate classic TC Electronic 1210 width without obvious pitch warble. Dial Mix to 30-40% for glassy stereo cleans or 18-25% to widen high-gain stereo leads.</why>
+    </protip>
+    <protip>
+      <title>Andy Timmons / Keeley Halo Singing Lead (Aurora Halo)</title>
+      <settings>Type = Aurora Delay
+Algorithm Type = Quad Parallel Delay
+Tempo 1 = 1/8 DOT
+Tempo 2 = 1/4
+Tempo 3 = 1/8 DOT
+Tempo 4 = 1/4
+Mstrtime = 100 %
+Feedback 12 = 38 %
+Feedback 23 = 32 %
+Feedback 34 = 38 %
+Feedback 41 = 28 %
+Mstrfdbk = 85 %
+Pan 1 = -85
+Pan 2 = 85
+Pan 3 = -55
+Pan 4 = 55
+Diffusion = 32 %
+Diffusion Time = 45 %
+Diffusion Mod Rate = 0.45 Hz
+Diffusion Mod Depth = 22 %
+Low Cut = 150 Hz
+Low Cut Slope = 12 dB/OCT
+High Cut = 3800 Hz
+High Cut Slope = 12 dB/OCT
+Threshold = -38 dB
+Atten = 6 dB
+Release = 220 ms
+Mix = 28 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Interlocking dotted-eighth and quarter-note parallel lines cross-coupled via Feedback 12-41 weave a reverb-like stereo halo around sustained notes while modulated Diffusion softens sharp pick attacks. A gentle 6 dB Ducker keeps fast solo phrasing articulated and lets the lush wash bloom during pauses.</why>
+    </protip>
+    <protip>
+      <title>Golden-Ratio Quad Diffusor Lush Ambient Cloud</title>
+      <settings>Type = Quad Diffusor
+Algorithm Type = Diffusor
+Time 1 = 400 ms
+Time 2 = 647 ms
+Time 3 = 1047 ms
+Time 4 = 1694 ms
+Tempo 1 = NONE
+Tempo 2 = NONE
+Tempo 3 = NONE
+Tempo 4 = NONE
+Pan 1 = -100
+Pan 2 = -40
+Pan 3 = 40
+Pan 4 = 100
+Mstrpan = 100 %
+Mstrfdbk = 72 %
+Diffusion = 80 %
+Diffusion Time = 70 %
+Diffusion Mod Rate = 0.35 Hz
+Diffusion Mod Depth = 28 %
+Low Cut = 180 Hz
+Low Cut Slope = 12 dB/OCT
+High Cut = 4200 Hz
+High Cut Slope = 12 dB/OCT
+Filter Type = PEAKING
+Frequency = 1400 Hz
+Q = 0.8
+Gain = -3 dB
+Mix = 42 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Staggering the four tap times by the Golden Ratio (400, 647, 1047, 1694 ms) eliminates common rhythmic multiples so reflections fuse seamlessly into a velvety faux-reverb cloud, while 28% Diffusion Mod Depth removes metallic sheen and the -3 dB Peaking dip at 1400 Hz carves a clear pocket for your dry guitar.</why>
+    </protip>
+    <protip>
+      <title>Rhythmic Band-Filtered Stereo Arpeggio (Non-Thinning Tails)</title>
+      <settings>Type = Quad Tap Band Delay
+Algorithm Type = Quad-Tap Band Delay
+Tempo 1 = 1/16
+Tempo 2 = 1/8
+Tempo 3 = 1/8 DOT
+Tempo 4 = 1/4
+Level 1 = 100 %
+Level 2 = 90 %
+Level 3 = 95 %
+Level 4 = 85 %
+Feedback 1 = 0 %
+Feedback 2 = 0 %
+Feedback 3 = 0 %
+Feedback 4 = 48 %
+Mstrfdbk = 100 %
+Pan 1 = -90
+Pan 2 = -30
+Pan 3 = 30
+Pan 4 = 90
+Frequency 1 = 420 Hz
+Frequency 2 = 880 Hz
+Frequency 3 = 1750 Hz
+Frequency 4 = 3400 Hz
+Q 1 = 2.2
+Q 2 = 2.2
+Q 3 = 2.2
+Q 4 = 2.2
+Mstrfreq = 1.0
+Mstrq = 1.2
+Filter LFO Rate = 0.6 Hz
+Filter LFO Depth = 25 %
+Filter LFO Type = SINE
+Filter LFO Phase = 90 deg
+Diffusion = 10 %
+Mix = 34 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Because Quad-Tap Band Delay places its four Bandpass filters outside the feedback loop, each rhythmic tap ascends melodically across frequency bands (420 to 3400 Hz) from left to right while Tap 4 regenerates cleanly without subsequent echoes thinning into a narrow whistle.</why>
+    </protip>
+    <protip>
+      <title>Warm Jam-Band / Dub Multi-Head Tape Swirl (Expression Varispeed)</title>
+      <settings>Type = Space Tape
+Algorithm Type = Quad Tape Delay
+Time 1 = 165 ms
+Time 2 = 330 ms
+Time 3 = 495 ms
+Time 4 = 660 ms
+Speed = 1.0 (Expression Pedal: 0.70-1.35 for live varispeed)
+Fbksend = 3
+Feedback = 58 %
+Rate 1 = 0.45 Hz
+Depth 1 = 18 %
+LFO 1 Type = SINE
+LFO 1 Phase = 90 deg
+Rate 2 = 5.2 Hz
+Depth 2 = 8 %
+LFO 2 Type = RANDOM
+Diffusion = 25 %
+Diffusion Time = 35 %
+Low Cut = 160 Hz
+Low Cut Slope = 12 dB/OCT
+High Cut = 2600 Hz
+High Cut Slope = 18 dB/OCT
+Mix = 32 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Evenly spaced four-head timing returning from Head 4 (Fbksend = 3) recreates classic Roland Space Echo multi-head bounce with layered slow Sine wow and fast Random flutter, while rocking an expression pedal on Speed bends delay time and repeat pitch live for authentic dub tape swells.</why>
+    </protip>
+    <protip>
+      <title>Allan Holdsworth Hands-Free Synth-Pad Swell</title>
+      <settings>Type = A.H. Swell Long
+Algorithm Type = Quad Parallel Delay
+Time 1 = 210 ms
+Time 2 = 335 ms
+Time 3 = 480 ms
+Time 4 = 640 ms
+Mstrfdbk = 68 %
+Pan 1 = -100
+Pan 2 = -45
+Pan 3 = 45
+Pan 4 = 100
+Drate 1 = 0.30 Hz
+Drate 2 = 0.48 Hz
+Drate 3 = 0.67 Hz
+Drate 4 = 0.89 Hz
+Ddepth 1 = 42 %
+Ddepth 2 = 45 %
+Ddepth 3 = 42 %
+Ddepth 4 = 46 %
+Mstrddepth = 80 %
+Diffusion = 75 %
+Diffusion Time = 65 %
+Diffusion Mod Rate = 0.4 Hz
+Diffusion Mod Depth = 25 %
+Envthresh = -48 dB
+Envattack = 900 ms
+Envrelease = 180 ms
+Low Cut = 140 Hz
+High Cut = 4500 Hz
+Mix = 85 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>An Input Envelope Follower threshold of -48 dB with a 900 ms Envattack automatically removes pick transients ahead of four diffused, independently chorused parallel lines, transforming clean jazz voicings into seamless bowed-string synth pads with no volume pedal.</why>
+    </protip>
+    <protip>
+      <title>Comb-Filter-Free Parallel Wet-Only Studio Multitap Bus</title>
+      <settings>Type = PCM Circular
+Mix = 100 %
+Kill Dry = ON
+Level = -10 dB
+Input Gain = 100 % (optional Expression Pedal 0-100% for wet throws)
+Bypass Mode = MUTE IN
+Low Cut = 150 Hz
+Low Cut Slope = 12 dB/OCT
+High Cut = 4800 Hz
+High Cut Slope = 12 dB/OCT</settings>
+      <why>Setting Mix = 100%, Kill Dry = ON, and Bypass Mode = MUTE IN on a parallel grid row guarantees zero dry doubling, zero +6 dB bypass jumps, and smooth spillover trails while Level acts as a clean studio aux-return fader.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Multitap_Delay_block" title="Fractal Audio Wiki — Multitap Delay Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://fractdoc.com/blocks/multitap-delay/" title="Fractdoc — Multitap Delay Block &amp; Voiced Subtypes Reference"/>
+    <source url="https://forum.fractalaudio.com/threads/keeley-halo-delay.184699/" title="Fractal Audio Forum — Aurora Delay (Keeley Halo) &amp; Quad Parallel Cross-Feedback"/>
+    <source url="https://forum.fractalaudio.com/threads/multitap-delay-tips-and-tricks.176821/" title="Fractal Audio Forum — Multitap Delay Tips &amp; Tricks (Quad Diffusor, 1210, Holdsworth &amp; Quad Tape)"/>
+    <source url="https://www.youtube.com/@LeonTodd" title="Leon Todd — Fractal Audio Tuesday Tone Tips (Multitap Delay, 1210 &amp; Quad Chorus)"/>
+  </sources>
+</blockdocs>

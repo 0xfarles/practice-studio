@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Megatap" family="MEGATAP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="__FILL__" date="__FILL__" dossier="__FILL__"/>
+  </meta>
+  <overview>__FILL__</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Reverb Pre-Swell">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="1" name="Ping-Pong Echo Verb">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="2" name="Diffusion Swirl">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="3" name="Decepticons">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="4" name="Reverse Reverb Echo">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="5" name="Lazer Zaps">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="6" name="Creaky">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="7" name="Tap Verb Plush">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="8" name="Tap Verb Grit">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="9" name="Bounce">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="10" name="Bounce Reverse">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="11" name="Motion Echoes">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="12" name="Staccato Spread">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="13" name="Tank Taps">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="14" name="Serpentine Swells">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="15" name="Late Bloomer">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="16" name="Brute Force Reverb">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="17" name="Megaverb">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="18" name="Gated Reverb">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="19" name="Take Five">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="20" name="Diffused Ping-Pong Echo">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="21" name="Echo Room">
+      <summary>__FILL__</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Megatap (MEGATAP)">
+    <parameter pid="0" symbol="MEGATAP_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="MEGATAP_MASTERLVL" label="Masterlvl" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="MEGATAP_TIME" label="Release Time" type="cont" units="ms" min="1" max="4000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="MEGATAP_NUMTAPS" label="Numtaps" type="numeric_enum" min="1" max="64">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="MEGATAP_PREDELAY" label="Predelay" type="cont" units="ms" min="0" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="MEGATAP_TIMESHAPE" label="Shape" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="EXP/LOG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="SIGMOID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="COSINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="6" symbol="MEGATAP_TIMEALPHA" label="Timealpha" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="MEGATAP_AMPSHAPE" label="Ampshape" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="COSINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="8" symbol="MEGATAP_AMPALPHA" label="Ampalpha" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="MEGATAP_PANSHAPE" label="Panshape" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="COSINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="10" symbol="MEGATAP_PANALPHA" label="Panalpha" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="MEGATAP_RANDOM" label="Random" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="MEGATAP_DIFFMIX" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="MEGATAP_DIFFTIME" label="Time" type="cont" units="%" min="1" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="MEGATAP_ENVTHRESH" label="Threshold" type="cont" units="dB" min="-100" max="0">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="MEGATAP_ENVATTACK" label="Attack Time" type="cont" units="ms" min="10" max="10000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="MEGATAP_ENVRELEASE" label="Envrelease" type="cont" units="ms" min="1" max="1000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="MEGATAP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="MEGATAP_LEVEL" label="Master Level" type="cont" units="dB" min="-80" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="MEGATAP_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="MEGATAP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="23" symbol="MEGATAP_INPUTSELECT" label="Input Select" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="24" symbol="MEGATAP_FEEDBACK" label="Feedback Tap" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="MEGATAP_FDBKTAP" label="Fdbktap" type="numeric_enum" min="1" max="32">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="MEGATAP_LOWCUT" label="Low Cut Frequency" type="cont" units="Hz" min="20" max="2000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="MEGATAP_HICUT" label="High Cut Frequency" type="cont" units="Hz" min="200" max="20000">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="MEGATAP_TYPE" label="Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="MEGATAP_SPREAD" label="Spread" type="cont" units="%" min="-200" max="200">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="MEGATAP_AMPRAND" label="Amprand" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="MEGATAP_DIFFRATE" label="LFO Rate" type="cont" units="Hz" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="MEGATAP_DIFFDEPTH" label="LFO Depth" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="MEGATAP_KILLDRY" label="Kill Dry" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>__FILL__</title>
+      <settings>__FILL__</settings>
+      <why>__FILL__</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="__FILL__" title="__FILL__"/>
+  </sources>
+</blockdocs>

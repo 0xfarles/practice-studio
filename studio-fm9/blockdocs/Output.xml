@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Output" family="OUTPUT"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Output.md"/>
+  </meta>
+  <overview>The FM9 Output block (Out 1, Out 2, Out 3; grid label Out; 3 hardware-bound instances, 4 channels A–D each, bypass permanently locked to MUTE) routes processed grid audio to physical outputs, headphones, S/PDIF, and USB streams while serving as a zero-extra-CPU 6-row stereo mixer, master level/balance stage, and 8-slot per-scene volume controller. Output 1 feeds balanced XLR, 1/4" Humbuster, rear Headphones, and USB 1/2 (primary FOH/FRFR/studio mix); Output 2 feeds balanced XLR and USB 3/4 (secondary monitor/FOH split, or mirrors Out 1 globally via Copy Out 1 when absent from the grid); Output 3 feeds 1/4" Humbuster jacks optimized for unity gain (front-panel OUT 3 knob fully clockwise) in 4CM, FX sends, or real power-amp/cab rigs. Each Output block can be placed in any grid column (1–14)—for example branching pre-Cab to a real guitar cabinet—and sits upstream of independent Global Output EQs, Global I/O Output Mode/Boost-Pad settings, and the physical front-panel OUT 1/2/3 knobs. Reach for its 6 row strips (Level 1–6, Pan 1–6) to blend parallel wet/dry or dual-amp rows without spending a Mixer block, and use Scene 1–8 for instant, tone-transparent solo boosts and scene leveling.</overview>
+  <tab name="Output (OUTPUT)">
+    <parameter pid="0" symbol="OUTPUT_LEVEL1" label="Level 1" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the input gain (-20 to +20 dB) of the stereo signal entering the Output block directly from Grid Row 1.</summary>
+      <technical>Linear-taper digital input fader spanning -20.0 to +20.0 dB (default 0.0 dB, 0.04 dB step) for channel 1 of the Output block's built-in 6-row stereo mixer. Scales only audio arriving directly into the Output block's input from horizontal Grid Row 1 regardless of which row the Output block occupies; unconnected rows contribute silence, and -20 dB is deep attenuation rather than infinite mute.</technical>
+      <functional>Leave at 0.0 dB for unity pass-through when Row 1 carries a primary amp or instrument path; dial -14.0 to -6.0 dB when Row 1 hosts a 100%-wet parallel effect return, or trim -2.0 to -3.0 dB when summing two full-volume amp rows. To completely mute Row 1, bypass an upstream block in MUTE mode or use a Mixer/VolPan block rather than relying on the -20 dB floor.</functional>
+      <interdependencies>Paired with Pan 1 (OUTPUT_PAN1) on Grid Row 1 and sums with Level 2–6 into master Level (OUTPUT_LEVEL) and the active Scene 1–8 offset (OUTPUT_SCENE1..8). Inactive if Row 1 merges into another row upstream of the Output block; stored independently per Output Channel (A–D) and accepts Modifiers for live row blending.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="OUTPUT_LEVEL2" label="Level 2" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the input gain (-20 to +20 dB) of the stereo signal entering the Output block directly from Grid Row 2.</summary>
+      <technical>Linear-taper digital input fader spanning -20.0 to +20.0 dB (default 0.0 dB, 0.04 dB step) for channel 2 of the Output block's 6-row stereo mixer. Controls only signals connected directly from Grid Row 2 into the Output block's input; bottoms out at -20 dB attenuation rather than complete silence.</technical>
+      <functional>Because standard FM9 presets place the core dry In 1 -&gt; Amp -&gt; Cab signal chain on Row 2, keep Level 2 at 0.0 dB as your unity dry reference and balance surrounding parallel rows against it. Pull down -2.0 to -3.0 dB when summing dual amp rows, or dial +1.0 to +3.0 dB if Row 2 carries a lower-headroom acoustic/piezo path.</functional>
+      <interdependencies>Paired with Pan 2 (OUTPUT_PAN2) on Grid Row 2 and sums additively with all connected rows into master Level (OUTPUT_LEVEL) and active Scene 1–8 (OUTPUT_SCENE1..8). Has no effect unless Grid Row 2 feeds the Output block directly; stored per Output Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="OUTPUT_LEVEL3" label="Level 3" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the input gain (-20 to +20 dB) of the stereo signal entering the Output block directly from Grid Row 3.</summary>
+      <technical>Linear-taper digital input fader spanning -20.0 to +20.0 dB (default 0.0 dB, 0.04 dB step) for channel 3 of the Output block's 6-row stereo mixer. Scales only audio arriving directly from Grid Row 3 into the Output block's input, with a -20 dB minimum floor (not infinite mute).</technical>
+      <functional>Keep at 0.0 dB when Row 3 hosts a main center-row guitar chain; when Row 3 serves as a parallel 100%-wet Delay or Reverb lane below a Row 2 dry chain, dial -12.0 to -6.0 dB as a console-style wet return fader that keeps dry pick attack crisp while blending lush repeats or ambience.</functional>
+      <interdependencies>Paired with Pan 3 (OUTPUT_PAN3) on Grid Row 3 and sums into master Level (OUTPUT_LEVEL) and active Scene 1–8. On parallel wet rows, set upstream time-FX blocks to Mix = 100 % (or Kill Dry = ON) with Bypass Mode = MUTE FX IN or MUTE IN so Level 3 blends purely wet audio without +6 dB dry doubling. Stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="OUTPUT_LEVEL4" label="Level 4" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the input gain (-20 to +20 dB) of the stereo signal entering the Output block directly from Grid Row 4.</summary>
+      <technical>Linear-taper digital input fader spanning -20.0 to +20.0 dB (default 0.0 dB, 0.04 dB step) for channel 4 of the Output block's 6-row stereo mixer. Controls only audio connected directly from Grid Row 4 into the Output block's input, attenuating down to -20 dB rather than full mute.</technical>
+      <functional>Ideal for a second independent parallel wet return (such as stereo Reverb, Plex Delay, or Pitch Shimmer below a Row 3 Delay), typically dialed from -14.0 to -8.0 dB, or a dual-amp / acoustic piezo lane around -3.0 to +2.0 dB.</functional>
+      <interdependencies>Paired with Pan 4 (OUTPUT_PAN4) on Grid Row 4 and sums into master Level (OUTPUT_LEVEL) and active Scene 1–8. Attach an Expression Pedal modifier for dynamic wet-lane swells, keeping in mind that -20 dB leaves a subtle residual tail unless controlled upstream via effect Input Gain. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="OUTPUT_LEVEL5" label="Level 5" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the input gain (-20 to +20 dB) of the stereo signal entering the Output block directly from Grid Row 5.</summary>
+      <technical>Linear-taper digital input fader spanning -20.0 to +20.0 dB (default 0.0 dB, 0.04 dB step) for channel 5 of the Output block's 6-row stereo mixer. Scales only audio arriving directly from Grid Row 5 into the Output block's input, with a -20 dB minimum attenuation floor.</technical>
+      <functional>Well suited to lower-grid specialty lanes in complex FM9 presets—such as Synth pads, auxiliary Input 2/3 feeds, or a third parallel ambient/MultiTap/Shimmer lane blended between -16.0 and -8.0 dB beneath core guitar rows.</functional>
+      <interdependencies>Paired with Pan 5 (OUTPUT_PAN5) on Grid Row 5 and sums with all connected rows into master Level (OUTPUT_LEVEL) and active Scene 1–8. Inactive if Row 5 does not connect directly into the Output block; stored per Output Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="OUTPUT_LEVEL6" label="Level 6" type="cont" units="dB" min="-20" max="20">
+      <summary>Sets the input gain (-20 to +20 dB) of the stereo signal entering the Output block directly from Grid Row 6.</summary>
+      <technical>Linear-taper digital input fader spanning -20.0 to +20.0 dB (default 0.0 dB, 0.04 dB step) for channel 6 of the Output block's 6-row stereo mixer. Controls only audio connected directly from Grid Row 6 (bottom grid row) into the Output block's input, flooring at -20 dB attenuation.</technical>
+      <functional>Typically used for bottom-row Looper playback lanes, Feedback Return (Return) chains, or dedicated ambient/drone beds dialed from -14.0 to 0.0 dB to keep utility paths visually separate from main guitar rows.</functional>
+      <interdependencies>Paired with Pan 6 (OUTPUT_PAN6) on Grid Row 6 and sums into master Level (OUTPUT_LEVEL) and active Scene 1–8. Only active when Row 6 terminates directly into the Output block; stored per Output Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="OUTPUT_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 left to +100 right) for the signal entering from Grid Row 1.</summary>
+      <technical>Linear-taper stereo balance control spanning -100 (full Left; Right attenuated to silence) through 0 (center unity, default) to +100 (full Right; Left attenuated to silence) on Grid Row 1's input into the Output mixer. Pans mono-centered rows cleanly left or right while isolating one side on true stereo rows.</technical>
+      <functional>Leave at 0 for centered mono or full-width stereo rows. Pan to -60 to -100 opposite Row 2 (+60 to +100) for wide dual-amp stereo rigs, or hard-pan -100 to isolate Row 1 exclusively to the Left physical jack in split-mono two-instrument FOH stems.</functional>
+      <interdependencies>Paired with Level 1 (OUTPUT_LEVEL1) on Row 1 and operates upstream of master Balance (OUTPUT_PAN) and Global Setup &gt; I/O &gt; Audio Output Mode. Avoid hard-right (+100) panning when Global Output Mode is Copy L-&gt;R, which drops the Right channel entirely. Stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="OUTPUT_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 left to +100 right) for the signal entering from Grid Row 2.</summary>
+      <technical>Linear-taper stereo balance control spanning -100 (full Left) through 0 (center unity, default) to +100 (full Right) on Grid Row 2's input into the Output mixer, progressively attenuating the opposite stereo channel as you turn away from center.</technical>
+      <functional>Keep centered at 0 when Row 2 holds your primary guitar chain. In dual-amp stereo presets, pan opposite Row 1 (e.g., +60 to +100 against Row 1 at -60 to -100) for expansive double-tracked width, or hard-pan +100 to dedicate the Right output jack to an acoustic/piezo stem.</functional>
+      <interdependencies>Paired with Level 2 (OUTPUT_LEVEL2) on Row 2 and stacks upstream of master Balance (OUTPUT_PAN) and Global Output Mode (Stereo, Sum L+R, Copy L-&gt;R). Hard-right (+100) audio vanishes under Copy L-&gt;R; stored per Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="OUTPUT_PAN3" label="Pan 3" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 left to +100 right) for the signal entering from Grid Row 3.</summary>
+      <technical>Linear-taper stereo balance control spanning -100 (full Left) through 0 (center unity, default) to +100 (full Right) on Grid Row 3's input into the Output mixer, attenuating the opposite side of that row's stereo pair as it moves off center.</technical>
+      <functional>Leave at 0 when Row 3 carries a stereo Delay or Reverb return so ping-pong repeats and wide spatial diffusion stay balanced across both speakers; offset ±35 to ±80 to place a mono parallel delay opposite a complementary wet effect on Row 4 for Wet-Dry-Wet style separation.</functional>
+      <interdependencies>Paired with Level 3 (OUTPUT_LEVEL3) on Row 3 and stacks upstream of master Balance (OUTPUT_PAN) and Global Output Mode. Inactive unless Row 3 connects directly to the Output block; stored per Channel (A–D) and supports LFO or Expression Pedal modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="OUTPUT_PAN4" label="Pan 4" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 left to +100 right) for the signal entering from Grid Row 4.</summary>
+      <technical>Linear-taper stereo balance control spanning -100 (full Left) through 0 (center unity, default) to +100 (full Right) on Grid Row 4's input into the Output mixer, attenuating the opposite channel of Row 4's stereo pair away from center.</technical>
+      <functional>Keep at 0 for wide stereo Reverb, Plex, or Shimmer parallel returns on Row 4, or pan opposite Row 3 (e.g., +60 vs. -60) to separate two mono parallel effects (such as slapback vs. pitch detune) across the stereo panorama.</functional>
+      <interdependencies>Paired with Level 4 (OUTPUT_LEVEL4) on Row 4 and stacks upstream of master Balance (OUTPUT_PAN) and Global Output Mode. Inactive unless Row 4 connects directly into the Output block; stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="OUTPUT_PAN5" label="Pan 5" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 left to +100 right) for the signal entering from Grid Row 5.</summary>
+      <technical>Linear-taper stereo balance control spanning -100 (full Left) through 0 (center unity, default) to +100 (full Right) on Grid Row 5's input into the Output mixer, attenuating the opposite channel of Row 5's stereo bus away from center.</technical>
+      <functional>Leave at 0 for centered stereo synth pads or auxiliary returns on Row 5, or pan ±40 to ±100 to carve stereo breathing room away from center-panned core guitar or isolate an auxiliary cue/backing feed to one physical channel.</functional>
+      <interdependencies>Paired with Level 5 (OUTPUT_LEVEL5) on Row 5 and stacks upstream of master Balance (OUTPUT_PAN) and Global Output Mode. Active only when Row 5 connects directly into the Output block; stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="OUTPUT_PAN6" label="Pan 6" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo balance (-100 left to +100 right) for the signal entering from Grid Row 6.</summary>
+      <technical>Linear-taper stereo balance control spanning -100 (full Left) through 0 (center unity, default) to +100 (full Right) on Grid Row 6's input into the Output mixer, attenuating the opposite channel of Row 6's stereo bus away from center.</technical>
+      <functional>Keep at 0 for stereo Looper, Feedback Return, or bottom-row ambient layers; hard-pan to -100 or +100 when dedicating one side of a stereo output pair to a mono cue, utility, or alternate signal path without bleeding into the opposite channel.</functional>
+      <interdependencies>Paired with Level 6 (OUTPUT_LEVEL6) on Row 6 and stacks upstream of master Balance (OUTPUT_PAN) and Global Output Mode. Active only when Row 6 connects directly into the Output block; stored per Channel (A–D) and supports Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="OUTPUT_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Master post-mixer output gain trim (-80 dB effective mute to +20 dB) for the entire Output block.</summary>
+      <technical>Linear-taper digital master fader spanning -80.0 dB (effective full mute, unlike the -20 dB floor on Row Levels) to +20.0 dB (default 0.0 dB), applied to the summed 6-row signal prior to the active Scene 1–8 offset, Global Output EQ, and hardware D/A stage.</technical>
+      <functional>Keep at 0.0 dB as your standard baseline and perform core preset leveling at the Amp block's Level parameter against the FM9 Preset Leveling 0 dB VU meter. Use Output Level to tame summed multi-row presets (-2.0 to -4.0 dB), independently calibrate Out 2 or Out 3 against Out 1, or attach an Expression Pedal modifier (-80 to 0 dB) as a zero-CPU master output volume pedal.</functional>
+      <interdependencies>Adds linearly in dB with Level 1–6 and the active Scene 1–8 offset (Total = Row + Main + Scene). Because it sits downstream of all Delays and Reverbs, dynamically lowering it scales ringing spillover tails alongside dry guitar (place a VolPan block pre-Delay/Reverb for tail-preserving swells). Bypassing the Output block hard-mutes audio regardless of Level. Stored per Channel (A–D).</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="OUTPUT_PAN" label="Balance" type="cont" min="-100" max="100">
+      <summary>Master stereo balance control (-100 left to +100 right) for the summed output of the entire block.</summary>
+      <technical>Post-mixer stereo balance stage spanning -100 (full Left; Right silenced) through 0 (unity Left &amp; Right, default) to +100 (full Right; Left silenced), applied globally to the combined 6-row mix of this Output block before Global Output Mode and physical jacks.</technical>
+      <functional>Leave centered at 0 for normal stereo and mono rigs. Apply mild offsets (±5 to ±15) to compensate for an asymmetric stereo monitor/stage pair, or set hard -100 / +100 to route an entire Output block exclusively out one jack of a stereo pair while keeping the other jack silent.</functional>
+      <interdependencies>Stacks downstream of Pan 1–6: setting an opposing extreme (e.g., Pan 1 = -100 with Balance = +100) silences that row completely. Interacts with Global Setup &gt; I/O &gt; Audio Output Mode (Copy L-&gt;R silences +100 Right audio). Stored per Output Channel (A–D) and accepts Modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="OUTPUT_SCENE1" label="Scene 1" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 1 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 1 and summed additively in dB with Row Levels (Level 1–6) and master Level (OUTPUT_LEVEL) independently on Out 1, Out 2, and Out 3.</technical>
+      <functional>Anchor Scene 1 (typically Clean or Primary Rhythm) at 0.0 dB and calibrate baseline tone to 0 dB on the FM9 Preset Leveling VU meter via Amp Level. Apply modest trims (-2.0 to +2.0 dB) only when Scene 1 needs a quick relative polish without altering amp gain or compression.</functional>
+      <interdependencies>Additive with OUTPUT_LEVEL and OUTPUT_LEVEL1..6 independently per Output instance. Because Scene Levels sit downstream of Delay and Reverb, switching from a boosted scene back to Scene 1 drops decaying spillover tails by the exact dB difference between scenes; anchoring Scene 1 at 0.0 dB keeps scene transitions predictable.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="OUTPUT_SCENE2" label="Scene 2" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 2 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 2 and summed additively in dB with Level 1–6 and master Level independently per Output instance.</technical>
+      <functional>Commonly used to fine-tune an Edge-of-Breakup or Crunch Rhythm scene within -1.5 to +1.5 dB so perceived loudness matches Scene 1 at gig volume (e.g., cutting -1.0 dB if an engaged Drive pushes midrange loudness, or boosting +1.0 dB for a punchier chorus rhythm).</functional>
+      <interdependencies>Independent across Out 1, Out 2, and Out 3, and additive with OUTPUT_LEVEL and row levels. Operates post-Delay/Reverb, so transitioning across Scene 2 scales active spillover tails by the dB delta between scenes—keep deltas modest when long ambient tails span scene switches.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="OUTPUT_SCENE3" label="Scene 3" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 3 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 3 and summed additively in dB with Level 1–6 and master Level independently per Output instance.</technical>
+      <functional>Frequently trims Heavy Rhythm or Alternate Clean/Ambient scenes (-2.0 to +2.0 dB) to compensate for high-gain compression or Fletcher-Munson midrange loudness shifts, or provides a +2.5 to +3.5 dB secondary solo boost with zero Amp tone alteration.</functional>
+      <interdependencies>Independent across Out 1, Out 2, and Out 3, stacking with OUTPUT_LEVEL and row levels. As a post-time-FX trim, large boosts on Scene 3 will noticeably step decaying Delay/Reverb tails when returning to a 0.0 dB scene; prefer pre-Delay Amp Level boosts for drenched ambient solo spillover.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="OUTPUT_SCENE4" label="Scene 4" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 4 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 4 and summed additively in dB with Level 1–6 and master Level independently per Output instance.</technical>
+      <functional>Classic primary Lead / Solo boost slot: dial +2.5 to +4.0 dB (+3.0 to +3.5 dB typical for FOH Out 1; up to +4.5 dB on a dedicated stage monitor Out 2/Out 3) for an instant, zero-CPU volume lift that leaves Amp gain, Drive, and post-FX thresholds completely untouched. Monitor the Output clip LED to maintain clean digital headroom.</functional>
+      <interdependencies>Independent across Out 1, Out 2, and Out 3 so stage wedges can boost higher than FOH on solos. Spillover caveat: stepping from a +3.5 dB Scene 4 back to a 0.0 dB Rhythm scene immediately lowers trailing solo Delay/Reverb tails by 3.5 dB; if seamless full-volume solo trail spillover is required, keep Scene 4 at 0.0 dB and apply the solo boost in Amp Level or a pre-Delay Filter block.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="OUTPUT_SCENE5" label="Scene 5" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 5 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 5 and summed additively in dB with Level 1–6 and master Level independently per Output instance.</technical>
+      <functional>Often trims Ambient Clean, Swell, or Heavy Modulation scenes: boost +1.0 to +2.5 dB to recover perceived loudness lost during deep Tremolo/Chorus modulation or wet Reverb washes, or cut -1.0 to -3.0 dB to seat expansive ambient beds beneath vocals.</functional>
+      <interdependencies>Independent per Output instance (Out 1–Out 3) and additive with OUTPUT_LEVEL and row levels. Operates downstream of Delay/Reverb/Plex blocks, so large negative trims on Scene 5 attenuate spillover tails arriving from louder preceding scenes.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="OUTPUT_SCENE6" label="Scene 6" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 6 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 6 and summed additively in dB with Level 1–6 and master Level independently per Output instance.</technical>
+      <functional>Useful for pulled-back Breakdown/Verse dynamics (-3.0 to -6.0 dB without rolling off guitar volume and losing amp saturation), Pitch/Harmony leveling (±2.0 dB), or an alternate +2.5 to +4.0 dB Fuzz/Lead solo boost.</functional>
+      <interdependencies>Independent across Out 1, Out 2, and Out 3, stacking with OUTPUT_LEVEL and row levels. Downstream placement relative to Delay and Reverb means transitions across large dB gaps scale spillover tails immediately upon scene switch.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="OUTPUT_SCENE7" label="Scene 7" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 7 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 7 and summed additively in dB with Level 1–6 and master Level independently per Output instance.</technical>
+      <functional>Commonly allocated to Arena/Wet Lead, Harmony Solo (+3.0 to +4.5 dB, checking that stacked delays plus boost do not clip the Output LED), or Virtual Capo / specialty FX leveling within ±2.0 dB.</functional>
+      <interdependencies>Independent per Output instance (Out 1–Out 3) and additive with OUTPUT_LEVEL and row levels. Post-time-FX placement scales spillover tails by the scene-to-scene dB delta; move large solo boosts upstream to Amp Level when preserving full-volume ambient lead decay back into Rhythm.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="OUTPUT_SCENE8" label="Scene 8" type="cont" units="dB" min="-20" max="20">
+      <summary>Per-scene output level offset (-20 to +20 dB) applied to this Output block whenever Scene 8 is active.</summary>
+      <technical>Linear-taper post-mixer digital gain offset (-20.0 to +20.0 dB, default 0.0 dB, 0.04 dB step) automatically engaged on Scene 8 and summed additively in dB with Level 1–6 and master Level independently per Output instance; floors at -20 dB attenuation rather than infinite mute.</technical>
+      <functional>Frequently used for Acoustic/Piezo leveling (+1.0 to +3.0 dB), Synth/Ambient endings, climactic solo boosts (+3.0 to +4.5 dB), or heavily attenuated standby beds (-20.0 dB). For completely dead-silent muting on Scene 8, bypass the Output block itself (permanent MUTE mode).</functional>
+      <interdependencies>Independent across Out 1, Out 2, and Out 3, stacking additively with OUTPUT_LEVEL and row levels. Shares the same -20 dB minimum floor and post-Delay/Reverb spillover scaling behavior as Scene 1–7.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Clean Scene-Level Solo Boost (+3.5 dB) &amp; 4-Scene Gig Balance</title>
+      <settings>Grid = Standard single-row chain on Row 2 (leveled to 0 dB VU via Amp Level)
+Level 2 = 0.0 dB
+Pan 2 = 0
+Level = 0.0 dB
+Balance = 0
+Scene 1 = +0.5 dB
+Scene 2 = 0.0 dB
+Scene 3 = +1.0 dB
+Scene 4 = +3.5 dB</settings>
+      <why>Provides an instant, tone-transparent +3.5 dB lead lift on Scene 4 and matched Clean/Rhythm/Crunch scenes with zero CPU overhead and no Amp gain change; if Scene 4 relies on long ambient Delay/Reverb trails spilling into Scene 2, move the +3.5 dB boost upstream to Amp Level or a pre-Delay Filter block so decaying tails do not drop when returning to Rhythm.</why>
+    </protip>
+    <protip>
+      <title>Built-In Zero-CPU Parallel Wet/Dry Row Mixer</title>
+      <settings>Grid = Dry Amp+Cab on Row 2; 100%-wet Delay on Row 3; 100%-wet Reverb on Row 4; 100%-wet Shimmer/Plex on Row 5 (all Bypass Mode = MUTE FX IN)
+Level 2 = 0.0 dB
+Pan 2 = 0
+Level 3 = -8.0 dB
+Pan 3 = 0
+Level 4 = -10.5 dB
+Pan 4 = 0
+Level 5 = -14.0 dB
+Pan 5 = 0
+Level = 0.0 dB
+Balance = 0</settings>
+      <why>Uses Out 1's built-in 6-row mixer as a console-style parallel wet/dry blender without spending CPU or grid space on a Mixer block, preserving dry core punch while allowing independent wet-return levels across Output Channels A–D or Expression Pedal modifiers.</why>
+    </protip>
+    <protip>
+      <title>Dual-Rig FOH (Out 1) + Real Power-Amp/Cab Split (Out 3)</title>
+      <settings>Grid = Row 2 runs Amp -&gt; Cab IR -&gt; Out 1 (XLR to FOH); Row 3 branches PRE-Cab -&gt; Out 3 (1/4" Humbuster to power amp + real cab, hardware OUT 3 knob 100% clockwise)
+Out 1: Level 2 = 0.0 dB, Level = 0.0 dB, Scene 1 = 0.0 dB, Scene 4 = +2.5 dB
+Out 3: Level 3 = 0.0 dB, Level = 0.0 dB, Scene 1 = 0.0 dB, Scene 4 = +4.5 dB</settings>
+      <why>Placing Out 3 pre-Cab overrides global Copy Out 1 to deliver an un-IR'd unity-gain feed with Humbuster ground-loop rejection to a real guitar cabinet, while independent Scene 4 offsets give you +4.5 dB extra stage solo monitoring without pushing FOH past a polite +2.5 dB bump.</why>
+    </protip>
+    <protip>
+      <title>Unity-Gain Preset Leveling to 0 dB VU (Clean Gain-Staging Baseline)</title>
+      <settings>Level 1 = 0.0 dB
+Pan 1 = 0
+Level = 0.0 dB
+Balance = 0
+Scene 1 = 0.0 dB
+Amp Block Level = Dialed until core Rhythm strumming averages 0 dB on FM9 Preset Leveling VU meter</settings>
+      <why>Keeping the Output block at 0.0 dB across Row, Main, and Scene 1 while calibrating volume strictly with Amp Level maximizes internal headroom into post-Amp Delays/Reverbs, prevents clipping during +3 to +4 dB solo boosts, and guarantees smooth preset-to-preset spillover across a setlist.</why>
+    </protip>
+    <protip>
+      <title>Wide Stereo Dual-Row Panning (Dual-Amp + Centered Reverb Glue)</title>
+      <settings>Grid = Amp 1+Cab 1 on Row 1, Amp 2+Cab 2 on Row 2, 100%-wet stereo Reverb on Row 3 feeding Out 1
+Level 1 = 0.0 dB
+Pan 1 = -75
+Level 2 = 0.0 dB
+Pan 2 = +75
+Level 3 = -9.0 dB
+Pan 3 = 0
+Level = -2.5 dB
+Balance = 0</settings>
+      <why>Separating two complementary amp/cab rows via Pan 1 (-75) and Pan 2 (+75) delivers studio-wide stereo spread with zero extra Mixer block, while Level = -2.5 dB offsets dual-row summation to hold 0 dB VU and centered Pan 3 = 0 glues both sides with cohesive stereo reverb.</why>
+    </protip>
+    <protip>
+      <title>Split-Mono Dual-Instrument Output (Electric Left + Acoustic/Piezo Right)</title>
+      <settings>Grid = Row 1 Electric rig -&gt; Out 1; Row 2 Acoustic/Piezo rig -&gt; Out 1; Global Output 1 Mode = STEREO
+Level 1 = 0.0 dB
+Pan 1 = -100
+Level 2 = +1.5 dB
+Pan 2 = +100
+Level = 0.0 dB
+Balance = 0</settings>
+      <why>Hard-panning Row 1 (-100) and Row 2 (+100) with master Balance centered at 0 and Global Output 1 Mode set to STEREO isolates Electric Guitar to Out 1 XLR Left and Acoustic/Piezo to Out 1 XLR Right, delivering two discrete FOH stems from one stereo output pair.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Output Block chapter (6-row grid mixer, Main Level/Balance, 8 Scene Levels, Channels A–D, permanent MUTE bypass)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Hardware Output 1/2/3 connectivity (XLR, 1/4&quot; Humbuster, Headphones), Unity Gain &amp; Boost/Pad, Copy Out 1, USB/S/PDIF routing, Preset Leveling, and Global Output EQ"/>
+    <source url="https://www.fractalaudio.com/fm9/" title="Fractal Audio Systems — FM9 Official Product Specifications (Rear-panel I/O, Humbuster, USB &amp; Global EQ)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Fractal_Audio_wiki_home" title="Fractal Audio Wiki — Output Block, Scene Levels, Preset Leveling VU target (0 dB), and Spillover routing reference"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki — FM9 Firmware Release Notes"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Cliff Chase, Leon Todd, Cooper Carter &amp; Yek technical discussions on Scene Levels vs. Amp Level spillover, -20 dB row floor, Output modifiers, and 4CM Output 3 unity gain"/>
+  </sources>
+</blockdocs>

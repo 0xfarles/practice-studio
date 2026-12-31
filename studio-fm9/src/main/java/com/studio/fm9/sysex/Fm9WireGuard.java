@@ -41,6 +41,7 @@ public final class Fm9WireGuard {
             Fm9SysexProtocol.SUB_GRID_SELECT,  // 0x30
             Fm9SysexProtocol.SUB_GRID_PLACE,   // 0x32
             Fm9SysexProtocol.SUB_GRID_CABLE,   // 0x35
+            Fm9SysexProtocol.SUB_CPU_READ,     // 0x37 (strictly zero-payload read-only CPU query)
             Fm9SysexProtocol.SUB_SET_CONT      // 0x52
     );
 
@@ -134,12 +135,50 @@ public final class Fm9WireGuard {
                 }
             }
             if (sub == Fm9SysexProtocol.SUB_GRID_PLACE) {
-                if (full.length < 15) {
-                    return Optional.of("truncated grid-place frame");
+                if (full.length < Fm9SysexProtocol.GRID_CMD_FRAME_LENGTH) {
+                    return Optional.of("truncated grid-place frame (expected 23 bytes, got " + full.length + ")");
                 }
                 int effectId = Fm9SysexProtocol.unpack14(full[8], full[9]);
                 if (effectId == GLOBAL_EFFECT_ID) {
                     return Optional.of("cannot place GLOBAL (effectId=1) on routing grid");
+                }
+                if (effectId > Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE) {
+                    return Optional.of("effectId " + effectId
+                            + " exceeds FM9 ID_SHUNT (1024); values 1061..1087 place unintended blocks on FW 13.00");
+                }
+                int cell = Fm9SysexProtocol.unpack14(full[12], full[13]);
+                if (cell >= Fm9SysexProtocol.WIRE_GRID_ROWS * Fm9SysexProtocol.WIRE_GRID_COLS) {
+                    return Optional.of("grid cell index " + cell + " is outside the 6x14 routing grid");
+                }
+            }
+            if (sub == Fm9SysexProtocol.SUB_GRID_SELECT) {
+                if (full.length < Fm9SysexProtocol.GRID_CMD_FRAME_LENGTH) {
+                    return Optional.of("truncated grid-select frame (expected 23 bytes, got " + full.length + ")");
+                }
+                int cell = Fm9SysexProtocol.decodeUint32Septets(
+                        full[12], full[13], full[14], full[15], full[16]);
+                if (cell < 0 || cell >= Fm9SysexProtocol.WIRE_GRID_ROWS * Fm9SysexProtocol.WIRE_GRID_COLS) {
+                    return Optional.of("grid cell index " + cell + " is outside the 6x14 routing grid");
+                }
+            }
+            if (sub == Fm9SysexProtocol.SUB_GRID_CABLE) {
+                try {
+                    Fm9SysexProtocol.CableCommand cable = Fm9SysexProtocol.parseGridCableCommand(full);
+                    if (cable.dstCol() >= Fm9SysexProtocol.WIRE_GRID_COLS || cable.dstCol() != cable.srcCol() + 1) {
+                        return Optional.of("grid cable does not run from one column to the next inside the 6x14 grid");
+                    }
+                } catch (IllegalArgumentException e) {
+                    return Optional.of("malformed grid cable frame");
+                }
+            }
+            if (sub == Fm9SysexProtocol.SUB_CPU_READ) {
+                if (full.length != Fm9SysexProtocol.GRID_CMD_FRAME_LENGTH) {
+                    return Optional.of("0x01 0x37 CPU read must be 23 bytes (got " + full.length + ")");
+                }
+                for (int i = 7; i <= 20; i++) {
+                    if ((full[i] & 0x7F) != 0) {
+                        return Optional.of("0x01 0x37 CPU read must carry zero-filled payload");
+                    }
                 }
             }
         }

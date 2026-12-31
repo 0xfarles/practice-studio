@@ -1,0 +1,1050 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="PlexDelay" family="PLEX"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/PlexDelay.md"/>
+  </meta>
+  <overview>The FM9 PlexDelay (grid label "PlexDly", family PLEX) is an 8x8 cross-coupled Feedback Delay Network (FDN) and ambient workstation hosting 2 instances with 4 channels each across 45 FW 13.00 sub-types (5 core algorithm engines plus 40 curated preset voicings). Unlike linear multi-tap delays, each active delay line (4, 6, or 8 lines selected via Numdlines) feeds back into both itself and every other line through a unitary diffusion matrix, seamlessly morphing from crisp tempo-synced echoes into velvety Plex Verb pads, +/-50-cent stereo Plex Detune washes, and +/-24-semitone Shimmer Verb clouds without metallic ringing. Surrounding the matrix are a hands-free Input Envelope Follower (auto-swell), a pre-matrix Input Diffuser with its own Modulation LFO, Pre-Delay, Forward/Reverse granular splicing, a 12-mode Programmable Wet Filter with an 11-waveform Filter LFO (including Random sample-and-hold), a Dynamic Ducker, five global Master scalers, and infinite Stack/Hold freeze. Because PlexDelay shares the FM9 main effects DSP (roughly 11-18% CPU depending on delay-line count and pitch shifters), lowering Numdlines from 8 to 4 lines (as in Econo Shimmer) saves substantial DSP while a single block can replace an entire Delay + Pitch + Chorus + Reverb ambient chain.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Plex Delay">
+      <summary>Foundational 8x8 cross-coupled FDN delay matrix without semitone pitch shifting or shimmer regeneration (SHIFT1..8 and SHIMMERINTENS inactive). Delivers pristine stereo multi-tap echoes at low diffusion or silky, non-metallic ambient reverb washes at high diffusion with lower FM9 CPU cost than pitch-shifted modes.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Plex Detune">
+      <summary>Diffused FDN delay network incorporating per-line micro-pitch detuning (DETUNE1..8, +/-50 cents) inside the matrix while gating out semitone shift and shimmer intensity. Descended from 1980s Eventide H3000/rack stereo-widening boxes, it produces lush, non-cyclic chorused trails and wide stereo clean or lead dimension.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Plex Shift">
+      <summary>Full-range pitch-shifting FDN matrix placing independent +/-24-semitone pitch shifters (SHIFT1..8), Shimmer Intensity, Direction, and Splice inside the feedback paths (DETUNE1..8 inactive). Creates cascading octave/fifth shimmers, crystalline arpeggiated clouds, and granular reverse pitchscapes.</summary>
+    </subtype>
+    <subtype ordinal="3" name="Plex Verb">
+      <summary>Reverb-specialized FDN diffusion voicing calibrated around Size, Decay, Pre-Delay, Diffusion, and Spread for effortless, cavernous, Eventide Blackhole and Strymon Cloud-style ambient pads (SHIFT1..8 and SHIMMERINTENS inactive). Ideal as an ethereal studio reverberator alongside or instead of a Reverb block.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Shimmer Verb">
+      <summary>Dedicated shimmer-reverb FDN engine uniting the dense Plex Verb diffusion tank with pitch-shifted regeneration controlled by Shimmer Intensity (0-10) alongside both SHIFT1..8 and DETUNE1..8 (all 92 controls active). Delivers classic Brian Eno/U2 angel-wings worship pads and glowing octave swells in one block.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Discrete Echoes">
+      <summary>Low-diffusion Plex Delay preset keeping matrix cross-coupling minimized so all active delay lines sound as crisp, articulate, spatially distinct multi-tap echoes rather than a smeared reverb wash.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Econo Shimmer">
+      <summary>CPU-efficient 4-delay-line shimmer voicing (~11% CPU on FM9 versus ~18% for 8-line Golden Shimmer) pairing Numdlines = 2 (4 lines) with smooth diffusion and upper-octave shimmer regeneration for busy live presets.</summary>
+    </subtype>
+    <subtype ordinal="7" name="Econo Shimmer 2">
+      <summary>Alternate low-CPU 4-line shimmer voicing offering a distinct interval weighting, diffusion profile, and tonal brightness compared to Econo Shimmer while preserving the lean ~11% FM9 DSP footprint.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Ganymede">
+      <summary>Celestial outer-space ambient pad voicing combining extended decay, wide stereo spread, lush diffusion, and subtle modulated or pitch-colored drift for vast, weightless sci-fi soundscapes and clean chord intros.</summary>
+    </subtype>
+    <subtype ordinal="9" name="Golden Delay">
+      <summary>Pure 8-line Plex Delay matrix whose delay times follow irrational Golden Ratio (phi ~1.618) proportions so cross-coupled repeats never align on common divisors or build metallic comb ringing.</summary>
+    </subtype>
+    <subtype ordinal="10" name="Golden Detune">
+      <summary>Marries Golden Ratio (phi ~1.618) non-periodic 8-line delay spacing with symmetric stereo micro-pitch detuning for an ultra-smooth, resonance-free 1980s chorus wash on clean chords and studio leads.</summary>
+    </subtype>
+    <subtype ordinal="11" name="Golden Shimmer">
+      <summary>Flagship 8-line luxury shimmer voicing (~18% CPU on FM9) combining Golden Ratio (phi ~1.618) delay spacing, deep diffusion, and cascading upper-octave feedback for Fractal's silkiest angel-wings pad.</summary>
+    </subtype>
+    <subtype ordinal="12" name="Celestial Shimmer">
+      <summary>Airy, radiant cathedral-scale octave-up shimmer preset emphasizing crystalline upper-register bloom, clear low-cut separation, and long silky tails that float effortlessly above worship and ambient mixes.</summary>
+    </subtype>
+    <subtype ordinal="13" name="Critters">
+      <summary>Playful experimental pitch-shifted granular preset whose short, chattering shifted delay echoes flutter and chirp unpredictably across the stereo field for quirky synth-like ear candy and sound design.</summary>
+    </subtype>
+    <subtype ordinal="14" name="Subtone Shimmer">
+      <summary>Dark, subterranean shimmer voicing substituting sub-octave (-12 semitone) or lower-interval regeneration for bright upper octaves, adding cello- and pipe-organ-like gravity beneath brooding swells and gothic drones.</summary>
+    </subtype>
+    <subtype ordinal="15" name="Granular Echoes">
+      <summary>Textural granular-delay voicing exploiting shorter Splice grain windows and staggered matrix reflections to fracture notes into shimmering micro-grains and stuttering crystal clouds.</summary>
+    </subtype>
+    <subtype ordinal="16" name="Gritty Shimmer">
+      <summary>Deliberately raw, textured shimmer preset (highlighted by Cooper Carter in Fractal Friday #16) trading hi-fi worship sheen for coarser granular splicing and midrange grit suited to shoegaze and indie ambience.</summary>
+    </subtype>
+    <subtype ordinal="17" name="Helium Shimmer">
+      <summary>Hyper-elevated, glassy upper-register shimmer pushing intervals upward (including +24 two-octave shifts) for weightless, flute- and bell-like high-air halos floating far above dark guitar chords.</summary>
+    </subtype>
+    <subtype ordinal="18" name="Lunar Detuner">
+      <summary>Dreamy, nocturnal Plex Detune preset pairing wider micro-pitch spread, warm high-cut damping, and wide stereo panning for an unhurried, non-shimmering ambient chorus wash.</summary>
+    </subtype>
+    <subtype ordinal="19" name="Mod Wash">
+      <summary>Heavily modulated ambient cloud driven by pronounced delay/diffuser LFO depth and warm tonal damping, dissolving pick attacks into an undulating, chorus-soaked ocean for dream-pop and shoegaze beds.</summary>
+    </subtype>
+    <subtype ordinal="20" name="Scintillation">
+      <summary>Sparkling, rapid-glimmer shimmer and pitch-matrix voicing scattering fine high-frequency crystalline reflections across the stereo panorama like sunlight off water on delicate clean arpeggios.</summary>
+    </subtype>
+    <subtype ordinal="21" name="Cacophonizer">
+      <summary>Aggressive, intentionally dissonant experimental pitch-matrix voicing stacking non-diatonic intervals, dense feedback, and wide stereo scatter to bend guitar notes into chaotic avant-garde noise clouds.</summary>
+    </subtype>
+    <subtype ordinal="22" name="The Cytherians">
+      <summary>Otherworldly sci-fi synth-choir ambient preset combining ethereal pitch intervals, modulated wet filtering, and cavernous cross-matrix diffusion for haunting, vocal-like alien pads and E-Bow drones.</summary>
+    </subtype>
+    <subtype ordinal="23" name="Ambient Depths">
+      <summary>Deep, dark, low-center-of-gravity Plex Verb wash voiced with long decay, heavy diffusion, restrained treble, and wide stereo spread — ideal under moody leads or as a Hold/Stack drone bed.</summary>
+    </subtype>
+    <subtype ordinal="24" name="Dancing Detune">
+      <summary>Lively, animated stereo Plex Detune voicing combining staggered rhythmic delay spacing with alternating left/right micro-detuned taps that bounce energetically across upbeat clean arpeggios and 80s riffs.</summary>
+    </subtype>
+    <subtype ordinal="25" name="Detuned Space">
+      <summary>Spacious, reverb-leaning Plex Detune preset blending micro-pitched stereo thickening directly into a diffuse ambient tail so clean chords gain arena-sized dimension without discrete echo chatter.</summary>
+    </subtype>
+    <subtype ordinal="26" name="Detuned Space 2">
+      <summary>Alternate spatial voicing of Detuned Space adjusting line spacing, detune depth, and tonal damping to provide a differently textured wide detuned cavern for scene-to-scene ambient contrast.</summary>
+    </subtype>
+    <subtype ordinal="27" name="Dissolving 16ths">
+      <summary>Rhythmic hybrid pairing crisp sixteenth-note multi-tap pulses with rising cross-matrix diffusion so articulated initial 16th repeats progressively melt into a seamless ambient reverb wash.</summary>
+    </subtype>
+    <subtype ordinal="28" name="Delay Swell">
+      <summary>Pre-configured hands-free auto-swell voicing exploiting the built-in Input Envelope Follower (Envthresh, slow Envattack, quick Envrelease) plus heavy diffusion to erase pick attacks for bowed-string blooms.</summary>
+    </subtype>
+    <subtype ordinal="29" name="Demi-Semi Delay">
+      <summary>Ultra-rapid rhythmic cluster named after the 32nd-note (demisemiquaver) subdivision, spacing staggered taps tightly so picked notes burst into cascading stereo ripples and kinetic ambient flourishes.</summary>
+    </subtype>
+    <subtype ordinal="30" name="Echo Hall">
+      <summary>Classic studio hybrid (featured in Cooper Carter's Fractal Friday #16) uniting clear early stereo echoes with a lush, warm concert-hall diffuse tail as an all-in-one lead delay-plus-reverb replacement.</summary>
+    </subtype>
+    <subtype ordinal="31" name="Gnome Shifter">
+      <summary>Quirky, nimble pitch-shifted multi-tap preset using playful stacked intervals and brisk granular splicing for lively, sprite-like harmonic trails dancing around dry phrases.</summary>
+    </subtype>
+    <subtype ordinal="32" name="Bronze Harps">
+      <summary>Warm, dark-voiced crystal/harp pitch-matrix preset pairing ascending harmonic intervals (fifths/octaves) with mellow high-cut damping so plucked chords bloom into resonant, woody harp arpeggios.</summary>
+    </subtype>
+    <subtype ordinal="33" name="Gold Harps">
+      <summary>Brighter, more radiant sibling to Bronze Harps combining sparkling upper-register pitch cascades with open treble presence and shimmering diffusion to turn clean chords into gleaming celestial harp sweeps.</summary>
+    </subtype>
+    <subtype ordinal="34" name="Intrigue">
+      <summary>Mysterious, cinematic ambient voicing blending subtle tonal drift, dark-to-shimmering harmonic tension, and deep matrix diffusion for suspenseful film-score swells and moody clean passages.</summary>
+    </subtype>
+    <subtype ordinal="35" name="Melting Delays">
+      <summary>Surreal, dreamlike modulated delay preset combining pitch/LFO time warping and generous diffusion so echoes appear to bend, liquefy, and melt organically into one another as they decay.</summary>
+    </subtype>
+    <subtype ordinal="36" name="Occult Verb 1">
+      <summary>Dark, brooding, cavernous ambient reverb preset (featured in Cooper Carter's Fractal Friday #16) uniting dense low-lit diffusion, haunting pitch/detune color, and extended decay for gothic atmospheres.</summary>
+    </subtype>
+    <subtype ordinal="37" name="Occult Verb 2">
+      <summary>Companion dark cavern to Occult Verb 1 shifting line ratios, damping, and pitch/modulation balance for an even deeper, ritualistic gothic ambient wash on doom, post-metal, or cinematic cleans.</summary>
+    </subtype>
+    <subtype ordinal="38" name="Ping-Pong Reverse">
+      <summary>Alternating left-right stereo bounce paired with Direction = REVERSE granular playback so backward-swelling echo slices ricochet cleanly across speakers for psychedelic Hendrix-meets-shoegaze motion.</summary>
+    </subtype>
+    <subtype ordinal="39" name="Plex Tape Echoes">
+      <summary>Vintage multi-head tape echo tribute inside the Plex matrix combining warm High Cut damping, gentle LFO wow-and-flutter, and light diffusion for lush Echoplex/Space Echo/Copicat haze.</summary>
+    </subtype>
+    <subtype ordinal="40" name="Reverse Oct 4">
+      <summary>CPU-conscious 4-delay-line (Numdlines = 2) reverse-octave crystal preset combining Direction = REVERSE with octave-shifted feedback lines for swirling Eventide Crystals-style trails at modest FM9 DSP cost.</summary>
+    </subtype>
+    <subtype ordinal="41" name="Reverse Oct 8">
+      <summary>Full-density 8-delay-line (Numdlines = 4) expansion of Reverse Oct 4 doubling active voices so backward octave-shifted granules interlock into a vast, symphony-like reverse shimmer cloud.</summary>
+    </subtype>
+    <subtype ordinal="42" name="Reverse Plex">
+      <summary>Pure unpitched backward FDN matrix (Direction = REVERSE) transforming picked notes and chords into lush, harmonically faithful reverse-swelling clouds smoothed via granular Splice crossfades.</summary>
+    </subtype>
+    <subtype ordinal="43" name="Sirocco">
+      <summary>Sweeping, wind-like atmospheric desert wash named after the Mediterranean wind, pairing deep diffusion, undulating wet filter/LFO motion, and wide stereo spread for breathing, gusting cinematic pads.</summary>
+    </subtype>
+    <subtype ordinal="44" name="Sample/Hold Delay">
+      <summary>Signature synth-textured delay preset pairing the Plex multi-tap matrix with the Wet Filter LFO set to RANDOM (stepped sample-and-hold) driving a resonant filter for Oberheim VCF / Maestro FSH-1 computer-filter bleeps.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="PlexDelay (PLEX)">
+    <parameter pid="0" symbol="PLEX_BASETYPE" label="Algorithm Type" type="enum">
+      <summary>Selects the core underlying FDN DSP engine (Plex Delay, Plex Detune, Plex Shift, Plex Verb, or Shimmer Verb).</summary>
+      <technical>Five-option base topology selector governing whether the 8x8 cross-coupled delay matrix runs as a neutral multi-tap delay, micro-detuned chorus matrix, full-range +/-24-semitone pitch-shift matrix, dedicated diffusion reverberator, or hybrid shimmer reverberator.</technical>
+      <functional>Choose directly when building custom ambient architectures from scratch, or change after loading a factory Type to swap engines (for example converting a neutral Plex Verb into Shimmer Verb) without resetting mix and routing controls.</functional>
+      <interdependencies>Master parameter-gating switch in FW 13.00: Plex Delay, Plex Detune, and Plex Verb disable PLEX_SHIFT1..8 and PLEX_SHIMMERINTENS; Plex Shift enables PLEX_SHIFT1..8 and PLEX_SHIMMERINTENS while disabling PLEX_DETUNE1..8; Shimmer Verb enables all 92 controls. Also directly impacts FM9 CPU load (pitch-shifted modes draw more DSP than Plex Delay/Plex Verb) and is automatically updated whenever PLEX_PRESETS (Type) changes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Plex Delay">
+          <technical>Pure 8x8 cross-coupled FDN delay matrix without semitone pitch shifting or shimmer intensity regeneration (PLEX_SHIFT1..8 and PLEX_SHIMMERINTENS inactive).</technical>
+          <functional>Choose for crisp rhythmic multi-tap delays, Golden Ratio stereo echoes, and neutral uncolored diffuse washes at lower CPU load than pitch-shifted engines.</functional>
+        </value>
+        <value ordinal="1" painted="Plex Detune">
+          <technical>8x8 FDN delay matrix embedding per-line micro-pitch detuners (PLEX_DETUNE1..8, +/-50 cents) inside the feedback paths while keeping PLEX_SHIFT1..8 and PLEX_SHIMMERINTENS inactive.</technical>
+          <functional>Choose for 1980s Eventide H3000-style stereo widening, non-cyclic detuned chorus washes, and lush clean/lead thickening without octave shifting.</functional>
+        </value>
+        <value ordinal="2" painted="Plex Shift">
+          <technical>8x8 FDN matrix placing independent +/-24-semitone pitch shifters (PLEX_SHIFT1..8) plus PLEX_SHIMMERINTENS, Direction, and Splice inside the feedback loops (PLEX_DETUNE1..8 inactive).</technical>
+          <functional>Choose for custom harmonized clouds, cascading fifth/octave arpeggio trails, Bronze/Gold Harps cascades, and granular reverse pitch textures.</functional>
+        </value>
+        <value ordinal="3" painted="Plex Verb">
+          <technical>Reverb-optimized FDN diffusion network centered around Size, Decay, Pre-Delay, Diffusion, and Spread for rapid, metallic-free reflection density (PLEX_SHIFT1..8 and PLEX_SHIMMERINTENS inactive).</technical>
+          <functional>Choose as a lush Strymon Cloud / Eventide Blackhole-style ambient reverberator or silky stereo pad bed alongside or in place of a dedicated Reverb block.</functional>
+        </value>
+        <value ordinal="4" painted="Shimmer Verb">
+          <technical>Hybrid shimmer-reverb FDN tank uniting Plex Verb diffusion with octave/interval pitch regeneration governed by PLEX_SHIMMERINTENS (0-10), PLEX_SHIFT1..8, and PLEX_DETUNE1..8 (all 92 controls active).</technical>
+          <functional>Choose for effortless cathedral angel-wings worship pads, sub-octave dark drones, and lush orchestral chord washes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="PLEX_NUMDLINES" label="Numdlines" type="numeric_enum" min="2" max="4">
+      <summary>Sets the number of active delay lines in stereo pairs (raw 2, 3, or 4 = 4, 6, or 8 delay lines on hardware).</summary>
+      <technical>Three-step integer selector (2 to 4 in FW 13.00 catalog metadata, displayed as Number of Delays: 4, 6, or 8 on FM9 hardware/FM9-Edit) allocating 2, 3, or 4 stereo delay-line pairs inside the cross-coupled FDN matrix.</technical>
+      <functional>Primary echo-density versus FM9 CPU lever: set to 2 (4 lines) for tight rhythmic echoes and lean ~11-12% CPU presets (as in Econo Shimmer and Reverse Oct 4); 3 (6 lines) for balanced stereo halls; and 4 (8 lines) for maximally smooth luxury washes like Golden Shimmer (~16-18% CPU).</functional>
+      <interdependencies>Gates per-line parameters (Time, Tempo, Level, Pan, Shift, Detune) above the active count: at 2 (4 lines), lines 5-8 remain visible in UI but are silent/inert in DSP; at 3 (6 lines), lines 7-8 are inert; at 4 (8 lines), all 8 rows process audio. Lowering Numdlines from 4 to 2 reclaims roughly 5-7% FM9 CPU on pitch-shifted types.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="PLEX_SHIFT1" label="Shift 1" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 1.</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones, +/-2 octaves) embedded in matrix line 1 (always active across all Numdlines settings 2-4).</technical>
+      <functional>Often left at 0 st to anchor harmonic chord clarity alongside higher shifted lines, or set to +12/-12 st for immediate octave shimmer cascades.</functional>
+      <interdependencies>Active only when Algorithm Type is Plex Shift or Shimmer Verb (inactive on Plex Delay, Plex Detune, Plex Verb). Globally scaled or inverted by PLEX_MSTRPITCH (-200% to +200%) and smoothed by PLEX_SPLICE.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="PLEX_SHIFT2" label="Shift 2" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 2.</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 2 (always active across all Numdlines settings 2-4).</technical>
+      <functional>Pairs opposite line 1 across the stereo field — match line 1 (e.g., 0 or +12 st) for balanced stereo imaging or offset (e.g., +7 fifth) for harmonic richness.</functional>
+      <interdependencies>Active only on Plex Shift and Shimmer Verb. Multiplied globally by PLEX_MSTRPITCH and shaped by PLEX_SHIMMERINTENS and PLEX_SPLICE.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="PLEX_SHIFT3" label="Shift 3" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 3.</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 3 (always active across all Numdlines settings 2-4).</technical>
+      <functional>Classic primary shimmer voice (+12 st octave-up or -12 st sub-octave) in 4-line CPU-saving Econo Shimmer and Reverse Oct 4 voicings.</functional>
+      <interdependencies>Active only on Plex Shift and Shimmer Verb. Multiplied globally by PLEX_MSTRPITCH and weighted at output by PLEX_LEVEL3.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="PLEX_SHIFT4" label="Shift 4" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 4.</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 4 (always active across all Numdlines settings 2-4).</technical>
+      <functional>Completes the 4-line stereo shimmer pair opposite line 3 (e.g., +12 st for symmetric upper shimmer, +24 st for Helium sparkle, or -12 st for full-range organ depth).</functional>
+      <interdependencies>Active only on Plex Shift and Shimmer Verb. Multiplied globally by PLEX_MSTRPITCH and balanced via PLEX_LEVEL4 and PLEX_PAN4.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="PLEX_SHIFT5" label="Shift 5" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 5 (requires 6 or 8 lines).</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 5; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Adds inner-stereo harmonic intervals (+7 fifth, +12 octave, or -12 sub-octave) to thicken 6- and 8-line shimmer and crystal harp clouds.</functional>
+      <interdependencies>Gated by both PLEX_BASETYPE (Plex Shift / Shimmer Verb only) and PLEX_NUMDLINES (&gt;=3; inert when set to 2 / 4 lines). Scaled globally by PLEX_MSTRPITCH.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="PLEX_SHIFT6" label="Shift 6" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 6 (requires 6 or 8 lines).</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 6; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Mirrors line 5 across the inner-right stereo panorama so added fifth or octave shimmer voices bloom symmetrically without leaning left or right.</functional>
+      <interdependencies>Gated by both PLEX_BASETYPE (Plex Shift / Shimmer Verb only) and PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Scaled globally by PLEX_MSTRPITCH.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="PLEX_SHIFT7" label="Shift 7" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 7 (requires 8 lines).</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 7; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Expands full 8-voice crystal stacks (Golden Shimmer, Gold Harps, Reverse Oct 8) with extra near-center octave or upper-harmonic voices.</functional>
+      <interdependencies>Gated by both PLEX_BASETYPE (Plex Shift / Shimmer Verb only) and PLEX_NUMDLINES (=4; completely inert at 4 or 6 lines). Scaled globally by PLEX_MSTRPITCH.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="PLEX_SHIFT8" label="Shift 8" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the semitone pitch shift (-24 to +24 st) inside the feedback loop of delay line 8 (requires 8 lines).</summary>
+      <technical>Integer pitch-shift interval (-24 to +24 semitones) embedded in matrix line 8; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Completes full 8-line harmonic shimmer choirs opposite line 7 for maximum chordal lushness or multi-octave ascending arpeggio cascades.</functional>
+      <interdependencies>Gated by both PLEX_BASETYPE (Plex Shift / Shimmer Verb only) and PLEX_NUMDLINES (=4; inert at 4 or 6 lines). Scaled globally by PLEX_MSTRPITCH.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="PLEX_DETUNE1" label="Detune 1" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 1 for stereo chorus widening.</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents (+/-1/2 semitone) on matrix line 1 (always active across Numdlines 2-4).</technical>
+      <functional>Typically dialed slightly negative (-6 to -12 cents on the left channel) opposite line 2 for lush Eventide-style stereo widening without audible pitch drift.</functional>
+      <interdependencies>Primary engine of Plex Detune and active on Shimmer Verb (inactive on Plex Shift). Globally scaled or polarity-inverted by PLEX_MSTRDTN (-200% to +200%).</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="PLEX_DETUNE2" label="Detune 2" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 2 for stereo chorus widening.</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 2 (always active across Numdlines 2-4).</technical>
+      <functional>Typically set equal-and-opposite to line 1 (+6 to +12 cents on the right channel) so perceived center pitch stays locked in tune while stereo width explodes.</functional>
+      <interdependencies>Inactive on Plex Shift; active on Plex Detune and Shimmer Verb. Multiplied globally by PLEX_MSTRDTN independently of PLEX_MSTRPITCH.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="PLEX_DETUNE3" label="Detune 3" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 3 for multi-voice chorus depth.</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 3 (always active across Numdlines 2-4).</technical>
+      <functional>Set slightly wider than line 1 (e.g., -11 to -16 cents) to create multi-tiered beating and thick 1980s rack-chorus texture on 4-line presets.</functional>
+      <interdependencies>Inactive on Plex Shift. Scaled globally by PLEX_MSTRDTN and smoothed at grain boundaries by PLEX_SPLICE.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="PLEX_DETUNE4" label="Detune 4" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 4 for multi-voice chorus depth.</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 4 (always active across Numdlines 2-4).</technical>
+      <functional>Mirrors line 3 positive (+11 to +16 cents) to complete symmetrical 4-voice stereo micro-detuning or pushes toward +/-35 cents for eerie Occult Verb haunt.</functional>
+      <interdependencies>Inactive on Plex Shift. Scaled globally by PLEX_MSTRDTN and panned via PLEX_PAN4.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="PLEX_DETUNE5" label="Detune 5" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 5 (requires 6 or 8 lines).</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 5; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Layers deeper inner-left micro-detuning (e.g., -15 to -20 cents) to thicken 6- and 8-line Golden Detune and Lunar Detuner washes.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines) and inactive on Plex Shift. Multiplied globally by PLEX_MSTRDTN.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="PLEX_DETUNE6" label="Detune 6" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 6 (requires 6 or 8 lines).</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 6; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Mirrors line 5 positive (+15 to +20 cents) on the inner-right panorama to maintain balanced tuning across lush 6-line chorused pads.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines) and inactive on Plex Shift. Multiplied globally by PLEX_MSTRDTN.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="PLEX_DETUNE7" label="Detune 7" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 7 (requires 8 lines).</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 7; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Adds subtle inner-choir beating in full 8-line Detuned Space and Shimmer Verb clouds without muddying dry articulation.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; completely inert at 4 or 6 lines) and inactive on Plex Shift. Multiplied globally by PLEX_MSTRDTN.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="PLEX_DETUNE8" label="Detune 8" type="cont" min="-50" max="50">
+      <summary>Applies micro-pitch detuning (-50 to +50 cents) to delay line 8 (requires 8 lines).</summary>
+      <technical>Linear micro-pitch offset spanning -50.0 to +50.0 cents on matrix line 8; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Balances line 7 symmetrically to complete a rich 8-voice micro-detuned ensemble wash across the full stereo field.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; inert at 4 or 6 lines) and inactive on Plex Shift. Multiplied globally by PLEX_MSTRDTN.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="PLEX_TIME1" label="Time 1" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 1.</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 1 (always active across Numdlines 2-4).</technical>
+      <functional>Typically sets the shortest initial tap or first mutually prime/Golden Ratio base leg (e.g., 19-60 ms for chorus/detune, 150-450 ms for ambient halls and echoes).</functional>
+      <interdependencies>Overridden whenever PLEX_TEMPO1 is set to any division other than NONE. Globally scaled proportionally by PLEX_MSTRTIME (0-100%) and PLEX_SIZE.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="PLEX_TIME2" label="Time 2" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 2.</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 2 (always active across Numdlines 2-4).</technical>
+      <functional>Pairs with line 1 across the stereo field; choose a mutually prime or Golden Ratio offset (~1.618x) from Time 1 to prevent metallic ringing in high-diffusion washes.</functional>
+      <interdependencies>Overridden whenever PLEX_TEMPO2 is not NONE. Globally scaled by PLEX_MSTRTIME and PLEX_SIZE.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="PLEX_TIME3" label="Time 3" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 3.</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 3 (always active across Numdlines 2-4).</technical>
+      <functional>Establishes mid-cluster reflection spacing in 4-line low-CPU voicings (Econo Shimmer, Reverse Oct 4) or rhythmic middle taps in Discrete Echoes.</functional>
+      <interdependencies>Overridden whenever PLEX_TEMPO3 is not NONE. Globally scaled by PLEX_MSTRTIME and PLEX_SIZE.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="PLEX_TIME4" label="Time 4" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 4.</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 4 (always active across Numdlines 2-4).</technical>
+      <functional>Usually forms the longest reflection anchor in 4-line patches or the mid-range stereo partner to line 3 in larger 6- and 8-line matrices.</functional>
+      <interdependencies>Overridden whenever PLEX_TEMPO4 is not NONE. Globally scaled by PLEX_MSTRTIME and PLEX_SIZE.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="PLEX_TIME5" label="Time 5" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 5 (requires 6 or 8 lines).</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 5; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Extends mid-late reflection spacing to smooth out hall decays and multi-tap density on 6- and 8-line presets.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Overridden whenever PLEX_TEMPO5 is not NONE; scaled globally by PLEX_MSTRTIME.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="PLEX_TIME6" label="Time 6" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 6 (requires 6 or 8 lines).</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 6; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Balances line 5 with an irrational or prime millisecond offset to widen 6-line stereo reverb and chorus tails without periodic fluttering.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Overridden whenever PLEX_TEMPO6 is not NONE; scaled globally by PLEX_MSTRTIME.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="PLEX_TIME7" label="Time 7" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 7 (requires 8 lines).</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 7; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Supplies long-leg spatial density in full 8x8 Golden Shimmer, Golden Delay, and Reverse Oct 8 washes.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; completely inert at 4 or 6 lines). Overridden whenever PLEX_TEMPO7 is not NONE; scaled globally by PLEX_MSTRTIME.</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="PLEX_TIME8" label="Time 8" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets the manual delay time (1 to 2000 ms) of FDN matrix delay line 8 (requires 8 lines).</summary>
+      <technical>Linear delay-buffer length spanning 1 ms to 2000 ms for matrix line 8; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Typically anchors the longest delay leg in an 8-line Golden Ratio matrix, giving expansive ambient swells and cathedral tails maximum breadth.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; inert at 4 or 6 lines). Overridden whenever PLEX_TEMPO8 is not NONE; scaled globally by PLEX_MSTRTIME.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="PLEX_TEMPO1" label="Tempo 1" type="enum">
+      <summary>Locks delay line 1 to one of 77 musical tempo subdivisions (or NONE for manual Time 1 ms control).</summary>
+      <technical>78-option rhythmic subdivision selector (NONE plus 77 note values from 1/64 TRIP through multi-bar lengths) computing line 1 delay from FM9 Tempo, clamped to 2000 ms (always active across Numdlines 2-4).</technical>
+      <functional>Leave at NONE for non-periodic reverb/shimmer times, or assign rhythmic subdivisions (e.g., 1/8, 1/8 DOT) to anchor tempo-synced Dissolving 16ths and Discrete Echoes patterns.</functional>
+      <interdependencies>Any value other than NONE overrides PLEX_TIME1; return to NONE to restore manual millisecond timing.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="PLEX_TEMPO2" label="Tempo 2" type="enum">
+      <summary>Locks delay line 2 to one of 77 musical tempo subdivisions (or NONE for manual Time 2 ms control).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 2 to FM9 global/preset Tempo within the 2000 ms buffer limit (always active across Numdlines 2-4).</technical>
+      <functional>Pair a contrasting subdivision against Tempo 1 (such as 1/8 DOT against 1/8 or 1/4) for interlocking rhythmic stereo echoes that dissolve into ambient tails.</functional>
+      <interdependencies>Any value other than NONE overrides PLEX_TIME2.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="PLEX_TEMPO3" label="Tempo 3" type="enum">
+      <summary>Locks delay line 3 to one of 77 musical tempo subdivisions (or NONE for manual Time 3 ms control).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 3 to FM9 Tempo within the 2000 ms limit (always active across Numdlines 2-4).</technical>
+      <functional>Adds a third beat-locked subdivision (such as 1/4 or 1/16) to build syncopated 4-line multi-tap cascades without manual millisecond math.</functional>
+      <interdependencies>Any value other than NONE overrides PLEX_TIME3.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="PLEX_TEMPO4" label="Tempo 4" type="enum">
+      <summary>Locks delay line 4 to one of 77 musical tempo subdivisions (or NONE for manual Time 4 ms control).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 4 to FM9 Tempo within the 2000 ms limit (always active across Numdlines 2-4).</technical>
+      <functional>Completes beat-locked 4-line rhythmic webs (e.g., 1/16 or 1/8 TRIP) or stays at NONE for free-running ambient diffusion.</functional>
+      <interdependencies>Any value other than NONE overrides PLEX_TIME4.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="PLEX_TEMPO5" label="Tempo 5" type="enum">
+      <summary>Locks delay line 5 to one of 77 musical tempo subdivisions (requires 6 or 8 lines; NONE for manual ms).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 5 to FM9 Tempo; active only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Extends tempo-locked multi-tap patterns with deeper rhythmic subdivisions on 6- and 8-line presets, or remains NONE for prime-ratio ambient spaces.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Any value other than NONE overrides PLEX_TIME5.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="PLEX_TEMPO6" label="Tempo 6" type="enum">
+      <summary>Locks delay line 6 to one of 77 musical tempo subdivisions (requires 6 or 8 lines; NONE for manual ms).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 6 to FM9 Tempo; active only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Pairs opposite Tempo 5 to create wide, tempo-locked polyrhythmic bounce across 6-line stereo arrays.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Any value other than NONE overrides PLEX_TIME6.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="PLEX_TEMPO7" label="Tempo 7" type="enum">
+      <summary>Locks delay line 7 to one of 77 musical tempo subdivisions (requires 8 lines; NONE for manual ms).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 7 to FM9 Tempo; active exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Enables dense 8-tap beat-locked rhythmic patterns and synced 32nd/16th cascading clouds when running full matrix density.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; completely inert at 4 or 6 lines). Any value other than NONE overrides PLEX_TIME7.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="PLEX_TEMPO8" label="Tempo 8" type="enum">
+      <summary>Locks delay line 8 to one of 77 musical tempo subdivisions (requires 8 lines; NONE for manual ms).</summary>
+      <technical>78-option rhythmic subdivision selector syncing matrix line 8 to FM9 Tempo; active exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Completes full 8-line tempo-synced multi-tap grids, or stays at NONE so Time 8 runs in free prime milliseconds for smooth shimmer spaces.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; inert at 4 or 6 lines). Any value other than NONE overrides PLEX_TIME8.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="PLEX_LEVEL1" label="Level 1" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 1 feeding the stereo mix bus.</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 1 (always active across Numdlines 2-4); setting to 0% mutes direct output while keeping line 1 circulating internally in feedback.</technical>
+      <functional>Keep near 80-100% to anchor primary echoes or unshifted chord foundation, or pull down to soften early reflection slap.</functional>
+      <interdependencies>Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="PLEX_LEVEL2" label="Level 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 2 feeding the stereo mix bus.</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 2 (always active across Numdlines 2-4).</technical>
+      <functional>Matches Level 1 for balanced stereo imaging or ducks slightly to create asymmetrical rhythmic accent patterns across L/R taps.</functional>
+      <interdependencies>Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="PLEX_LEVEL3" label="Level 3" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 3 feeding the stereo mix bus.</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 3 (always active across Numdlines 2-4).</technical>
+      <functional>Ideal trim for balancing a +12 st octave-shimmer line (e.g., 45-70%) smoothly beneath unshifted fundamental lines (100%).</functional>
+      <interdependencies>Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="PLEX_LEVEL4" label="Level 4" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 4 feeding the stereo mix bus.</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 4 (always active across Numdlines 2-4).</technical>
+      <functional>Balances the fourth tap in 4-line lean presets (Econo Shimmer, Plex Detune) or trims loud octave/sub-octave shimmer accents cleanly.</functional>
+      <interdependencies>Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="PLEX_LEVEL5" label="Level 5" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 5 (requires 6 or 8 lines).</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 5; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Tapers mid-late reflection loudness or blends inner fifth/octave intervals gently into 6- and 8-line washes.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="PLEX_LEVEL6" label="Level 6" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 6 (requires 6 or 8 lines).</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 6; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Mirrors Level 5 to keep inner stereo reflections balanced or ducks slightly for natural tapering across 6-line multi-tap cascades.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="PLEX_LEVEL7" label="Level 7" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 7 (requires 8 lines).</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 7; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Weights upper-tier reflections in full 8-line Golden Shimmer and Reverse Oct 8 pads, often trimmed slightly lower so dense sums stay uncluttered.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; completely inert at 4 or 6 lines). Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="PLEX_LEVEL8" label="Level 8" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet output tap level (0% to 100%) of delay line 8 (requires 8 lines).</summary>
+      <technical>Linear output tap gain spanning 0% to 100% for matrix line 8; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Controls the final tap's output presence in 8-line arrays, or dials to 0% to keep line 8 acting strictly as an internal feedback diffuser without direct tap output.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; inert at 4 or 6 lines). Multiplied globally by PLEX_MSTRLVL, PLEX_MIX, and PLEX_LEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="PLEX_PAN1" label="Pan 1" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 1.</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 1 output tap (always active across Numdlines 2-4).</technical>
+      <functional>Typically anchored far left (-100% to -75%) to pair opposite line 2 for immediate wide stereo ping-pong or ambient envelopment.</functional>
+      <interdependencies>Globally scaled or L/R inverted by PLEX_MSTRPAN (-100% to +100%) and further expanded/collapsed by PLEX_SPREAD (-200% to +200%).</interdependencies>
+    </parameter>
+    <parameter pid="43" symbol="PLEX_PAN2" label="Pan 2" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 2.</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 2 output tap (always active across Numdlines 2-4).</technical>
+      <functional>Typically anchored far right (+75% to +100%) opposite line 1 to establish a symmetrical stereo soundstage.</functional>
+      <interdependencies>Globally scaled or inverted by PLEX_MSTRPAN and expanded by PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="44" symbol="PLEX_PAN3" label="Pan 3" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 3.</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 3 output tap (always active across Numdlines 2-4).</technical>
+      <functional>Commonly positioned mid-left (-50% to -70%) so 4-line stereo washes fill the panorama seamlessly between hard left and center.</functional>
+      <interdependencies>Globally scaled or inverted by PLEX_MSTRPAN and PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="PLEX_PAN4" label="Pan 4" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 4.</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 4 output tap (always active across Numdlines 2-4).</technical>
+      <functional>Mirrors line 3 mid-right (+50% to +70%) to complete balanced 4-line stereo spreads on Econo Shimmer, Plex Detune, and rhythmic multi-tap patches.</functional>
+      <interdependencies>Globally scaled or inverted by PLEX_MSTRPAN and PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="46" symbol="PLEX_PAN5" label="Pan 5" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 5 (requires 6 or 8 lines).</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 5; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Commonly placed inner-left (-30% to -45%) to knit the stereo image smoothly across 6- and 8-line halls and detuned pads.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Globally scaled by PLEX_MSTRPAN and PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="47" symbol="PLEX_PAN6" label="Pan 6" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 6 (requires 6 or 8 lines).</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 6; processed only when PLEX_NUMDLINES is 3 (6 lines) or 4 (8 lines).</technical>
+      <functional>Mirrors line 5 inner-right (+30% to +45%) to keep 6-line stereo reflections evenly distributed without center holes.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (&gt;=3; inert at 4 lines). Globally scaled by PLEX_MSTRPAN and PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="48" symbol="PLEX_PAN7" label="Pan 7" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 7 (requires 8 lines).</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 7; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Commonly placed near-center left (-15% to -25%) to anchor the core of full 8-line stereo washes like Golden Shimmer and Detuned Space.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; completely inert at 4 or 6 lines). Globally scaled by PLEX_MSTRPAN and PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="49" symbol="PLEX_PAN8" label="Pan 8" type="cont" units="%" min="-100" max="100">
+      <summary>Sets the stereo pan position (-100% hard left to +100% hard right) of delay line 8 (requires 8 lines).</summary>
+      <technical>Linear stereo panner spanning -100% to +100% for matrix line 8; processed exclusively when PLEX_NUMDLINES is 4 (8 lines).</technical>
+      <functional>Mirrors line 7 near-center right (+15% to +25%) to complete an unbroken 180-degree stereo arc across all 8 delay lines.</functional>
+      <interdependencies>Gated by PLEX_NUMDLINES (=4; inert at 4 or 6 lines). Globally scaled by PLEX_MSTRPAN and PLEX_SPREAD.</interdependencies>
+    </parameter>
+    <parameter pid="50" symbol="PLEX_INGAIN" label="Input Gain" type="cont" units="%" min="0" max="100">
+      <summary>Scales the signal level feeding the wet PlexDelay engine (0% to 100%) without altering the dry pass-through path.</summary>
+      <technical>Linear pre-effect wet-send gain from 0% to 100% positioned upstream of the Input Envelope Follower, Pre-Delay, Input Diffuser, and 8x8 FDN matrix — behaving like a console aux send.</technical>
+      <functional>Leave at 100% for normal drive, trim to 50-80% if hot pickups push internal matrix headroom, or assign an expression pedal (0% to 100%) to dip chords into a huge Shimmer Verb wash and pull back to 0% so tails decay naturally while you solo dry.</functional>
+      <interdependencies>Acts upstream of PLEX_ENVTHRESH (lowering Input Gain reduces level into the auto-swell detector), PLEX_DECAY, PLEX_MSTRLVL, and PLEX_MIX. Sweeping to 0% mirrors Bypass Mode = MUTE FX IN continuously under pedal control.</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="PLEX_MSTRTIME" label="Mstrtime" type="cont" units="%" min="0" max="100">
+      <summary>Proportionally scales all active delay-line times (Time 1..8) together from 0% to 100% while preserving their relative ratios.</summary>
+      <technical>Linear global time multiplier spanning 0% to 100% in FW 13.00 that scales every active matrix delay line proportionally within its 1-2000 ms range without disturbing Golden Ratio or rhythmic spacing relationships.</technical>
+      <functional>Keep at 100% for full programmed Time 1..8 lengths, or pull down (30-80%) to tighten an entire sprawling delay or ambient pad into a compact chamber or dense chorus cluster in one twist. Automating live creates dramatic pitch-glide and melting-delay warps.</functional>
+      <interdependencies>Multiplies all active PLEX_TIME1..8 lines simultaneously and complements PLEX_SIZE on reverb-oriented voicings.</interdependencies>
+    </parameter>
+    <parameter pid="52" symbol="PLEX_MSTRLVL" label="Mstrlvl" type="cont" units="%" min="0" max="100">
+      <summary>Globally scales the summed wet output tap levels (Level 1..8) inside the Plex matrix from 0% to 100%.</summary>
+      <technical>Linear wet tap-bus gain multiplier spanning 0% to 100% applied across all active PLEX_LEVEL1..8 outputs prior to the Mix and Output Level stage.</technical>
+      <functional>Use as internal wet-headroom trim when dense 6-8 line washes stack loudly relative to dry guitar, or assign an expression pedal for smooth wet-level swells without touching dry volume or matrix feedback decay.</functional>
+      <interdependencies>Stacks multiplicatively with PLEX_LEVEL1..8, PLEX_INGAIN, PLEX_MIX, and final block PLEX_LEVEL (-80 to +20 dB, which scales dry + wet together in series).</interdependencies>
+    </parameter>
+    <parameter pid="53" symbol="PLEX_MSTRPAN" label="Mstrpan" type="cont" units="%" min="-100" max="100">
+      <summary>Globally scales, collapses, or L/R-inverts all per-line pan positions (Pan 1..8) from -100% to +100%.</summary>
+      <technical>Bipolar linear global pan scaler spanning -100% through 0% to +100% multiplying all active PLEX_PAN1..8 coordinates simultaneously.</technical>
+      <functional>Leave at +100% for full programmed stereo spread, pull toward 0% to narrow or collapse all delay taps cleanly to mono center, or sweep to -100% (even with a slow LFO modifier) to swap left and right taps dynamically across the stereo field.</functional>
+      <interdependencies>Multiplies PLEX_PAN1..8 and stacks downstream with PLEX_SPREAD (-200% to +200%) and output PLEX_PAN.</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="PLEX_MSTRPITCH" label="Mstrpitch" type="cont" units="%" min="-200" max="200">
+      <summary>Globally scales or inverts all active semitone pitch shifts (Shift 1..8) from -200% to +200%.</summary>
+      <technical>Bipolar linear pitch-interval multiplier spanning -200% to +200% scaling all active PLEX_SHIFT1..8 voices (clamped to +/-24 semitones) while remaining completely decoupled from PLEX_MSTRDTN.</technical>
+      <functional>At 100%, voices play exact programmed intervals. Assign an expression pedal to sweep 0% to 100% to morph smoothly from unpitched Plex Verb into glowing Shimmer Verb, push to 200% to double +12 st into +24 st Helium sparkle, or invert to -100% to flip +12 upper shimmer into -12 dark sub-octave drones.</functional>
+      <interdependencies>Audible only when Algorithm Type is Plex Shift or Shimmer Verb and at least one active PLEX_SHIFT1..8 is non-zero. Cleanly decoupled from PLEX_MSTRDTN.</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="PLEX_MSTRDTN" label="Mstrdtn" type="cont" units="%" min="-200" max="200">
+      <summary>Globally scales or polarity-inverts all active micro-detune offsets (Detune 1..8) from -200% to +200%.</summary>
+      <technical>Bipolar linear micro-detune multiplier spanning -200% to +200% scaling all active PLEX_DETUNE1..8 voices (clamped to +/-50 cents), cleanly decoupled from PLEX_MSTRPITCH.</technical>
+      <functional>At 100%, detune lines play their programmed cent offsets; pull to 0% to strip away detuning for pure stereo echoes; push to 150-200% for ultra-lush 1980s chorus wash; flip negative (-100%) to reverse positive/negative stereo detune polarity.</functional>
+      <interdependencies>Audible when detune lines are active (Plex Detune, Shimmer Verb; inactive on Plex Shift) and at least one active PLEX_DETUNE1..8 is non-zero. Independent of PLEX_MSTRPITCH.</interdependencies>
+    </parameter>
+    <parameter pid="56" symbol="PLEX_DECAY" label="Decay" type="cont" min="0.01" max="60">
+      <summary>Sets the master FDN matrix feedback decay duration (0.01 to 60 seconds; unitless in catalog).</summary>
+      <technical>Linear matrix regeneration/RT60-equivalent decay control spanning 0.01 to 60.0 seconds on FM9 hardware (unit attribute empty in catalog metadata), governing overall feedback loop gain across the cross-coupled delay network.</technical>
+      <functional>Use 0.01-0.8 for tight slap and discrete rhythmic echoes, 1.5-4.0 for musical lead delays and Echo Hall glue, 5.0-12.0 for lush cathedral Plex Verb and Shimmer Verb pads, and 15.0-60.0 for near-infinite evolving drones — beware that pushing near 60 with bright High Cut or high Shimmer Intensity can approach runaway self-oscillation.</functional>
+      <interdependencies>Overridden to infinite regeneration whenever PLEX_HOLD is set to STACK or HOLD. Interacts tightly with PLEX_DIFFUSION (high diffusion + long decay yields seamless reverb; low diffusion yields long discrete trails), PLEX_SIZE, PLEX_SHIMMERINTENS, and PLEX_LOWCUT/PLEX_HIGHCUT damping.</interdependencies>
+    </parameter>
+    <parameter pid="57" symbol="PLEX_DIFFUSION" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Controls internal FDN matrix cross-feedback diffusion (0% discrete echoes to 100% seamless reverb wash).</summary>
+      <technical>Linear matrix cross-coupling control (0% to 100%) setting how strongly each delay line feeds into all other active delay lines in the 8x8 network versus feeding back strictly into itself. Distinct from pid=65 PLEX_DIFFMIX (pre-matrix Input Diffusion).</technical>
+      <functional>The core echo-to-reverb morph knob: at 0%, taps remain crisp, separated rhythmic delays (Discrete Echoes); at 30-55%, articulated repeats progressively melt into a glued tail (Dissolving 16ths, Echo Hall); at 75-100%, exponentially multiplying cross-reflections erase discrete taps into a silky reverb pad (Plex Verb, Shimmer Verb).</functional>
+      <interdependencies>Complements PLEX_DIFFMIX (Input Diffusion smears the initial attack entering the block, whereas Matrix Diffusion smears successive recirculating passes). Works alongside PLEX_DECAY and PLEX_NUMDLINES (more active lines accelerate diffusion smoothness).</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="PLEX_DIRECTION" label="Direction" type="enum">
+      <summary>Switches granular delay/pitch playback between normal FORWARD echoes and backward-swelling REVERSE clouds.</summary>
+      <technical>Two-state buffer playback-direction selector (FORWARD or REVERSE) governing how audio granules inside the Plex delay/pitch engine are read out and stitched via PLEX_SPLICE.</technical>
+      <functional>Keep FORWARD for conventional echoes, detuned stereo washes, Plex Verb, and classic ascending shimmers; engage REVERSE for psychedelic backward swells (Reverse Plex, Ping-Pong Reverse) and Eventide Crystals-style backward shimmers (Reverse Oct 4/8).</functional>
+      <interdependencies>Closely paired with PLEX_SPLICE (5-50 ms crossfade window smoothing reverse grain turnarounds) and PLEX_TIME1..8 (longer delay times create longer, smoother backward swells before slicing restarts).</interdependencies>
+      <types>
+        <value ordinal="0" painted="FORWARD">
+          <technical>Reads delay and pitch-shifter memory buffers forward in normal chronological order.</technical>
+          <functional>Standard setting for crisp rhythmic multi-tap delays, 1980s stereo detune, lush Plex Verb halls, and smooth cathedral Shimmer Verb pads.</functional>
+        </value>
+        <value ordinal="1" painted="REVERSE">
+          <technical>Reads sliced audio granules backward in time inside each active delay line, crossfading splice boundaries per PLEX_SPLICE.</technical>
+          <functional>Choose for psychedelic backward-tape clouds, shoegaze reverse washes, Ping-Pong Reverse stereo bounces, and swirling Reverse Oct shimmer pads.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="59" symbol="PLEX_SPLICE" label="Splice" type="cont" units="ms" min="5" max="50">
+      <summary>Sets the granular crossfade splice window (5 to 50 ms) stitching pitch-shifted, detuned, or reversed audio grains.</summary>
+      <technical>Linear overlap/crossfade window length spanning 5 ms to 50 ms governing how consecutive audio grains are spliced back together inside the pitch-shifter, detune, and reverse playback engines.</technical>
+      <functional>Short values (5-15 ms) tighten pitch tracking and transient bite or deliberately reveal gritty, choppy micro-grain texture (Gritty Shimmer, Granular Echoes, Critters); longer values (25-50 ms) crossfade boundaries smoothly for liquid, artifact-free Golden Shimmer and Reverse Plex pads with gentler attack.</functional>
+      <interdependencies>Most audible when PLEX_SHIFT1..8, PLEX_DETUNE1..8, or PLEX_DIRECTION = REVERSE is active; minimal audible impact on unshifted forward Plex Delay.</interdependencies>
+    </parameter>
+    <parameter pid="60" symbol="PLEX_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>High-pass filters the wet Plex matrix and feedback tail from 20 Hz to 2000 Hz without thinning dry guitar.</summary>
+      <technical>Logarithmic wet-path high-pass filter spanning 20 Hz to 2000 Hz attenuating low frequencies circulating in the FDN matrix while leaving dry pass-through untouched.</technical>
+      <functional>Keep low (20-80 Hz) only for deep Subtone Shimmer or solo ambient drones; dial 120-250 Hz to prevent palm mutes and low strings from turning dense 8-line washes into band-mix mud; raise to 300-600 Hz for weightless angelic shimmer halos.</functional>
+      <interdependencies>Wet path only. Interacts strongly with PLEX_DECAY and PLEX_NUMDLINES (longer decays and 8 active lines accumulate low-mid energy rapidly) and frames wet bandwidth opposite PLEX_HIGHCUT.</interdependencies>
+    </parameter>
+    <parameter pid="61" symbol="PLEX_HIGHCUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filters the wet Plex matrix and feedback tail from 200 Hz to 20000 Hz to control brightness and shimmer glare.</summary>
+      <technical>Logarithmic wet-path low-pass filter spanning 200 Hz to 20000 Hz damping upper harmonics across the FDN network while preserving full dry brilliance.</technical>
+      <functional>Essential for musical Shimmer Verb and Plex Verb polish: 12-20 kHz stays hi-fi and sparkling (Discrete Echoes, Scintillation), 3500-6000 Hz is the pro sweet spot melting bright +12 octave shimmer spikes into warm synth strings, and 1500-2800 Hz delivers dark vintage Plex Tape Echoes and Occult Verb warmth.</functional>
+      <interdependencies>Wet path only. Directly counterbalances PLEX_SHIMMERINTENS and long PLEX_DECAY so ascending octave feedback loops never turn shrill or self-oscillate in the upper treble.</interdependencies>
+    </parameter>
+    <parameter pid="62" symbol="PLEX_ATTEN" label="Atten" type="cont" units="dB" min="0" max="80">
+      <summary>Sets Dynamic Ducker wet-output attenuation depth (0 to 80 dB) whenever dry playing exceeds Threshold.</summary>
+      <technical>Linear dynamic-ducking gain-reduction depth spanning 0 dB (ducker bypassed) to 80 dB applied to the wet Plex output whenever the dry input sidechain crosses PLEX_THRESH.</technical>
+      <functional>Leave at 0 dB for constant ambient wash; dial 6-15 dB on leads so lush Plex Verb or Shimmer Verb tucks cleanly behind fast picking and blooms into phrase gaps; push to 25-80 dB for dramatic gated contrast between dry notes and trailing clouds.</functional>
+      <interdependencies>Master gate for PLEX_THRESH and PLEX_RELEASE — both are completely inert when Atten = 0 dB. Complements the Input Envelope Follower (PLEX_ENV*), which shapes wet input attack rather than ducking wet output.</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="PLEX_THRESH" label="Threshold" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the dry-input sidechain trigger threshold (-80 to +20 dB) that engages Dynamic Ducker attenuation.</summary>
+      <technical>Linear sidechain level detector threshold spanning -80 dB to +20 dB comparing incoming dry signal amplitude against the setpoint to activate PLEX_ATTEN.</technical>
+      <functional>Dial between -55 dB and -30 dB so picked notes reliably trigger wet ducking while decaying notes fall cleanly below threshold to release the ambient tail (set slightly higher for hot humbuckers or post-amp compressed leads).</functional>
+      <interdependencies>Inert whenever PLEX_ATTEN = 0 dB. Sensitive to upstream block levels and paired with PLEX_RELEASE to tune how gracefully the wash blooms back.</interdependencies>
+    </parameter>
+    <parameter pid="64" symbol="PLEX_RELEASE" label="Release" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets how quickly the ducked wet wash recovers to full level (1 to 1000 ms) after playing drops below Threshold.</summary>
+      <technical>Linear ducker recovery time constant spanning 1 ms to 1000 ms governing the gain-return ramp once dry input falls below PLEX_THRESH.</technical>
+      <functional>Use 30-120 ms for quick rhythmic recovery between chords, 150-400 ms for smooth, invisible lead-phrase swells, and 500-1000 ms for slow, theatrical ambient surges after stopping.</functional>
+      <interdependencies>Inert whenever PLEX_ATTEN = 0 dB. Deeper PLEX_ATTEN values (&gt;15 dB) generally require longer Release (250-500 ms) to avoid abrupt pumping.</interdependencies>
+    </parameter>
+    <parameter pid="65" symbol="PLEX_DIFFMIX" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Controls pre-matrix Input Diffusion wet/dry mix (0% to 100%) to smear sharp pick transients before entering the FDN.</summary>
+      <technical>Linear intensity control (0% to 100%; displayed as Input Diffusion in FM9-Edit) for the pre-matrix all-pass diffuser stage located upstream of the 8x8 delay lines. Distinct from pid=57 PLEX_DIFFUSION, which controls internal matrix cross-coupling.</technical>
+      <functional>Keep at 0% for crisp, punchy multi-tap rhythms (Discrete Echoes); dial 35-65% to soften sharp pick clicks on Echo Hall and Plex Tape Echoes; push to 75-100% on Plex Verb, Shimmer Verb, and Delay Swell so even the earliest reflections arrive velvet-smooth.</functional>
+      <interdependencies>Master gate for PLEX_DIFFTIME (at 0%, Diffusion Time is inert). Works alongside matrix PLEX_DIFFUSION (pid=57): Input Diffusion blurs the front edge of notes entering the matrix, while Matrix Diffusion blurs successive repeats inside it.</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="PLEX_DIFFTIME" label="Diffusion Time" type="cont" units="%" min="0" max="100">
+      <summary>Scales the internal delay spacing (0% to 100%) of the pre-matrix Input Diffuser all-pass stages.</summary>
+      <technical>Linear delay-length scalar spanning 0% to 100% adjusting the all-pass stage lengths inside the Input Diffuser upstream of the FDN matrix.</technical>
+      <functional>Low values (5-30%) deliver a tight, compact transient smear ideal for articulate leads and small rooms; higher values (50-100%) stretch the pre-smear into a wide, breathy bloom for huge ambient pads (Ambient Depths, Sirocco).</functional>
+      <interdependencies>Completely inert whenever PLEX_DIFFMIX = 0%. Complements PLEX_PREDELAY and PLEX_SIZE in shaping early onset texture.</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="PLEX_LFORATE" label="Lforate" type="cont" units="Hz" min="0.05" max="10">
+      <summary>Sets the speed (0.05 to 10 Hz) of the internal delay/diffuser modulation LFO.</summary>
+      <technical>Logarithmic oscillator rate control spanning 0.05 Hz to 10.0 Hz driving time modulation across the Plex delay/diffuser network.</technical>
+      <functional>Slow rates (0.05-0.40 Hz) add invisible, studio-grade organic drift to long Plex Verb and Shimmer Verb tails; mid rates (0.50-1.50 Hz) produce lush chorus shimmer (Mod Wash, Plex Tape Echoes); fast rates (2-10 Hz) create tape flutter and vibrato warble (Melting Delays).</functional>
+      <interdependencies>Completely inert when PLEX_LFODEPTH = 0%. Overridden whenever PLEX_LFOTEMPO is set to any subdivision other than NONE.</interdependencies>
+    </parameter>
+    <parameter pid="68" symbol="PLEX_LFODEPTH" label="Lfodepth" type="cont" units="%" min="0" max="100">
+      <summary>Sets the modulation depth (0% to 100%) applied by the internal delay/diffuser LFO.</summary>
+      <technical>Linear modulation amplitude scalar spanning 0% to 100% governing how deeply the internal modulation LFO sweeps delay/diffuser read timing.</technical>
+      <functional>At 0%, modulation is off for clean rhythmic echoes; 10-25% breaks up static metallic resonances and adds plush studio depth; 45-100% creates overt swirling chorus washes (Mod Wash) or seasick pitch drift (Melting Delays).</functional>
+      <interdependencies>Master gate for both PLEX_LFORATE and PLEX_LFOTEMPO (both are inert at 0%). Stacks perceptually with PLEX_DETUNE1..8 — trim Lfodepth if heavy micro-detuning already provides plenty of chorus movement.</interdependencies>
+    </parameter>
+    <parameter pid="69" symbol="PLEX_LFOTEMPO" label="LFO Tempo" type="enum">
+      <summary>Locks the delay/diffuser modulation LFO speed to one of 77 musical tempo divisions (or NONE for manual Lforate Hz).</summary>
+      <technical>78-option tempo-sync selector (NONE plus 77 note divisions from 1/64 TRIP through multi-bar cycles) synchronizing the internal modulation LFO to FM9 preset/global Tempo.</technical>
+      <functional>Keep at NONE for free-running organic reverb/chorus drift, or lock to slow bar divisions (1/2, 1/1, 2/1) for tempo-aligned breathing washes and faster divisions (1/8, 1/16) for rhythmic vibrato trails.</functional>
+      <interdependencies>Any option other than NONE overrides PLEX_LFORATE. Completely inert whenever PLEX_LFODEPTH = 0%.</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="PLEX_ENVTHRESH" label="Envthresh" type="cont" units="dB" min="-100" max="0">
+      <summary>Sets the trigger threshold (-100 to 0 dB) for the built-in Input Envelope Follower hands-free auto-swell.</summary>
+      <technical>Linear envelope-detector threshold spanning -100 dB to 0 dB governing when the pre-matrix auto-swell envelope opens and resets the wet input send.</technical>
+      <functional>At -100 dB, the envelope stays open continuously (auto-swell effectively off); dial between -75 and -45 dB (Blocks Guide baseline ~-70 dB) so struck notes cleanly trigger volume-pedal-free violin swells (Delay Swell), raising higher if hot pickups or hum falsely re-trigger.</functional>
+      <interdependencies>Sits downstream of PLEX_INGAIN (lower Input Gain requires lower Envthresh) and gates PLEX_ENVATTACK and PLEX_ENVRELEASE. Distinct from the wet-output Dynamic Ducker (PLEX_ATTEN/THRESH/RELEASE).</interdependencies>
+    </parameter>
+    <parameter pid="71" symbol="PLEX_ENVATTACK" label="Envattack" type="cont" units="ms" min="10" max="10000">
+      <summary>Sets the auto-swell rise time (10 to 10000 ms) controlling how slowly notes fade into the Plex matrix.</summary>
+      <technical>Logarithmic attack-ramp time constant spanning 10 ms to 10000 ms (10 seconds) shaping the Input Envelope Follower gain curve once input crosses PLEX_ENVTHRESH.</technical>
+      <functional>Keep short (10-30 ms) for normal pick attacks; dial 300-800 ms (Blocks Guide baseline ~400 ms) for smooth, violin-like volume-pedal swells that erase pick clicks completely; push to 1500-10000 ms for glacial cinematic drone blooms.</functional>
+      <interdependencies>Audible only when PLEX_ENVTHRESH is set high enough to close between notes. Pairs with PLEX_ENVRELEASE for clean re-triggering and high PLEX_MIX (60-100%) to hide dry pick attacks.</interdependencies>
+    </parameter>
+    <parameter pid="72" symbol="PLEX_ENVRELEASE" label="Envrelease" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets how quickly the auto-swell envelope resets (1 to 1000 ms) after input falls below Envthresh.</summary>
+      <technical>Logarithmic release time constant spanning 1 ms to 1000 ms controlling how rapidly the Input Envelope Follower closes back down to re-arm for the next note.</technical>
+      <functional>Keep crisp and fast (10-30 ms, Blocks Guide baseline ~15 ms) so successive chords re-trigger fresh swells reliably without chopping off ringing matrix tails; lengthen (100-400 ms) to smooth over light fingerpicking dips.</functional>
+      <interdependencies>Coupled directly with PLEX_ENVTHRESH and PLEX_ENVATTACK; affects only the wet input send, never truncating already-circulating FDN tails.</interdependencies>
+    </parameter>
+    <parameter pid="73" symbol="PLEX_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends wet Plex output against dry signal (0% dry only to 100% wet only) using Fractal's Mix law.</summary>
+      <technical>Linear wet/dry blend (0% to 100%): from 0% to 50% dry remains at unity (0 dB) while wet rises to unity; at 50% both are equal; above 50% dry attenuates to silence at 100% wet only.</technical>
+      <functional>In series placement, keep between 15% and 40% for balanced studio Plex Verb, Detune, and lead echoes, or push 60-100% for pick-free Delay Swell clouds. On a parallel wet-only branch beside a dry shunt, ALWAYS set Mix = 100% and trim wet volume via Level or Input Gain.</functional>
+      <interdependencies>Tightly coupled with PLEX_KILLDRY (when ON, dry is stripped at all Mix values), PLEX_LEVEL, PLEX_MSTRLVL, and PLEX_BYPASSMODE. Running Mix &lt; 100% with Kill Dry OFF in parallel causes +6 dB dry doubling and comb filtering.</interdependencies>
+    </parameter>
+    <parameter pid="74" symbol="PLEX_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts overall post-mix output trim of the PlexDelay block in decibels (-80 dB to +20 dB).</summary>
+      <technical>Linear post-mix output gain control spanning -80.0 dB to +20.0 dB (unity at 0.0 dB) scaling the final block output without affecting internal FDN decay, ducking sidechain, or pitch headroom.</technical>
+      <functional>Hold near 0.0 dB in series (or pull back -1 to -2 dB if dense pads push apparent scene loudness); on a 100%-wet parallel branch (Mix = 100%, Kill Dry = ON), Level acts as your console-style wet return fader (typically -16 to -6 dB).</functional>
+      <interdependencies>In Bypass Mode MUTE FX IN and MUTE FX OUT, Level continues scaling dry pass-through while bypassed — avoid trimming wet depth with Level in series spillover setups (use Mix or Mstrlvl instead).</interdependencies>
+    </parameter>
+    <parameter pid="75" symbol="PLEX_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets overall stereo output balance of the block (-100 hard left to +100 hard right).</summary>
+      <technical>Linear post-mix stereo balance control spanning -100 through 0 (centered) to +100, attenuating the opposite channel at output rather than summing to mono.</technical>
+      <functional>Keep centered at 0 for balanced stereo operation, or offset left/right on a parallel wet-only branch to anchor a shimmer or echo wash asymmetrically in a stereo stage.</functional>
+      <interdependencies>Stacks downstream of PLEX_PAN1..8, PLEX_MSTRPAN, and PLEX_SPREAD; remains active on dry pass-through when bypassed in MUTE FX IN or MUTE FX OUT modes.</interdependencies>
+    </parameter>
+    <parameter pid="76" symbol="PLEX_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry signal and decaying PlexDelay tails behave when the block is bypassed or switched across scenes.</summary>
+      <technical>Five-state bypass routing switch (THRU, MUTE FX OUT, MUTE OUT, MUTE FX IN, MUTE IN) controlling input and output muting of dry and wet paths on bypass and governing spillover behavior.</technical>
+      <functional>Use MUTE FX IN for series spillover and for parallel wet-only branches paired with Mix = 100% and Kill Dry = ON; use MUTE IN on parallel branches for guaranteed zero-dry-bleed spillover even if Kill Dry is off; use MUTE FX OUT (series) or MUTE OUT (parallel) for abrupt rhythmic stops. Never use THRU on a parallel branch.</functional>
+      <interdependencies>Directly interacts with PLEX_MIX, PLEX_KILLDRY, PLEX_LEVEL, and PLEX_PAN. Using THRU in parallel causes +6 dB dry doubling when bypassed; MUTE FX IN and MUTE FX OUT keep Level and Pan active on dry pass-through during bypass.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes input straight to output unaltered on bypass, disconnecting the wet matrix and bypassing Level and Pan immediately.</technical>
+          <functional>Chops tails abruptly upon bypass. Use only in series when pure unity pass-through and instant cutoff are wanted; never use on a parallel wet-only row.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Mutes the wet Plex matrix output instantaneously on bypass while passing dry signal through block Level and Pan.</technical>
+          <functional>Use in series for tight rhythmic stops that cut long shimmer or reverb tails cleanly on the beat while maintaining consistent dry Level trim.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences the entire block output (both dry and wet paths) instantaneously upon bypass.</technical>
+          <functional>Best on parallel wet-only branches (Mix = 100%, Kill Dry = ON) when you want immediate tail cutoff with zero dry bleed. Do not use in series unless bypassing should mute your chain.</functional>
+        </value>
+        <value ordinal="3" painted="MUTE FX IN">
+          <technical>Mutes new audio entering the wet Plex engine on bypass while leaving the wet output open so active tails decay naturally; dry audio continues through Level and Pan (or stays muted when Kill Dry = ON).</technical>
+          <functional>Standard spillover choice for series chains and parallel wet-only branches configured with Mix = 100% and Kill Dry = ON, letting lush shimmer and Plex Verb washes trail out cleanly across scene switches.</functional>
+        </value>
+        <value ordinal="4" painted="MUTE IN">
+          <technical>Mutes both dry and wet inputs into the block on bypass while leaving the wet output open so ringing matrix tails decay to silence.</technical>
+          <functional>Foolproof spillover mode for parallel wet-only branches, preserving smooth ambient decay while guaranteeing zero dry doubling even if Kill Dry or Mix is later altered.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="79" symbol="PLEX_SIZE" label="Size" type="cont" units="%" min="1" max="100">
+      <summary>Scales the virtual enclosure dimensions and internal reflection spacing of the Plex matrix (1% to 100%).</summary>
+      <technical>Linear dimension scalar spanning 1% to 100% stretching internal FDN reflection lengths and modal spacing across reverb- and ambient-oriented Plex voicings.</technical>
+      <functional>Small values (1-25%) create compact, smooth rooms or tight metallic comb resonance at extremes; medium values (35-65%) suit natural concert halls and balanced lead washes; large values (70-100%) expand into cavernous cathedrals and epic pads with grander early texture.</functional>
+      <interdependencies>Pairs with PLEX_DECAY and PLEX_MSTRTIME to balance smooth density against spacious scale. Avoid attaching real-time modifiers to Size while playing, as stretching active delay lengths causes audible pitch-zipper artifacts.</interdependencies>
+    </parameter>
+    <parameter pid="80" symbol="PLEX_SPREAD" label="Spread" type="cont" units="%" min="-200" max="200">
+      <summary>Expands, narrows, or L/R-inverts stereo imaging of the wet Plex field (-200% to +200%).</summary>
+      <technical>Bipolar linear stereo-width processor spanning -200% through 0% (mono collapse) and +100% (normal wide stereo) up to +200% (exaggerated psychoacoustic widening), with negative settings mirroring left and right imaging.</technical>
+      <functional>Keep around +80% to +125% for rich, mono-safe studio stereo envelopment; push toward +150% to +200% for colossal ultra-wide ambient headphones/stereo-PA washes; pull toward 0% for focused center imaging or mono fold-down checks.</functional>
+      <interdependencies>Stacks with per-line PLEX_PAN1..8, PLEX_MSTRPAN, and final PLEX_PAN. Extreme settings beyond +/-130% can exhibit phase thinning if summed to mono downstream.</interdependencies>
+    </parameter>
+    <parameter pid="81" symbol="PLEX_PREDELAY" label="Pre-Delay" type="cont" units="ms" min="0" max="250">
+      <summary>Delays the onset of the entire Plex matrix uniformly by 0 to 250 ms to separate dry pick attack from the wet cloud.</summary>
+      <technical>Linear front-end delay buffer spanning 0 ms to 250 ms placed upstream of the FDN matrix, shifting every reflection equally without changing internal tap spacing or pitch behavior.</technical>
+      <functional>Keep at 0 ms for instant stereo widening on Plex Detune or tight pads; dial 20-60 ms to preserve crisp dry articulation in front of lush Plex Verb and Shimmer Verb tails; push to 80-250 ms for dramatic Echo Hall slap-before-wash separation.</functional>
+      <interdependencies>Operates strictly in manual milliseconds (no Tempo sync). Complements dynamic ducking (PLEX_ATTEN) and auto-swell (PLEX_ENVATTACK) to keep massive washes off fast picking.</interdependencies>
+    </parameter>
+    <parameter pid="82" symbol="PLEX_FILTERTYPE" label="Filtertype" type="enum">
+      <summary>Selects one of 12 programmable wet-path EQ/filter shapes (NULL through PEAKING 2 and TILT EQ) for static or LFO-swept shaping.</summary>
+      <technical>Twelve-mode programmable filter inserted in the wet Plex signal path matching the FM9 Filter block's static EQ topologies (NULL, LOWPASS, BANDPASS, HIGHPASS, LOWSHELF, HIGHSHELF, PEAKING, NOTCH, TILT EQ, LOWSHELF 2, HIGHSHELF 2, PEAKING 2) and sweepable via the dedicated Filter LFO.</technical>
+      <functional>Use NULL when Low/High Cut suffices; select PEAKING, TILT EQ, or console shelves to sculpt ambient tails around your dry midrange; or pair resonant LOWPASS, BANDPASS, or NOTCH with Filter LFO waveforms (SINE, RANDOM) for windswept Sirocco pads and Sample/Hold Delay synth chatter.</functional>
+      <interdependencies>Master gate for PLEX_FILTERFREQ, PLEX_FILTERQ, PLEX_FILTERGAIN, and all Filter LFO controls (PLEX_FLTLFOTYPE, PLEX_FLTLFOFREQ, PLEX_FLTLFOMODFREQ) — all are inert on NULL. PLEX_FILTERGAIN applies only to shelving, peaking, and TILT EQ modes (ignored on NULL, LOWPASS, BANDPASS, HIGHPASS, NOTCH).</interdependencies>
+      <types>
+        <value ordinal="0" painted="NULL">
+          <technical>Flat bypass filter leaving wet frequency response completely untouched and disabling Filter LFO modulation.</technical>
+          <functional>Default setting whenever Low Cut and High Cut alone deliver the desired wet tonal balance.</functional>
+        </value>
+        <value ordinal="1" painted="LOWPASS">
+          <technical>Resonant low-pass filter passing frequencies below Filterfreq and rolling off highs above it, with resonance peak governed by Filterq (Filtergain ignored).</technical>
+          <functional>Use for deep dark filtering beyond static High Cut, or sweep with Filter LFO SINE/RANDOM and higher Q (2-6) for analog-synth sweeps and Sample/Hold Delay cascades.</functional>
+        </value>
+        <value ordinal="2" painted="BANDPASS">
+          <technical>Resonant band-pass filter passing a frequency band centered at Filterfreq while rejecting lows and highs, with bandwidth controlled by Filterq (Filtergain ignored).</technical>
+          <functional>Choose for lo-fi radio/telephone echoes, vocal formant clouds, or sweeping wah-like ambient motion (Sirocco, Sample/Hold Delay).</functional>
+        </value>
+        <value ordinal="3" painted="HIGHPASS">
+          <technical>Resonant high-pass filter passing frequencies above Filterfreq and attenuating lows below it, with cutoff resonance set by Filterq (Filtergain ignored).</technical>
+          <functional>Choose for steeper bass clearance or bright, airy upward LFO filter sweeps across dense shimmer clouds.</functional>
+        </value>
+        <value ordinal="4" painted="LOWSHELF">
+          <technical>Clean digital low-shelving EQ boosting or cutting uniformly below Filterfreq by Filtergain (+/-12 dB) with slope shaped by Filterq.</technical>
+          <functional>Use for transparent low-end trimming or subtle warmth on clean ambient washes without analog-console knee overshoot.</functional>
+        </value>
+        <value ordinal="5" painted="HIGHSHELF">
+          <technical>Clean digital high-shelving EQ boosting or cutting uniformly above Filterfreq by Filtergain (+/-12 dB) with slope shaped by Filterq.</technical>
+          <functional>Use to add airy studio sparkle to Plex Verb tails or gently tame top-end shimmer sheen without losing upper-octave extension.</functional>
+        </value>
+        <value ordinal="6" painted="PEAKING">
+          <technical>Constant-Q parametric bell filter boosting or cutting around Filterfreq by Filtergain (+/-12 dB) with bandwidth fixed by Filterq.</technical>
+          <functional>Workhorse tail EQ: cut -3 to -5 dB around 500-900 Hz to clear room for dry guitar mids, or sweep a resonant boost with the Filter LFO.</functional>
+        </value>
+        <value ordinal="7" painted="NOTCH">
+          <technical>Band-reject notch filter removing a narrow band at Filterfreq with width governed by Filterq (Filtergain ignored).</technical>
+          <functional>Use statically with high Q to eliminate stubborn feedback ringing, or sweep with SINE/TRIANGLE Filter LFO to embed a smooth single-notch phaser inside delay tails.</functional>
+        </value>
+        <value ordinal="8" painted="TILT EQ">
+          <technical>Dual-slope see-saw filter pivoting at Filterfreq that boosts one side while simultaneously cutting the opposite side by Filtergain (+/-12 dB).</technical>
+          <functional>Fastest single-knob dark-to-bright voicing macro for Plex tails: pivot around 800-1200 Hz and tweak +/-2 to 4 dB to rebalance shimmer or reverb warmth instantly.</functional>
+        </value>
+        <value ordinal="9" painted="LOWSHELF 2">
+          <technical>Analog-console-style low shelf exhibiting subtle opposite-direction knee overshoot scaled by Filterq (sweet spot 0.5-0.707) across +/-12 dB Filtergain.</technical>
+          <functional>Pick over LOWSHELF for thick, Pultec-like musical bass gravity beneath Ambient Depths or Subtone Shimmer pads.</functional>
+        </value>
+        <value ordinal="10" painted="HIGHSHELF 2">
+          <technical>Analog-console-style high shelf featuring vintage console knee overshoot scaled by Filterq (0.5-0.707) across +/-12 dB Filtergain.</technical>
+          <functional>Pick over HIGHSHELF for glossy studio-console sheen and silky presence on Gold Harps and Plex Verb clouds.</functional>
+        </value>
+        <value ordinal="11" painted="PEAKING 2">
+          <technical>Graphic-EQ-style proportional bell matching PEAKING at +/-12 dB while spreading wider at gentler Filtergain settings for the same Filterq.</technical>
+          <functional>Choose for broad, forgiving musical midrange sculpting on ambient tails whenever constant-Q PEAKING feels overly surgical.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="83" symbol="PLEX_FILTERFREQ" label="Filterfreq" type="cont" units="Hz" min="20" max="20000">
+      <summary>Sets the cutoff, center, shelf knee, or pivot frequency (20 to 20000 Hz) of the programmable wet filter (and LFO Sweep Endpoint 1).</summary>
+      <technical>Logarithmic frequency control spanning 20 Hz to 20000 Hz configuring the active PLEX_FILTERTYPE curve and serving as the starting frequency limit whenever PLEX_FLTLFOTYPE is active.</technical>
+      <functional>Target 150-300 Hz for bass shaping, 500-1200 Hz for midrange clarity dips or Tilt EQ pivots, and 3-8 kHz for shimmer presence; for Filter LFO sweeps, anchor Filterfreq low (e.g., 350-700 Hz) and set Fltlfomodfreq high (e.g., 3000-6000 Hz).</functional>
+      <interdependencies>Inert on PLEX_FILTERTYPE = NULL. Pairs with PLEX_FLTLFOMODFREQ when PLEX_FLTLFOTYPE is not OFF (setting Filterfreq above Fltlfomodfreq inverts sweep direction).</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="PLEX_FILTERQ" label="Filterq" type="cont" min="0.1" max="10">
+      <summary>Controls the quality factor, bandwidth, resonance peak, or console-shelf overshoot (0.1 to 10) of the wet filter.</summary>
+      <technical>Logarithmic dimensionless resonance/bandwidth control from 0.1 to 10 (0.707 = maximally flat Butterworth alignment), governing bell/notch width, pass-filter resonance, or shelf knee overshoot on LOWSHELF 2 / HIGHSHELF 2.</technical>
+      <functional>Keep around 0.5-0.8 for smooth musical wet EQ; raise to 2.0-5.0 for expressive synth-like resonant LOWPASS/BANDPASS sweeps (Sirocco, Sample/Hold Delay); push to 6.0-10.0 for surgical feedback notches or sharp stepped computer-filter bleeps.</functional>
+      <interdependencies>Inert when PLEX_FILTERTYPE = NULL. On PEAKING 2, yields wider curves than PEAKING at modest Filtergain. High Q boosts resonant peak energy — trim PLEX_MSTRLVL or PLEX_LEVEL if needed.</interdependencies>
+    </parameter>
+    <parameter pid="85" symbol="PLEX_FILTERGAIN" label="Filtergain" type="cont" units="dB" min="-12" max="12">
+      <summary>Boosts or cuts the programmable wet filter band or Tilt EQ pivot from -12 dB to +12 dB.</summary>
+      <technical>Linear gain control spanning -12.0 dB to +12.0 dB applied to the shelving passband, peaking bell center, or dual-slope Tilt EQ pivot of PLEX_FILTERTYPE.</technical>
+      <functional>Use subtle trims (-4 to +4 dB) to nest lush ambient tails cleanly around dry guitar mids (e.g., -3 dB at 700 Hz) or warm a bright shimmer (-2 dB Tilt EQ at 1 kHz); deeper cuts (-8 to -12 dB) create dramatic scooped beds.</functional>
+      <interdependencies>Active ONLY on LOWSHELF, HIGHSHELF, PEAKING, TILT EQ, LOWSHELF 2, HIGHSHELF 2, and PEAKING 2; completely ignored on NULL, LOWPASS, BANDPASS, HIGHPASS, and NOTCH.</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="PLEX_SHIMMERINTENS" label="Shimmerintens" type="numeric_enum" min="0" max="10">
+      <summary>Sets shimmer pitch-regeneration intensity across 11 discrete steps (0 = off to 10 = intense octave cascades).</summary>
+      <technical>Discrete integer selector (0 to 10) controlling the feedback blend and build intensity of pitch-shifted regeneration inside the FDN diffusion tank on Shimmer Verb and Plex Shift.</technical>
+      <functional>At 0, pitch shimmer is defeated for pure unshifted ambience; 2-4 adds a subtle, refined angelic glint behind chords; 5-7 delivers classic lush worship/U2 octave bloom; 8-10 drives intense, organ-like multi-octave ascension.</functional>
+      <interdependencies>Active ONLY when Algorithm Type is Shimmer Verb or Plex Shift (gated out on Plex Delay, Plex Detune, and Plex Verb). Interacts strongly with PLEX_SHIFT1..8, PLEX_DECAY, and PLEX_HIGHCUT (pull High Cut to 3500-5000 Hz at high Shimmerintens to tame harsh upper-octave buildup).</interdependencies>
+    </parameter>
+    <parameter pid="87" symbol="PLEX_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Selects whether both stereo channels (L+R) or only the LEFT or RIGHT channel feeds the PlexDelay engine.</summary>
+      <technical>Three-state front-end input selector (L+R, LEFT, RIGHT) determining which incoming stereo leg(s) feed PLEX_INGAIN, the Input Envelope Follower, the Ducker sidechain, and the FDN matrix.</technical>
+      <functional>Keep at L+R for standard mono and stereo rigs so upstream stereo effects enter intact; choose LEFT or RIGHT in split dual-amp or wet/dry/wet setups when only one side should drive a dedicated Plex branch.</functional>
+      <interdependencies>Operates upstream of PLEX_INGAIN, PLEX_ENVTHRESH, and PLEX_THRESH. Even when fed a single LEFT or RIGHT input, the matrix re-spreads output into wide stereo via Pan 1..8 and Spread.</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>Feeds both Left and Right incoming channels equally into the PlexDelay wet processor.</technical>
+          <functional>Default choice for standard mono and stereo presets, capturing full dual-cab or upstream stereo effects into the matrix.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Routes only the incoming Left channel into the PlexDelay wet engine while ignoring the Right channel.</technical>
+          <functional>Use in dual-rig or stereo-split presets when only the Left amp path should trigger the Plex ambient wash.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Routes only the incoming Right channel into the PlexDelay wet engine while ignoring the Left channel.</technical>
+          <functional>Use in dual-rig or stereo-split presets when only the Right amp path should feed the Plex matrix.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="88" symbol="PLEX_HOLD" label="Hold" type="enum">
+      <summary>Freezes the PlexDelay tail into an infinite ambient drone (OFF, STACK overdub, or HOLD solo-over freeze).</summary>
+      <technical>Three-state infinite-regeneration controller (OFF, STACK, HOLD) designed for Control Switch / footswitch toggling that overrides FDN decay to unity sustain and optionally mutes the wet input.</technical>
+      <functional>Map a Momentary or Latching Control Switch to Hold to capture live chord pads — pick HOLD to freeze a chord cleanly and solo dry over top, or STACK to keep layering new harmonies into an orchestral drone.</functional>
+      <interdependencies>When set to STACK or HOLD, overrides PLEX_DECAY to infinite sustain. Works best with high PLEX_DIFFUSION (75-100%) and warm PLEX_HIGHCUT (3000-4500 Hz) so frozen buffers sustain like smooth synthesizer pads rather than rhythmic stutter loops.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Normal decaying matrix operation governed by PLEX_DECAY with the wet engine input open.</technical>
+          <functional>Standard running state; disengaging STACK or HOLD back to OFF lets the frozen pad decay naturally to silence.</functional>
+        </value>
+        <value ordinal="1" painted="STACK">
+          <technical>Locks internal FDN matrix feedback to infinite sustain while leaving the wet input OPEN so newly played notes sum and layer into the frozen buffer.</technical>
+          <functional>Choose to build stacked orchestral chord drones, pile harmonies onto a sustained root, or slowly evolve an endless ambient soundscape while playing.</functional>
+        </value>
+        <value ordinal="2" painted="HOLD">
+          <technical>Locks internal FDN matrix feedback to infinite sustain while MUTING the wet input so new notes cannot enter the frozen buffer (dry audio still passes per Mix).</technical>
+          <functional>Choose to freeze a lush chord pad cleanly in the background and play completely separated dry leads or melodies over top without cluttering the drone.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="90" symbol="PLEX_PRESETS" label="Type" type="enum">
+      <summary>Selects among all 45 FW 13.00 PlexDelay sub-types (5 core algorithm engines plus 40 factory preset voicings).</summary>
+      <technical>45-option master preset selector (ordinals 0-44, Plex Delay through Sample/Hold Delay) that sets PLEX_BASETYPE and populates factory-voiced delay times, pitch/detune intervals, levels, pans, diffusion, decay, filtering, LFO, envelope, and spatial defaults.</technical>
+      <functional>Always select Type first to jump straight into a tuned musical archetype — Econo Shimmer for CPU-tight live rigs, Golden Shimmer for studio luxury, Plex Verb / Echo Hall for ambient lead space, Reverse Oct 4/8 for psychedelic crystals, or Sample/Hold Delay for stepped synth filters.</functional>
+      <interdependencies>Changing Type updates PLEX_BASETYPE and overwrites individual matrix, filter, diffusion, pitch/detune, and envelope parameters with the new preset's defaults; choose Type before fine-tuning or attaching modifiers.</interdependencies>
+    </parameter>
+    <parameter pid="91" symbol="PLEX_FLTLFOTYPE" label="Fltlfotype" type="enum">
+      <summary>Selects the waveform (OFF plus 10 periodic/random shapes) for the dedicated Wet Filter LFO.</summary>
+      <technical>Eleven-state local oscillator waveform selector (OFF, SINE, TRIANGLE, SQUARE, SAW UP, SAW DOWN, RANDOM, LOG, EXP, TRAPEZOID, ASTABLE) sweeping the programmable wet filter between PLEX_FILTERFREQ and PLEX_FLTLFOMODFREQ without consuming global FM9 LFOs.</technical>
+      <functional>Keep OFF for static wet EQ; pick SINE, TRIANGLE, or ASTABLE for slow breathing ambient pads (Sirocco); SQUARE or SAW DOWN for synth-pulse filter chops; or RANDOM for stepped sample-and-hold chatter (Sample/Hold Delay).</functional>
+      <interdependencies>Requires PLEX_FILTERTYPE != NULL to be audible. Master gate for PLEX_FLTLFOFREQ and PLEX_FLTLFOMODFREQ — both are inert while Fltlfotype = OFF.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables the dedicated Wet Filter LFO so filter frequency stays fixed statically at PLEX_FILTERFREQ.</technical>
+          <functional>Default choice whenever using the programmable wet filter purely as static EQ or sweeping Filterfreq via an external expression pedal.</functional>
+        </value>
+        <value ordinal="1" painted="SINE">
+          <technical>Smooth sinusoidal LFO waveform easing gently into and out of both Filterfreq and Fltlfomodfreq limits.</technical>
+          <functional>Most natural waveform for breathing ambient low-pass sweeps (Sirocco), dreamy sci-fi pads, and silky single-notch phaser tails.</functional>
+        </value>
+        <value ordinal="2" painted="TRIANGLE">
+          <technical>Symmetric linear rise-and-fall triangle ramp moving at constant rate between both frequency boundaries.</technical>
+          <functional>Spends more even time across midrange frequencies than Sine for steady, uniform filter motion across long reverb tails.</functional>
+        </value>
+        <value ordinal="3" painted="SQUARE">
+          <technical>Abrupt two-state waveform switching instantaneously between Filterfreq and Fltlfomodfreq.</technical>
+          <functional>Produces rhythmic dark-to-bright tonal chopping and percussive gated synth patterns across repeating echoes.</functional>
+        </value>
+        <value ordinal="4" painted="SAW UP">
+          <technical>Linear upward ramp from Filterfreq to Fltlfomodfreq followed by an instantaneous reset back to the start.</technical>
+          <functional>Creates dramatic rising filter swells with sharp resets, well suited to pulsing synth-guitar textures and building ambient layers.</functional>
+        </value>
+        <value ordinal="5" painted="SAW DOWN">
+          <technical>Instant jump to the upper frequency target followed by a steady linear downward decay ramp.</technical>
+          <functional>Emulates repeating plucked-synthesizer filter decays ("wub-wub" sweeps) pulsating through wet delay trails.</functional>
+        </value>
+        <value ordinal="6" painted="RANDOM">
+          <technical>Stepped sample-and-hold pseudo-random waveform jumping to a fresh random frequency target between Filterfreq and Fltlfomodfreq on every cycle.</technical>
+          <functional>Core engine of Sample/Hold Delay, delivering classic Maestro FSH-1 / Oberheim VCF stepped computer-filter bleeps with resonant Lowpass or Bandpass filtering.</functional>
+        </value>
+        <value ordinal="7" painted="LOG">
+          <technical>Nonlinear logarithmic sweep curve accelerating quickly away from the start frequency and lingering near the destination endpoint.</technical>
+          <functional>Yields asymmetric, breathy phrasing that dwells longer in the brighter open portion of a low-pass filter sweep.</functional>
+        </value>
+        <value ordinal="8" painted="EXP">
+          <technical>Nonlinear exponential sweep curve lingering near the starting frequency before surging sharply toward the peak target.</technical>
+          <functional>Creates darker-leaning ambient clouds punctuated by crisp, surging bright flashes at each cycle peak.</functional>
+        </value>
+        <value ordinal="9" painted="TRAPEZOID">
+          <technical>Flat-topped truncated triangle waveform holding briefly at both Filterfreq and Fltlfomodfreq extremes joined by linear ramps.</technical>
+          <functional>Bridges smooth Triangle and abrupt Square, pausing momentarily at fully dark and fully bright filter positions before gliding smoothly between them.</functional>
+        </value>
+        <value ordinal="10" painted="ASTABLE">
+          <technical>Asymmetric curved modulation modeling the nonlinear capacitor charge/discharge cycle of an analog astable RC oscillator.</technical>
+          <functional>Imparts a loose, organic, vintage-electronic lilt that feels less mechanical than linear ramps on slow ambient washes.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="92" symbol="PLEX_FLTLFOFREQ" label="Fltlfofreq" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the cycle rate (0.1 to 10 Hz) of the dedicated Wet Filter LFO.</summary>
+      <technical>Logarithmic oscillator frequency control spanning 0.1 Hz to 10.0 Hz driving PLEX_FLTLFOTYPE sweeps in manual Hz independently of the delay modulation LFO.</technical>
+      <functional>Use slow rates (0.10-0.45 Hz) for sweeping, windswept cinematic pads (Sirocco, The Cytherians), mid-fast rates (1.5-6.0 Hz) for kinetic Sample/Hold Delay steps and rhythmic synth wobbles, or 6-10 Hz for rapid filter flutter.</functional>
+      <interdependencies>Completely inert whenever PLEX_FLTLFOTYPE = OFF or PLEX_FILTERTYPE = NULL. Independent of PLEX_LFORATE and PLEX_LFOTEMPO.</interdependencies>
+    </parameter>
+    <parameter pid="93" symbol="PLEX_FLTLFOMODFREQ" label="Fltlfomodfreq" type="cont" units="Hz" min="20" max="20000">
+      <summary>Sets the opposite sweep-frequency boundary (20 to 20000 Hz) paired with Filterfreq when the Wet Filter LFO is active.</summary>
+      <technical>Logarithmic modulation-target frequency spanning 20 Hz to 20000 Hz defining Sweep Endpoint 2 for PLEX_FLTLFOTYPE relative to PLEX_FILTERFREQ.</technical>
+      <functional>Keep close to Filterfreq (e.g., 600 Hz to 1600 Hz) for subtle breathing warmth, or spread widely (e.g., 250 Hz to 6500 Hz) for dramatic wah/synth filter motion and sparkling Sample/Hold Delay jumps. Setting below Filterfreq inverts sweep direction.</functional>
+      <interdependencies>Inert whenever PLEX_FLTLFOTYPE = OFF or PLEX_FILTERTYPE = NULL. Pairs directly with PLEX_FILTERFREQ (zero sweep occurs if both frequencies match).</interdependencies>
+    </parameter>
+    <parameter pid="95" symbol="PLEX_KILLDRY" label="Kill Dry" type="enum">
+      <summary>Mutes the internal dry pass-through signal completely (OFF or ON) for comb-filter-free parallel routing.</summary>
+      <technical>Two-state dry-path defeat switch (OFF or ON) removing all internal dry audio regardless of PLEX_MIX position so Mix acts purely as a wet-signal trim.</technical>
+      <functional>Keep OFF for standard serial chains; switch ON (together with Mix = 100% and Bypass Mode = MUTE FX IN or MUTE IN) on every parallel wet-only grid branch alongside a dry shunt to prevent +6 dB dry doubling and phase cancellation.</functional>
+      <interdependencies>Overrides the dry portion of PLEX_MIX. Pairs with Mix = 100%, Bypass Mode = MUTE FX IN / MUTE IN, and Level as the wet return fader in parallel wet-only rigs.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Passes internal dry audio normally blended against wet matrix output per Fractal's Mix law.</technical>
+          <functional>Standard setting for serial grid placement inline after the Cab or Delay block.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Cuts the internal dry path completely at every Mix position so the block outputs 100% wet signal exclusively.</technical>
+          <functional>Mandatory safeguard for parallel wet-only branches beside a dry shunt or wet/dry/wet sends, eliminating duplicate dry bleed and comb filtering.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Lush Cathedral Shimmer Pad (Worship &amp; Ambient)</title>
+      <settings>Type = Shimmer Verb
+Numdlines = 4
+Decay = 9.5
+Diffusion = 85 %
+Size = 75 %
+Pre-Delay = 35 ms
+Shimmerintens = 6
+Shift 1 = 0
+Shift 2 = 0
+Shift 3 = 12
+Shift 4 = 12
+Detune 1 = -8
+Detune 2 = 8
+Detune 3 = -11
+Detune 4 = 11
+Diffusion (Input Diffusion) = 80 %
+Diffusion Time = 65 %
+Low Cut = 220 Hz
+High Cut = 4200 Hz
+Mix = 35 %
+Kill Dry = OFF
+Bypass Mode = MUTE FX IN</settings>
+      <why>Balancing unshifted (0 st) foundation lines against +12 st octave lines with gentle +/-8 to 11 cent detuning keeps chords harmonically grounded while high Input and Matrix Diffusion plus a 4200 Hz High Cut turn bright octave feedback into a warm, cello-like cathedral halo (drop Numdlines to 2 / Econo Shimmer to reclaim ~6% FM9 CPU on busy live presets).</why>
+    </protip>
+    <protip>
+      <title>Subtle Ambient Plex Verb Under Lead (Ducked Stereo Halo)</title>
+      <settings>Type = Plex Verb
+Numdlines = 3
+Decay = 4.2
+Diffusion = 90 %
+Size = 55 %
+Pre-Delay = 45 ms
+Spread = 125 %
+Diffusion (Input Diffusion) = 75 %
+Diffusion Time = 50 %
+Lforate = 0.25 Hz
+Lfodepth = 18 %
+LFO Tempo = NONE
+Low Cut = 180 Hz
+High Cut = 4800 Hz
+Atten = 10 dB
+Threshold = -42 dB
+Release = 250 ms
+Mix = 22 %
+Kill Dry = OFF
+Bypass Mode = MUTE FX IN</settings>
+      <why>Forty-five milliseconds of Pre-Delay combined with 10 dB of dynamic ducking (250 ms release) carves crystal-clear attack space around fast distorted lead picking, then blooms a wide, softly modulated 6-line stereo hall naturally into phrase endings.</why>
+    </protip>
+    <protip>
+      <title>Hands-Free Swelled Violin / Synth Cloud</title>
+      <settings>Type = Delay Swell
+Numdlines = 3
+Decay = 7.5
+Diffusion = 92 %
+Diffusion (Input Diffusion) = 100 %
+Diffusion Time = 80 %
+Envthresh = -70 dB
+Envattack = 450 ms
+Envrelease = 15 ms
+Low Cut = 160 Hz
+High Cut = 3800 Hz
+Mix = 90 %
+Kill Dry = OFF
+Bypass Mode = MUTE FX IN</settings>
+      <why>Using Fractal's Input Envelope Follower baseline (-70 dB threshold, 450 ms attack, brisk 15 ms reset) strips pick transients automatically and feeds velvety bowed-string swells directly into 100% Input Diffusion without touching an expression pedal.</why>
+    </protip>
+    <protip>
+      <title>Frozen Drone Hold Pad (Parallel Soloing Bed)</title>
+      <settings>Type = Ambient Depths
+Numdlines = 3
+Decay = 6.0
+Diffusion = 95 %
+Size = 68 %
+Diffusion (Input Diffusion) = 85 %
+Diffusion Time = 70 %
+Lforate = 0.18 Hz
+Lfodepth = 22 %
+Low Cut = 150 Hz
+High Cut = 3400 Hz
+Hold = HOLD
+Mix = 100 %
+Kill Dry = ON
+Level = -10.0 dB
+Bypass Mode = MUTE FX IN</settings>
+      <why>Placed on a parallel wet-only row (Mix = 100%, Kill Dry = ON, Bypass Mode = MUTE FX IN), high diffusion and a warm 3400 Hz High Cut turn a captured chord into an organic continuous synth drone; toggling Hold via a Control Switch mutes the wet input so you solo dry cleanly over the frozen bed (switch to STACK to layer chords instead).</why>
+    </protip>
+    <protip>
+      <title>1980s Studio Micro-Detuned Chorus Wash</title>
+      <settings>Type = Plex Detune
+Numdlines = 2
+Time 1 = 19 ms
+Time 2 = 29 ms
+Time 3 = 43 ms
+Time 4 = 61 ms
+Tempo 1 = NONE
+Tempo 2 = NONE
+Tempo 3 = NONE
+Tempo 4 = NONE
+Detune 1 = -9
+Detune 2 = 9
+Detune 3 = -14
+Detune 4 = 14
+Pan 1 = -100 %
+Pan 2 = 100 %
+Pan 3 = -65 %
+Pan 4 = 65 %
+Mstrdtn = 100 %
+Decay = 0.85
+Diffusion = 35 %
+Diffusion (Input Diffusion) = 20 %
+Low Cut = 120 Hz
+High Cut = 7500 Hz
+Mix = 32 %
+Kill Dry = OFF
+Bypass Mode = MUTE FX IN</settings>
+      <why>Short mutually prime delay times paired with symmetrical left/right +/-9 and +/-14 cent micro-detuning deliver huge Eventide H3000-style 1980s stereo widening and lush clean/lead chorus dimension at minimal 4-line FM9 CPU with zero cyclic LFO seasickness.</why>
+    </protip>
+    <protip>
+      <title>Psychedelic Backward Reverse Shimmer Cloud</title>
+      <settings>Type = Plex Shift
+Numdlines = 2
+Direction = REVERSE
+Splice = 35 ms
+Time 1 = 370 ms
+Time 2 = 599 ms
+Time 3 = 487 ms
+Time 4 = 787 ms
+Shift 1 = 0
+Shift 2 = 0
+Shift 3 = 12
+Shift 4 = 12
+Pan 1 = -90 %
+Pan 2 = 90 %
+Pan 3 = -55 %
+Pan 4 = 55 %
+Decay = 5.5
+Diffusion = 65 %
+Shimmerintens = 5
+Filtertype = LOWPASS
+Filterfreq = 700 Hz
+Filterq = 1.6
+Fltlfotype = SINE
+Fltlfofreq = 0.22 Hz
+Fltlfomodfreq = 4800 Hz
+Low Cut = 180 Hz
+High Cut = 6000 Hz
+Mix = 38 %
+Bypass Mode = MUTE FX IN</settings>
+      <why>Generous 35 ms granular crossfades smooth backward buffer turnarounds across prime-ratio delay lines while a slow 0.22 Hz sinusoidal low-pass Filter LFO gently opens and darkens the Eventide Crystals-style reverse octave cloud.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Plex_Delay_block" title="Fractal Audio Wiki: Plex Delay Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/shared/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems: Blocks Guide (Plex Delay Chapter)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio Systems: FM9 Owner's Manual"/>
+    <source url="https://forum.fractalaudio.com" title="Fractal Audio Systems Forum: Plex Delay CPU, Hold/Stack, and Master Pitch/Detune Discussions"/>
+    <source url="https://www.youtube.com/results?search_query=Leon+Todd+Plex+Verb+Tutorial" title="Leon Todd: Axe-Fx III / FM9 Plex Verb Tutorial - Ambient Heaven"/>
+    <source url="https://www.youtube.com/results?search_query=Cooper+Carter+Fractal+Friday+16+Plex+Delays" title="Cooper Carter: Fractal Friday #16 - New Fractal Plex Delays"/>
+  </sources>
+</blockdocs>

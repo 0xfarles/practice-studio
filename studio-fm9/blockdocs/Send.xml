@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Send" family="FBSEND"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Send.md"/>
+  </meta>
+  <overview>The FM9 Send block (Send 1, Send 2; grid label Send; family FBSEND; 2 instances, ~0.5% CPU or less, non-bypassable) is the transmitting half of the FM9's paired internal stereo grid-teleportation system, wirelessly routing audio strictly 1:1 from Send 1 to Return 1 and from Send 2 to Return 2 with zero physical I/O jacks consumed. Reach for Send/Return pairs to bend the FM9's left-to-right 14x6 grid rule in two major ways: wrapping Column 14 back to Column 1 on lower rows to build clean 28- to 42-block serial chains, or placing Send downstream of an arbitrary effect chain (Delay plus Pitch, Filter, Chorus, Phaser, or Reverb) to close a custom creative feedback loop back into an upstream Return block. Forward teleports (Return in a later column than Send) incur zero extra delay, while backward hops (wrapping rows or closing feedback loops) introduce exactly one internal DSP audio buffer of latency (~0.67–1.33 ms at 48 kHz)—imperceptible on serial wraps, but requiring a Delay block inside any closed loop and cautious Return startup levels (starting at 0% and raising slowly to 15–35%) to prevent instant runaway metallic oscillation. Unlike legacy physical FX loops (handled on FM9 by Out 2/3 and In 2/3), Send operates 100% digitally inside the grid with independent virtual-bus (Sendlevel) and rightward pass-through (Outlevel) gain controls.</overview>
+  <tab name="Send (FBSEND)">
+    <parameter pid="0" symbol="FDBKSEND_SENDLEVEL" label="Sendlevel" type="cont" units="%" min="0" max="100">
+      <summary>Controls the stereo signal level (0 to 100 %) tapped off the grid and transmitted over the virtual bus to the paired Return block.</summary>
+      <technical>Linear-taper digital gain multiplier spanning 0.0 to 100.0 % (0.0 to 1.0 linear amplitude, 0.1 % step; default 100.0 % unity) applied exclusively to the stereo audio sent invisibly from Send 1 to Return 1 or from Send 2 to Return 2. Taps the block's input independently of—and upstream from—the rightward pass-through gain stage (FDBKSEND_OUTLEVEL).</technical>
+      <functional>Leave at 100.0 % (unity) for lossless serial grid wrapping (Column 14 to Column 1), clean forward parallel teleports, and as the standard baseline for custom feedback loops where Return's Retlevel governs decay. Because Send cannot be bypassed in FW 13.00, pulling Sendlevel to 0.0 % via a Scene Controller or Expression Pedal cleanly cuts the virtual send feed (stopping new audio from entering a feedback loop or secondary lane) while keeping the main rightward Outlevel signal uninterrupted.</functional>
+      <interdependencies>Multiplies directly with the paired Return block's Retlevel (FDBKRET_RETLEVEL) and Level (FDBKRET_LEVEL): total virtual-bus gain equals (Sendlevel / 100) * (Retlevel / 100) * 10^(Return.Level / 20). If either Sendlevel = 0 % or Return.Retlevel = 0 %, zero signal reaches Return's output. Inside closed feedback loops, keep Sendlevel = 100 % and raise Return.Retlevel slowly from 0 % (15–35 % starting zone), or set Return.Retlevel as a safe ceiling and sweep Sendlevel (0–100 %) with an Expression Pedal. Completely independent of FDBKSEND_OUTLEVEL.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="FDBKSEND_OUTLEVEL" label="Outlevel" type="cont" units="dB" min="-80" max="20">
+      <summary>Sets the rightward grid pass-through gain (-80 dB effective mute to +20 dB) exiting the Send block along the current row.</summary>
+      <technical>Linear-taper digital output gain stage spanning -80.0 dB (effective full mute) through 0.0 dB (unity pass-through, default) to +20.0 dB (0.1 dB step) scaling ONLY the stereo audio continuing rightward out of the Send block onto the connected grid wire. Does not alter the virtual signal sent to the paired Return block (governed solely by FDBKSEND_SENDLEVEL).</technical>
+      <functional>Keep at 0.0 dB when Send sits mid-chain as a parallel tap or at the tail of an inline/parallel feedback loop (Return -&gt; Delay -&gt; FX -&gt; Send -&gt; Out 1) so the main signal passes rightward transparently like a unity shunt. CRITICAL BLEED GOTCHA: When using Send inline for a chain wrap or breakaway teleport where a wire remains connected to its right and you do NOT want duplicate dry audio continuing rightward (which causes +6 dB doubling or 1-buffer comb filtering), pull Outlevel to -80.0 dB—or better yet, leave the right-hand output of Send completely unconnected on the grid (best practice at Column 14).</functional>
+      <interdependencies>Completely independent of FDBKSEND_SENDLEVEL: muting Outlevel to -80.0 dB still transmits 100 % stereo audio to the paired Return block. Has zero audible effect when nothing is wired to the right side of the Send block. Because Send has no bypass parameter in FW 13.00, assigning a Scene Controller or Expression Pedal to Outlevel (-80.0 to 0.0 dB) lets you mute or crossfade the continuing rightward lane per scene while keeping the virtual send active.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>28-Block Serial Grid Wrap (Column 14 to Row 4 Column 1, Zero Bleed)</title>
+      <settings>Grid = Row 2 In 1 -&gt; ... -&gt; Send 1 (Col 14, right output UNWIRED); Row 4 Return 1 (Col 1, left input UNWIRED) -&gt; ... -&gt; Out 1
+Sendlevel = 100.0 %
+Outlevel = -80.0 dB
+Return 1: Retlevel = 100.0 %, Level = 0.0 dB, Pan = 0, Bypass Mode = MUTE OUT</settings>
+      <why>Setting Sendlevel = 100.0 % with an unconnected right output (and Outlevel = -80.0 dB as belt-and-suspenders protection) transfers the full stereo signal to Return 1 at exact unity gain with zero duplicate dry bleed, doubling usable serial chain length to 28 blocks at ~0.5% CPU.</why>
+    </protip>
+    <protip>
+      <title>42-Block Triple-Row Mega-Chain (Send 1/Return 1 + Send 2/Return 2)</title>
+      <settings>Grid = Row 2 (... -&gt; Send 1 Col 14) -&gt; Row 4 (Return 1 Col 1 -&gt; ... -&gt; Send 2 Col 14) -&gt; Row 6 (Return 2 Col 1 -&gt; ... -&gt; Out 1); both Send right outputs and both Return left inputs UNWIRED
+Send 1 &amp; Send 2: Sendlevel = 100.0 %, Outlevel = -80.0 dB
+Return 1 &amp; Return 2: Retlevel = 100.0 %, Level = 0.0 dB, Pan = 0, Bypass Mode = MUTE OUT</settings>
+      <why>Cascading both FM9 Send/Return pairs links three complete 14-column rows for up to 42 serial block slots while keeping alternate rows (Rows 1, 3, 5) clear for local parallel wet branches.</why>
+    </protip>
+    <protip>
+      <title>Inline Mid-Chain Breakaway Teleport (Zero Duplicate Rightward Bleed)</title>
+      <settings>Grid = Send 1 placed mid-row with a cable still connected to its right; Return 1 receives on a lower row (left input UNWIRED)
+Sendlevel = 100.0 %
+Outlevel = -80.0 dB
+Return 1: Retlevel = 100.0 %, Level = 0.0 dB</settings>
+      <why>Pulling Outlevel down to -80.0 dB completely mutes the continuing rightward path while Sendlevel = 100.0 % beams full-strength stereo audio to Return 1, eliminating +6 dB dry doubling and 1-buffer comb filtering when Send sits inline.</why>
+    </protip>
+    <protip>
+      <title>Custom Pitch-Shimmer Delay Feedback Loop (Mid-Chain Unity Tap)</title>
+      <settings>Grid (Parallel Row 3, Out 1 Level 3 = -8.0 dB) = Return 1 -&gt; Delay (Time = 440 ms, Mix = 100 %, Feedback = 0 %) -&gt; Pitch (+12 st Dual Chromatic, Mix = 100 %, Level = -1.0 dB) -&gt; Filter (Low Cut 180 Hz, High Cut 4500 Hz) -&gt; Send 1 -&gt; Out 1
+Sendlevel = 100.0 %
+Outlevel = 0.0 dB
+Return 1: Retlevel = 28.0 % (ALWAYS start at 0 % and raise slowly into 15-35 %), Level = 0.0 dB, Bypass Mode = MUTE OUT</settings>
+      <why>Keeping Outlevel = 0.0 dB lets the processed shimmer stream exit cleanly to Out 1 while Sendlevel = 100.0 % recirculates every 440 ms echo back into Return 1 so each repeat climbs another octave through the band-limiting Filter without runaway harshness.</why>
+    </protip>
+    <protip>
+      <title>Expression-Pedal "Phrase Catcher" Feedback Loop Injector</title>
+      <settings>Grid = Return 1 -&gt; Delay (Tape, 500 ms, Mix = 100 %, Feedback = 0 %) -&gt; Chorus (Mix = 50 %) -&gt; Filter (Low Cut 160 Hz, High Cut 3800 Hz) -&gt; Send 1 -&gt; Out 1
+Sendlevel = 0.0 % to 100.0 % (Modifier: External 1 Expression Pedal, Min = 0.0 %, Max = 100.0 %, Damping = 25 ms)
+Outlevel = 0.0 dB
+Return 1: Retlevel = 72.0 % (calibrated maximum ceiling below clipping), Level = 0.0 dB, Bypass Mode = MUTE OUT</settings>
+      <why>Using Return 1's Retlevel as a fixed safe feedback ceiling while sweeping Sendlevel with an expression pedal lets you catch selected chords into lush regenerating washes and release them smoothly to 0 % without altering your rightward Outlevel = 0.0 dB signal.</why>
+    </protip>
+    <protip>
+      <title>Clean Forward Grid Teleport / Parallel Aux Split (Zero Backward Latency)</title>
+      <settings>Grid = Send 2 placed on Row 2 Col 6; Return 2 placed downstream on Row 6 Col 7 (or later) -&gt; Plex Delay (Mix = 100 %) -&gt; Out 2
+Sendlevel = 100.0 %
+Outlevel = 0.0 dB
+Return 2: Retlevel = 100.0 %, Level = 0.0 dB, Pan = 0, Bypass Mode = MUTE OUT</settings>
+      <why>Routing Send 2 to a Return 2 placed in a later column executes within the same DSP processing frame (zero backward-buffer latency and zero comb-filter risk if re-summed), keeping crowded 6-row grids free of tangled diagonal cables.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Send &amp; Return Blocks chapter (paired Send 1/2 &lt;-&gt; Return 1/2 architecture, serial chain extension, feedback loops, non-bypassable Send behavior, and runaway oscillation warnings)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — 14x6 stereo grid routing, CPU management, and internal Send/Return vs. physical Out 2/3 &amp; In 2/3 loops"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Send_and_Return_blocks" title="Fractal Audio Wiki — Send and Return Blocks (grid wrapping, creative feedback loops, Send Level / Output Level behavior, and 1-buffer backward latency)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki — FM9 Firmware Release Notes"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Cliff Chase, Yek, Leon Todd, Bakerman &amp; Cooper Carter threads on 1-buffer backward-hop DSP latency, inline Outlevel bleed prevention, 28-42 block chain wraps, and expression-controlled feedback loops"/>
+  </sources>
+</blockdocs>

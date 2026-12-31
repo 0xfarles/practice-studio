@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Chorus" family="CHORUS"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Chorus.md"/>
+  </meta>
+  <overview>The FM9 Chorus block ("Cho"; two independent instances with four channels each) is a multi-voice stereo modulation engine that creates delayed copies of the signal and pitch-modulates them with LFO-swept delay times. In FW 12.00/13.00 it houses 27 selectable sub-types spanning virtual bucket-brigade (BBD) stompboxes (remastered Boss CE-2, CE-1 Chorus/Vibrato, CE-2 Bass, CH-1, MXR M234/M134 Stereo, EHX Small Copy, Rockguy/Rockman X-100), Roland SDD-320 Dimension D modes 1–3, Dytronics Songbird TSC-1380 Stereo Tri-Chorus, independent-engine Dual Chorus, Tape Chorus/Flanger, Vibrato, and clean Digital/Multi-Voice/80's Style rack voicings. Its key operational rule is stereo management: default LFO Phase = 0 deg keeps the block mono-safe in front of an Amp block, whereas post-amp stereo placement unlocks wide LFO Phase, Width, and Stereo Spread imaging (or 100%-wet parallel routing for zero output clipping). This FW 13.00 document covers sub-type selection, universal Mix/Level/Pan/Bypass Mode, Stereo Spread (-200% to +200%), Dual Chorus and secondary Expert LFO2 controls (Rate 2, Depth 2, Tempo 2), and Stereo Tri-Chorus independent Left/Center/Right depth controls.</overview>
+  <tab name="Chorus (CHORUS)">
+    <parameter pid="0" symbol="CHORUS_TYPE" label="Type" type="enum">
+      <summary>Selects one of the 27 modeled pedal, rack, tape, Dimension D, Dual, Tri-Chorus, or clean digital chorus/vibrato algorithms.</summary>
+      <technical>Twenty-seven-option algorithm selector (ordinals 0–26: Digital Mono, Digital Stereo, Analog Mono, Analog Stereo, Japan CE-2, Warm Stereo, 80'S Style, Triangle Chorus, 8-Voice Stereo, Tape Chorus, Dimension 1, Dimension 2, Dimension 3, 4-Voice Analog, 8-Voice Analog, Stereo Tri-Chorus, Dual Chorus, Tape Flanger, Japan CE-1 Chorus, Japan CE-1 Vibrato, Japan CH-1, MX234, Small Copy, Japan CE-2 Bass, Vibrato, Rockguy, MX134 Stereo). Selecting a Type configures the delay architecture (clean digital, BBD analog, tape, Roland Dimension D, independent L/R Dual Chorus, or 3-LFO 120-degree-offset Dytronics Stereo Tri-Chorus), default voice count, EQ filters, and active Basic/Expert controls.</technical>
+      <functional>Choose Type first based on the target era and hardware lineage: Digital Stereo or 80'S Style for bright, hi-fi Lukather/Landau studio cleans; Analog Mono/Stereo, remastered Japan CE-2, Japan CE-1 Chorus, MX234, MX134 Stereo, or Small Copy for warm, syrupy BBD pedal shimmer; Dimension 1–3 for subtle Roland SDD-320 thickening without obvious pitch warble; Stereo Tri-Chorus, 4-Voice/8-Voice Analog, or 8-Voice Stereo for dense, non-seasick rack lushness; Dual Chorus for asymmetric L/R swirl; Triangle Chorus for clean dual-detune-like motion; Japan CE-2 Bass to protect bass fundamentals; Rockguy for 1980s Scholz/Rockman sheen; Tape Chorus/Flanger for warm wow-and-flutter; and Vibrato or Japan CE-1 Vibrato for pitch vibrato.</functional>
+      <interdependencies>Re-scopes which block parameters are exposed and preloads model defaults: Stereo Tri-Chorus exposes Depthl/Depthc/Depthr (CHORUS_DEPTHL/C/R); Dual Chorus exposes right-side Rate 2/Depth 2/Tempo 2 (CHORUS_RATE2/DEPTH2/TEMPO2); Dimension 1–3 automatically set Dimension Mode (CHORUS_MODE = MED), LFO Type, LFO Phase, Auto Depth, and High Cut; Vibrato defaults Mix to 100% (while Japan CE-1 Vibrato defaults to 50% matching the hardware); Tape Chorus sums stereo input to mono; and 80'S Style / Triangle Chorus invert wet channel polarity and will cancel if collapsed to mono downstream.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="CHORUS_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Sets the wet/dry balance between modulated chorus voices and dry input (0% dry only, 50% classic chorus, 100% pure vibrato or parallel wet).</summary>
+      <technical>Equal-power wet/dry blend control spanning 0% (dry pass-through only) through 50% (equal dry and wet, maximum chorus comb-filter depth) to 100% (wet modulated voices only with dry completely removed).</technical>
+      <functional>In serial routing, dial 25 to 50% for classic chorus shimmer (50% gives maximum liquid depth; 15 to 30% adds subtle width behind distorted rhythm tones without washing out attack). Set to 100% on a mono/single-voice type to convert chorus into pure pitch vibrato (VB-2 style; Vibrato type defaults to 100%, whereas Japan CE-1 Vibrato defaults to 50% by design). When placing the Chorus on a parallel wet grid row alongside a dry shunt, ALWAYS set Mix = 100% and blend using Level.</functional>
+      <interdependencies>Coupled directly with Level (CHORUS_LEVEL) and Bypass Mode (CHORUS_BYPASSMODE): on parallel wet branches, pair Mix = 100% with Bypass Mode = MUTE OUT (never THRU) to prevent dry doubling and phase cancellation. At Mix = 0%, all modulation, tone, and stereo spread settings are inaudible.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="CHORUS_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Post-mix master output level trim in dB for unity-gain matching or parallel wet-branch blending (-80 to +20 dB).</summary>
+      <technical>Linear post-mix output gain stage spanning -80.0 to +20.0 dB (default 0.0 dB), adjusting block output volume without altering internal BBD Drive saturation, LFO modulation depth, or wet/dry ratio.</technical>
+      <functional>In serial routing, leave near 0.0 dB (or nudge +0.5 to +1.5 dB when lush chorus slightly softens perceived pick punch) to match engaged and bypassed volume across scenes; watch for hot post-Amp peaks clipping downstream blocks after high-gain amps. On a 100%-wet parallel chorus row (Yek's recommended post-high-gain workflow), Level acts as your primary chorus blend control (typically -12 to -3 dB), keeping dry headroom untouched and preventing clipping.</functional>
+      <interdependencies>Applies downstream of Mix (CHORUS_MIX) and Spread (CHORUS_SPREAD). In MUTE FX OUT bypass mode, Level remains active on bypassed dry audio (keep near 0 dB in series); in THRU it is completely bypassed; in MUTE OUT the entire output is silenced on bypass.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="CHORUS_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Master Mix-page stereo Balance control tilting left/right output level (-100 left through 0 center to +100 right).</summary>
+      <technical>Standard Mix-page unitless stereo Balance control (labeled Balance on FM9-Edit's Mix page) spanning -100 (left) through 0 (center, default) to +100 (right). Implements an attenuate-opposite balance law — moving right attenuates the left output channel and vice versa — rather than summing stereo channels together.</technical>
+      <functional>Keep centered at 0 for normal stereo rigs. Pan hard right (+100) on a 100%-wet parallel Chorus row while panning a parallel dry shunt hard left (Yek's "no-center-guitar" wet/dry stereo split) to produce two wide, non-competing guitars that leave center space open for vocals and remain mono-safe on the dry channel.</functional>
+      <interdependencies>Operates downstream of Spread (CHORUS_SPREAD), LFO Phase (CHORUS_LFOPHASE), Width (CHORUS_WIDTH), and Phase Reverse (CHORUS_PHASEREV). Remains active on dry pass-through in MUTE FX OUT bypass mode and is bypassed completely in THRU.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="CHORUS_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry and wet chorus paths behave when the block is bypassed (THRU, MUTE FX OUT, or MUTE OUT).</summary>
+      <technical>Three-state Mix-page bypass routing selector switching between unprocessed pass-through (THRU), immediate muting of the wet chorus path while dry passes through Level/Pan (MUTE FX OUT), and complete block output silence (MUTE OUT).</technical>
+      <functional>Use THRU for standard serial placement before or after the Amp block. Use MUTE OUT whenever the Chorus sits on a 100%-wet parallel row alongside a dry shunt (including Yek's hard-panned wet/dry stereo split) so bypassing cleanly removes the chorus branch without a +6 dB dry jump. Use MUTE FX OUT in series only if you specifically want Level and Pan to keep governing dry audio when bypassed.</functional>
+      <interdependencies>Coupled with Mix (CHORUS_MIX) and Level (CHORUS_LEVEL): on parallel wet rows, ALWAYS combine Mix = 100% with MUTE OUT (never THRU). Because chorus delay lines are short (under 50 ms) with no long spillover tails, MUTE OUT cuts cleanly without abrupt trail truncation.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes the block input straight to the output when bypassed identically to a grid shunt, bypassing the modulation engine, Mix, Level, and Pan completely.</technical>
+          <functional>Default, cleanest choice for serial pre-amp or post-amp placement. Never use on a parallel wet-only branch alongside a dry shunt, as it leaks a duplicate dry signal on bypass.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Immediately mutes the wet chorus engine output on bypass while passing dry input through the block's Level and Pan stages.</technical>
+          <functional>Choose in series when you want the Chorus block's Level or Balance/Pan offset to remain active on the dry signal while bypassed; keep Level near 0 dB to prevent volume jumps.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences the entire block output (both wet and dry paths) immediately whenever the Chorus block is bypassed.</technical>
+          <functional>Standard, mandatory safe mode for 100%-wet parallel chorus branches and hard-panned wet/dry splits so bypassing silences the wet lane cleanly with zero dry leak.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="CHORUS_RATE2" label="Rate 2" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Sets the Right delay-line LFO speed on Dual Chorus, or secondary LFO 2 speed on multi-voice Expert types (0.1 to 10 Hz).</summary>
+      <technical>Secondary LFO frequency control spanning 0.1 to 10.0 Hz (with minimum counterclockwise LFO1 SYNC slaving to the global LFO1 controller on multi-voice types). Serves two type-dependent roles in the Chorus engine: on Dual Chorus it independently controls the Right delay line's modulation speed (right.rate, default 0.400 Hz) separate from the Left delay line (CHORUS_RATE); on multi-voice Expert types (4-Voice/8-Voice Analog, 8-Voice Stereo, Analog/Digital, Tape Flanger, labeled LFO Rate 2 on the Expert page) it sets the rate of a secondary LFO that amplitude-modulates the primary LFO on every other voice.</technical>
+      <functional>On Dual Chorus, detune Rate 2 slightly from Rate 1 (for example, Left at 0.35 Hz and Right at 0.55 Hz) to produce an evolving, asymmetric stereo ensemble that never repeats mechanically. On multi-voice Expert types, pair a slow complementary Rate 2 (0.2 to 1.2 Hz, or LFO1 SYNC) with moderate Depth 2 to break up static LFO cycles into shimmering, animated motion.</functional>
+      <interdependencies>Overridden whenever Tempo 2 (CHORUS_TEMPO2) is set to any value other than NONE (Rate 2 then displays its tempo-derived Hz in parentheses). Audibly inactive when Depth 2 (CHORUS_DEPTH2) is 0%, or on multi-voice Expert types when Number of Voices (CHORUS_VOICES) is 2 or fewer. Not used by Stereo Tri-Chorus (which runs three 120-degree-offset phases from one master Rate).</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="CHORUS_DEPTH2" label="Depth 2" type="cont" units="%" min="0" max="100">
+      <summary>Sets the Right delay-line modulation depth on Dual Chorus, or secondary LFO 2 modulation depth on multi-voice types (0 to 100%).</summary>
+      <technical>Secondary modulation depth control spanning 0% to 100%. On Dual Chorus it sets the delay-time modulation excursion (pitch detune intensity) of the independent Right delay line (right.depth), separate from the Left line (CHORUS_DEPTH). On multi-voice Expert types (labeled LFO Depth 2, default 0%) it controls how deeply secondary LFO 2 amplitude-modulates the primary LFO across alternating voices.</technical>
+      <functional>On Dual Chorus, adjust Depth 2 independently of Left Depth (such as Left 35% and Right 55%) for wide, organic dual-engine chorus; setting Depth 2 to 0% parks Right-channel modulation completely. On multi-voice types (4-Voice/8-Voice), keep at 0% for traditional steady ensemble swirl, or dial up to 20 to 60% for richer, less periodic "LFO-of-the-LFO" movement.</functional>
+      <interdependencies>Pairs directly with Rate 2 (CHORUS_RATE2) and Tempo 2 (CHORUS_TEMPO2); at 0%, Rate 2 and Tempo 2 have no audible effect. On Dual Chorus, scaled globally by Master Depth alongside Left Depth. On multi-voice Expert types, only audible when Number of Voices (CHORUS_VOICES) is greater than 2.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="CHORUS_SPREAD" label="Spread" type="cont" units="%" min="-200" max="200">
+      <summary>Controls the overall stereo width and L/R channel polarity of the wet chorus output (-200% to +200%).</summary>
+      <technical>Bipolar Mix-page Stereo Spread matrix spanning -200% to +200%, applied exclusively to the wet chorus signal while leaving dry pass-through untouched. At 0% the wet stereo output collapses to dead mono; +100% delivers full standard stereo separation; -100% preserves full stereo width while swapping Left and Right wet channels; and settings beyond +/-100% (toward +/-200%) apply psychoacoustic phase widening to expand the image beyond the speakers.</technical>
+      <functional>Leave at +100% for wide, natural stereo chorus on stereo rigs. Pull down toward 0 to 50% to sit chorus tightly in a busy live mix or verify mono fold-down (0% forces a strictly mono wet image). Set to -100% to flip asymmetric Dual Chorus or Stereo Tri-Chorus imaging left-for-right without editing individual voice depths. Push carefully into +120 to +160% on clean studio stereo pads for enveloping ultra-wide shimmer, auditing mono collapse because values beyond +/-100% introduce phase cancellation when summed to mono.</functional>
+      <interdependencies>Stacks with the Chorus block's three internal stereo mechanisms — LFO Phase (CHORUS_LFOPHASE), Width (CHORUS_WIDTH), and Phase Reverse (CHORUS_PHASEREV) — as well as final Pan (CHORUS_PAN). Caution: collapsing Spread toward 0% while one channel's wet audio polarity is inverted (Phase Reverse = LEFT or RIGHT, or inherently phase-inverted types like 80'S Style and Triangle Chorus) sums opposite-phase wet channels and cancels the chorus effect.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="CHORUS_DEPTHL" label="Depthl" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent modulation depth of the Left voice in the Stereo Tri-Chorus algorithm (0 to 100%).</summary>
+      <technical>Per-voice modulation depth control (labeled Left Depth in FM9-Edit, spanning 0% to 100%, default 100%) governing delay-time excursion and detune intensity for the Left BBD voice of Stereo Tri-Chorus (modeled on the Dytronics Songbird TSC-1380's three-voice architecture with three LFOs spaced 120 degrees apart).</technical>
+      <functional>Shapes the left outer wing of the three-voice chorus field. Pairing higher Left Depth and Right Depth (75 to 100%) with a lower Center Depth (35 to 50%) delivers the coveted 1980s/90s LA-session "three guitars" shimmer — lush, warble-free stereo animation around a rock-solid center pitch. Slightly offsetting Left Depth from Right Depth adds subtle organic asymmetry; 0% removes pitch modulation on the left voice.</functional>
+      <interdependencies>Active exclusively when Type (CHORUS_TYPE) is set to Stereo Tri-Chorus. Globally scaled by Master Depth alongside Depthc (CHORUS_DEPTHC) and Depthr (CHORUS_DEPTHR), driven by the shared tri-chorus LFO Rate/Tempo (CHORUS_RATE / CHORUS_TEMPO) and Delay Time (CHORUS_DELAYTIME), and positioned across the stereo panorama by Spread (CHORUS_SPREAD).</interdependencies>
+    </parameter>
+    <parameter pid="25" symbol="CHORUS_DEPTHC" label="Depthc" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent modulation depth of the Center voice in the Stereo Tri-Chorus algorithm (0 to 100%).</summary>
+      <technical>Per-voice modulation depth control (labeled Center Depth in FM9-Edit, spanning 0% to 100%, default 50%) governing delay-time excursion for the center-panned third voice of Stereo Tri-Chorus, whose LFO runs 120 degrees out of phase with both the Left and Right voices.</technical>
+      <functional>Acts as the stability anchor of the tri-chorus soundstage. Its factory 50% default (half the outer voices' 100%) keeps fundamental pitch and pick attack focused dead center while Left and Right voices shimmer wide on either side. Lower to 15 to 35% for ultra-clear chords with huge stereo halo, or push to 70 to 100% for maximal liquid three-voice ensemble density.</functional>
+      <interdependencies>Active exclusively when Type (CHORUS_TYPE) = Stereo Tri-Chorus. Globally scaled by Master Depth together with Depthl (CHORUS_DEPTHL) and Depthr (CHORUS_DEPTHR), sharing the master LFO Rate/Tempo and Delay Time of the tri-chorus engine.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="CHORUS_DEPTHR" label="Depthr" type="cont" units="%" min="0" max="100">
+      <summary>Sets the independent modulation depth of the Right voice in the Stereo Tri-Chorus algorithm (0 to 100%).</summary>
+      <technical>Per-voice modulation depth control (labeled Right Depth in FM9-Edit, spanning 0% to 100%, default 100%) governing delay-time excursion and detune intensity for the Right voice of the Stereo Tri-Chorus algorithm, phase-offset 120 degrees from the Left and Center LFOs.</technical>
+      <functional>Balances the right outer wing of the tri-chorus field. Match it to Left Depth (e.g., 80 to 100% with Center Depth at 40 to 50%) for symmetrical, enveloping studio rack chorus, offset it modestly from Left Depth (such as Left 90%, Right 70%) for realistic analog component variance, or pull toward 0% to calm pitch drift on the right channel.</functional>
+      <interdependencies>Active exclusively when Type (CHORUS_TYPE) = Stereo Tri-Chorus. Globally scaled by Master Depth alongside Depthl (CHORUS_DEPTHL) and Depthc (CHORUS_DEPTHC), driven by shared LFO Rate/Tempo and Delay Time, and spatially shaped by Spread (CHORUS_SPREAD).</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="CHORUS_TEMPO2" label="Tempo 2" type="enum">
+      <summary>Synchronizes Rate 2 (Right delay line on Dual Chorus, or secondary LFO 2 on multi-voice types) to a rhythmic subdivision of preset tempo.</summary>
+      <technical>Seventy-nine-option rhythmic subdivision enum (NONE plus straight, dotted, triplet, and fractional note values from 1/64 TRIP up to 4 bars) locking CHORUS_RATE2 to the global or preset BPM (for example, at 120 BPM, 1/4 = 2.0 Hz and 1/2 = 1.0 Hz). Serves the Right channel on Dual Chorus (right.tempo) and secondary LFO 2 on supported multi-voice Expert algorithms.</technical>
+      <functional>Leave at NONE for classic free-running analog chorus speeds that drift organically without locking to the beat. Choose a complementary subdivision on Dual Chorus — such as primary Tempo = 1 bar on the Left and Tempo 2 = 1/2 DOT on the Right — to create musical, tempo-locked polyrhythmic stereo motion synced cleanly to a live click track.</functional>
+      <interdependencies>Hard gating control: any selection other than NONE overrides manual Rate 2 (CHORUS_RATE2, which displays its tempo-derived Hz value in parentheses). Set Tempo 2 back to NONE to restore manual Hz tuning on Rate 2. Produces no audible effect when Depth 2 (CHORUS_DEPTH2) is 0%.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>80s LA-Session Dytronics Stereo Tri-Chorus (Anchored Center)</title>
+      <settings>Type = Stereo Tri-Chorus
+Depthl = 100%
+Depthc = 45%
+Depthr = 100%
+Spread = 100%
+Mix = 40%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Controls: LFO Rate = 0.65 Hz, Tempo = NONE, Master Depth (LFO Depth) = 80%, Delay Time = 7.5 ms, Low Cut = 80 Hz, High Cut = 4500 Hz</settings>
+      <why>Three 120-degree-offset LFOs with high outer Left/Right depths and a restrained 45% Center Depth deliver the lush, non-seasick "three guitars" studio shimmer of the Dytronics TSC-1380 while keeping chord fundamentals and pick attack anchored dead center.</why>
+    </protip>
+    <protip>
+      <title>Asymmetric Dual Chorus Stereo Ensemble (Evolving L/R Motion)</title>
+      <settings>Type = Dual Chorus
+Rate 2 = 0.55 Hz
+Depth 2 = 55%
+Tempo 2 = NONE
+Spread = 100%
+Mix = 45%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Controls: Left LFO Rate = 0.35 Hz, Left LFO Depth = 40%, Left Tempo = NONE, Delay Time = 7.5 ms, Low Cut = 80 Hz, High Cut = 4000 Hz, Drive = 3.3</settings>
+      <why>Running independent Left (0.35 Hz / 40%) and Right (0.55 Hz / 55%) BBD delay engines at slightly detuned rates and depths prevents static, predictable chorus cycling and produces a huge, warm stereo sweep with subtle analog Drive grit.</why>
+    </protip>
+    <protip>
+      <title>Classic 80s Clean Studio Chorus (Admin M@ Recipe)</title>
+      <settings>Type = Digital Stereo
+Rate 2 = 0.40 Hz
+Depth 2 = 0%
+Tempo 2 = NONE
+Spread = 100%
+Mix = 45%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Controls: LFO Rate = 2.0 Hz, Tempo = NONE, LFO Depth = 35% (dial up from 0 to taste), LFO Phase = 180 deg, Auto Depth = HIGH, preceded by clean Compressor</settings>
+      <why>Full-bandwidth Digital Stereo at ~2.0 Hz with 180-degree LFO Phase and Auto Depth HIGH nails the crisp, liquid 1980s Lukather/Landau studio clean sound without BBD darkening; pairing with upstream compression completes the glassy rack sheen.</why>
+    </protip>
+    <protip>
+      <title>Yek's Parallel Wet/Dry Stereo Pan (No Center Guitar, High-Gain Safe)</title>
+      <settings>Type = Analog Stereo
+Mix = 100%
+Level = -3.0 dB
+Pan = 100
+Spread = 0%
+Bypass Mode = MUTE OUT
+Companion Routing: Split post-Amp/Cab onto a dry shunt panned hard left (Pan = -100) and this parallel Chorus row panned hard right (Pan = 100); set LFO Rate = 0.60 Hz, LFO Depth = 45%, Low Cut = 120 Hz, High Cut = 5000 Hz</settings>
+      <why>Placing a 100%-wet, mono-focused Chorus panned hard right opposite a hard-left dry guitar creates two massive stereo guitars with open center space for vocals, keeps the dry side mono-safe, avoids post-high-gain clipping, and silences the wet lane cleanly on bypass via MUTE OUT.</why>
+    </protip>
+    <protip>
+      <title>Pre-Amp Mono-Safe Pedalboard Pitch Vibrato (VB-2 Method)</title>
+      <settings>Type = Digital Mono
+Mix = 100%
+Spread = 0%
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU
+Companion Controls: LFO Rate = 4.5 Hz, Tempo = NONE, LFO Depth = 35%, LFO Phase = 0 deg, Auto Depth = OFF, High Cut = 7000 Hz</settings>
+      <why>Removing all dry signal (Mix = 100%) on a single-sided mono model turns modulated delay time into pure, expressive pitch vibrato without ensemble smearing, while LFO Phase = 0 deg and Spread = 0% guarantee zero phase cancellation ahead of a mono Amp input.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Chorus_block" title="Fractal Audio Wiki — Chorus block (27 sub-types, BBD/Dimension D/Tri-Chorus/Dual Chorus architectures, Cliff Chase quotes)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — Chorus chapter, Dual Chorus, Stereo Tri-Chorus, and Common Mix/Stereo Spread parameters"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Chorus block operation and universal Mix/Level/Bypass Mode controls"/>
+    <source url="https://wiki.fractalaudio.com/gen1/index.php?title=Chorus" title="Fractal Audio Wiki (gen-1) — Chorus (VB-2 vibrato recipe and Yek wet/dry stereo pan routing)"/>
+    <source url="https://forum.fractalaudio.com/threads/fm9-firmware-version-12-0.221547/" title="Fractal Audio Forum — FM9 Firmware Version 12.0 release notes (remastered CE-2, CE-1, CH-1, MX234/MX134, Small Copy, Rockguy, Vibrato, Tape Flanger)"/>
+    <source url="https://forum.fractalaudio.com/threads/chorus-not-stereo.18640/" title="Fractal Audio Forum — Chorus not stereo (Cliff Chase confirmation on mono default and LFO Phase stereo behavior)"/>
+    <source url="https://forum.fractalaudio.com/threads/the-tri-chorus-sound.148267/" title="Fractal Audio Forum — The Tri-Chorus Sound (Cliff Chase on Dytronics Songbird TSC-1380 3-LFO algorithm)"/>
+    <source url="https://forum.fractalaudio.com/threads/tips-for-chorus-sounds.139960/" title="Fractal Audio Forum — Tips for Chorus Sounds (Admin M@ 80s Digital Stereo clean recipe)"/>
+    <source url="https://forum.fractalaudio.com/threads/tc-1210-tc-scf.172165/" title="Fractal Audio Forum — TC-1210 / TC SCF chorus discussion (Analog Stereo wide stereo settings)"/>
+    <source url="https://forum.fractalaudio.com/threads/noob-question-reproducing-my-beloved-mxr-stereo-chorus.141562/" title="Fractal Audio Forum — Reproducing MXR Stereo Chorus (Cliff Chase High Cut/Drive tips and Tony Arnold Police anecdote)"/>
+  </sources>
+</blockdocs>

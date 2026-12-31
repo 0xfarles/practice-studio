@@ -53,16 +53,20 @@ class Fm9GridLayoutSolverTest {
         assertEquals(r1.grid(), r2.grid(), "Solver must be 100% deterministic");
 
         Fm9GridModel g = r1.grid();
-        // Spine = row 2 (R3): IN1 at C1, COMP C2, DRV C3, AMP C4, CAB C5, DLY C6, REV C7, shunts C8..C13, OUT1 C14
+        // Compact spine = row 2 (R3): IN1 C1, COMP C2, DRV C3, AMP C4, CAB C5, DLY C6, REV C7, OUT1 C8 (ZERO trailing shunts!)
         assertEquals(37, g.cellAt(2, 0).effectId());
-        assertEquals(42, g.cellAt(2, 13).effectId());
-        // Parallel wet lanes on R2 (row 1) and R4 (row 3), each padded with a wired shunt at col 6!
+        assertEquals(42, g.cellAt(2, 7).effectId(), "OUTPUT 1 packs compactly at C8 with zero trailing shunts");
+        assertEquals(0L, g.allCells().stream().filter(c -> c.shunt()).count(),
+                "solveFullTopology must emit zero unbuildable new shunts");
+        // Parallel wet lanes on R2 (row 1) and R4 (row 3), each bridged with an unused unity VOLPAN hop at col 6!
         assertEquals(178, g.cellAt(1, 5).effectId(), "PLEX 1 on row 1 col 5");
-        assertTrue(g.cellAt(1, 6).shunt(), "Shorter PLEX lane must be auto-padded with wired shunt at col 6");
+        assertEquals(105, g.cellAt(1, 6).effectId(), "Shorter PLEX lane bridges via unity VOLPAN 4 at col 6");
         assertTrue(g.cellAt(1, 6).hasIncomingFrom(1));
         assertEquals(78, g.cellAt(3, 5).effectId(), "CHORUS 1 on row 3 col 5");
-        assertTrue(g.cellAt(3, 6).shunt(), "Shorter CHORUS lane must be auto-padded with wired shunt at col 6");
-        // All 3 lanes merge into trailing spine shunt at (row 2, col 7)
+        assertEquals(104, g.cellAt(3, 6).effectId(), "Shorter CHORUS lane bridges via unity VOLPAN 3 at col 6");
+        assertTrue(r1.autoPassThroughEffectIds().contains(105));
+        assertTrue(r1.autoPassThroughEffectIds().contains(104));
+        // All 3 lanes merge directly into OUTPUT 1 at (row 2, col 7)
         assertTrue(g.cellAt(2, 7).hasIncomingFrom(1));
         assertTrue(g.cellAt(2, 7).hasIncomingFrom(2));
         assertTrue(g.cellAt(2, 7).hasIncomingFrom(3));
@@ -164,13 +168,15 @@ class Fm9GridLayoutSolverTest {
         assertTrue(withPar.parallelWetEffectIds().contains(178));
         assertTrue(Fm9TopologyValidator.audit(withPar.grid(), catalog, Map.of()).ok());
 
-        // Remove WAH 1 with bridge=true -> leaves wired shunt, continuity intact!
+        // Remove WAH 1 with bridge=true -> compacts upstream blocks right without creating any new shunt!
         SolveResult bridged = Fm9GridLayoutSolver.applyRemoveBlock(withPar.grid(), BlockRef.parse("WAH 1"), true, catalog);
-        assertTrue(bridged.ok());
-        assertTrue(bridged.grid().cellAt(wahPos.row(), wahPos.col()).shunt());
+        assertTrue(bridged.ok(), String.valueOf(bridged.errors()));
+        assertTrue(bridged.grid().findEffectId(94).isEmpty(), "WAH 1 removed");
+        assertEquals(0L, bridged.grid().allCells().stream().filter(c -> c.shunt()).count(),
+                "Shunt-free remove must not create any new shunt");
         assertTrue(Fm9TopologyValidator.audit(bridged.grid(), catalog, Map.of()).ok());
 
-        // Remove PLEX 1 with bridge=false -> prunes its orphaned parallel branch shunts cleanly!
+        // Remove PLEX 1 with bridge=false -> prunes parallel branch cleanly!
         SolveResult pruned = Fm9GridLayoutSolver.applyRemoveBlock(bridged.grid(), BlockRef.parse("PLEX 1"), false, catalog);
         assertTrue(pruned.ok());
         assertTrue(pruned.grid().findEffectId(178).isEmpty());

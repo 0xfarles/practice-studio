@@ -11,10 +11,14 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 
+import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.TypeResolution;
+import com.studio.fm9.planner.Fm9ContextBuilder;
+import com.studio.fm9.sysex.Fm9DeviceClient;
+import com.studio.fm9.sysex.SimFm9MidiTransport;
 
 class Fm9UnifiedCatalogTest {
 
@@ -124,5 +128,33 @@ class Fm9UnifiedCatalogTest {
         // 5. Factory cab bank roster search
         assertFalse(catalog.cabName(0, 0).isBlank());
         assertFalse(catalog.searchCabs("Double Verb", 5).isEmpty());
+
+        // 6. Delay: Dual Delay exposes independent L/R & cross feedback (DELAY_FEEDL/R/LR/RL) + Time R;
+        //    Digital Mono keeps those inactive and exposes mono DELAY_FEED.
+        Set<String> dualDelayNames = catalog.activeParams("DELAY", "Dual Delay").stream()
+                .map(ParamSpec::name).collect(Collectors.toSet());
+        assertTrue(dualDelayNames.containsAll(List.of(
+                "DELAY_FEEDL", "DELAY_FEEDR", "DELAY_FEEDLR", "DELAY_FEEDRL", "DELAY_TIMER", "DELAY_TEMPOR")),
+                "Dual Delay must expose L/R feedback and Time R controls");
+        assertFalse(dualDelayNames.contains("DELAY_FEED"),
+                "Dual Delay uses per-side feedback (DELAY_FEEDL/R), not mono DELAY_FEED");
+
+        Set<String> monoDelayNames = catalog.activeParams("DELAY", "Digital Mono").stream()
+                .map(ParamSpec::name).collect(Collectors.toSet());
+        assertTrue(monoDelayNames.contains("DELAY_FEED"));
+        assertFalse(monoDelayNames.contains("DELAY_FEEDL"));
+        assertFalse(monoDelayNames.contains("DELAY_FEEDR"));
+
+        // 7. Hyphenated prompt ("dual-delay + parallel quad-diffusor") triggers Tier-2 Dual Delay schema expansion
+        FullRigSnapshot simSnap = new Fm9DeviceClient(new SimFm9MidiTransport(catalog), catalog, null).readFullRigSnapshot();
+        String sysPrompt = new Fm9ContextBuilder(catalog).buildPlanSystemPrompt(
+                simSnap,
+                "Build a dual-delay + parallel quad-diffusor ambient rig around AC-20 12AX7 Treble",
+                true,
+                List.of());
+        assertTrue(sysPrompt.contains("DELAY_FEEDL"),
+                "Hyphenated 'dual-delay' prompt must expand Dual Delay active params including DELAY_FEEDL");
+        assertTrue(sysPrompt.contains("DELAY_FEEDR"),
+                "Hyphenated 'dual-delay' prompt must expand Dual Delay active params including DELAY_FEEDR");
     }
 }

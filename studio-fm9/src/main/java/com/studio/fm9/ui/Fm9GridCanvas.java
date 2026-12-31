@@ -48,6 +48,8 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockCategory;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockRoutingProfile;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
+import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainAuditReport;
+import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Severity;
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.grid.Fm9GridModel.CableEdge;
 import com.studio.fm9.grid.Fm9GridModel.CellState;
@@ -130,6 +132,7 @@ public final class Fm9GridCanvas extends JPanel {
     private final Consumer<String> onPrefillPrompt;
 
     private ViewMode viewMode = ViewMode.LIVE;
+    private boolean showGainBadges = false;
     private GridCoord hoveredCoord;
     private boolean dirtyWhileHidden = false;
 
@@ -239,6 +242,17 @@ public final class Fm9GridCanvas extends JPanel {
         return viewMode;
     }
 
+    public boolean isShowGainBadges() {
+        return showGainBadges;
+    }
+
+    public void setShowGainBadges(boolean showGainBadges) {
+        if (this.showGainBadges != showGainBadges) {
+            this.showGainBadges = showGainBadges;
+            requestPaint();
+        }
+    }
+
     public void setViewMode(ViewMode mode) {
         ViewMode next = mode == null ? ViewMode.LIVE : mode;
         if (this.viewMode != next) {
@@ -287,19 +301,59 @@ public final class Fm9GridCanvas extends JPanel {
     // Pure Headless Render-Decision Seam (Testable Without Pixels!)
     // ------------------------------------------------------------------
 
-    public CellFace faceOf(int row, int col) {
-        Fm9UnifiedCatalog catalog = controller.catalog();
+    /**
+     * Everything {@link #faceOf} needs that is the same for all 84 cells. Built once per controller
+     * state (a new rig read or a plan staged or dropped), not once per cell per repaint.
+     */
+    private record FaceContext(
+            FullRigSnapshot liveSnap,
+            Fm9GridModel live,
+            Fm9PlanProposal prop,
+            Fm9GridModel proposed,
+            Fm9GridDiff diff,
+            Map<Integer, RigBlockSnapshot> liveByEid,
+            Map<Integer, Integer> paramModCounts,
+            Map<Integer, String> proposedSubtypes,
+            Map<Integer, Boolean> proposedBypass,
+            Map<Integer, String> proposedChannel
+    ) {
+    }
+
+    private volatile FaceContext faceContext;
+
+    private FaceContext faceContext() {
         FullRigSnapshot liveSnap = controller.fullSnapshot();
         Fm9GridModel live = controller.liveGrid();
-        Fm9GridModel proposed = controller.proposedGrid();
         Fm9PlanProposal prop = controller.pendingProposal();
-        Fm9GridDiff diff = controller.pendingGridDiff();
+        FaceContext ctx = this.faceContext;
+        // The controller replaces these objects when the state changes and never edits them in place.
+        if (ctx == null || ctx.liveSnap() != liveSnap || ctx.live() != live || ctx.prop() != prop) {
+            Fm9UnifiedCatalog catalog = controller.catalog();
+            ctx = new FaceContext(
+                    liveSnap, live, prop,
+                    controller.proposedGrid(),
+                    controller.pendingGridDiff(),
+                    indexLiveBlocks(liveSnap),
+                    countParamChangesByEffectId(prop, catalog),
+                    proposedSubtypesByEffectId(prop, catalog),
+                    proposedBypassByEffectId(prop, catalog),
+                    proposedChannelByEffectId(prop, catalog));
+            this.faceContext = ctx;
+        }
+        return ctx;
+    }
 
-        Map<Integer, RigBlockSnapshot> liveByEid = indexLiveBlocks(liveSnap);
-        Map<Integer, Integer> paramModCounts = countParamChangesByEffectId(prop, catalog);
-        Map<Integer, String> proposedSubtypes = proposedSubtypesByEffectId(prop, catalog);
-        Map<Integer, Boolean> proposedBypass = proposedBypassByEffectId(prop, catalog);
-        Map<Integer, String> proposedChannel = proposedChannelByEffectId(prop, catalog);
+    public CellFace faceOf(int row, int col) {
+        Fm9UnifiedCatalog catalog = controller.catalog();
+        FaceContext ctx = faceContext();
+        Fm9GridModel live = ctx.live();
+        Fm9GridModel proposed = ctx.proposed();
+        Fm9GridDiff diff = ctx.diff();
+        Map<Integer, RigBlockSnapshot> liveByEid = ctx.liveByEid();
+        Map<Integer, Integer> paramModCounts = ctx.paramModCounts();
+        Map<Integer, String> proposedSubtypes = ctx.proposedSubtypes();
+        Map<Integer, Boolean> proposedBypass = ctx.proposedBypass();
+        Map<Integer, String> proposedChannel = ctx.proposedChannel();
 
         if (viewMode == ViewMode.LIVE) {
             CellState st = live.cellAt(row, col);
@@ -677,6 +731,16 @@ public final class Fm9GridCanvas extends JPanel {
         } else if (face.modifiedParamCount() > 0 && viewMode != ViewMode.LIVE) {
             badge = "✎" + face.modifiedParamCount();
             badgeCol = ThemeSupport.ACCENT_BLUE;
+        } else if (showGainBadges && viewMode == ViewMode.LIVE && face.effectId() > 0) {
+            Fm9GainAuditReport audit = controller.gainAuditReport();
+            String gb = audit.tileBadgeByEffectId().get(face.effectId());
+            if (gb != null && !gb.isBlank()) {
+                badge = gb;
+                Severity sev = audit.worstSeverityByEffectId().get(face.effectId());
+                badgeCol = sev == Severity.CRITICAL
+                        ? COL_DIFF_REM
+                        : (sev == Severity.WARNING ? COL_DIFF_MOV : ThemeSupport.ACCENT_TEAL);
+            }
         }
         int badgeReservedW = 0;
         int badgeW = 0;
@@ -750,14 +814,38 @@ public final class Fm9GridCanvas extends JPanel {
     // Interaction & Context Menu (Decision D6)
     // ------------------------------------------------------------------
 
+    /**
+     * Why this canvas will not edit the FM9 directly right now ({@code ""} when it will). Direct
+     * edits always act on the live grid, so they are only offered while the live grid is what is
+     * drawn and no plan is waiting for review.
+     */
+    public String directEditBlockedReason() {
+        if (viewMode != ViewMode.LIVE) {
+            return "This view shows the proposed rig. Switch to Live to edit the FM9 directly.";
+        }
+        return controller.manualEditBlockedReason();
+    }
+
     private void showContextMenu(GridCoord coord, Point pt) {
+        buildContextMenu(coord).show(this, pt.x, pt.y);
+    }
+
+    /** Builds the cell menu without showing it (the seam tests use to inspect what a right-click offers). */
+    JPopupMenu buildContextMenu(GridCoord coord) {
         JPopupMenu menu = new JPopupMenu();
+        String blocked = directEditBlockedReason();
+        if (!blocked.isEmpty()) {
+            JMenuItem why = new JMenuItem(blocked);
+            why.setEnabled(false);
+            menu.add(why);
+            return menu;
+        }
         CellState cell = controller.liveGrid().cellAt(coord.row(), coord.col());
         Fm9UnifiedCatalog catalog = controller.catalog();
 
         if (cell.isBlock()) {
             Optional<BlockSpec> bsOpt = catalog.blockByEffectId(cell.effectId());
-            RigBlockSnapshot liveBlk = indexLiveBlocks(controller.fullSnapshot()).get(cell.effectId());
+            RigBlockSnapshot liveBlk = faceContext().liveByEid().get(cell.effectId());
             String family = bsOpt.map(BlockSpec::family).orElse("");
             int inst = bsOpt.map(b -> b.instanceForEffectId(cell.effectId())).orElse(1);
             boolean bypassed = liveBlk != null && liveBlk.bypassed();
@@ -849,17 +937,21 @@ public final class Fm9GridCanvas extends JPanel {
             }
             menu.add(cablesMenu);
         }
-
-        menu.show(this, pt.x, pt.y);
+        return menu;
     }
 
-    private void toggleSelectedBypass() {
+    /** Space: toggles bypass of the selected block, when it is a block on the live grid shown in Live view. */
+    void toggleSelectedBypass() {
         GridCoord sel = controller.selectedCoord();
-        if (sel == null) {
+        if (sel == null || viewMode != ViewMode.LIVE) {
             return;
         }
+        CellState live = controller.liveGrid().cellAt(sel.row(), sel.col());
+        if (!live.isBlock()) {
+            return; // nothing on the live grid here (the cell may only exist in a proposal)
+        }
         CellFace face = faceOf(sel.row(), sel.col());
-        if (face.kind() == CellKind.BLOCK && face.effectId() > 0) {
+        if (face.kind() == CellKind.BLOCK && face.effectId() == live.effectId()) {
             toggleBlockBypass(face.effectId(), !face.bypassed());
         }
     }

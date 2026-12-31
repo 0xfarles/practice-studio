@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Input" family="INPUT"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Input.md"/>
+  </meta>
+  <overview>The Input block (grid label In, four instances with four channels A–D each on the FM9) brings external analog, S/PDIF, or USB audio onto the preset grid while integrating three front-of-chain stages: physical hardware variable analog Input Impedance on Input 1 (authentically loading passive guitar pickups just like vintage unbuffered fuzz, wah, and vibe pedals), a built-in downward-expanding Input Noise Gate with EMI-aware Classic, Intelligent, and Noise Reducer algorithms to tame pickup hum right at the source, and a post-gate Output Level trim/boost (-40 to +40 dB) for colorless gain staging and guitar level-matching. On FM9 hardware, Input 1 feeds the rear mono 1/4" TS "Secret Sauce" instrument input (with variable analog impedance, or globally assignable to S/PDIF or USB for re-amping), Inputs 2 and 3 feed rear stereo balanced 1/4" TRS line/return pairs (fixed 1 MΩ impedance, +20 dBu max), and the fourth instance (In USB) routes stereo computer audio directly onto the grid. Unlike the standalone Gate/Expander block—which adds Hold Time, Range, and post-amp Sidechain keying—the Input block gate focuses strictly on cleaning instrument noise before Drive and Amp gain stages and can be completely disabled per channel by setting Threshold to -100 dB or Ratio to 1.0.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="CLASSIC">
+      <summary>Traditional wideband analog-style downward expander that attenuates uniformly below Threshold based solely on broadband amplitude, Ratio, Attack, and Release with no frequency-selective EMI filtering—predictable and uncolored for quiet humbuckers or line-level FX returns.</summary>
+    </subtype>
+    <subtype ordinal="1" name="INTELLIGENT">
+      <summary>Fractal's flagship frequency-conscious downward expander combining smart pitch/harmonic tracking with precision AC-line-frequency EMI filtering (50 Hz or 60 Hz from Global Settings) for tight, chatter-free clamping on high-gain rigs and noisy live stages while allowing a lower, more forgiving Threshold than Classic.</summary>
+    </subtype>
+    <subtype ordinal="2" name="NOISE REDUCER">
+      <summary>Fractal's most transparent, single-ended-style dynamic noise-filtering algorithm pairing AC-line-aware EMI rejection (50/60 Hz) with smooth frequency-selective hiss and hum reduction to preserve natural pick transients, ghost notes, volume-knob roll-offs, and sustain tails on clean, blues, and single-coil tones.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Input (INPUT)">
+    <parameter pid="0" symbol="INPUT_THRESH" label="Threshold" type="cont" units="dB" min="-100" max="0">
+      <summary>Sets the input-detector level in dB below which the built-in Input Noise Gate begins attenuating or filtering noise; -100 dB disables gating completely.</summary>
+      <technical>Linear threshold parameter spanning -100.0 to 0.0 dB (0.1 dB step). Signals above Threshold pass at unity gain; signals below Threshold undergo proportional downward expansion governed by Ratio and algorithm-specific EMI filtering set by Gate Type. At minimum (-100 dB, shown as Off), the gate is completely bypassed. Current-generation FM9 threshold calibration sits roughly 20 dB higher (less negative) than legacy Axe-Fx II/AX8 values.</technical>
+      <functional>The primary gate control: set just above your guitar's idle hum/hiss floor (guitar volume up, strings muted) so pauses drop silent while played notes open immediately. Typical sweet spots are -70 to -55 dB for clean/low-gain humbuckers and -55 to -42 dB for single-coils or high-gain metal; set to -100 dB (Off) for acoustic, jazz, ambient sustain, or ultra-delicate Fuzz Face volume-knob cleanup. Pushing too high (above -35 dB toward 0 dB) chokes sustain and requires heavy picking to open.</functional>
+      <interdependencies>Shifted globally across all presets by Setup &gt; Global Settings &gt; Noisegate Offset (±40 dB) except when set to -100 dB (Off), which stays immune. Trades off directly with Ratio (higher Ratio allows a lower, more sensitive Threshold without chatter) and Gate Type (Intelligent and Noise Reducer often allow 3–8 dB lower thresholds than Classic under heavy EMI). Independent of Output Level, which sits post-gate. Always visible in both Easy and Advanced Mode.</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="INPUT_RATIO" label="Ratio" type="cont" units="ms" min="1" max="20">
+      <summary>Sets the proportional downward-expansion slope applied below Threshold (1:1 to 20:1); setting Ratio to 1.0 disables gating completely.</summary>
+      <technical>Logarithmic downward-expansion slope spanning 1.0 to 20.0 (representing dimensionless ratios 1.0:1 through 20.0:1; note that FW 13.00 catalog metadata emits units="ms" as a firmware metadata quirk, though the parameter is physically unitless). For every 1 dB the detector drops below Threshold, output drops by Ratio dB (e.g., at 2.0, 10 dB below Threshold yields 20 dB of attenuation). At 1.0 (1:1), zero attenuation occurs and the gate is effectively bypassed.</technical>
+      <functional>Governs how aggressively below-threshold noise is pushed down. Use 1.0 to turn gating off; 1.5–2.5 for subtle, transparent fade-outs on clean, blues, and classic rock; 3.0–5.0 for firm all-around rock silence; and 8.0–20.0 for aggressive near-hard-gate clamping between staccato metal and djent chugs.</functional>
+      <interdependencies>Hidden and internally managed when Mode is EASY; exposed for manual tweaking only when Mode is ADVANCED. Trades off closely with Threshold: high Ratio (8–20) enables a lower, more touch-sensitive Threshold without chatter, while low Ratio requires placing Threshold closer to the idle noise floor. Disables gating at 1.0 just like Threshold = -100 dB, though Threshold = -100 dB additionally blocks Global Noisegate Offset.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="INPUT_RELEASE" label="Release" type="cont" units="ms" min="10" max="1000">
+      <summary>Controls how quickly the Input Noise Gate closes (ramps up attenuation) once the signal falls below Threshold.</summary>
+      <technical>Logarithmic closing envelope time constant from 10 to 1000 ms. Determines the rate at which gain reduction increases after input level drops below Threshold. The 10 ms minimum (versus 1 ms on the standalone Gate block) provides inherent protection against extreme audio-rate waveform modulation on low guitar fundamentals.</technical>
+      <functional>Shapes the decay tail into silence. Fast values (10–45 ms) produce ultra-tight staccato stops for djent and thrash palm muting (watch for abrupt cutoff on ringing notes); 80–200 ms is the near-universal sweet spot balancing clean silence with natural note fade-out (for comparison, an ISP Decimator uses ~330 ms nominal release); 250–1000 ms yields long, silky decays for singing leads and ambient sustain.</functional>
+      <interdependencies>Hidden and internally managed in EASY Mode; manually editable in ADVANCED Mode. Must be paired inversely with Attack: never minimize both Attack and Release simultaneously or the detector will chatter and modulate low fundamentals (keep Release roughly 10× to 100× Attack). Firmware refinements in Intelligent and Noise Reducer also minimize release-phase artifacts at fast settings.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="INPUT_ATTACK" label="Attack" type="cont" units="ms" min="0.1" max="100">
+      <summary>Controls how rapidly the Input Noise Gate opens once the input signal rises above Threshold.</summary>
+      <technical>Logarithmic opening envelope time constant spanning 0.1 to 100 ms. Defined in Fractal DSP as the RC time constant required for the detector output to reach 63% of its final value, meaning the gate reaches nearly full open gain at roughly 3 to 4 times the Attack setting (e.g., 1.0 ms opens almost completely within 3–4 ms).</technical>
+      <functional>Preserves pick-transient bite versus softening note onset. Keep fast (0.5–2.0 ms) for virtually all electric guitar playing so sharp pick clicks, tight palm mutes, and funk strums pass completely unclipped. Raising to 5–20 ms softly blunts harsh pick attack and starts making tight rhythm feel late; 30–100 ms yields pronounced attack rounding (use a standalone Modern Gate up to 1000 ms for full violin-style volume swells).</functional>
+      <interdependencies>Hidden and internally managed in EASY Mode; manually editable in ADVANCED Mode. Directly paired against Release: avoid minimizing both Attack and Release together to prevent detector chatter, maintaining Release around 10× to 100× Attack.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="INPUT_Z" label="Z" type="enum">
+      <summary>Switches the physical hardware variable analog input impedance circuit on Input 1 to match how vintage pedals and amps electrically load passive guitar pickups.</summary>
+      <technical>Controls hardware relays/switches directly across the FM9 Input 1 analog 1/4" instrument jack ahead of A/D conversion, offering AUTO: grid tracking or 12 discrete resistive / resistive-plus-shunt-capacitance loads (1M, 230K, 90K, 70K, 32K, 22K, each plain or +CAP). Lowering shunt resistance damps the inductive resonant peak of passive magnetic guitar pickups and trims level/treble, while adding shunt capacitance (+CAP) shifts that resonant peak downward in frequency—reproducing real pickup-to-circuit interaction including guitar volume-knob taper. Physically present only on Input 1 (Analog source); Inputs 2 and 3 are fixed 1 MΩ balanced line inputs and In USB is digital.</technical>
+      <functional>Leave on AUTO: by default so placing a vintage Fuzz Face, Tone Bender, Wah, or Vibe first on the grid automatically loads your passive pickups authentically and restores 1M when bypassed. Override manually per Channel (A–D) to force classic 22K–70K fuzz loading even when another block precedes the Fuzz on the grid, to tame ice-pick single-coil treble organically at the jack (230K or 90K), or to lock 1M clarity across all scenes.</functional>
+      <interdependencies>Physically effective only on FM9 Input 1 with Input 1 Source = Analog and passive pickups wired straight into the FM9 (active pickups, external buffered pedals, or wireless receivers isolate pickup coils from input loading). In AUTO: mode, directly controlled by grid order and bypass state: it tracks the very first non-bypassed block after Input 1, so placing an active Compressor, Wah, or Volume block ahead of a Fuzz overrides AUTO: for that Fuzz unless you reorder the grid or select a manual impedance on that scene's Input Channel.</interdependencies>
+      <types>
+        <value ordinal="0" painted="AUTO:">
+          <technical>Dynamically switches Input 1's analog impedance relays to match the real-world input impedance of the first active (non-bypassed) effect block downstream of Input 1, defaulting to 1 MΩ when hitting an Amp block or high-Z effect; the FM9 UI appends the active load live after the colon (e.g., AUTO: 1M, AUTO: 22K).</technical>
+          <functional>Default, recommended setting for authentic hardware feel—automatically drops impedance for vintage Fuzz, Wah, or Vibe blocks placed first in the chain and snaps back to 1M when they are bypassed.</functional>
+        </value>
+        <value ordinal="1" painted="1M">
+          <technical>Fixes Input 1 to a standard 1 MΩ high-impedance resistive load with no extra shunt capacitance, replicating classic Fender/Marshall/Vox tube amp inputs and modern high-Z buffers.</technical>
+          <functional>Preserves maximum passive-pickup brightness, resonant sparkle, tight low end, and full output—choose for pristine cleans, modern high-gain metal, or locking neutral input response regardless of front-of-chain effects.</functional>
+        </value>
+        <value ordinal="2" painted="1M+CAP">
+          <technical>Pairs the 1 MΩ resistive load with the parallel hardware shunt capacitor across Input 1, keeping full high-impedance gain while shifting the passive pickup's resonant peak slightly lower in frequency.</technical>
+          <functional>Simulates plugging into a 1 MΩ amp through a long or vintage coiled high-capacitance guitar cable—subtly sweetens glassy single-coil highs without losing punch or sustain.</functional>
+        </value>
+        <value ordinal="3" painted="230K">
+          <technical>Switches Input 1 to a moderate 230 kΩ resistive load without added shunt capacitance, gently damping passive pickup resonance and softening upper-mid/treble presence (roughly 1.8–6.3 kHz).</technical>
+          <functional>Mirrors classic mid-impedance vintage pedal front-ends (such as vintage wahs and phasers) and works as a natural, zero-DSP treble tamer for overly bright Strat or Tele bridge pickups.</functional>
+        </value>
+        <value ordinal="4" painted="230K+CAP">
+          <technical>Combines the 230 kΩ resistive load with the parallel hardware shunt capacitor, simultaneously damping resonant peak height and lowering peak frequency.</technical>
+          <functional>Produces a warmer, slightly creamier vintage pedalboard-and-cable response than pure 230K—great for taking the brittle edge off bright single-coils into Plexi or AC30 models.</functional>
+        </value>
+        <value ordinal="5" painted="90K">
+          <technical>Engages a medium-low 90 kΩ resistive load across Input 1 with no extra shunt capacitance, substantially damping passive pickup resonance and rolling off upper treble glare.</technical>
+          <functional>Matches classic medium-low-Z vintage effects (such as vintage Uni-Vibe, Octavia, or classic wah/fuzz topologies) and thickens edgy single-coils into smooth, mid-focused vintage rock tones.</functional>
+        </value>
+        <value ordinal="6" painted="90K+CAP">
+          <technical>Pairs the 90 kΩ resistive load with the parallel hardware shunt capacitor, combining heavy resistive damping with downward capacitive peak shifting.</technical>
+          <functional>Delivers a darker, smokier vintage front-end with noticeably softened pick transients—ideal for silky classic-rock lead tones or heavily taming bright bridge pickups.</functional>
+        </value>
+        <value ordinal="7" painted="70K">
+          <technical>Sets Input 1 to a low 70 kΩ resistive load without added shunt capacitance, visibly attenuating passive pickup highs and slightly reducing raw input level into the A/D stage.</technical>
+          <functional>Sits squarely in classic vintage fuzz, wah, and vibe loading territory—imparts chewy, compressed pickup feel and smooth volume-knob taper without muting midrange articulation.</functional>
+        </value>
+        <value ordinal="8" painted="70K+CAP">
+          <technical>Combines the low 70 kΩ resistive load with the parallel hardware shunt capacitor for deeper treble roll-off and lower pickup resonance.</technical>
+          <functional>Further rounds off sharp pick transients and shrill top-end fizz compared to 70K, lending a warm, vintage woman-tone character into bright amps or fuzzes.</functional>
+        </value>
+        <value ordinal="9" painted="32K">
+          <technical>Engages a very low 32 kΩ resistive load on Input 1 with no extra shunt capacitance, heavily loading passive magnetic coils, strongly rolling off 2–6 kHz+ upper-mids/treble, and trimming input amplitude.</technical>
+          <functional>Replicates unbuffered vintage low-impedance fuzz circuits (such as early Tone Bender and aggressive Fuzz Face topologies), unlocking organic sag and dramatic guitar volume-knob cleanup.</functional>
+        </value>
+        <value ordinal="10" painted="32K+CAP">
+          <technical>Pairs the very low 32 kΩ resistive load with the parallel hardware shunt capacitor for deep resistive damping plus capacitive resonant shifting.</technical>
+          <functional>Yields a thick, woolly, heavily smoothed vintage fuzz and stoner/doom front-end with minimal pick click or harsh upper harmonics.</functional>
+        </value>
+        <value ordinal="11" painted="22K">
+          <technical>Selects the lowest resistive load in the FM9 hardware impedance ladder (22 kΩ, no extra shunt capacitance), imposing maximum resistive passive-pickup loading directly at Input 1.</technical>
+          <functional>The signature manual setting for authentic Germanium Fuzz Face / Pi Fuzz loading when another active block sits before the Fuzz on the grid—tames fizzy treble and makes rolling back the guitar volume knob clean up authentically.</functional>
+        </value>
+        <value ordinal="12" painted="22K+CAP">
+          <technical>Combines the minimum 22 kΩ resistive load with the parallel hardware shunt capacitor, delivering the maximum total resistive-plus-capacitive loading state on FM9 Input 1.</technical>
+          <functional>Produces the darkest, thickest, most heavily damped vintage fuzz and coiled-cable loading possible on the FM9—use when 22K alone still sounds slightly bright or edgy with passive single-coils.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="5" symbol="INPUT_LEVEL" label="Level" type="cont" units="dB" min="-40" max="40">
+      <summary>Adjusts the post-gate digital output level of the Input block in dB for clean gain staging, pre-amp boosting, or guitar level-matching.</summary>
+      <technical>Linear post-gate gain trim/boost spanning -40.0 to +40.0 dB (0.05 dB step, default 0.0 dB) positioned after the Input Noise Gate and before the first downstream grid block. Distinct from global analog A/D input pad/sensitivity in Setup &gt; I/O. (Expanded from the -20 to +20 dB range documented in earlier Blocks Guide editions.)</technical>
+      <functional>Leave at 0.0 dB for standard unity gain staging. Adjust across ±3 to ±12 dB per Channel (A–D) to match low-output vintage single-coils against hot active humbuckers hitting the same Amp block, apply a transparent clean boost into Drive/Amp stages on Lead scenes, calibrate external FX loop returns on Inputs 2/3, or balance computer backing-track volume arriving on In USB.</functional>
+      <interdependencies>Positioned downstream of the Input Noise Gate, so boosting or cutting Level does not change the signal seen by the Threshold detector and remains active even when the gate is disabled (Threshold = -100 dB or Ratio = 1.0). However, boosting Level amplifies any residual noise passing through an open gate and directly increases gain hitting downstream Compressor, Drive, and Amp blocks.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="INPUT_TYPE" label="Gate Type" type="enum">
+      <summary>Selects the Input Noise Gate DSP algorithm (Classic, Intelligent, or Noise Reducer) balancing clamping tightness, EMI rejection, and decay transparency.</summary>
+      <technical>Three-way algorithm selector choosing between broadband downward expansion (CLASSIC), AC-line-aware frequency-conscious gating/expansion (INTELLIGENT), and transparent single-ended-style dynamic noise filtering (NOISE REDUCER). All three share Threshold, Ratio, Attack, Release, and Easy/Advanced Mode.</technical>
+      <functional>Start with INTELLIGENT for high-gain metal, rock, and electrically noisy stages; choose NOISE REDUCER for clean, blues, edge-of-breakup, and single-coil transparency; choose CLASSIC for simple wideband analog-pedal expansion on quiet humbuckers or line-level FX returns.</functional>
+      <interdependencies>INTELLIGENT and NOISE REDUCER both rely on Setup &gt; Global Settings &gt; AC Line Frequency (50 Hz or 60 Hz) to accurately target mains hum and EMI harmonics, whereas CLASSIC ignores line frequency. Optimal Threshold often sits 3–8 dB lower (more sensitive) on INTELLIGENT and NOISE REDUCER than on CLASSIC in hum-heavy rooms.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CLASSIC">
+          <technical>Broadband downward expander modeled after classic analog guitar noise-gate stompboxes, attenuating the full spectrum purely according to signal amplitude relative to Threshold, Ratio, Attack, and Release without frequency-selective EMI filtering.</technical>
+          <functional>Delivers straightforward, uncolored wideband noise reduction—best for well-shielded humbuckers, line-level FX returns on Inputs 2/3, or players preferring textbook pedal-gate response.</functional>
+        </value>
+        <value ordinal="1" painted="INTELLIGENT">
+          <technical>Fractal's proprietary smart downward expander pairing frequency-conscious pitch/harmonic tracking with precision AC-line-frequency EMI filtering (50 Hz or 60 Hz from Global Settings) and refined artifact-free release behavior.</technical>
+          <functional>The modern workhorse for high-gain rock/metal and noisy live venues—clamps hum and buzz decisively while tracking sustained notes smoothly and allowing a lower, more musical Threshold than Classic.</functional>
+        </value>
+        <value ordinal="2" painted="NOISE REDUCER">
+          <technical>Single-ended-style dynamic noise-filtering algorithm combining AC-line-aware EMI rejection (50/60 Hz) with smooth frequency-selective downward hiss and hum reduction rather than abrupt broadband clamping.</technical>
+          <functional>Fractal's most transparent, natural-feeling mode—preserves pick transients, ghost notes, volume-knob cleanup, and acoustic-like sustain tails on clean, blues, and single-coil rigs (trading a trace of dead-silent extreme high-gain clamping compared to Intelligent).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="9" symbol="INPUT_MODE" label="Mode" type="enum">
+      <summary>Toggles the Input Noise Gate interface between streamlined Easy mode and full-control Advanced mode.</summary>
+      <technical>Two-state UI/control complexity switch (EASY or ADVANCED, introduced in the FM9 FW 4.00 / Axe-Fx III FW 21.02 gate overhaul). EASY hides Ratio, Attack, and Release and manages them internally; ADVANCED exposes all granular dynamics parameters for manual editing.</technical>
+      <functional>Use EASY for fast, safe everyday setup—pick your Gate Type and turn Threshold just above idle noise without risking detector chatter from mismatched Attack/Release settings. Switch to ADVANCED whenever you want custom staccato metal ballistics, gentle 1.5–2.0 blues expansion, or Ratio-based gate disable.</functional>
+      <interdependencies>Directly controls visibility and manual editability of INPUT_RATIO, INPUT_ATTACK, and INPUT_RELEASE on the FM9 UI and FM9-Edit. Threshold, Gate Type, Output Level, and Input Impedance remain accessible in both modes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="EASY">
+          <technical>Simplified gate operating mode that hides Ratio, Attack, and Release from standard editing views and applies Fractal's pre-balanced internal slope and envelope constants.</technical>
+          <functional>Fastest, most foolproof workflow for quick live or studio noise setup—just choose Gate Type and dial Threshold to eliminate idle noise with zero risk of Attack/Release chatter.</functional>
+        </value>
+        <value ordinal="1" painted="ADVANCED">
+          <technical>Full-parameter operating mode exposing direct manual control over Ratio (1–20), Attack (0.1–100 ms), and Release (10–1000 ms) alongside Threshold and Gate Type.</technical>
+          <functional>Choose when sculpting tight modern metal gating (high Ratio, sub-millisecond Attack, fast Release), whisper-gentle downward expansion (low Ratio, long Release), or specialized per-scene dynamics.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Transparent Clean &amp; Edge-of-Breakup Gate</title>
+      <settings>Gate Type = NOISE REDUCER
+Mode = ADVANCED
+Threshold = -62 dB
+Ratio = 1.8
+Attack = 1.5 ms
+Release = 220 ms
+Z = 1M
+Level = 0.0 dB</settings>
+      <why>NOISE REDUCER with a gentle 1.8 downward-expansion slope and smooth 220 ms release quietly tames idle pickup noise during rests without clipping soft fingerpicking, volume-knob roll-offs, or fading chord sustain, while 1M impedance preserves full passive-pickup chime.</why>
+    </protip>
+    <protip>
+      <title>Tight High-Gain Djent &amp; Modern Metal Intelligent Gate</title>
+      <settings>Gate Type = INTELLIGENT
+Mode = ADVANCED
+Threshold = -48 dB
+Ratio = 12.0
+Attack = 0.8 ms
+Release = 35 ms
+Z = 1M
+Level = 0.0 dB
+Optional 2nd Stage = Post-Amp Gate block (Modern Expander, Sidechain Source = INPUT 1)</settings>
+      <why>INTELLIGENT filters EMI while a fast 0.8 ms attack keeps palm-mute pick clicks razor-sharp and Ratio 12.0 with a 35 ms release snaps staccato pauses dead silent without triggering detector chatter (keeping Release &gt;40× Attack). Pair with a post-amp sidechained Gate block to silence amp preamp hiss as well.</why>
+    </protip>
+    <protip>
+      <title>Single-Coil Hum Tamer with Noise Reducer</title>
+      <settings>Gate Type = NOISE REDUCER
+Mode = ADVANCED
+Threshold = -52 dB
+Ratio = 2.5
+Attack = 1.0 ms
+Release = 180 ms
+Z = 230K (or 1M for maximum Strat sparkle)
+Level = 0.0 dB
+Global Setup AC Line Frequency = 60 Hz (North America) or 50 Hz (EU/UK/AU)</settings>
+      <why>Matching Global AC Line Frequency lets NOISE REDUCER lock onto 50/60 Hz mains hum and stage-lighting buzz so a moderate -52 dB threshold silences Strat/Tele single-coils while keeping expressive touch-sensitivity intact; optionally dropping Z to 230K naturally softens ice-pick bridge brightness at the analog jack.</why>
+    </protip>
+    <protip>
+      <title>Vintage Fuzz Face Pickup Loading via Input Impedance</title>
+      <settings>Z = AUTO: (with Face Fuzz Drive block first active after Input 1)
+Manual Override = Z = 22K (or 22K+CAP) on Channel B if a Wah/Comp precedes the Fuzz
+Gate Type = NOISE REDUCER
+Mode = EASY
+Threshold = -68 dB (or -100 dB Off for pure volume-knob cleanup)
+Level = 0.0 dB</settings>
+      <why>Engaging Input 1's physical 22K analog load—automatically via AUTO: or locked manually per scene—recreates an unbuffered germanium Fuzz Face loading passive guitar coils, rolling off fizzy treble and unlocking authentic guitar volume-knob cleanup from wooly fuzz to glassy chime. A very low or -100 dB Threshold ensures rolled-back clean chords never choke.</why>
+    </protip>
+    <protip>
+      <title>Acoustic, Jazz &amp; Ambient Sustain Gate-Off Setup</title>
+      <settings>Gate Type = NOISE REDUCER
+Mode = EASY
+Threshold = -100 dB
+Z = 1M
+Level = 0.0 dB</settings>
+      <why>Turning Threshold all the way down to -100 dB (Off) completely disables the Input Gate and makes the preset immune to Global Noisegate Offset, ensuring delicate fingerstyle, jazz dynamics, volume swells, and long ambient sustain tails decay untouched into total silence.</why>
+    </protip>
+    <protip>
+      <title>Dual-Guitar Scene Level-Matching &amp; Clean Pre-Amp Boost</title>
+      <settings>Channel A (Hot Humbucker): Gate Type = INTELLIGENT, Mode = EASY, Threshold = -50 dB, Z = 1M, Level = 0.0 dB
+Channel B (Vintage Single-Coil): Gate Type = NOISE REDUCER, Mode = ADVANCED, Threshold = -54 dB, Ratio = 2.2, Attack = 1.0 ms, Release = 180 ms, Z = 230K, Level = +4.5 dB</settings>
+      <why>Because Output Level sits post-gate and every Input block stores four independent Channels (A–D), Channel B boosts a lower-output single-coil guitar by +4.5 dB into downstream Drive and Amp blocks without shifting Input Gate detection, while swapping to transparent NOISE REDUCER and warmer 230K analog loading in one scene change.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Input_block" title="Fractal Audio Wiki — Input block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Noise_gate" title="Fractal Audio Wiki — Noise gate"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Input_impedance" title="Fractal Audio Wiki — Input impedance"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki — Firmware release notes FM9"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://forum.fractalaudio.com/threads/input-gate-or-gate-block.168659/" title="Fractal Audio Forum — Input gate or gate block?"/>
+    <source url="https://forum.fractalaudio.com/threads/input-gate-and-gate-expander-block.77736/" title="Fractal Audio Forum — Input Gate and Gate/Expander Block (Yek)"/>
+    <source url="https://forum.fractalaudio.com/threads/noise-gate-at-input-vs-sidechain-to-input.157924/" title="Fractal Audio Forum — Noise gate at input vs sidechain to input"/>
+    <source url="https://forum.fractalaudio.com/threads/how-do-you-use-the-gate-expander-block.199887/" title="Fractal Audio Forum — How do you use the Gate/Expander Block?"/>
+    <source url="https://forum.fractalaudio.com/threads/need-inputs-on-my-noise-gate-settings-for-high-gain-presets.66057/" title="Fractal Audio Forum — High-gain and djent noise gate settings"/>
+    <source url="https://www.soundonsound.com/techniques/production-techniques-using-gates-expanders" title="Sound On Sound — Production Techniques Using Gates &amp; Expanders"/>
+  </sources>
+</blockdocs>

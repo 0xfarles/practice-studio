@@ -65,7 +65,9 @@ public final class Fm9PlanCodec {
         public RawActionItem {
             kind = kind == null ? "" : kind.strip().toLowerCase(Locale.ROOT);
             block = block == null ? "" : block.strip();
-            instance = instance <= 0 ? 1 : instance;
+            // 0 = the plan gave no "instance". The validator then takes it from the block token
+            // ("DELAY 2"), and only falls back to 1 when that has no number either.
+            instance = Math.max(0, instance);
             param = param == null ? "" : param.strip();
             option = option == null ? "" : option.strip();
             typeName = typeName == null ? "" : typeName.strip();
@@ -103,13 +105,24 @@ public final class Fm9PlanCodec {
             String summary,
             List<InspectRequest> inspectRequests,
             List<RawActionItem> actions,
-            String rawActionsJson
+            String rawActionsJson,
+            String thinking
     ) {
         public ParsedPlanSpec {
             summary = summary == null ? "" : summary.strip();
             inspectRequests = inspectRequests == null ? List.of() : List.copyOf(inspectRequests);
             actions = actions == null ? List.of() : List.copyOf(actions);
             rawActionsJson = rawActionsJson == null ? "[]" : rawActionsJson;
+            thinking = thinking == null ? "" : thinking.strip();
+        }
+
+        public ParsedPlanSpec(
+                String summary,
+                List<InspectRequest> inspectRequests,
+                List<RawActionItem> actions,
+                String rawActionsJson
+        ) {
+            this(summary, inspectRequests, actions, rawActionsJson, "");
         }
     }
 
@@ -127,6 +140,7 @@ public final class Fm9PlanCodec {
         }
 
         String summary = root.path("summary").asText("");
+        String thinking = firstNonBlank(root, "thinking", "rationale", "notes");
         List<InspectRequest> inspects = new ArrayList<>();
         JsonNode inspNode = root.get("inspect_requests");
         if (inspNode != null && inspNode.isArray()) {
@@ -165,7 +179,7 @@ public final class Fm9PlanCodec {
         if (topTopologyNode != null && topTopologyNode.isObject() && !hasSetTopologyAction) {
             TopologySpec topSpec = parseTopologySpec(topTopologyNode);
             RawActionItem synthetic = new RawActionItem(
-                    "set_topology", "", 1, "", null, "", "", null, "", null, null, "",
+                    "set_topology", "", 0, "", null, "", "", null, "", null, null, "",
                     firstNonBlank(topTopologyNode, "reason", "description"),
                     MAPPER.writeValueAsString(topTopologyNode),
                     "", "", null, null, topSpec
@@ -174,15 +188,19 @@ public final class Fm9PlanCodec {
         }
 
         String rawActionsJson = actionsNode != null ? MAPPER.writeValueAsString(actionsNode) : MAPPER.writeValueAsString(root);
-        return new ParsedPlanSpec(summary, inspects, items, rawActionsJson);
+        return new ParsedPlanSpec(summary, inspects, items, rawActionsJson, thinking);
     }
 
     private static RawActionItem parseActionObject(JsonNode an) throws Exception {
         String kind = an.path("kind").asText("").strip().toLowerCase(Locale.ROOT);
         String block = an.path("block").asText("");
-        int inst = an.has("instance") && an.get("instance").isNumber()
-                ? an.get("instance").asInt(1)
-                : 1;
+        int inst = 0; // not given
+        JsonNode instNode = an.get("instance");
+        if (instNode != null && instNode.isNumber()) {
+            inst = instNode.asInt(0);
+        } else if (instNode != null && instNode.isTextual() && instNode.asText("").strip().matches("\\d{1,2}")) {
+            inst = Integer.parseInt(instNode.asText("").strip());
+        }
         String param = firstNonBlank(an, "param", "parameter", "pid");
 
         Double numVal = null;
@@ -265,36 +283,43 @@ public final class Fm9PlanCodec {
         List<StageSpec> stages = new ArrayList<>();
 
         // Format A: coordinate-free stages/lanes layout topology
+        // A stage or lane that cannot be read is an error, not something to skip: dropping it would
+        // quietly build a different rig from the one the plan describes.
         JsonNode stagesNode = node.get("stages");
         if (stagesNode != null && stagesNode.isArray()) {
+            int stageNumber = 0;
             for (JsonNode stNode : stagesNode) {
-                if (!stNode.isObject()) {
-                    continue;
+                stageNumber++;
+                JsonNode lanesNode = stNode.isObject() ? stNode.get("lanes") : null;
+                if (lanesNode == null || !lanesNode.isArray() || lanesNode.isEmpty()) {
+                    throw new IllegalArgumentException("set_topology stage #" + stageNumber
+                            + " must be an object with a non-empty 'lanes' array, e.g. {\"lanes\": [[\"AMP\", \"CAB\"]]}");
                 }
-                JsonNode lanesNode = stNode.get("lanes");
-                if (lanesNode == null || !lanesNode.isArray()) {
-                    continue;
-                }
-                List<LaneSpec> lanes = new ArrayList<>();
+                List<List<BlockRef>> laneBlocks = new ArrayList<>();
+                List<Boolean> statedWetOnly = new ArrayList<>(); // null = the plan did not say
                 for (int i = 0; i < lanesNode.size(); i++) {
                     JsonNode ln = lanesNode.get(i);
                     if (ln.isArray()) {
-                        // Plain string array lane: lane 0 defaults to dry spine; parallel lanes i>0 default wetOnly if wet-capable
-                        boolean defaultWet = lanesNode.size() > 1 && i > 0;
-                        lanes.add(new LaneSpec(parseBlockRefList(ln), defaultWet));
-                    } else if (ln.isObject()) {
-                        List<BlockRef> blks = parseBlockRefList(ln.get("blocks"));
-                        boolean wet = ln.has("wet_only") && ln.get("wet_only").isBoolean()
-                                ? ln.get("wet_only").asBoolean()
+                        laneBlocks.add(parseBlockRefList(ln));
+                        statedWetOnly.add(null);
+                    } else if (ln.isObject() && ln.get("blocks") != null && ln.get("blocks").isArray()) {
+                        laneBlocks.add(parseBlockRefList(ln.get("blocks")));
+                        statedWetOnly.add(ln.has("wet_only") && ln.get("wet_only").isBoolean()
+                                ? Boolean.valueOf(ln.get("wet_only").asBoolean())
                                 : (ln.has("wetOnly") && ln.get("wetOnly").isBoolean()
-                                        ? ln.get("wetOnly").asBoolean()
-                                        : (lanesNode.size() > 1 && i > 0));
-                        lanes.add(new LaneSpec(blks, wet));
+                                        ? Boolean.valueOf(ln.get("wetOnly").asBoolean())
+                                        : null));
+                    } else {
+                        throw new IllegalArgumentException("set_topology stage #" + stageNumber + " lane #" + (i + 1)
+                                + " must be an array of block names or an object {\"blocks\": [...], \"wet_only\": true|false}");
                     }
                 }
-                if (!lanes.isEmpty()) {
-                    stages.add(new StageSpec(lanes));
+                boolean[] wetOnly = resolveLaneRoles(statedWetOnly);
+                List<LaneSpec> lanes = new ArrayList<>();
+                for (int i = 0; i < laneBlocks.size(); i++) {
+                    lanes.add(new LaneSpec(laneBlocks.get(i), wetOnly[i]));
                 }
+                stages.add(new StageSpec(lanes));
             }
         }
 
@@ -349,6 +374,34 @@ public final class Fm9PlanCodec {
         }
 
         return new TopologySpec(stages, branches, extraOutputs, extraInputs);
+    }
+
+    /**
+     * Fills in the lanes the plan did not flag. The first lane is the main, dry one and every other
+     * unflagged lane is wet-only. When that leaves no dry lane (the first lane was flagged wet-only),
+     * the first unflagged lane is the dry one: a stage needs a lane that carries the dry signal.
+     */
+    static boolean[] resolveLaneRoles(List<Boolean> statedWetOnly) {
+        int n = statedWetOnly.size();
+        boolean[] wetOnly = new boolean[n];
+        if (n < 2) {
+            return wetOnly; // a single lane is not parallel to anything
+        }
+        boolean anyDry = false;
+        for (int i = 0; i < n; i++) {
+            Boolean stated = statedWetOnly.get(i);
+            wetOnly[i] = stated != null ? stated : i > 0;
+            anyDry |= !wetOnly[i];
+        }
+        if (!anyDry) {
+            for (int i = 0; i < n; i++) {
+                if (statedWetOnly.get(i) == null) {
+                    wetOnly[i] = false;
+                    break;
+                }
+            }
+        }
+        return wetOnly;
     }
 
     private static List<BlockRef> parseBlockRefList(JsonNode arr) {

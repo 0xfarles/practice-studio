@@ -1,0 +1,546 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Filter" family="FILTER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/filter-dossier.md"/>
+  </meta>
+  <overview>The FM9 Filter block is a stereo-in/stereo-out, single-band programmable filter and tone-shaping engine hosting up to 4 independent instances with 4 channels (A–D) each. Across 20 FW 13.00 sub-types, it spans four functional families: static EQ/filters (Null, Low-Pass, High-Pass, Band-Pass, Notch, Peaking/Shelving variants including console-overshoot "2" curves, and Tilt EQ), comb filters (Feedforward and Feedback), a multi-stage All-Pass phase rotator with its own LFO, and dynamic/synth filters (Mu-Tron III-based Envelope Filter, Korg A3-modeled Touch-Wah, LFO-driven Auto-Wah, and Moog-inspired Ladder Filter and Touch-Ladder). Reach for it whenever you need a low-CPU Null clean boost or mono-summing utility, a pre-amp mid-hump to drive saturation, surgical feedback/fizz control, tempo-synced stepped sample-and-hold sweeps, self-contained phasing, or squelchy analog-style resonant synth filtering.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Null">
+      <summary>Flat-response utility filter that leaves frequency response completely untouched while providing Level, Balance, Left/Right Pan, and Phase control at minimal CPU cost. Reach for it as a transparent post-amp solo volume lift, a pure pre-amp gain boost, or a cheap mono-summing and stereo-routing block.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Low-Pass">
+      <summary>Passes lows and attenuates highs above Frequency at either a gentle 12 dB/oct (2nd order) or steep, squelchy 24 dB/oct (4th order) slope. Use 2nd order to tame cabinet fizz and darken harsh highs, or 4th order with high Q and local LFO modulation for resonant synth-filter and wobble effects.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Band-Pass">
+      <summary>Passes a frequency band centered around Frequency while rejecting both lows and highs, with Q governing bandwidth. Forms the core of wah, vocal, and AM-radio/telephone voicings — narrow Q produces pronounced nasal resonance, while wide Q gently focuses midrange punch.</summary>
+    </subtype>
+    <subtype ordinal="3" name="High-Pass">
+      <summary>Passes highs and cuts low frequencies below Frequency at 12 dB/oct (2nd order) or 24 dB/oct (4th order). Reach for it to clear sub-bass flub and mud before high-gain amps or drives, or pair with a Low-Pass instance to create band-limited small-speaker textures.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Low-Shelf">
+      <summary>Clean digital low-shelving EQ derived by mixing a low-pass filter with the direct signal, boosting or cutting up to +/-20 dB below Frequency. Use for transparent low-end body and warmth or clean bass trimming without vintage console overshoot.</summary>
+    </subtype>
+    <subtype ordinal="5" name="High-Shelf">
+      <summary>Clean digital high-shelving EQ derived by mixing a high-pass filter with the direct signal, boosting or cutting up to +/-20 dB above Frequency. Reach for it to add clinical air, sparkle, and presence or gently tame top-end brightness.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Peaking">
+      <summary>Constant-Q parametric bell filter providing +/-20 dB boost or cut around Frequency with bandwidth fixed by Q regardless of Gain. The workhorse midrange shaper for cutting through live mixes, pre-amp 80s tracking humps (1 kHz), Boston/Rockman mid lifts (800 Hz), and Clapton-style 500 Hz boosts (using 4th order for up to ~24 dB).</summary>
+    </subtype>
+    <subtype ordinal="7" name="Notch">
+      <summary>Band-reject filter that removes a targeted slice at Frequency while passing surrounding frequencies unchanged; Gain has no effect on this type. Use high Q to surgically eliminate feedback, hum, or cabinet honk, or sweep Frequency with the built-in LFO for a single-notch phaser effect.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Tilt EQ">
+      <summary>Dual-slope see-saw filter that simultaneously boosts one side of the Frequency pivot while cutting the opposite side by the same Gain amount (a +10 dB setting applies +10 dB on one side, 0 dB at pivot, and -10 dB on the other for 20 dB total tilt). The fastest single-knob bright-to-dark macro on the FM9 for rebalancing dark or overly bright presets.</summary>
+    </subtype>
+    <subtype ordinal="9" name="Low-Shelf 2">
+      <summary>Analog-console-style low shelf (k + low-pass derivation) that recreates the subtle opposite-direction overshoot near the knee found on classic passive mixing consoles. Set Q between 0.5 and 0.707 for thick, Pultec-like low-end weight that feels bigger and more musical than clinical shelving.</summary>
+    </subtype>
+    <subtype ordinal="10" name="High-Shelf 2">
+      <summary>Analog-console-style high shelf (k + high-pass derivation) exhibiting vintage console knee overshoot governed by Q (classic sweet spot 0.5–0.707). Choose it over High-Shelf when you want musical studio-console sheen and bite rather than clinical shelving.</summary>
+    </subtype>
+    <subtype ordinal="11" name="Peaking 2">
+      <summary>Graphic-EQ-style bell filter that matches Peaking at +/-12 dB but spreads wider at more modest Gain settings for the same Q value. Reach for Peaking 2 when standard Peaking feels too narrow or surgical and you want a broader, smoother musical EQ curve.</summary>
+    </subtype>
+    <subtype ordinal="12" name="Feedforward Comb">
+      <summary>FIR comb filter combining the direct signal with a single delayed copy tuned by Delay Time (0–40 ms) and bipolar Feedback/Depth (-100% to +100%). Produces evenly spaced frequency notches with a hollow, metallic, static-flanger character that is softer and less resonant than Feedback Comb.</summary>
+    </subtype>
+    <subtype ordinal="13" name="Feedback Comb">
+      <summary>IIR comb filter feeding its delayed output back into itself to create decaying echoes and pronounced resonant peaks spaced by Delay Time and scaled by Feedback/Depth. Sounds far more ringy, pitched, and tube/plucked-string-like than Feedforward Comb; sweeping Delay Time yields dramatic flanger and Leslie-like textures.</summary>
+    </subtype>
+    <subtype ordinal="14" name="All-Pass">
+      <summary>Multi-stage phase rotator (1 to 12 stages via Aporder) with bipolar Feedback (-100% to +100%), wet/dry Mix, and a dedicated LFO modulation engine. Passes magnitude flat at 0% feedback for subtle transient shaping, or creates rich, vocal phaser notches when blended with dry signal and/or swept with feedback and LFO modulation.</summary>
+    </subtype>
+    <subtype ordinal="15" name="Envelope Filter">
+      <summary>Pick-dynamics-driven resonant filter based on the classic Musitronics Mu-Tron III with modern touches including freely assignable Start/Stop frequencies (allowing upward or downward sweeps), adjustable Sweep Shape (Beta), Attack/Release, and detector Emphasis. Delivers snappy funk, reggae, and Jerry Garcia-style vocal quack.</summary>
+    </subtype>
+    <subtype ordinal="16" name="Auto-Wah">
+      <summary>Built on the same resonant filter circuit as Envelope Filter (Evfq/Resonance, Start/Stop frequencies, Beta/Sweep Shape, Mode) but replaces the amplitude detector with a built-in LFO featuring Rate, Tempo sync, Duty, Quantize, and selectable waveforms. Reach for it for hands-free rhythmic funk comping, psychedelic sweeps, and beat-locked filter pulses.</summary>
+    </subtype>
+    <subtype ordinal="17" name="Touch-Wah">
+      <summary>Dynamic filter sharing Envelope Filter's controls but using a distinct amplitude detector and voltage-to-frequency converter modeled after the Korg A3 touch-wah (famous for The Edge's "Mysterious Ways" Funk Wah preset). Produces a smoother, more vocal, interactive swell than the snappier Mu-Tron-style Envelope Filter, especially in MIX mode.</summary>
+    </subtype>
+    <subtype ordinal="18" name="Ladder Filter">
+      <summary>Analog-modeled transistor ladder filter inspired by classic Moog synthesizer architecture, offering 2-Pole (12 dB/oct) or 4-Pole (24 dB/oct) slopes, Low-Pass or Band-Pass modes, warm internal Mlfdrive saturation, self-oscillating Mlfres resonance, and Mlfbass compensation. Ideal for thick, singing synth filtering, gritty analog sweeps, and resonant tone shaping.</summary>
+    </subtype>
+    <subtype ordinal="19" name="Touch-Ladder">
+      <summary>Pairs the analog-modeled Moog-style Ladder Filter engine (Mlfdrive, Mlfres, 2-Pole/4-Pole Mlforder, Low-Pass/Band-Pass Mlfmode, and Mlfbass compensation) with pick-responsive envelope-follower control. Reach for it for squelchy analog synth-bass grooves, aggressive funk filters, and dynamic leads that retain full bass weight at high resonance.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Filter (FILTER)">
+    <parameter pid="0" symbol="FILTER_TYPE" label="Type" type="enum">
+      <summary>Selects which of the 20 Filter block algorithms is active for the current channel.</summary>
+      <technical>Primary DSP topology selector across 20 FW 13.00 sub-types spanning Null, 11 static EQ/filter shapes, Feedforward/Feedback Comb filters, multi-stage All-Pass phase rotation, Envelope Filter, Auto-Wah, Touch-Wah, Ladder Filter, and Touch-Ladder.</technical>
+      <functional>Choose the algorithm that matches your target job first — Null for transparent level/pan utility, Peaking/Shelves/Tilt for broad tone shaping, Low/High-Pass or Notch for cleanup, All-Pass or Comb for phaser/flanger color, Envelope/Auto/Touch-Wah for rhythmic or dynamic quack, or Ladder/Touch-Ladder for saturated analog synth filtering.</functional>
+      <interdependencies>Master gating control for the entire block: determines which parameter subsets are live versus ignored (for example, Gain applies only to Peaking, Peaking 2, the four Shelves, and Tilt EQ; Comb Delay Time applies only to Comb types; Aporder applies only to All-Pass; detector controls apply to dynamic types; and MLF controls apply exclusively to Ladder Filter and Touch-Ladder).</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="FILTER_FREQ" label="Frequency" type="cont" units="Hz" min="20" max="20000">
+      <summary>Sets the primary cutoff, center, knee, pivot, or phase-rotation frequency of the filter (20 Hz to 20000 Hz).</summary>
+      <technical>Log-tapered frequency control spanning 20 Hz to 20000 Hz. Functions as cutoff frequency on Low-Pass, High-Pass, and Ladder Filter; bell/notch center on Peaking, Peaking 2, Band-Pass, and Notch; shelf knee on Low/High-Shelf variants; tonal pivot on Tilt EQ; phase-rotation center on All-Pass; and one sweep endpoint when the local LFO is enabled.</technical>
+      <functional>The single most decisive tone control on static and Ladder types: 20–120 Hz targets sub-bass rumble and tightening; 400 Hz–1 kHz is the vocal mid-hump and honk zone (500 Hz for Clapton boost, 770 Hz for FRFR mix cut, 800 Hz for Boston/Rockman, 1 kHz for 80s tracking); 3–8 kHz+ controls presence, air, and cabinet fizz.</functional>
+      <interdependencies>Meaning shifts directly with Type. When Lfoenable is ON (on static types or All-Pass), Frequency pairs with Modfreq as the two LFO sweep endpoints; setting Frequency above Modfreq inverts sweep direction. Ignored on Null, Comb types (which use Delay Time), and dynamic wah types (which use Start/Stop Frequency).</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="FILTER_Q" label="Q" type="cont" min="0.1" max="10">
+      <summary>Controls the filter's quality factor, bandwidth, resonance peak, or console-shelf overshoot (0.1 to 10).</summary>
+      <technical>Log-tapered dimensionless quality factor from 0.1 to 10. Default 0.707 yields a maximally flat Butterworth alignment with zero resonant peak; higher values narrow bandwidth and increase resonance, while on Low-Shelf 2 and High-Shelf 2 Q scales the opposite-direction knee overshoot.</technical>
+      <functional>Lower values (0.2–0.6) produce broad, natural, unobtrusive EQ curves (such as 0.35 for a wide FRFR mid lift); 0.707 is neutral and musical; higher values (2.0–10.0) create surgical notches, focused vocal peaks, or squelchy resonant pass-filter sweeps. On Low-Shelf 2 and High-Shelf 2, dial 0.5–0.707 for classic analog mixing-console weight.</functional>
+      <interdependencies>On Notch, Q and Frequency are the only active shape parameters (Gain does nothing). On Peaking 2, the same Q produces a wider bandwidth than Peaking at gains away from +/-12 dB. Stacks with Order to steepen and narrow response. Dynamic wah types use Evfq and Ladder types use Mlfres instead of Q.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="FILTER_GAIN" label="Gain" type="cont" units="dB" min="-20" max="20">
+      <summary>Boosts or cuts the filtered frequency band by -20 dB to +20 dB on peaking, shelving, and Tilt EQ types.</summary>
+      <technical>Linear gain control spanning -20 dB to +20 dB applied at the center frequency of Peaking/Peaking 2, across the shelf passband of Low/High-Shelf and Low/High-Shelf 2, or as the half-swing of Tilt EQ (where +10 dB yields +10 dB on one side of the pivot, 0 dB at pivot, and -10 dB on the opposite side for 20 dB total EQ).</technical>
+      <functional>Use small adjustments (+/-1.5 to 4 dB) post-cab for polished mix-shaping and Tilt EQ rebalancing, or larger boosts (+6 to +12 dB) pre-amp to push mids harder into tube saturation. On Tilt EQ, +/-1 to 3 dB quickly transforms a dark amp into a bright one without harsh spikes.</functional>
+      <interdependencies>Completely ignored on Null, Low-Pass, High-Pass, Band-Pass, Notch, Comb types, All-Pass, Envelope Filter, Auto-Wah, Touch-Wah, Ladder Filter, and Touch-Ladder. On Peaking filters, switching Order from 2nd to 4th roughly doubles effective boost ceiling (allowing ~24 dB for Clapton-style mid-boosts). On All-Pass, Feedback replaces the Gain role.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="FILTER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the overall block output level in decibels (-80 dB to +20 dB) for unity-gain matching or clean boosts.</summary>
+      <technical>Linear post-processing output trim spanning -80 dB to +20 dB (unity at 0.0 dB). Scales overall block output without changing internal filter slope, resonance, or Ladder drive saturation.</technical>
+      <functional>Use at 0 dB for unity tone shaping, raise +3 to +6 dB on a Null filter at the end of the grid for a transparent solo boost (or pre-amp for a clean gain push), or pull down to tame loud resonant peaks from high Q, Evfq, Mlfres, or Gain settings. On a 100%-wet parallel branch, Level serves as the wet-send blend control.</functional>
+      <interdependencies>Interacts with Bypass Mode: in THRU bypass, bypassing jumps around Level (ideal for footswitchable solo boosts), whereas in MUTE FX OUT bypass, Level continues scaling any dry pass-through signal.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="FILTER_BAL" label="Bal" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo output balance of the block (-100 full left to +100 full right).</summary>
+      <technical>Linear stereo balance control (-100 to +100, centered at 0) using a dual-channel balance law that attenuates the opposite channel as you move off-center, rather than summing channels to mono.</technical>
+      <functional>Leave at 0 for normal centered stereo operation. Offset left or right to place a parallel filtered branch in one side of the stereo field or to rebalance an asymmetric dual-amp/cab stereo image.</functional>
+      <interdependencies>Operates downstream of Panl and Panr (which use mono-pan law) and stacks with downstream Balance/Pan controls. Remains active on dry pass-through when Bypass Mode is set to MUTE FX OUT.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="FILTER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the Filter block passes unprocessed audio straight through or mutes the wet output.</summary>
+      <technical>Bypass routing topology switch selecting between THRU (unprocessed input-to-output pass-through ignoring Level and Balance) and MUTE FX OUT (silencing the wet filter engine immediately while passing any dry portion through Level and Balance).</technical>
+      <functional>Use THRU for standard serial EQ, wah, and clean-boost placements so engaging/bypassing toggles both EQ and Level cleanly. Use MUTE FX OUT on parallel wet-only filter/phaser branches (with Mix at 100%) to prevent leaking a duplicate dry signal when bypassed.</functional>
+      <interdependencies>Closely tied to Mix and Level: on a parallel wet-only branch alongside a dry shunt, THRU causes +6 dB dry doubling when bypassed, whereas MUTE FX OUT with Mix = 100% cleanly silences the branch.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes the block input directly to its output when bypassed, bypassing all DSP processing as well as Level, Balance, Pan, and Phase.</technical>
+          <functional>Default choice for serial EQ, pre-amp mid-boosts, Null volume lifts, and serial wahs. Never use on a parallel wet-only branch alongside a dry shunt.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Silences the wet filter processing output immediately upon bypass while keeping any dry Mix component routed through the block's Level and Balance.</technical>
+          <functional>Use on parallel wet-only branches (with Mix = 100%) to mute the branch completely on bypass with zero dry bleed, or in series when you want immediate cutoff of comb/all-pass ringing while preserving Level/Balance trim.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="7" symbol="FILTER_ORDER" label="Order" type="enum">
+      <summary>Selects the filter pole order and roll-off steepness between 2nd order (12 dB/oct) and 4th order (24 dB/oct).</summary>
+      <technical>Filter slope selector switching between a 2nd-order biquad stage (12 dB/octave) and a cascaded 4th-order stage (24 dB/octave) on standard static filter types and compatible swept filters.</technical>
+      <functional>Use 2nd order for smooth, amp- and console-like tone shaping; engage 4th order for steep brick-wall low/high cuts, squelchy synth-like low-pass sweeps, deeper surgical notches, or extended Peaking boost range.</functional>
+      <interdependencies>Stacks with Q to narrow/steepen curves and roughly doubles the effective Gain ceiling on Peaking filters (reaching ~24 dB for Clapton mid-boosts). Completely independent of Low Cut and High Cut, which are always 1st-order (6 dB/oct). All-Pass uses Aporder and Ladder Filter types use Mlforder instead.</interdependencies>
+      <types>
+        <value ordinal="0" painted="2nd">
+          <technical>Engages a 2nd-order filter topology yielding a 12 dB/octave roll-off slope and standard bell/notch depth.</technical>
+          <functional>Default setting for natural, transparent EQ, gentle low/high-pass trimming, and musical console-style tone shaping.</functional>
+        </value>
+        <value ordinal="1" painted="4th">
+          <technical>Engages a 4th-order filter topology yielding a steep 24 dB/octave roll-off slope, deeper notch rejection, and near-doubled Peaking boost/cut swing.</technical>
+          <functional>Choose for dramatic squelchy synth-filter sweeps, tight sub-bass brick-wall filtering, deep surgical feedback notches, or ~24 dB Clapton-style Peaking mid-boosts.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="9" symbol="FILTER_PANL" label="Panl" type="cont" min="-100" max="100">
+      <summary>Sets the stereo pan position of the block's left output channel (-100 hard left to +100 hard right).</summary>
+      <technical>Independent left-channel output panner (-100 to +100, linear taper) using a mono-pan law rather than stereo balance attenuation. Default is -100 (hard left) for transparent stereo pass-through.</technical>
+      <functional>Keep at -100 with Panr at +100 for full stereo separation. Set both Panl and Panr to 0 on a Null filter to create a low-CPU stereo-to-mono summing utility, pull both inward to narrow a wide stereo image, or swap (+100/-100) to flip left and right channels.</functional>
+      <interdependencies>Works as a pair with Panr and feeds Bal. Centering both Panl and Panr sums stereo L+R into mono (and will cancel identical signals if Phase is set to LEFT or RIGHT). Independent per channel A–D and interacts with downstream stereo vs. summed-mono block inputs.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="FILTER_PANR" label="Panr" type="cont" min="-100" max="100">
+      <summary>Sets the stereo pan position of the block's right output channel (-100 hard left to +100 hard right).</summary>
+      <technical>Independent right-channel output panner (-100 to +100, linear taper) using a mono-pan law. Default is +100 (hard right) for standard stereo preservation.</technical>
+      <functional>Leave at +100 for full stereo width, center alongside Panl = 0 to collapse stereo signals to mono (especially handy on a low-CPU Null filter), or use hard-split (-100/+100) settings to route two discrete mono chains through one stereo Filter block.</functional>
+      <interdependencies>Paired with Panl and upstream of Bal. Interacts with Phase (inverting one channel while centering Panl/Panr causes phase cancellation) and downstream block Input Select modes.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="FILTER_PHASE" label="Phase" type="enum">
+      <summary>Applies a 180-degree polarity inversion to neither, one, or both stereo output channels.</summary>
+      <technical>Output polarity inverter offering four channel-selection states (NONE, RIGHT, LEFT, BOTH) at the Filter block output stage.</technical>
+      <functional>Corrects phase cancellation when running parallel paths, dual-amp/cab blends, or external loops, and enables pseudo-stereo widening tricks by inverting a single side on stereo rigs (avoid single-side inversion if folding down to mono).</functional>
+      <interdependencies>Most audible when the Filter block sums against a parallel dry path or dual-amp chain, or when Panl and Panr are moved toward center (inverting LEFT or RIGHT alone and summing to mono cancels identical mono content). Available even on Null type for zero-EQ utility phase alignment.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NONE">
+          <technical>Passes both left and right channels with normal (0-degree) polarity.</technical>
+          <functional>Default choice for standard serial signal chains and properly phase-aligned stereo or parallel setups.</functional>
+        </value>
+        <value ordinal="1" painted="RIGHT">
+          <technical>Inverts polarity by 180 degrees on the right output channel while leaving the left channel normal.</technical>
+          <functional>Use to correct an inverted right channel in a dual-amp/cab rig or create wide out-of-phase stereo spread (beware heavy cancellation if summed to mono).</functional>
+        </value>
+        <value ordinal="2" painted="LEFT">
+          <technical>Inverts polarity by 180 degrees on the left output channel while leaving the right channel normal.</technical>
+          <functional>Use to align a polarity-reversed left path or create an ultra-wide stereo image when monitoring strictly in stereo.</functional>
+        </value>
+        <value ordinal="3" painted="BOTH">
+          <technical>Inverts polarity by 180 degrees on both left and right output channels simultaneously.</technical>
+          <functional>Best choice for fixing phase cancellation between an entire parallel Filter branch and a dry shunt or second amp path without disturbing left/right stereo coherence.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="12" symbol="FILTER_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>Applies a gentle auxiliary 1st-order high-pass filter (20 Hz to 2000 Hz) to trim lows regardless of main Type.</summary>
+      <technical>Log-tapered, fixed 1st-order (6 dB/octave) high-pass cleanup filter spanning 20 Hz to 2000 Hz, applied in addition to the primary filter stage across the block output.</technical>
+      <functional>Provides quick rumble and flub cleanup without spending a second EQ block. Leave at 20 Hz for full bass extension, dial 80–150 Hz to tighten guitar low end, or raise higher (200–600 Hz) on All-Pass and Comb types to keep phase swirls and metallic notches out of muddy bass strings.</functional>
+      <interdependencies>Always remains 1st-order (6 dB/oct) regardless of Order or Mlforder. Acts on the whole block output (affecting dry + wet together) and pairs with High Cut to bracket the usable frequency window.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="FILTER_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Applies a gentle auxiliary 1st-order low-pass filter (200 Hz to 20000 Hz) to tame highs regardless of main Type.</summary>
+      <technical>Log-tapered, fixed 1st-order (6 dB/octave) low-pass cleanup filter spanning 200 Hz to 20000 Hz, applied in addition to the primary filter stage across the block output.</technical>
+      <functional>Smooths hiss, brittle cabinet fizz, and sharp upper harmonics from Comb or All-Pass processing. Keep at 20000 Hz for open highs, dial 5000–8000 Hz to soften top-end edge, or drop to 2000–4000 Hz for warm vintage darkness.</functional>
+      <interdependencies>Always remains 1st-order regardless of Order or Mlforder. Acts across the combined block output alongside Low Cut to frame static, comb, and all-pass bandwidth.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="FILTER_COMBTIME" label="Delay Time" type="cont" units="ms" min="0" max="40">
+      <summary>Sets the comb filter delay length (0 ms to 40 ms), governing notch and resonant-peak frequency spacing.</summary>
+      <technical>Linear delay-line time control spanning 0 ms to 40 ms for Feedforward Comb and Feedback Comb types. Sets the comb order/fundamental spacing (inverse of delay time): longer times pack notches and peaks closer together across the frequency spectrum.</technical>
+      <functional>Short times (0.5–5 ms) produce widely spaced hollow, metallic, static-flanger colorations; longer times (10–40 ms) produce dense resonant comb patterns and tuned ringing. Attaching an external modifier or LFO to Delay Time produces dramatic flanger and Leslie-style swirling motion.</functional>
+      <interdependencies>Active only when Type is Feedforward Comb or Feedback Comb. Works directly with Feedback (which controls comb depth/intensity) and is framed by Low Cut and High Cut.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="FILTER_FEEDBACK" label="Feedback" type="cont" units="%" min="-100" max="100">
+      <summary>Controls bipolar feedback resonance on All-Pass and bipolar comb depth/intensity on Comb types (-100% to +100%).</summary>
+      <technical>Linear bipolar control (-100% to +100%) serving two type-specific DSP roles: on All-Pass it feeds phase-rotated output back into the rotator input (replacing Gain); on Feedforward Comb and Feedback Comb it governs comb Depth/intensity with polarity inversion on negative values.</technical>
+      <functional>At 0%, All-Pass yields only subtle transient shaping and Comb types pass flat. Higher positive percentages add vocal, ringing phaser resonance (All-Pass) or deeper comb notches/peaks (Comb — strongly pitched and resonant on Feedback Comb). Negative percentages invert polarity in the loop, shifting notch and peak frequencies for a hollower, chewier alternate voice.</functional>
+      <interdependencies>Active on All-Pass, Feedforward Comb, and Feedback Comb. On All-Pass, interacts tightly with Aporder (more stages plus higher feedback create denser, deeper phaser notches) and Mix. On Comb types, interacts with Delay Time and topology (Feedback Comb rings far more intensely than Feedforward Comb at identical percentages).</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="FILTER_LFOENABLE" label="Lfoenable" type="enum">
+      <summary>Turns the Filter block's built-in local LFO on or off for static filter types and All-Pass.</summary>
+      <technical>Boolean master enable switch (OFF/ON) for the block's dedicated internal LFO that sweeps filter Frequency between Frequency and Modfreq without consuming either of the FM9's global LFO controllers.</technical>
+      <functional>Keep OFF for fixed static EQ, boosts, or expression-pedal sweeps; switch ON to transform Low-Pass, Band-Pass, Notch, Peaking, or All-Pass filters into automatic filter sweeps, beat-synced wobbles, stepped sample-and-hold effects, or self-contained phasers.</functional>
+      <interdependencies>Master gate for LFO Type, Lfofreq, Duty, Modfreq, Quantize, and Tempo on the 12 static types and All-Pass — all of those LFO parameters are inert while Lfoenable is OFF. (Auto-Wah runs its own dedicated LFO continuously.)</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables the built-in local LFO so the filter stays fixed at Frequency unless driven by an external assignable modifier.</technical>
+          <functional>Standard setting for static EQ curves, clean boosts, fixed cab trims, surgical notches, and pedal-controlled sweeps.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Enables the built-in local LFO to continuously modulate the filter center/cutoff between Frequency and Modfreq according to LFO Type, Lfofreq/Tempo, Duty, and Quantize.</technical>
+          <functional>Engage to build automatic filter sweeps, rhythmic synth wobbles, stepped sample-and-hold computer filters, or a self-contained All-Pass phaser.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="FILTER_LFOTYPE" label="LFO Type" type="enum">
+      <summary>Selects the modulation waveform shape of the internal LFO across 10 periodic and random options.</summary>
+      <technical>Waveform generator selector for the local LFO (on static types when Lfoenable = ON, All-Pass, and Auto-Wah), offering Sine, Triangle, Square, Saw Up, Saw Down, Random (Sample &amp; Hold, unique to the Filter block), Log, Exp, Trapezoid, and Astable shapes.</technical>
+      <functional>Defines the rhythmic feel of automated sweeps — smooth musical throbs (Sine/Triangle), choppy two-position gates (Square), unidirectional synth ramps (Saw Up/Down), curved nonlinear swells (Log/Exp/Astable), flat-topped holds (Trapezoid), or unpredictable computer-filter chatter (Random).</functional>
+      <interdependencies>Gated by Lfoenable on static types and All-Pass (always active on Auto-Wah). Combines with Duty to skew waveform symmetry, Quantize to slice waveforms into discrete staircase steps, and Lfofreq/Tempo to set cycle speed. Phase settings have no effect on Random, and Astable relies on its RC-curved contour rather than linear Duty skew.</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth sinusoidal modulation wave that eases gradually into and out of both frequency extremes.</technical>
+          <functional>Default and most natural-sounding waveform for musical auto-wah sweeps, liquid All-Pass phasing, and organic throbbing filters.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Linear symmetric rise-and-fall ramp with sharp turnaround points at the sweep limits.</technical>
+          <functional>Spends more uniform time across midrange frequencies than Sine for steady, even sweeps; combines cleanly with Quantize for ascending and descending staircases.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Abrupt two-state waveform switching instantaneously between the lower and upper frequency endpoints.</technical>
+          <functional>Produces hard rhythmic on/off filter chopping and percussive gated synth patterns; adjust Duty to vary the open-versus-closed dwell ratio.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp from the lower sweep endpoint to the upper endpoint followed by an instantaneous reset.</technical>
+          <functional>Creates dramatic rising filter swells with a sharp rhythmic reset, ideal for tempo-synced synth risers and aggressive pulsing comping.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instant jump to the upper sweep endpoint followed by a steady linear ramp downward.</technical>
+          <functional>Emulates repeating plucked-synth filter decays and rhythmic "wub-wub" downward sweeps locked to Rate or Tempo.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold-style pseudo-random waveform (unique to the Filter block LFO) that jumps to a new random frequency target each cycle.</technical>
+          <functional>Delivers classic Maestro FSH-1 / Oberheim VCF / Zappa "Black Napkins" stepped computer-filter chatter, especially when paired with Quantize and high Q.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic nonlinear sweep curve that rises rapidly away from the low endpoint and decelerates smoothly toward the upper endpoint.</technical>
+          <functional>Yields asymmetric, Doppler-like phrasing that dwells longer in the brighter open portion of the filter sweep.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential nonlinear sweep curve that lingers near the low endpoint before accelerating sharply toward the peak.</technical>
+          <functional>Creates darker-leaning sweeps punctuated by snappy, surging bright peaks at the crest of each cycle.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Truncated triangle wave featuring flat plateaus at both top and bottom extremes joined by linear sloped ramps.</technical>
+          <functional>Bridges Triangle and Square — holds briefly at the fully open and fully closed frequencies before ramping smoothly between them (shaped by Duty).</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Curved asymmetric waveform emulating the capacitor charge-and-discharge cycle of an analog astable RC oscillator circuit.</technical>
+          <functional>Produces an organic, vintage-electronic lilt that feels looser and less mechanical than linear Triangle or Saw waves.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="FILTER_LFOFREQ" label="Lfofreq" type="cont" units="Hz" min="0.1" max="10">
+      <summary>Controls the oscillation speed of the built-in LFO from 0.1 Hz to 10 Hz (and LFO1 SYNC at minimum).</summary>
+      <technical>Log-tapered internal LFO rate spanning 0.1 Hz to 10 Hz for static types (with Lfoenable = ON), All-Pass, and Auto-Wah. On hardware, turning Rate fully counter-clockwise selects LFO1 SYNC to lock directly to global LFO1.</technical>
+      <functional>Dial 0.1–1 Hz for slow psychedelic swells and languid phaser drifts, 1.5–4 Hz for funky Auto-Wah grooves, and 4–10 Hz for fast tremolo-filter wobbles and rapid stepped S&amp;H chatter.</functional>
+      <interdependencies>Follows strict precedence gating: LFO1 SYNC (fully counter-clockwise) overrides both Tempo and manual Hz; otherwise any non-NONE Tempo subdivision overrides Lfofreq automatically (displaying Rate in parentheses on hardware); set Tempo to NONE to regain manual Hz control. Inactive on static/All-Pass types when Lfoenable is OFF.</interdependencies>
+    </parameter>
+    <parameter pid="19" symbol="FILTER_LFODUTY" label="Duty" type="cont" units="%" min="1" max="99">
+      <summary>Adjusts the waveform symmetry / duty cycle of the built-in LFO from 1% to 99%.</summary>
+      <technical>Linear waveform symmetry control spanning 1% to 99% (50% = equal rise/fall or equal high/low mark-space duration) for static LFO filters, All-Pass, and Auto-Wah.</technical>
+      <functional>Skews symmetric sweeps into fast-rise/slow-fall or slow-rise/fast-fall asymmetric "gulp" filters, or controls how long a Square or Trapezoid wave dwells at its bright versus dark endpoint.</functional>
+      <interdependencies>Active when Lfoenable is ON (static/All-Pass) or on Auto-Wah. Most dramatic on Triangle, Square, Saw, and Trapezoid LFO Types; little to no effect on Random or RC-curved Astable waveforms.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="FILTER_MODFREQ" label="Modfreq" type="cont" units="Hz" min="20" max="20000">
+      <summary>Sets the second sweep-endpoint frequency (20 Hz to 20000 Hz) for the local LFO on static types and All-Pass.</summary>
+      <technical>Log-tapered frequency control spanning 20 Hz to 20000 Hz (labeled "Mod Frequency" in the Blocks Guide and "Mid Frequency" in some editor panels). Pairs with Frequency to define the exact sweep range of the local LFO.</technical>
+      <functional>Keep close to Frequency for subtle tonal animation and gentle phaser movement, or open a wide span (for example, 200 Hz to 3500 Hz) for dramatic synth-wah sweeps. Placing Modfreq lower than Frequency reverses the LFO's sweep direction.</functional>
+      <interdependencies>Active only when Lfoenable is ON on the 12 static types or All-Pass; directly paired with Frequency. Auto-Wah, Envelope Filter, Touch-Wah, and Touch-Ladder use Start Frequency and Stop Frequency instead.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="FILTER_QUANTIZE" label="Quantize" type="enum">
+      <summary>Steps the smooth internal LFO sweep into discrete flat stages (OFF, or 2 through 32 steps) for sample-and-hold effects.</summary>
+      <technical>32-option discrete quantizer (`OFF` plus 2 to 32 flat levels) inserted on the internal LFO output for static types (Lfoenable = ON), All-Pass, and Auto-Wah, transforming continuous modulation into flat staircase holds.</technical>
+      <functional>Leave at OFF for smooth sweeps; set to low values (2–8) for unmistakable chunky staircase / Maestro FSH-1 / Robotalk stepping; higher values (16–32) create fine micro-steps that begin to resemble a smooth sweep again.</functional>
+      <interdependencies>Active when Lfoenable is ON (static/All-Pass) or on Auto-Wah. Pairs tightly with LFO Type (Triangle generates predictable up/down staircases; Random generates unpredictable computer-filter leaps) and Lfofreq/Tempo (which dictate how quickly steps advance).</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="FILTER_APORDER" label="Aporder" type="numeric_enum" min="1" max="12">
+      <summary>Selects the number of cascaded phase-rotation stages (1 to 12) when Type is set to All-Pass.</summary>
+      <technical>Integer stage-count selector from 1 to 12 configuring the pole/zero order of the All-Pass phase rotator; each added stage introduces progressively greater phase rotation and additional phase-cancellation notches when combined with dry signal or feedback.</technical>
+      <functional>Use 2–4 stages for classic warm vintage phaser textures (4 stages approximates a Phase 90-style sweep), 6–8 stages for rich lush swirling, and 10–12 stages for dense, jet-like multi-notch vocal phasing.</functional>
+      <interdependencies>Active exclusively when Type is All-Pass (replacing Order). Interacts strongly with Feedback and Mix — more stages combined with dry blending and feedback multiply notch count and resonance density across the Frequency-to-Modfreq sweep.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="FILTER_EVFTYPE" label="Mode" type="enum">
+      <summary>Selects the filter response topology (Lowpass, Bandpass, Highpass, or Mix) for Envelope Filter, Auto-Wah, and Touch-Wah.</summary>
+      <technical>Filter-tap topology selector for the dynamic wah engine, routing the resonant swept circuit as LOWPASS, BANDPASS, HIGHPASS, or MIX.</technical>
+      <functional>Pick LOWPASS for fat, funky Mu-Tron III quack with solid bottom end; BANDPASS for classic vocal wah-pedal cut; HIGHPASS for bright, thin shimmering stabs; or MIX for smooth, articulate Korg A3-style Touch-Wah blends.</functional>
+      <interdependencies>Active on Envelope Filter, Auto-Wah, and Touch-Wah (Ladder Filter and Touch-Ladder use Mlfmode instead). Strongly shapes how Evfq (Resonance), Start/Stop Frequency, and Beta (Sweep Shape) sound.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LOWPASS">
+          <technical>Configures the swept dynamic filter as a resonant low-pass stage passing frequencies below the moving cutoff and attenuating highs above it.</technical>
+          <functional>Classic fat Mu-Tron III and synth-funk voicing that preserves bass fundamentals on dark notes and pops open brightly with hard picking.</functional>
+        </value>
+        <value ordinal="1" painted="BANDPASS">
+          <technical>Configures the swept dynamic filter as a resonant band-pass stage passing a focused band around the moving center while rejecting both lows and highs.</technical>
+          <functional>Quintessential vocal wah-pedal tone that slices cleanly through rhythm mixes without low-end mud.</functional>
+        </value>
+        <value ordinal="2" painted="HIGHPASS">
+          <technical>Configures the swept dynamic filter as a resonant high-pass stage cutting lows below the moving cutoff and emphasizing upper harmonics.</technical>
+          <functional>Bright, airy, glassy sweep great for thin funk chicken-scratching, ambient shimmer textures, or parallel upper-harmonic movement.</functional>
+        </value>
+        <value ordinal="3" painted="MIX">
+          <technical>Engages a blended filter-output topology tailored to preserve direct note clarity alongside the resonant sweep (key to the Korg A3 Touch-Wah emulation).</technical>
+          <functional>Signature mode for U2 "Mysterious Ways" Touch-Wah swells and smooth, interactive dynamic filtering where full-bodied articulation matters more than extreme quack.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="25" symbol="FILTER_EVFQ" label="Evfq" type="cont" min="10" max="200">
+      <summary>Controls the filter resonance / Q emphasis (10 to 200 internal scale) for Envelope Filter, Auto-Wah, and Touch-Wah.</summary>
+      <technical>Linear resonance factor spanning 10 to 200 in the firmware catalog (displayed as Resonance 0–10 on the FM9 front panel/editor), setting the sharpness and gain peak at the moving cutoff of the dynamic wah filter.</technical>
+      <functional>Low values create subtle, gentle tonal swells; mid-to-high values sharpen the resonant peak for unmistakable vocal "quack," snappy funk bite, and classic Mu-Tron III squelch.</functional>
+      <interdependencies>Active on Envelope Filter, Auto-Wah, and Touch-Wah (static types use Q; Ladder types use Mlfres). Works directly with Mode and Beta to define vocal intensity; very high settings elevate peak loudness and may require pulling back Level.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="FILTER_START" label="Start Frequency" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the starting/resting cutoff frequency (100 Hz to 10000 Hz) for dynamic and auto-wah sweeps.</summary>
+      <technical>Log-tapered frequency endpoint spanning 100 Hz to 10000 Hz representing the filter cutoff at zero envelope level (Envelope Filter, Touch-Wah, Touch-Ladder) or at the LFO minimum (Auto-Wah).</technical>
+      <functional>For classic upward funk quack, park low (100–250 Hz) so soft notes stay dark and hard picks sweep bright. For an inverted downward sweep (such as the Korg A3 "Mysterious Ways" Touch-Wah), set Start Frequency higher than Stop Frequency — up to 10000 Hz.</functional>
+      <interdependencies>Paired with Stop Frequency to set both sweep span and sweep direction (Start &lt; Stop sweeps upward; Start &gt; Stop sweeps downward). Driven by Sensitivity, Attack Time, and Release Time on envelope types, or Lfofreq/Tempo/LFO Type on Auto-Wah.</interdependencies>
+    </parameter>
+    <parameter pid="27" symbol="FILTER_STOP" label="Stop Frequency" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the target/ending cutoff frequency (100 Hz to 10000 Hz) reached at peak envelope or LFO sweep.</summary>
+      <technical>Log-tapered frequency endpoint spanning 100 Hz to 10000 Hz representing the filter cutoff at maximum detector trigger (Envelope Filter, Touch-Wah, Touch-Ladder) or LFO maximum (Auto-Wah).</technical>
+      <functional>Set around 2000–3500 Hz for classic vocal Mu-Tron upward sweeps, higher (4000–8000 Hz) for biting synth-funk sizzle, or low (100–300 Hz) when Start Frequency is set high for downward sweeps.</functional>
+      <interdependencies>Works as a pair with Start Frequency. On envelope-driven types, reaching Stop Frequency reliably depends on Sensitivity, Emphasis, pickup output, and pick attack strength.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="FILTER_SENS" label="Sensitivity" type="cont" min="1" max="400">
+      <summary>Controls how strongly incoming playing dynamics drive the envelope detector (1 to 400 internal scale).</summary>
+      <technical>Linear detector input gain scaling spanning 1 to 400 in the firmware catalog (displayed as Sensitivity 0–10 on the hardware UI) for Envelope Filter, Touch-Wah, and Touch-Ladder.</technical>
+      <functional>Calibrates sweep responsiveness to your guitar's pickups and picking touch. Lower values require firm pick attacks to open the filter (great for dynamic chord-to-accent control); higher values trigger full hair-trigger sweeps even on soft single-coils or legato playing.</functional>
+      <interdependencies>Active on Envelope Filter, Touch-Wah, and Touch-Ladder (inert on Auto-Wah and static types). Interacts directly with Source (using INPUT 1 bypasses upstream compression/distortion), Emphasis (which boosts high-string sensitivity), and any upstream compressor or volume knob changes.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="FILTER_ATTACK" label="Attack Time" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets how fast the envelope filter opens from Start Frequency toward Stop Frequency (1 ms to 1000 ms).</summary>
+      <technical>Log-tapered envelope-follower rise time constant spanning 1 ms to 1000 ms for Envelope Filter, Touch-Wah, and Touch-Ladder.</technical>
+      <functional>Fast settings (1–15 ms, default ~4 ms) deliver crisp, instant Mu-Tron funk quack on every pick transient; slower settings (100–500 ms) create smooth, blooming vocal swells (such as ~500 ms for the Korg A3 "Mysterious Ways" Touch-Wah).</functional>
+      <interdependencies>Active on envelope-driven types only. Pairs with Release Time to shape the complete envelope contour, and with Beta (Sweep Shape) which curves how quickly the filter traverses midrange frequencies during the rise.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="FILTER_RELEASE" label="Release Time" type="cont" units="ms" min="20" max="2000">
+      <summary>Sets how fast the envelope filter returns from Stop Frequency back to Start Frequency as notes decay (20 ms to 2000 ms).</summary>
+      <technical>Log-tapered envelope-follower decay/recovery time constant spanning 20 ms to 2000 ms for Envelope Filter, Touch-Wah, and Touch-Ladder.</technical>
+      <functional>Short times (20–100 ms) snap the filter shut tightly between rapid staccato funk sixteenth notes; medium times (150–250 ms, default ~185 ms) give natural vocal phrasing; long times (500–2000 ms) let the filter linger open for slow, syrupy synth decays.</functional>
+      <interdependencies>Active on Envelope Filter, Touch-Wah, and Touch-Ladder. Works alongside Attack Time and Sensitivity — if Release Time is longer than the gap between notes, the envelope stays elevated and subsequent sweeps feel shallower.</interdependencies>
+    </parameter>
+    <parameter pid="31" symbol="FILTER_BETA" label="Beta" type="cont" min="0" max="10">
+      <summary>Shapes the Sweep Shape response curve (0 to 10) mapping the detector or LFO to filter frequency.</summary>
+      <technical>Linear curvature exponent (0 to 10, labeled Sweep Shape on the hardware UI) controlling the detector/LFO-to-frequency transfer law on Envelope Filter, Auto-Wah, Touch-Wah, and Touch-Ladder. At 0.0 the mapping is linear; higher values become progressively more nonlinear, with the default matching a typical consumer Vactrol optocoupler.</technical>
+      <functional>Lower values (0–3) produce an even, predictable, linear sweep across the frequency range; higher values (5–10) concentrate movement into a snappier, more pronounced "quacky" vocal snap reminiscent of classic analog optocoupler filters.</functional>
+      <interdependencies>Active on Envelope Filter, Auto-Wah, Touch-Wah, and Touch-Ladder. Modifies how the trajectory between Start Frequency and Stop Frequency feels in conjunction with Evfq/Mlfres resonance and Attack/Release timing.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="FILTER_SOURCE" label="Source" type="enum">
+      <summary>Selects which signal source feeds the envelope follower detector (Block In, Input 1, Input 2, or Input 3).</summary>
+      <technical>Detector sidechain routing selector for Envelope Filter, Touch-Wah, and Touch-Ladder, choosing between the block's own grid input or a direct hardware input tap.</technical>
+      <functional>Leave on BLOCK IN for standard pre-amp placement. Switch to INPUT 1 when placing an Envelope Filter, Touch-Wah, or Touch-Ladder after a high-gain amp or compressor so your raw, uncompressed pick dynamics still trigger clean sweeps — or pick INPUT 2/3 to sidechain-trigger sweeps from another instrument.</functional>
+      <interdependencies>Active on envelope-driven types only. Directly affects how Sensitivity and Emphasis behave, because tapping INPUT 1 feeds the detector raw guitar dynamics unaffected by upstream drive, compression, or delay repeats.</interdependencies>
+      <types>
+        <value ordinal="0" painted="BLOCK IN">
+          <technical>Drives the envelope detector directly from the audio arriving at the Filter block's grid input.</technical>
+          <functional>Default choice for pre-amp dynamic filters or whenever you want upstream pedals, delays, or amps to trigger the filter sweep.</functional>
+        </value>
+        <value ordinal="1" painted="INPUT 1">
+          <technical>Taps hardware Input 1 (typically the raw dry guitar signal) directly into the envelope detector regardless of grid placement.</technical>
+          <functional>Essential trick for post-amp or post-cab Envelope Filter, Touch-Wah, and Touch-Ladder placement so heavy amp compression never flattens your pick-dynamic response.</functional>
+        </value>
+        <value ordinal="2" painted="INPUT 2">
+          <technical>Taps hardware Input 2 directly into the envelope detector as an external sidechain trigger.</technical>
+          <functional>Use to trigger guitar filter sweeps rhythmically from an external drum machine, bass, or second instrument routed into Input 2.</functional>
+        </value>
+        <value ordinal="3" painted="INPUT 3">
+          <technical>Taps hardware Input 3 directly into the envelope detector as an external sidechain trigger.</technical>
+          <functional>Allows auxiliary external sidechain keying from hardware sources connected to Input 3.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="34" symbol="FILTER_EMPH" label="Emphasis" type="cont" min="0" max="10">
+      <summary>Tilts high frequencies upward into the envelope detector (0 to 10) to even out low-string vs. high-string triggering.</summary>
+      <technical>Linear detector-side high-frequency pre-emphasis filter (0 to 10) applied strictly to the sidechain amplitude detector of Envelope Filter, Touch-Wah, and Touch-Ladder without altering the audible audio path's EQ.</technical>
+      <functional>Solves the classic guitar envelope-filter problem where thick bass strings trigger huge sweeps while thin treble strings barely move the filter. Start near 0 for bass-weighted triggering, and raise to 3–7 until single-note upper-fret solos sweep just as expressively as low-E riffs.</functional>
+      <interdependencies>Active on envelope-driven types only. Interacts closely with Sensitivity — raising Emphasis boosts detector energy on bright notes, so rebalance Sensitivity alongside it to achieve uniform response across all six strings.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="FILTER_TEMPO" label="Tempo" type="enum">
+      <summary>Locks the local LFO sweep rate to a rhythmic subdivision of the global/preset tempo (NONE or 78 note divisions).</summary>
+      <technical>79-option rhythmic sync selector (`NONE` plus 78 triplet, straight, and dotted subdivisions from 1/64 TRIP through multi-bar divisions) that calculates the local LFO Hz rate from the active FM9 tempo (for example, 1/4 note at 120 BPM = 2.0 Hz).</technical>
+      <functional>Leave on NONE for free-running manual LFO speeds; choose rhythmic subdivisions (1/4, 1/8, 1/16, dotted 1/8) for beat-locked Auto-Wah comping, dubstep wobble bass, and stepped sample-and-hold grooves. Assigning a footswitch or scene controller to Tempo lets you switch wobble subdivisions live.</functional>
+      <interdependencies>Whenever set to any value other than NONE, Tempo overrides Lfofreq automatically (displaying Rate in parentheses on hardware) — unless Lfofreq is turned fully counter-clockwise to LFO1 SYNC, which takes top precedence. Inert on static/All-Pass types while Lfoenable is OFF.</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="FILTER_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends the filtered wet signal against the unprocessed dry input signal (0% dry only to 100% wet only).</summary>
+      <technical>Linear wet/dry blend control spanning 0% to 100% (default 100%). Particularly fundamental on All-Pass, where summing phase-rotated wet audio with dry audio creates constructive/destructive comb notches (the core mechanism of a phaser).</technical>
+      <functional>Keep at 100% for pure EQ/filtering or on any parallel wet-only branch. Dial 40–65% on All-Pass to turn pure phase rotation into lush phaser notches, or 50–80% on Envelope Filter, Touch-Wah, and Touch-Ladder to retain natural pick attack and low-end punch beneath heavy sweeps.</functional>
+      <interdependencies>On All-Pass, Mix works together with Feedback and Aporder to set phaser notch depth (at 100% Mix and 0% Feedback, All-Pass magnitude stays nearly flat). On parallel grid paths alongside a dry shunt, ALWAYS keep Mix at 100% and set Bypass Mode to MUTE FX OUT to prevent dry doubling.</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="FILTER_MLFDRIVE" label="Mlfdrive" type="cont" units="%" min="0" max="100">
+      <summary>Controls input saturation driving the analog-modeled transistor ladder filter stages (0% to 100%).</summary>
+      <technical>Linear nonlinear input overdrive control (0% to 100%) modeling the authentic transistor-ladder clipping and warm harmonic saturation of classic Moog-style analog synthesizer filters inside the Ladder Filter and Touch-Ladder types.</technical>
+      <functional>Keep low (0–20%) for clean, studio-pure analog filtering; dial 30–65% for warm vintage synth thickness, subtle compression, and harmonic bite; push 75–100% for gritty, snarling overdriven synth-bass and aggressive resonant lead textures.</functional>
+      <interdependencies>Active exclusively when Type is Ladder Filter or Touch-Ladder. Interacts strongly with Mlfres (higher drive organically saturates and tames sharp resonant peaks while adding grit) and increases output loudness (trim with Level as needed).</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="FILTER_MLFRES" label="Mlfres" type="cont" units="%" min="0" max="100">
+      <summary>Controls feedback resonance around the Ladder Filter stages (0% to 100%), capable of analog-style self-oscillation.</summary>
+      <technical>Linear negative-feedback resonance control (0% to 100%) around the cascaded transistor ladder stages of Ladder Filter and Touch-Ladder; pushing toward the top of the range drives authentic self-oscillation into a pure pitch tone at the cutoff frequency.</technical>
+      <functional>At 0% the filter delivers a warm, smooth roll-off; 30–65% produces classic vocal Moog synth sweeps and squelchy Touch-Ladder funk quack; 80–100% enters piercing self-oscillation (exercise caution with monitoring levels due to intense output peaks).</functional>
+      <interdependencies>Active exclusively on Ladder Filter and Touch-Ladder. In Low-Pass mode, increasing Mlfres naturally reduces low-frequency passband level due to ladder feedback phase cancellation — raise Mlfbass to restore full bass weight. Also interacts closely with Mlfdrive and Mlforder (4-POLE resonates more strongly than 2-POLE).</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="FILTER_MLFORDER" label="Mlforder" type="enum">
+      <summary>Selects the transistor ladder filter slope between 2-Pole (12 dB/oct) and 4-Pole (24 dB/oct).</summary>
+      <technical>Pole-order topology selector for Ladder Filter and Touch-Ladder choosing between a 2-pole (12 dB/octave) and classic Moog 4-pole (24 dB/octave) cascaded ladder response.</technical>
+      <functional>Pick 2-POLE for gentler, wider, more open vintage synth filtering that preserves chord clarity; pick 4-POLE for the iconic steep, thick, squelchy Moog low-pass sweep and concentrated resonant self-oscillation.</functional>
+      <interdependencies>Active exclusively on Ladder Filter and Touch-Ladder (independent of Order and Aporder). Directly scales the steepness and resonant sharpness of Mlfres and Mlfmode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="2-POLE">
+          <technical>Configures the transistor ladder as a 2-pole (12 dB/octave) filter with a gentler cutoff transition and broader resonant peak.</technical>
+          <functional>Best for warm, subtle organic filtering, open chord sweeps, and retaining upper-harmonic air during dynamic Touch-Ladder playing.</functional>
+        </value>
+        <value ordinal="1" painted="4-POLE">
+          <technical>Configures the full 4-pole (24 dB/octave) cascaded transistor ladder topology delivering steep cutoff attenuation and sharp, singing resonance.</technical>
+          <functional>The signature Moog analog synth voicing — reach for 4-POLE for thick synth-bass lines, squelchy funk Touch-Ladder grooves, and dramatic resonant filter sweeps.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="40" symbol="FILTER_MLFBASS" label="Mlfbass" type="cont" units="%" min="0" max="100">
+      <summary>Restores low-end bass weight lost at high resonance on Ladder Filter and Touch-Ladder (0% to 100%).</summary>
+      <technical>Linear bass-compensation control (0% to 100%) designed to counteract the low-frequency passband attenuation that occurs naturally in negative-feedback transistor ladder filters when Resonance (Mlfres) is pushed high.</technical>
+      <functional>At 0%, behaves like unmodified vintage Moog hardware where high resonance thins out low strings; raising Mlfbass (40–100%) keeps bass guitar, drop-tuned riffs, and squelchy Touch-Ladder synth-bass grooves thick, chesty, and punchy without needing an external EQ block.</functional>
+      <interdependencies>Active exclusively on Ladder Filter and Touch-Ladder when Mlfmode is set to Low-Pass. Its audible effect scales directly with Mlfres — barely noticeable at low resonance, transformative at moderate-to-high resonance.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="FILTER_MLFMODE" label="Mlfmode" type="enum">
+      <summary>Selects Low-Pass or Band-Pass response mode for the Ladder Filter and Touch-Ladder types.</summary>
+      <technical>Output-tap mode selector for the Ladder Filter and Touch-Ladder algorithms switching between classic Low-Pass and resonant Band-Pass filter topologies.</technical>
+      <functional>Use Low-Pass for fat, warm, full-bottom synth filtering and Moog bass/lead sweeps; choose Band-Pass for tighter, nasal, wah-like synth vocal focus that stays out of the bass guitar's sub-lows.</functional>
+      <interdependencies>Active exclusively on Ladder Filter and Touch-Ladder (separate from Mode on Envelope/Auto/Touch-Wah). Gates Mlfbass, which specifically compensates low-end loss in Low-Pass mode.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Low-Pass">
+          <technical>Configures the transistor ladder as a resonant low-pass filter passing lows below cutoff and rolling off highs at 12 or 24 dB/oct.</technical>
+          <functional>Default classic Moog synth voicing for thick bass grooves, dark sweeps, warm driven leads, and full-weight Touch-Ladder funk; activates Mlfbass compensation.</functional>
+        </value>
+        <value ordinal="1" painted="Band-Pass">
+          <technical>Configures the transistor ladder as a resonant band-pass filter focusing output around the cutoff frequency while attenuating both sub-lows and highs.</technical>
+          <functional>Creates cutting, nasal, vocal synth-wah sweeps that project cleanly in dense rhythm mixes without low-end clutter.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Transparent Clean Solo Boost or Pre-Amp Gain Push</title>
+      <settings>Type = Null
+Level = 4.0 dB
+Bypass Mode = THRU
+Placement = End of grid (volume lift) or Pre-Amp (clean gain push)</settings>
+      <why>Null leaves frequency response completely flat at negligible CPU cost while Bypass Mode THRU toggles Level cleanly on and off — yielding a pure solo volume jump after the amp/cab or a transparent gain boost in front of an amp or Drive block.</why>
+    </protip>
+    <protip>
+      <title>Eric Clapton 24 dB Active Strat Mid-Boost</title>
+      <settings>Type = Peaking
+Order = 4th
+Frequency = 500 Hz
+Q = 0.707
+Gain = 12.0 dB
+Placement = Pre-Amp</settings>
+      <why>Switching Order to 4th roughly doubles a Peaking filter's effective boost ceiling up to ~24 dB, closely replicating the 25 dB Fender Eric Clapton Signature Stratocaster mid-boost circuit centered on the singing 500 Hz vocal midrange.</why>
+    </protip>
+    <protip>
+      <title>80s Tape-Tracking Mid-Hump &amp; Boston/Rockman Lead</title>
+      <settings>Type = Peaking
+Order = 2nd
+Frequency = 1000 Hz (or 800 Hz for Boston/Rockman)
+Q = 1.0 (or 0.707 for Boston/Rockman)
+Gain = 6.0 dB (up to 12.0 dB into a Plexi model)
+Placement = Pre-Amp</settings>
+      <why>Boosting a focused midrange hump ahead of an overdriven amp recreates Cliff Chase's classic 1980s tracking technique for punchy pick focus, or Tom Scholz's compressed violin-like lead saturation when pushed harder at 800 Hz into a cranked Plexi model.</why>
+    </protip>
+    <protip>
+      <title>FRFR Mix-Cutting Midrange Lift</title>
+      <settings>Type = Peaking
+Order = 2nd
+Frequency = 770 Hz
+Q = 0.35
+Gain = 3.0 dB
+Placement = End of grid (post-Cab)</settings>
+      <why>A wide, low-Q (0.35) +2 to +4 dB bell at 770 Hz compensates for the scooped feel of full-range FRFR cabinets so guitar lines sit forward in a dense live mix without sounding nasal or harsh.</why>
+    </protip>
+    <protip>
+      <title>U2 "Mysterious Ways" Korg A3 Touch-Wah</title>
+      <settings>Type = Touch-Wah
+Mode = MIX
+Start Frequency = 10000 Hz
+Stop Frequency = 100 Hz
+Attack Time = 500 ms
+Release Time = 200 ms
+Sensitivity = 200
+Mix = 65%</settings>
+      <why>Placing Start Frequency above Stop Frequency sweeps the filter downward while MIX mode, slow 500 ms Attack Time, and a healthy dry blend nail the smooth, swelling Korg A3 Funk Wah (#76) character instead of a sharp Mu-Tron quack.</why>
+    </protip>
+    <protip>
+      <title>Stepped Sample-and-Hold Computer Filter (Maestro FSH-1 / Zappa Vibe)</title>
+      <settings>Type = Low-Pass
+Order = 4th
+Frequency = 250 Hz
+Modfreq = 3200 Hz
+Q = 4.5
+Lfoenable = ON
+LFO Type = RANDOM
+Quantize = 6
+Tempo = 1/8</settings>
+      <why>Pairing the Filter block's unique RANDOM LFO shape with low-step Quantize and beat-synced Tempo produces discrete, unpredictable resonant staircase steps reminiscent of the Maestro FSH-1 and Oberheim VCF without spending a global LFO.</why>
+    </protip>
+    <protip>
+      <title>Squelchy Analog Synth-Bass Touch-Ladder</title>
+      <settings>Type = Touch-Ladder
+Mlfmode = Low-Pass
+Mlforder = 4-POLE
+Start Frequency = 150 Hz
+Stop Frequency = 3500 Hz
+Mlfres = 65%
+Mlfbass = 75%
+Mlfdrive = 40%
+Attack Time = 8 ms
+Release Time = 180 ms
+Emphasis = 4.0</settings>
+      <why>Driving a 4-pole Moog-style ladder filter dynamically with pick attack produces thick, squelchy analog synth-bass sweeps, while Mlfbass restores the low end lost at high resonance and Emphasis ensures upper strings open the filter just as reliably as low strings.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Filter_block" title="Fractal Audio Wiki: Filter Block"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — The Filter Block &amp; LFO Waveforms"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual"/>
+    <source url="https://wiki.fractalaudio.com/gen1/index.php?title=Filter" title="Fractal Audio Wiki (Gen 1 Historical): Filter"/>
+    <source url="https://forum.fractalaudio.com/threads/filter-block.72962/" title="Fractal Audio Forum: Filter Block Parameter Reference"/>
+    <source url="https://forum.fractalaudio.com/threads/notch-filter-parameter-help.129362/" title="Fractal Audio Forum: Notch Filter Parameter Behavior"/>
+    <source url="https://forum.fractalaudio.com/threads/filter-block-envelope-filter-additional-tools-requested.218091/" title="Fractal Audio Forum: Envelope Filter &amp; Emphasis (Cliff Chase)"/>
+    <source url="https://forum.fractalaudio.com/threads/u2-mysterious-ways-patches.184505/" title="Fractal Audio Forum: U2 Mysterious Ways Korg A3 Touch-Wah Patches"/>
+    <source url="https://forum.fractalaudio.com/threads/recommendations-for-filter-sample-hold-settings-like-maestro-fsh-1-robotalk-oberheim-vcf-for-filter-block.154692/" title="Fractal Audio Forum: Sample-and-Hold Filter Settings (Maestro FSH-1 / Robotalk / Oberheim VCF)"/>
+    <source url="https://forum.fractalaudio.com/threads/tremolo-rate-lfo-sync.157497/" title="Fractal Audio Forum: Tempo and LFO1 Sync Precedence"/>
+    <source url="https://ccrma.stanford.edu/~jos/pasp/Comb_Filters.html" title="CCRMA Stanford (Julius O. Smith): Feedforward and Feedback Comb Filters"/>
+  </sources>
+</blockdocs>

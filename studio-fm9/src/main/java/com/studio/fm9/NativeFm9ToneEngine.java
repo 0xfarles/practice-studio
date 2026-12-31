@@ -5,16 +5,22 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.javabot.ai.ChatRequest;
 import com.javabot.ai.ChatResponse;
+import com.javabot.ai.DelegatingLlmClient;
+import com.javabot.ai.LlmClient;
 import com.javabot.ai.LlmClientHandle;
 import com.javabot.ai.LlmInstance;
 import com.javabot.ai.RepairLoop;
@@ -25,11 +31,13 @@ import com.studio.fm9.Fm9Models.Fm9Action;
 import com.studio.fm9.Fm9Models.Fm9ApplyReport;
 import com.studio.fm9.Fm9Models.Fm9BlockInfo;
 import com.studio.fm9.Fm9Models.Fm9ChatReply;
+import com.studio.fm9.Fm9Models.Fm9PlanBaseline;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
 import com.studio.fm9.Fm9RigApi.DecodedParamValue;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
+import com.studio.fm9.Fm9RigApi.RawEditBufferSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.Fm9RigApi.TopologyApplyResult;
 import com.studio.fm9.Fm9RigApi.WriteVerificationResult;
@@ -45,6 +53,7 @@ import com.studio.fm9.planner.Fm9PlanValidator.ValidatedPlan;
 import com.studio.fm9.sysex.CoreMidiFm9Transport;
 import com.studio.fm9.sysex.Fm9DeviceClient;
 import com.studio.fm9.sysex.Fm9DeviceClient.PendingWriteOp;
+import com.studio.fm9.sysex.Fm9DiagnosticLog;
 import com.studio.fm9.sysex.Fm9MidiTransport;
 import com.studio.fm9.sysex.Fm9TaperLaws;
 
@@ -126,8 +135,31 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
     }
 
     @Override
+    public String llmDisplayLabel() {
+        if (!llmHandle.available()) {
+            return "";
+        }
+        String provider = llmHandle.provider();
+        String model = llmHandle.defaultModel();
+        if (model == null || model.isBlank() || "—".equals(model)) {
+            return provider == null ? "" : provider;
+        }
+        return (provider == null || provider.isBlank()) ? model : (provider + " · " + model);
+    }
+
+    @Override
     public Fm9RigState fetchState() {
+        return toRigState(deviceClient.readFullRigSnapshot());
+    }
+
+    /** One hardware read; the summary state is derived from the same snapshot it is returned with. */
+    @Override
+    public RigRead fetchRig() {
         FullRigSnapshot snap = deviceClient.readFullRigSnapshot();
+        return new RigRead(toRigState(snap), snap);
+    }
+
+    private static Fm9RigState toRigState(FullRigSnapshot snap) {
         if (!snap.connected()) {
             return Fm9RigState.unplugged(snap.errorMessage());
         }
@@ -183,6 +215,11 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
 
     @Override
     public Fm9ChatReply chat(List<ChatMessage> messages) {
+        return chat(messages, null);
+    }
+
+    @Override
+    public Fm9ChatReply chat(List<ChatMessage> messages, Consumer<Fm9StreamEvent> streamListener) {
         if (!llmHandle.available()) {
             return new Fm9ChatReply(false, "", "", NO_LLM_GUIDANCE);
         }
@@ -190,7 +227,11 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
             return new Fm9ChatReply(false, "", "", "Enter a tone question first.");
         }
         try {
+            emitStream(streamListener, new Fm9StreamEvent.Stage("Reading FM9 rig context…"));
             FullRigSnapshot rig = deviceClient.readCachedOrFreshRigSnapshot();
+            if (Thread.currentThread().isInterrupted()) {
+                return new Fm9ChatReply(false, "", "", "Chat cancelled.");
+            }
             String latest = sanitizePrompt(messages.get(messages.size() - 1).content());
             String sys = contextBuilder.buildChatSystemPrompt(rig, latest);
 
@@ -205,9 +246,20 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     req.user(m.content());
                 }
             }
-            ChatResponse resp = llmHandle.complete(req);
+            emitStream(streamListener, new Fm9StreamEvent.AttemptStarted(1, 1, 1, llmDisplayLabel()));
+            boolean useStream = streamListener != null && llmHandle.capabilities().streaming();
+            ChatResponse resp = useStream
+                    ? llmHandle.stream(req, chunk -> emitStream(streamListener, new Fm9StreamEvent.RawToken(chunk)))
+                    : llmHandle.complete(req);
+            if (Thread.currentThread().isInterrupted()) {
+                return new Fm9ChatReply(false, "", "", "Chat cancelled.");
+            }
             return new Fm9ChatReply(true, resp.text == null ? "" : resp.text.strip(), "", "");
         } catch (Exception e) {
+            if (isInterruptedFailure(e)) {
+                Thread.currentThread().interrupt();
+                return new Fm9ChatReply(false, "", "", "Chat cancelled.");
+            }
             LOG.warn("FM9 chat turn failed: {}", e.getMessage());
             return new Fm9ChatReply(false, "", "",
                     e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
@@ -216,6 +268,11 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
 
     @Override
     public Fm9PlanProposal plan(String prompt, boolean wholeRig) {
+        return plan(prompt, wholeRig, null);
+    }
+
+    @Override
+    public Fm9PlanProposal plan(String prompt, boolean wholeRig, Consumer<Fm9StreamEvent> streamListener) {
         String cleanPrompt = sanitizePrompt(prompt);
         if (cleanPrompt.isEmpty()) {
             return new Fm9PlanProposal(false, "", "", wholeRig, null, List.of(), List.of(), "[]",
@@ -226,63 +283,99 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     NO_LLM_GUIDANCE);
         }
 
+        emitStream(streamListener, new Fm9StreamEvent.Stage("Reading live FM9 6×14 rig…"));
         FullRigSnapshot rig = deviceClient.readFullRigSnapshot();
+        if (Thread.currentThread().isInterrupted()) {
+            return new Fm9PlanProposal(false, "", "", wholeRig, null, List.of(), List.of(), "[]",
+                    "Plan cancelled.");
+        }
         if (!rig.connected()) {
             return new Fm9PlanProposal(false, "", "", wholeRig, null, List.of(), List.of(), "[]",
                     "FM9 USB-MIDI is unplugged (" + rig.errorMessage() + "). Connect your FM9 and retry.");
         }
 
         try {
+            Fm9DiagnosticLog.info("FM9-PLAN", "Planning (" + (wholeRig ? "Whole Rig" : "Surgical")
+                    + ") on preset " + rig.presetLabel() + " \"" + rig.presetName()
+                    + "\" Scene " + rig.activeScene() + ": " + cleanPrompt);
+            emitStream(streamListener, new Fm9StreamEvent.Stage(
+                    "Building FW 13.00 context (" + rig.blocks().size() + " blocks on grid)…"));
+
+            int maxRepairs = wholeRig ? 3 : 2;
+            int maxAttempts = maxRepairs + 1;
+            int planMaxTokens = resolvePlanMaxTokens();
+            String modelLabel = llmDisplayLabel();
+            boolean useStream = streamListener != null && llmHandle.capabilities().streaming();
+            Consumer<String> onToken = useStream
+                    ? chunk -> emitStream(streamListener, new Fm9StreamEvent.RawToken(chunk))
+                    : null;
+
             List<com.javabot.ai.ChatMessage> history = new ArrayList<>();
             String pass1Sys = contextBuilder.buildPlanSystemPrompt(rig, cleanPrompt, wholeRig, List.of());
-            LlmInstance pass1Inst = new LlmInstance(llmHandle, pass1Sys, history, null, 8192, true);
-            RepairLoop repairLoop = new RepairLoop(2, RepairLoop.DEFAULT_REPAIR_TEMPLATE);
+            RepairLoop repairLoop = new RepairLoop(maxRepairs, RepairLoop.DEFAULT_REPAIR_TEMPLATE);
 
-            RepairResult<ParsedPlanSpec> result = repairLoop.run(
-                    pass1Inst,
-                    cleanPrompt,
-                    Fm9PlanCodec::parse,
-                    spec -> Fm9PlanValidator.validateForRepair(spec, rig, catalog, true)
-            );
+            RepairResult<ParsedPlanSpec> result = runObservedRepairPass(
+                    1, maxAttempts, modelLabel, planMaxTokens, pass1Sys, history,
+                    cleanPrompt, rig, true, repairLoop, onToken, streamListener);
+            logRepairAttempts("pass1", result);
 
             // Optional Tier-2 inspect_requests bounce (ADR-4.3)
             if (result.success && result.artifact != null
                     && !result.artifact.inspectRequests().isEmpty()
                     && result.artifact.actions().isEmpty()) {
+                String requestedSummary = result.artifact.inspectRequests().stream()
+                        .map(ir -> ir.subtype().isBlank() ? ir.block() : (ir.block() + " (" + ir.subtype() + ")"))
+                        .reduce((a, b) -> a + ", " + b)
+                        .orElse("requested blocks");
+                Fm9DiagnosticLog.info("FM9-PLAN", "Running Tier-2 inspect bounce for "
+                        + result.artifact.inspectRequests().size() + " request(s)");
+                emitStream(streamListener, new Fm9StreamEvent.Stage(
+                        "Inspecting off-grid schema: " + requestedSummary + " — starting Pass 2…"));
                 String pass2Sys = contextBuilder.buildPlanSystemPrompt(
                         rig, cleanPrompt, wholeRig, result.artifact.inspectRequests());
-                LlmInstance pass2Inst = new LlmInstance(
-                        llmHandle, pass2Sys, new ArrayList<>(), null, 8192, true);
-                result = repairLoop.run(
-                        pass2Inst,
-                        cleanPrompt,
-                        Fm9PlanCodec::parse,
-                        spec -> Fm9PlanValidator.validateForRepair(spec, rig, catalog, false)
-                );
+                result = runObservedRepairPass(
+                        2, maxAttempts, modelLabel, planMaxTokens, pass2Sys, new ArrayList<>(),
+                        cleanPrompt, rig, false, repairLoop, onToken, streamListener);
+                logRepairAttempts("pass2", result);
+            }
+
+            if (Thread.currentThread().isInterrupted()) {
+                return new Fm9PlanProposal(false, "", "", wholeRig, rig.presetNumber(), List.of(), List.of(), "[]",
+                        "Plan cancelled.");
             }
 
             if (!result.success || result.artifact == null) {
                 List<String> lastProblems = result.attempts.isEmpty()
                         ? List.of("Model returned no plan")
                         : result.attempts.get(result.attempts.size() - 1).problems;
+                String errMsg = String.join(" | ", lastProblems);
+                Fm9DiagnosticLog.warn("FM9-PLAN", "Plan rejected after " + result.attempts.size()
+                        + " attempt(s): " + errMsg);
                 return new Fm9PlanProposal(
                         false, "", "", wholeRig, rig.presetNumber(), List.of(), List.of(), "[]",
-                        String.join(" | ", lastProblems));
+                        errMsg);
             }
 
+            emitStream(streamListener, new Fm9StreamEvent.Stage("Finalizing 6×14 layout & diff overlay…"));
             ParsedPlanSpec spec = result.artifact;
             ValidatedPlan validated = Fm9PlanValidator.validate(spec, rig, catalog);
             if (!validated.ok()) {
+                String errMsg = String.join(" | ", validated.blockingErrors());
+                Fm9DiagnosticLog.warn("FM9-PLAN", "Final validation failed: " + errMsg);
                 return new Fm9PlanProposal(
                         false, spec.summary(), "", wholeRig, rig.presetNumber(),
                         validated.actions(), validated.inheritedBlocks(), spec.rawActionsJson(),
-                        String.join(" | ", validated.blockingErrors()));
+                        errMsg);
             }
 
             String summary = spec.summary().isBlank()
                     ? ("Validated " + validated.actions().size() + " FM9 edit-buffer change(s) on "
                             + rig.presetLabel() + " " + rig.presetName())
                     : spec.summary();
+            Fm9DiagnosticLog.info("FM9-PLAN", "Plan ready (" + validated.actions().size() + " action(s)"
+                    + (validated.gridDiff() != null && validated.gridDiff().hasStructuralChanges()
+                            ? ", topo=" + validated.gridDiff().humanSummary() : "")
+                    + ", cpu=" + String.format(java.util.Locale.ROOT, "%.1f%%", validated.estimatedCpuPct()) + ")");
             return new Fm9PlanProposal(
                     true,
                     summary,
@@ -295,9 +388,16 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     "",
                     validated.targetGrid(),
                     validated.gridDiff(),
-                    validated.estimatedCpuPct()
+                    validated.estimatedCpuPct(),
+                    Fm9PlanBaseline.capture(rig, catalog, effectIdsWrittenBy(validated.actions()))
             );
         } catch (Exception e) {
+            if (isInterruptedFailure(e)) {
+                Thread.currentThread().interrupt();
+                return new Fm9PlanProposal(
+                        false, "", "", wholeRig, rig.presetNumber(), List.of(), List.of(), "[]",
+                        "Plan cancelled.");
+            }
             LOG.warn("FM9 plan generation failed: {}", e.getMessage());
             return new Fm9PlanProposal(
                     false, "", "", wholeRig, rig.presetNumber(), List.of(), List.of(), "[]",
@@ -305,41 +405,199 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         }
     }
 
+    private RepairResult<ParsedPlanSpec> runObservedRepairPass(
+            int pass,
+            int maxAttempts,
+            String modelLabel,
+            int planMaxTokens,
+            String systemPrompt,
+            List<com.javabot.ai.ChatMessage> history,
+            String cleanPrompt,
+            FullRigSnapshot rig,
+            boolean allowInspectRequests,
+            RepairLoop repairLoop,
+            Consumer<String> onToken,
+            Consumer<Fm9StreamEvent> streamListener
+    ) {
+        AtomicInteger attemptCounter = new AtomicInteger(0);
+        LlmClient observedClient = new ObservingLlmClient(llmHandle, pass, maxAttempts, modelLabel,
+                attemptCounter, streamListener);
+        LlmInstance inst = new LlmInstance(observedClient, systemPrompt, history, null, planMaxTokens, true);
+        return repairLoop.run(
+                inst,
+                cleanPrompt,
+                raw -> {
+                    emitStream(streamListener, new Fm9StreamEvent.Stage(
+                            "Validating 6×14 topology & FW 13.00 subtype rules…"));
+                    try {
+                        return Fm9PlanCodec.parse(raw);
+                    } catch (Exception parseEx) {
+                        String msg = parseEx.getMessage() != null
+                                ? parseEx.getMessage()
+                                : parseEx.getClass().getSimpleName();
+                        emitStream(streamListener, new Fm9StreamEvent.AttemptRejected(
+                                pass, Math.max(1, attemptCounter.get()),
+                                List.of("JSON parse error: " + msg)));
+                        throw parseEx;
+                    }
+                },
+                spec -> {
+                    List<String> problems = Fm9PlanValidator.validateForRepair(
+                            spec, rig, catalog, allowInspectRequests);
+                    if (!problems.isEmpty()) {
+                        emitStream(streamListener, new Fm9StreamEvent.AttemptRejected(
+                                pass, Math.max(1, attemptCounter.get()), problems));
+                    }
+                    return problems;
+                },
+                onToken
+        );
+    }
+
+    private int resolvePlanMaxTokens() {
+        int cap = llmHandle.capabilities().maxOutputTokens();
+        if (cap > 0) {
+            return Math.min(16_384, Math.max(4096, cap));
+        }
+        return 16_384;
+    }
+
+    private static void emitStream(Consumer<Fm9StreamEvent> listener, Fm9StreamEvent event) {
+        if (listener == null || event == null) {
+            return;
+        }
+        try {
+            listener.accept(event);
+        } catch (RuntimeException ignored) {
+            // Listener failures must never abort planning or streaming.
+        }
+    }
+
+    private static boolean isInterruptedFailure(Throwable t) {
+        if (Thread.currentThread().isInterrupted()) {
+            return true;
+        }
+        for (Throwable cur = t; cur != null; cur = cur.getCause()) {
+            if (cur instanceof InterruptedException) {
+                return true;
+            }
+            String msg = cur.getMessage();
+            if (msg != null && msg.toLowerCase(java.util.Locale.ROOT).contains("interrupted")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Per-pass {@link DelegatingLlmClient} observer that emits exact attempt boundaries and
+     * {@code MAX_TOKENS} truncation notices (where {@link RepairLoop} skips calling the parser).
+     */
+    private static final class ObservingLlmClient extends DelegatingLlmClient {
+        private final int pass;
+        private final int maxAttempts;
+        private final String modelLabel;
+        private final AtomicInteger attemptCounter;
+        private final Consumer<Fm9StreamEvent> streamListener;
+
+        private ObservingLlmClient(
+                LlmClient delegate,
+                int pass,
+                int maxAttempts,
+                String modelLabel,
+                AtomicInteger attemptCounter,
+                Consumer<Fm9StreamEvent> streamListener
+        ) {
+            super(delegate);
+            this.pass = pass;
+            this.maxAttempts = maxAttempts;
+            this.modelLabel = modelLabel;
+            this.attemptCounter = attemptCounter;
+            this.streamListener = streamListener;
+        }
+
+        @Override
+        public ChatResponse complete(ChatRequest request) {
+            int attempt = attemptCounter.incrementAndGet();
+            emitStream(streamListener, new Fm9StreamEvent.AttemptStarted(pass, attempt, maxAttempts, modelLabel));
+            ChatResponse resp = super.complete(request);
+            reportTruncation(attempt, resp);
+            return resp;
+        }
+
+        @Override
+        public ChatResponse stream(ChatRequest request, Consumer<String> onText) {
+            int attempt = attemptCounter.incrementAndGet();
+            emitStream(streamListener, new Fm9StreamEvent.AttemptStarted(pass, attempt, maxAttempts, modelLabel));
+            ChatResponse resp = super.stream(request, onText);
+            reportTruncation(attempt, resp);
+            return resp;
+        }
+
+        private void reportTruncation(int attempt, ChatResponse resp) {
+            if (resp != null && resp.truncated()) {
+                emitStream(streamListener, new Fm9StreamEvent.AttemptRejected(
+                        pass, attempt,
+                        List.of("Response reached token limit (" + resp.stopReason + ") — retrying more concisely")));
+            }
+        }
+    }
+
     @Override
     public Fm9ApplyReport applyPlan(Fm9PlanProposal proposal) {
         if (proposal == null || !proposal.ok() || proposal.actions().isEmpty()) {
-            return new Fm9ApplyReport(false, 0, 0, "No confirmed FM9 actions to apply.", List.of());
+            return Fm9ApplyReport.refused(0, "No confirmed FM9 actions to apply.");
         }
         if (proposal.hasBlockingErrors()) {
-            return new Fm9ApplyReport(false, 0, proposal.actions().size(),
-                    "Refused apply: proposal has blocking validation errors.", List.of());
+            return Fm9ApplyReport.refused(proposal.actions().size(),
+                    "Refused apply: proposal has blocking validation errors.");
         }
 
         FullRigSnapshot preRig = deviceClient.readFullRigSnapshot();
         if (!preRig.connected()) {
-            return new Fm9ApplyReport(false, 0, proposal.actions().size(),
-                    "FM9 disconnected — nothing transmitted.", List.of());
+            String why = deviceClient.isConnected() && !preRig.errorMessage().isBlank()
+                    ? preRig.errorMessage()
+                    : "FM9 disconnected";
+            return Fm9ApplyReport.refused(proposal.actions().size(), why + " — nothing transmitted.");
         }
         if (proposal.expectedPreset() != null
                 && preRig.presetNumber() >= 0
                 && proposal.expectedPreset() != preRig.presetNumber()) {
-            return new Fm9ApplyReport(
-                    false, 0, proposal.actions().size(),
+            return Fm9ApplyReport.refused(
+                    proposal.actions().size(),
                     "Preset changed on FM9 (expected #" + proposal.expectedPreset()
-                            + ", now #" + preRig.presetNumber() + "). Re-plan before applying.",
-                    List.of());
+                            + ", now #" + preRig.presetNumber() + "). Re-plan before applying.");
         }
 
-        // Arm lossless raw-wire16 Undo & Slot-A snapshot if plan mutates edit-buffer blocks
+        // Human-in-command: the plan was reviewed as a diff against the rig it was staged on. If the rig
+        // has moved since (manual grid edit, scene or channel switch, Undo, profile load), applying the
+        // plan-time target would silently revert that change, so refuse and ask for a fresh plan.
+        Optional<String> drift = proposal.driftAgainst(preRig, catalog);
+        if (drift.isPresent()) {
+            return Fm9ApplyReport.refused(
+                    proposal.actions().size(),
+                    "Rig changed since this plan was staged: " + drift.get()
+                            + ". Nothing was sent. Re-plan to review the change against the current rig.");
+        }
+
+        // Arm lossless raw-wire16 Undo & Slot-A snapshot if plan mutates edit-buffer blocks. The Undo
+        // point is taken from the same read the guards above just passed; without it nothing is sent.
         boolean mutatesBlocks = proposal.actions().stream()
                 .anyMatch(a -> !("set_tempo".equals(a.kind()) || "set_scene".equals(a.kind())));
-        if (mutatesBlocks) {
-            deviceClient.armPreApplyUndoSnapshot(proposal.summary());
+        Optional<RawEditBufferSnapshot> undoPoint = mutatesBlocks
+                ? deviceClient.armPreApplyUndoSnapshot(proposal.summary(), preRig)
+                : Optional.empty();
+        if (mutatesBlocks && undoPoint.isEmpty()) {
+            return Fm9ApplyReport.refused(
+                    proposal.actions().size(),
+                    "Could not capture an Undo point for the current rig — nothing transmitted.");
         }
 
         int applied = 0;
         int failed = 0;
         List<String> details = new ArrayList<>();
+        Fm9DiagnosticLog.info("FM9-APPLY", "Applying plan (" + proposal.actions().size() + " action(s), hasTopo="
+                + proposal.hasTopologyChanges() + ") on preset " + preRig.presetLabel());
 
         // Execute atomic minimal 6x14 topology diff ONCE up-front if the plan mutates grid layout or cables
         boolean appliedUnifiedTopology = false;
@@ -355,9 +613,29 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
             } else {
                 failed++;
                 details.add("✗ " + topoRes.summary());
+                for (String td : topoRes.details()) {
+                    if (td.startsWith("Residual mismatch:") || td.startsWith("✗")) {
+                        details.add("    " + td);
+                    }
+                }
                 deviceClient.invalidateCache();
+                // A grid that is only partly rewired can have its signal path cut. Nothing else of the plan
+                // is sent, and the rig is put back as it was rather than left like that.
+                boolean putBack = undoPoint.isPresent() && deviceClient.restoreSnapshot(undoPoint.get());
+                Fm9DiagnosticLog.warn("FM9-APPLY", "Topology apply failed (" + topoRes.summary()
+                        + "); rollback putBack=" + putBack);
+                deviceClient.invalidateCache();
+                if (putBack) {
+                    details.add("↺ The grid was put back as it was before this plan.");
+                    return new Fm9ApplyReport(false, applied, failed,
+                            "Topology update failed verification — the rig was returned to how it was before "
+                                    + "the plan, and no parameters were written.", details);
+                }
+                details.add("⚠ The grid could not be put back automatically and may be partly updated. "
+                        + "Undo is armed with the rig as it was before this plan.");
                 return new Fm9ApplyReport(false, applied, failed,
-                        "Topology update failed verification — aborted parameter writes.", details);
+                        "Topology update failed verification — the grid may be partly updated; no parameters "
+                                + "were written. Press Undo to return to the previous rig.", details);
             }
         }
 
@@ -443,7 +721,25 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         String summary = allOk
                 ? ("Verified " + applied + "/" + applied + " change(s) on FM9 edit buffer.")
                 : ("Applied " + applied + ", failed " + failed + " verification(s) on FM9.");
+        if (allOk) {
+            Fm9DiagnosticLog.info("FM9-APPLY", summary);
+        } else {
+            Fm9DiagnosticLog.warn("FM9-APPLY", summary);
+        }
         return new Fm9ApplyReport(allOk, applied, failed, summary, details);
+    }
+
+    private static void logRepairAttempts(String phase, RepairResult<ParsedPlanSpec> result) {
+        if (result == null || result.attempts == null) {
+            return;
+        }
+        for (int i = 0; i < result.attempts.size(); i++) {
+            var att = result.attempts.get(i);
+            if (att.problems != null && !att.problems.isEmpty()) {
+                Fm9DiagnosticLog.info("FM9-PLAN", phase + " attempt #" + (i + 1) + " rejected ("
+                        + att.problems.size() + " issue(s)): " + String.join(" | ", att.problems));
+            }
+        }
     }
 
     @Override
@@ -474,6 +770,23 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
     @Override
     public void close() {
         deviceClient.close();
+    }
+
+    /** Effect IDs of the blocks a plan's actions address (parameter, type, channel, bypass and cab writes). */
+    private Set<Integer> effectIdsWrittenBy(List<Fm9Action> actions) {
+        Set<Integer> out = new LinkedHashSet<>();
+        for (Fm9Action a : actions) {
+            if (a.block().isBlank()) {
+                continue;
+            }
+            catalog.block(a.block()).ifPresent(b -> {
+                int eid = b.effectIdForInstance(Math.max(1, a.instance())).orElse(-1);
+                if (eid > 0) {
+                    out.add(eid);
+                }
+            });
+        }
+        return out;
     }
 
     private static boolean isTopologyActionKind(String kind) {

@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Drive" family="DRIVE"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Drive.md"/>
+  </meta>
+  <overview>The FM9 Drive block (3 instances, 4 channels each, 87 models in FW 13.00) models classic and boutique stompbox overdrive, distortion, fuzz, boost, bass-preamp, and lo-fi circuits using Fractal Audio's FASPICE XD real-time SPICE diode and circuit simulation. Three core architectural traits govern every Drive model: internal processing and output are mono (stereo inputs sum to mono unless isolated via Input Select), no model inverts signal polarity (so parallel routing is phase-safe), and the input is buffered (mitigated for impedance-sensitive fuzzes like Face Fuzz by placing Drive first after the Input block with Input Impedance set to Auto or ~90 kOhm). Reach for the Drive block to tighten high-gain amps with a mid-focused boost, push clean or edge-of-breakup amps into organic saturation, build standalone Marshall-in-a-box or Big Muff walls of sustain into a clean platform, or add blended low-end-preserving grit to bass rigs. This document covers the core Drive model selector, output/routing controls, upper-mid EQ (Himid), Big Muff Tone Wicker and Super Fuzz switches, and the two Suhr Riot diode-switch sub-types (Suhr Riot Ge (L) and Suhr Riot LED (R)).</overview>
+  <subtypes>
+    <subtype ordinal="31" name="Suhr Riot Ge (L)">
+      <summary>Based on the Suhr Riot distortion pedal with its 3-way Voice toggle in the Left (Germanium diode) position — delivers the smoothest, warmest, most organic and amp-like high-gain voicing of the Riot trio with softer compression and touch-sensitive guitar-volume cleanup; Tone operates as a treble cut (start open and pull back).</summary>
+    </subtype>
+    <subtype ordinal="37" name="Suhr Riot LED (R)">
+      <summary>Based on the Suhr Riot distortion pedal with its 3-way Voice toggle in the Right (LED clipping) position — higher LED forward-voltage threshold yields the loudest, punchiest, least compressed, and most open/dynamic voicing of the Riot trio for tight, aggressive 100-watt Marshall-in-a-box crunch and cutting leads; Tone operates as a treble cut.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Drive (DRIVE)">
+    <parameter pid="0" symbol="FUZZ_TYPE" label="Type" type="enum">
+      <summary>Selects which of the 87 FW 13.00 overdrive, distortion, fuzz, boost, bass preamp, or lo-fi models is active in the Drive block.</summary>
+      <technical>87-option model selector (ordinals 0 to 86) switching the internal FASPICE XD SPICE circuit topology, nonlinear clipping elements (discrete diodes, transistor/FET/MOSFET clippers, starved-plate or high-voltage tube stages, or digital bit/sample reducers), model-specific tone stack, default Dry Level (e.g., 100% on non-inverting Tube Screamer topologies versus 0% on most other models), and active model-conditional controls. Diode-based FASPICE XD models demand substantially more DSP than waveshaper fuzzes, boosts, or tube drives.</technical>
+      <functional>Choose the model by gain staging role and amp pairing: green-box mid-hump overdrives (T808 OD, Maxoff 808, Super OD, Horizon Precision Drive) tighten flubby lows before high-gain amps; transparent or Bluesbreaker drives (Klone Chiron, Timothy, Jam Ray, Tone of Kings, Blues OD) add dynamic grit to clean/edge-of-breakup amps without nasal mids; Marshall-in-a-box distortions (Suhr Riot Ge/LED/LED-Si, Angry Chuck, Compulsion HP/LP) deliver full rock crunch into clean amps; PI Fuzz (Big Muff) and 60s/70s fuzzes (Face Fuzz, Bender Fuzz, Super Fuzz) generate thick sustain walls; Blackglass 7K, NoAmp Bass DI, and Royal Bass DI deliver dedicated bass grind; and clean boosts (Micro Boost, Bosom Boost, Esoteric RCB) push amp input headroom cleanly.</functional>
+      <interdependencies>Changing Type resets the block's 10-band Graphic EQ and loads new circuit defaults for Clip/Diode Type, Bias, Dry Level, and tone-stack curves — always pick Type before dialing Graphic EQ. Determines whether conditional controls such as Wicker and Toneswitch (PI Fuzz / Super Fuzz) or the DriveTone page (omitted on Face Fuzz) are active. With Oversampling set to High on diode-heavy models (such as MCMLXXXI Drive), FM9 CPU load increases sharply (~14–18 percentage points) compared with Normal oversampling or non-diode fuzz/boost models.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="FUZZ_LEVEL" label="Level" type="cont" min="0" max="10">
+      <summary>Post-circuit output volume control (0 to 10) for matching unity gain or pushing a downstream Amp block harder.</summary>
+      <technical>Unitless stompbox-style output gain stage spanning 0.0 (silence) to 10.0 (maximum output boost), located downstream of the clipping network, Mix stage, and tone controls. Unlike decibel-calibrated Level parameters in time-based blocks, Drive uses a 0 to 10 pedal-knob taper modeled on physical overdrive/distortion output pots with ample boost headroom to overdrive an Amp block's preamp input.</technical>
+      <functional>For standalone overdrive, distortion, or fuzz into a clean amp, set Level around 5.0 to 7.0 (varies by model headroom) to match engaged and bypassed volume cleanly. When deploying a Drive as a classic tightening boost ahead of an overdriven or high-gain amp (T808 OD, Maxoff 808, Full OD, BB Pre), drop Drive near 0.0 and push Level toward 8.0 to 10.0 so the clean output push drives the amp's own preamp tubes into tighter saturation.</functional>
+      <interdependencies>Interacts strongly with Drive/Gain, Diode Type and Quantity (LED diodes and higher series diode counts yield much higher headroom and output volume than germanium or single-silicon diodes), and Toneswitch (setting Toneswitch OFF on PI Fuzz bypasses the passive tone stack's insertion loss and causes a major volume jump that requires lowering Level). Completely disengaged when Bypass Mode is THRU.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="FUZZ_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends unprocessed clean signal with clipped wet signal at the distortion stage (0% to 100%) ahead of the tone controls.</summary>
+      <technical>Percentage wet/dry ratio spanning 0% to 100% (default 100%) placed directly at the clipping stage before the post-clip tone stack — not a conventional post-block parallel mixer. Crucially, 0% Mix is not true bypass: clean signal still passes through the virtual circuit architecture and downstream tone controls, and on op-amp/diode models interacts with the topology-specific Dry Level feed.</technical>
+      <functional>Leave at 100% for authentic stompbox saturation and full sustain. Pulling Mix back slightly to 85–95% (such as 87% on PI Fuzz) restores crisp pick attack and chord intelligibility without sacrificing wall-of-fuzz sustain. On bass drives (Blackglass 7K, PI Fuzz - Bass) or extended-range low tunings, dialing Mix between 45% and 75% preserves tight clean low-end punch underneath distorted upper harmonics inside a single serial block.</functional>
+      <interdependencies>Distinct from Dry Level (0–200%), which models the analog non-inverting op-amp clean bleed before the tone stack (defaulting to 100% on Tube Screamer models and 0% on most others). Because Mix sits ahead of the tone stack, Bass, Mid, Himid, Treble, and High Cut still sculpt the blended tone even at lower Mix percentages. If routing the Drive block on a parallel wet row alongside a dry shunt, set Mix to 100% and Bypass Mode to MUTE.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="FUZZ_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Selects whether bypassing the Drive block passes input audio straight through like a shunt or mutes the signal path.</summary>
+      <technical>Two-state bypass routing control (THRU or MUTE). Because nonlinear drive and fuzz circuits have no time-based decay tails, spillover modes (Mute FX In/Out) are omitted in favor of clean shunt pass-through or complete path muting.</technical>
+      <functional>Use THRU for standard serial pedalboard chains ahead of an Amp block so disengaging the drive cleanly restores dry signal. Switch to MUTE whenever the Drive block lives on a parallel row (such as a parallel clean/dirty bass split or parallel saturation layer) so bypassing silences that branch without leaking an extra dry copy (+6 dB level jump).</functional>
+      <interdependencies>Directly coupled with grid topology and Mix. In THRU mode, bypassing removes Level, Pan, Mix, and all EQ stages from the signal path. On parallel branches, always pair MUTE with Mix = 100% so dry and wet never double when disengaged.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Completely disengages the clipping engine, tone stack, Graphic EQ, Mix, Level, and Pan on bypass, passing the stereo input directly to the output identically to a grid shunt.</technical>
+          <functional>Default choice for all standard serial Drive placements in front of an Amp block; bypassing cleanly removes the pedal with zero coloration or level offset.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences the Drive block's output entirely when bypassed, blocking both wet and dry signal from passing along its grid row.</technical>
+          <functional>Essential when placing a Drive block on a parallel row alongside a dry path (preventing a +6 dB dry-doubling boost on bypass) or when using the block as a dedicated kill/mute lane.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="FUZZ_INPUTSELECT" label="Input Select" type="enum">
+      <summary>Chooses whether the mono Drive engine processes summed Left+Right, Left only, or Right only from its stereo input.</summary>
+      <technical>Pre-processing input channel selector (L+R, LEFT, or RIGHT). Because the FM9 Drive block's internal clipping and tone stages are strictly mono, Input Select determines whether an upstream stereo bus is summed to mono or isolated to a single side before hitting pre-gain filtering and clipping.</technical>
+      <functional>Keep on L+R for standard mono guitar or bass chains ahead of an Amp block. Switch to LEFT or RIGHT whenever the Drive sits downstream of a stereo split — such as a Crossover block panning lows hard left and highs hard right for bi-amp bass distortion, or dual parallel Drive blocks building a true-stereo post-amp drive stage.</functional>
+      <interdependencies>Inaudible when fed by a mono upstream chain (identical Left and Right signals). Critical after wide stereo modulation, delay, or splitters: summing out-of-phase stereo content via L+R can cause severe phase cancellation and comb filtering. Pair LEFT/RIGHT with complementary Pan settings to preserve stereo separation across dual-drive paths.</interdependencies>
+      <types>
+        <value ordinal="0" painted="L+R">
+          <technical>Sums incoming Left and Right channels equally to mono before feeding the Drive block's pre-clip filters and clipping network.</technical>
+          <functional>Default choice for standard mono front-of-amp chains; avoid after wide stereo or phase-inverted effects where mono summing causes cancellation.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Feeds only the Left input channel into the mono Drive engine and ignores the Right input channel.</technical>
+          <functional>Choose to process only the Left side of a stereo split — for example, one half of a dual-drive stereo saturation pair or the Left-panned band from a Crossover block.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Feeds only the Right input channel into the mono Drive engine and ignores the Left input channel.</technical>
+          <functional>Choose to process only the Right side of a stereo split — for example, driving only the Right-panned high band out of a Crossover while keeping the Left low band clean.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="FUZZ_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Places the Drive block's mono output across the stereo field (-100 hard left, 0 center, +100 hard right).</summary>
+      <technical>Unitless post-Level stereo pan control spanning -100 (hard left) through 0 (center, default) to +100 (hard right). Because Drive processes internally in mono, Pan positions the resulting mono signal anywhere across the Left/Right stereo bus.</technical>
+      <functional>Leave centered at 0 for virtually all standard mono pre-amp overdrive, boost, and fuzz placements. Offset toward -100 and +100 when running two Drive blocks in parallel for stereo dual-drive layering, feeding left/right dual-amp inputs, or adding post-amp stereo tape/tube saturation.</functional>
+      <interdependencies>Operates after clipping, Mix, tone stack, Graphic EQ, and Level. Pairs with Input Select (LEFT/RIGHT) to keep two parallel Drive blocks isolated across the stereo image or to feed downstream left-only/right-only Amp blocks. Bypassed completely when Bypass Mode is THRU.</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="FUZZ_HIMID" label="Himid" type="cont" min="0" max="10">
+      <summary>Upper-midrange post-clip EQ band (0 to 10) controlling pick attack, string clank, upper presence, and mix cut-through.</summary>
+      <technical>Active post-clipping upper-midrange EQ control (labeled High Mid on the Drive Tone page and the Blackglass 7K main page) spanning 0.0 (maximum cut) through 5.0 (neutral default) to 10.0 (maximum boost). On the Blackglass 7K model (based on the Darkglass Microtubes B7K), it mirrors the pedal's dedicated active Hi Mids band (~3 kHz region on the original B7K circuit); across other models with the DriveTone page, it provides dedicated upper-mid presence shaping above the sweepable Mid band.</technical>
+      <functional>Keep at 5.0 for neutral pedal voicing. Boost to 6.0–8.0 to bring out crisp pick articulation, modern Darkglass bass string clank, and upper-mid bite so dark fuzzes or mid-scooped distortions cut cleanly through a dense band mix. Cut to 2.5–4.5 to tame brittle upper-mid fizz, harsh clank, or congested pick scrape without darkening overall treble air.</functional>
+      <interdependencies>Works alongside the sweepable Mid control (Mid + Mid Frequency, 200–2000 Hz), Bass, Treble, and post-clip High Cut to shape the post-distortion spectrum; stacks with the 10-band Graphic EQ when Graphic EQ is set to Post. Not exposed on Face Fuzz, which omits the shared DriveTone page.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="FUZZ_WICKER" label="Wicker" type="enum">
+      <summary>Models the EHX Big Muff Pi with Tone Wicker "Wicker" switch, opening high-frequency feedback filters for brighter, raspier sustain.</summary>
+      <technical>Two-state circuit-modification switch (OFF/ON) active on the PI Fuzz (Big Muff Pi) model family. Engaging Wicker removes the three 470 pF high-frequency roll-off feedback capacitors across the first three transistor gain/clipping stages, extending upper-frequency bandwidth inside the clipping stages themselves rather than applying a post-clip treble shelf.</technical>
+      <functional>Leave OFF for traditional, dark, compressed, violin-like Big Muff sustain. Switch ON to unleash brighter, raspier, more aggressive high-frequency grit and pick definition that helps a Big Muff slice through dense guitar mixes without sounding muffled.</functional>
+      <interdependencies>Active on the PI Fuzz (Big Muff) family (modeled with the EHX Tone Wicker mods; inactive on non-Muff models). Pairs directly with Toneswitch: Wicker OFF + Toneswitch ON reproduces the classic stock Big Muff Pi circuit, whereas Wicker ON + Toneswitch OFF yields a raw, aggressive broadband fuzz. Because Wicker introduces significant high-frequency harmonic content inside clipping, use post-clip High Cut or Tune (when Toneswitch is ON) to rein in excess fizz.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Retains the standard 470 pF feedback capacitors across the first three Big Muff transistor stages, rolling off upper frequencies inside the clipping path.</technical>
+          <functional>Choose for classic smooth, dark, singing Big Muff Pi sustain across the PI Fuzz, Triangle, Ram's Head, Russian, and Bass Muff voicings.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Removes the three 470 pF feedback capacitors across the first three transistor stages, opening up high-frequency bandwidth directly through the fuzz clipping stages.</technical>
+          <functional>Choose for a brighter, raspier, more defined and aggressive fuzz texture that cuts easily through a band mix without needing a separate treble booster.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="41" symbol="FUZZ_TONESWITCH" label="Toneswitch" type="enum">
+      <summary>Toggles the passive Big Muff tone stack on or off (PI Fuzz models) or switches the Univox Super-Fuzz mid-scoop filter.</summary>
+      <technical>Two-state hardware toggle parameter (OFF/ON) modeling physical tone-network switches on supported fuzz circuits. On the PI Fuzz (EHX Big Muff Pi with Tone Wicker) family, ON keeps the passive mid-scooped RC tilt tone stack active under the Tune knob, while OFF bypasses the tone stack completely — eliminating its severe midrange notch and passive insertion loss for a much louder, unfiltered broadband output. On the Super Fuzz (Univox Super-Fuzz) model, the switch selects between the classic mid-scooped notch filter voicing and a flatter, un-scooped filter state.</technical>
+      <functional>On PI Fuzz models, leave ON for authentic Big Muff Pi tones where Tune sweeps from wooly bass to biting treble with the signature scooped mids; flip OFF for a huge output boost, restored midrange punch, and raw "broadband Big Muff slam" that stays audible in live mixes. On Super Fuzz, toggle between classic hollow/scooped '60s octave-fuzz snarl and a fuller, mid-forward fuzz voice.</functional>
+      <interdependencies>On PI Fuzz models, setting Toneswitch OFF takes the passive tone stack (and Basic-page Tune knob) out of circuit and dramatically increases output level — lower Level to compensate and use Himid, High Cut, or Graphic EQ for post-fuzz shaping. Pairs directly with Wicker (Toneswitch ON + Wicker OFF = original stock Big Muff Pi). Inactive on Drive types that do not model a tone-bypass/filter toggle.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>On PI Fuzz models, completely bypasses the passive Big Muff tone stack (eliminating its mid-scoop and insertion loss and disconnecting the Tune knob); on Super Fuzz, selects the un-scooped/alternate filter state.</technical>
+          <functional>Choose on PI Fuzz for a louder, unfiltered, mid-rich "broadband Big Muff slam" that punches through dense band mixes; pull Level back to match bypassed volume.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>On PI Fuzz models, places the classic passive Big Muff mid-scooped RC tilt tone stack in circuit under control of the Tune knob; on Super Fuzz, engages the classic mid-notch filter voicing.</technical>
+          <functional>Choose on PI Fuzz for traditional scooped, singing Big Muff Pi sustain with full Tune-knob control (pair with Wicker OFF for the original stock Big Muff circuit).</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Tube-Screamer Metal Tightening Boost</title>
+      <settings>Type = T808 OD
+Drive = 0.0
+Level = 10.0
+Mix = 100%
+Dry Level = 0%
+Low Cut = 100 Hz
+Tune = 5.5
+Bypass Mode = THRU</settings>
+      <why>Running Drive at zero with Level maxed and Dry Level zeroed uses the Tube Screamer's bass roll-off and ~720 Hz midrange focus strictly to tighten palm mutes and push a high-gain amp's input without adding pedal mud or unwanted fuzz.</why>
+    </protip>
+    <protip>
+      <title>Big Muff Tone Wicker Broadband Slam (Mix-Cutting Fuzz)</title>
+      <settings>Type = PI Fuzz - Russian
+Sustain = 6.5
+Wicker = ON
+Toneswitch = OFF
+Level = 4.5
+Mix = 88%
+Low Cut = 250 Hz
+High Cut = 6500 Hz
+Bypass Mode = THRU</settings>
+      <why>Bypassing the passive Muff tone stack (Toneswitch OFF) restores lost midrange punch while Wicker ON opens the three high-frequency clipping filters for raspy definition; pulling Mix to 88% preserves pick attack and lowering Level compensates for the tone-bypass volume surge.</why>
+    </protip>
+    <protip>
+      <title>Suhr Riot Ge (L) vs. LED (R) Marshall-in-a-Box Rock Crunch</title>
+      <settings>Type = Suhr Riot LED (R)
+Distortion = 6.0
+Tune = 7.5
+Level = 6.0
+Mix = 100%
+Himid = 5.5
+Low Cut = 80 Hz
+Bypass Mode = THRU</settings>
+      <why>The LED (R) clipping mode delivers the highest headroom and punchiest 100-watt Marshall-in-a-box crunch into a clean amp; keep Riot's treble-cut Tune knob fairly open and swap to Suhr Riot Ge (L) on another channel for smoother, warmer, more compressed germanium leads.</why>
+    </protip>
+    <protip>
+      <title>Modern Cutting Bass Grind (Blackglass 7K Serial Blend)</title>
+      <settings>Type = Blackglass 7K
+Drive = 6.0
+Himid = 7.2
+Mix = 65%
+Level = 6.0
+Low Cut = 120 Hz
+High Cut = 7000 Hz
+Bypass Mode = THRU</settings>
+      <why>Blending Mix around 65% keeps solid clean bass fundamentals anchored underneath the Darkglass saturation in one serial block, while boosting Himid brings out modern pick/string clank that cuts effortlessly through distorted guitars.</why>
+    </protip>
+    <protip>
+      <title>Bi-Amp Split High-Band Fuzz (Post-Crossover Routing)</title>
+      <settings>Type = PI Fuzz - Bass
+Input Select = RIGHT
+Pan = 0
+Mix = 100%
+Wicker = OFF
+Toneswitch = ON
+Level = 5.5
+Bypass Mode = MUTE</settings>
+      <why>After a Crossover block panning lows hard left and highs hard right, setting Input Select = RIGHT feeds only the upper band into the fuzz while keeping lows spotless on a parallel clean row; Bypass Mode = MUTE prevents dry doubling when the fuzz lane is disengaged.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Drive_block" title="Fractal Audio Wiki — Drive block (FASPICE / FASPICE XD simulation, diode models, Mix vs. Dry Level, mono/polarity/impedance architecture, and model lineage)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — Drive block controls and common parameter definitions"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Axe-Fx III / FM9 Drive block firmware release notes (PI Fuzz Wicker/Tone switches, Suhr Riot / Ruckus models, Oversampling CPU, and community tightening recipes)"/>
+    <source url="https://www.ehx.com/products/big-muff-pi-with-tone-wicker/" title="Electro-Harmonix — Big Muff Pi with Tone Wicker official product documentation (Wicker feedback-filter and Tone bypass switches)"/>
+    <source url="https://www.darkglass.com/creation/microtubes-b7k/" title="Darkglass Electronics — Microtubes B7K official specifications (4-band EQ incl. Hi Mids and Grunt/Attack controls)"/>
+    <source url="https://www.suhr.com/electronics/pedals/riot/" title="Suhr — Riot Distortion Pedal official documentation (3-way Voice diode clipping toggle positions)"/>
+  </sources>
+</blockdocs>

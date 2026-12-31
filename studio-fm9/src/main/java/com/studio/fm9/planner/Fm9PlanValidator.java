@@ -27,11 +27,15 @@ import com.studio.fm9.grid.Fm9GridLayoutSolver;
 import com.studio.fm9.grid.Fm9GridLayoutSolver.BlockRef;
 import com.studio.fm9.grid.Fm9GridLayoutSolver.SolveResult;
 import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.grid.Fm9GridModel.CellState;
+import com.studio.fm9.grid.Fm9GridModel.GridCoord;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.Fm9GridDiff;
 import com.studio.fm9.planner.Fm9PlanCodec.ParsedPlanSpec;
 import com.studio.fm9.planner.Fm9PlanCodec.RawActionItem;
 import com.studio.fm9.planner.Fm9TopologyValidator.TopologyAudit;
+import com.studio.fm9.planner.Fm9TopologyValidator.WetGuardDecision;
+import com.studio.fm9.planner.Fm9TopologyValidator.WetGuardRequest;
 
 /**
  * Deterministic subtype-aware &amp; topology-aware semantic validator for proposed FM9
@@ -133,7 +137,13 @@ public final class Fm9PlanValidator {
         }
 
         Set<Integer> touchedEffectIds = new LinkedHashSet<>();
+        // Blocks this plan put on a lane it declared wet-only, and blocks it inserted or moved without
+        // saying anything about the lane. Only these may be given wet-only settings by the guard.
         Set<Integer> solverMarkedParallelWetIds = new LinkedHashSet<>();
+        Set<Integer> autoPassThroughEffectIds = new LinkedHashSet<>();
+        Set<Integer> planPlacedEffectIds = new LinkedHashSet<>();
+        // Cells this plan emptied (a block removed or moved away, a shunt left in its place).
+        Set<GridCoord> vacatedCoords = new LinkedHashSet<>();
         Map<Integer, Double> writtenMixByEid = new HashMap<>();
         Map<Integer, String> writtenBypassModeByEid = new HashMap<>();
         Set<Integer> writtenLevelEids = new HashSet<>();
@@ -143,11 +153,14 @@ public final class Fm9PlanValidator {
         }
         boolean mutatedSceneLevelState = false;
         boolean sawTopologyAction = false;
+        boolean sawFullRebuild = false;
+        Map<Integer, String> liveReverbQualityByEid = new HashMap<>(reverbQualityByEid);
 
         List<Fm9Action> validatedActions = new ArrayList<>(spec.actions().size());
 
         int actionNum = 0;
-        for (RawActionItem item : spec.actions()) {
+        for (RawActionItem rawItem : spec.actions()) {
+            RawActionItem item = rawItem;
             actionNum++;
             String prefix = "Action #" + actionNum + " (" + item.kind() + "): ";
             List<String> itemErrors = new ArrayList<>();
@@ -204,7 +217,15 @@ public final class Fm9PlanValidator {
                     simGrid = sr.grid();
                     onGridEffectIds.clear();
                     onGridEffectIds.addAll(simGrid.occupiedBlockEffectIds());
+                    sawFullRebuild = true;
+                    // A full rebuild replaces whatever earlier actions in this plan laid out.
+                    solverMarkedParallelWetIds.clear();
+                    autoPassThroughEffectIds.clear();
+                    planPlacedEffectIds.clear();
+                    vacatedCoords.clear();
                     solverMarkedParallelWetIds.addAll(sr.parallelWetEffectIds());
+                    autoPassThroughEffectIds.addAll(sr.autoPassThroughEffectIds());
+                    itemWarnings.addAll(sr.warnings());
                     for (int eid : onGridEffectIds) {
                         seedDefaultSubtypeIfMissing(eid, activeChannelByEffectId, activeSubtypeByEidCh, catalog);
                         touchedEffectIds.add(eid);
@@ -227,12 +248,23 @@ public final class Fm9PlanValidator {
                         itemErrors.add(prefix + e);
                     }
                 } else {
+                    noteVacatedCells(simGrid, sr.grid(), vacatedCoords);
                     simGrid = sr.grid();
                     onGridEffectIds.clear();
                     onGridEffectIds.addAll(simGrid.occupiedBlockEffectIds());
                     solverMarkedParallelWetIds.addAll(sr.parallelWetEffectIds());
+                    autoPassThroughEffectIds.addAll(sr.autoPassThroughEffectIds());
+                    itemWarnings.addAll(sr.warnings());
                     for (int eid : onGridEffectIds) {
                         seedDefaultSubtypeIfMissing(eid, activeChannelByEffectId, activeSubtypeByEidCh, catalog);
+                    }
+                    if (item.parallelBranch() != null) {
+                        Fm9GridModel withBranch = sr.grid();
+                        for (BlockRef ref : item.parallelBranch().blocks()) {
+                            Fm9GridLayoutSolver.resolveOnGrid(withBranch, ref, catalog)
+                                    .map(c -> withBranch.cellAt(c.row(), c.col()).effectId())
+                                    .ifPresent(touchedEffectIds::add);
+                        }
                     }
                 }
                 String desc = item.parallelBranch() != null
@@ -261,7 +293,22 @@ public final class Fm9PlanValidator {
             if ("CONTROLLERS".equals(b.family()) && ("add_block".equals(kind) || "insert_block".equals(kind))) {
                 itemErrors.add(prefix + "CONTROLLERS is an internal system table and cannot be placed on the grid.");
             }
-            int inst = item.instance() > 0 ? item.instance() : Fm9UnifiedCatalog.extractTrailingInstance(rawBlock);
+            // Which instance: the "instance" field, else the number in the block token ("DELAY 2"), else 1.
+            int tokenInst = instanceInToken(rawBlock);
+            if (tokenInst < 0 || (item.instance() > 0 && tokenInst > 0 && item.instance() != tokenInst)) {
+                itemErrors.add(prefix + (tokenInst < 0
+                        ? "Block token '" + rawBlock + "' ends in a number that is not an FM9 instance (1.."
+                                + b.maxInstances() + " for " + b.family() + ")."
+                        : "Block token '" + rawBlock + "' names instance " + tokenInst + " but \"instance\" is "
+                                + item.instance() + ". Say which one is meant, e.g. {\"block\":\"" + b.family()
+                                + "\",\"instance\":" + tokenInst + "}."));
+                allBlockingErrors.addAll(itemErrors);
+                validatedActions.add(toDomainAction(item, b.family(), item.param(), item.typeName(), item.value(),
+                        "", itemErrors, itemWarnings));
+                continue;
+            }
+            int inst = item.instance() > 0 ? item.instance() : (tokenInst > 0 ? tokenInst : 1);
+            item = withInstance(item, inst);
             int eid = b.effectIdForInstance(inst).orElse(-1);
             if (eid < 0) {
                 itemErrors.add(prefix + "Block " + b.family() + " supports instances 1.." + b.maxInstances()
@@ -279,7 +326,17 @@ public final class Fm9PlanValidator {
                     itemErrors.add(prefix + kind + " 'position' must be 'pre', 'post', or 'any' (got '" + item.position() + "').");
                 }
                 if (onGridEffectIds.contains(eid)) {
-                    itemWarnings.add(b.gridLabel() + " " + inst + " is already on the grid (safe no-op).");
+                    // Nothing is inserted. That is only what was asked for when the block already sits where
+                    // the anchors say: otherwise the reviewed plan would read "insert after X" and do nothing.
+                    Optional<GridCoord> at = simGrid.findEffectId(eid);
+                    String misplaced = at.isEmpty() ? "" : misplacedAgainstAnchors(simGrid, at.get(), item, catalog);
+                    if (!misplaced.isEmpty()) {
+                        itemErrors.add(prefix + b.gridLabel() + " " + inst + " is already on the grid at "
+                                + at.get().displayTag() + ", " + misplaced + ". Use move_block to reposition it "
+                                + "(" + kind + " only adds a block that is not on the grid yet).");
+                    } else {
+                        itemWarnings.add(b.gridLabel() + " " + inst + " is already on the grid (safe no-op).");
+                    }
                 } else if (hasLiveGrid || !simGrid.occupiedBlockEffectIds().isEmpty()) {
                     BlockRef afterRef = item.afterBlock().isBlank() ? null : BlockRef.parse(item.afterBlock());
                     BlockRef beforeRef = item.beforeBlock().isBlank() ? null : BlockRef.parse(item.beforeBlock());
@@ -292,6 +349,8 @@ public final class Fm9PlanValidator {
                     } else {
                         simGrid = sr.grid();
                         onGridEffectIds.add(eid);
+                        planPlacedEffectIds.add(eid);
+                        itemWarnings.addAll(sr.warnings());
                         seedDefaultSubtypeIfMissing(eid, activeChannelByEffectId, activeSubtypeByEidCh, catalog);
                     }
                 } else {
@@ -316,8 +375,14 @@ public final class Fm9PlanValidator {
                         itemErrors.add(prefix + e);
                     }
                 } else {
+                    noteVacatedCells(simGrid, sr.grid(), vacatedCoords);
                     simGrid = sr.grid();
-                    onGridEffectIds.remove(eid);
+                    onGridEffectIds.clear();
+                    onGridEffectIds.addAll(simGrid.occupiedBlockEffectIds());
+                    planPlacedEffectIds.remove(eid);
+                    solverMarkedParallelWetIds.remove(eid);
+                    autoPassThroughEffectIds.addAll(sr.autoPassThroughEffectIds());
+                    itemWarnings.addAll(sr.warnings());
                 }
                 touchedEffectIds.add(eid);
                 allBlockingErrors.addAll(itemErrors);
@@ -337,7 +402,15 @@ public final class Fm9PlanValidator {
                         itemErrors.add(prefix + e);
                     }
                 } else {
+                    noteVacatedCells(simGrid, sr.grid(), vacatedCoords);
                     simGrid = sr.grid();
+                    onGridEffectIds.clear();
+                    onGridEffectIds.addAll(simGrid.occupiedBlockEffectIds());
+                    // Wherever it was declared to be before, its lane is now whatever it was moved onto.
+                    solverMarkedParallelWetIds.remove(eid);
+                    planPlacedEffectIds.add(eid);
+                    autoPassThroughEffectIds.addAll(sr.autoPassThroughEffectIds());
+                    itemWarnings.addAll(sr.warnings());
                 }
                 touchedEffectIds.add(eid);
                 String destDesc = !item.afterBlock().isBlank() ? ("after " + item.afterBlock())
@@ -553,6 +626,34 @@ public final class Fm9PlanValidator {
             allBlockingErrors.addAll(itemErrors);
         }
 
+        // What is known about each time/mod block's Mix once the plan has run: the plan's own write,
+        // else the live value. A block missing here is taken to pass dry signal.
+        Map<Integer, Double> mixAfterPlan = new HashMap<>();
+        Set<Integer> wetOnlyBeforePlan = new LinkedHashSet<>();
+        for (int eid : simGrid.occupiedBlockEffectIds()) {
+            Optional<BlockRoutingProfile> rp = catalog.routingProfileByEffectId(eid);
+            if (rp.isEmpty() || !rp.get().parallelWetCapable() || rp.get().mixParam().isBlank()) {
+                continue;
+            }
+            Double live = liveNumeric(liveBlockByEffectId.get(eid), rp.get().mixParam());
+            if (live != null && live >= Fm9TopologyValidator.WET_ONLY_MIX_PCT) {
+                wetOnlyBeforePlan.add(eid);
+            }
+            Double written = writtenMixByEid.get(eid);
+            Double effective = written != null ? written : live;
+            if (effective != null) {
+                mixAfterPlan.put(eid, effective);
+            }
+        }
+
+        List<String> planWarnings = new ArrayList<>();
+
+        // A block that was removed or moved away must not leave a branch of bare shunts behind: an empty
+        // branch is a second copy of the dry signal (+6 dB) that nobody asked for.
+        if (sawTopologyAction && !vacatedCoords.isEmpty()) {
+            simGrid = pruneBranchesLeftBare(simGrid, vacatedCoords, mixAfterPlan, catalog, planWarnings);
+        }
+
         // Run total-collector Fm9TopologyValidator whenever topology changed or grid is populated
         Fm9GridDiff gridDiff = hasLiveGrid || sawTopologyAction
                 ? Fm9TopologyDiffEngine.diff(initialGrid, simGrid, catalog)
@@ -563,29 +664,39 @@ public final class Fm9PlanValidator {
             TopologyAudit audit = Fm9TopologyValidator.audit(simGrid, catalog, reverbQualityByEid);
             estimatedCpuPct = audit.estimatedCpuPct();
             if (sawTopologyAction) {
-                allBlockingErrors.addAll(audit.blockingErrors());
-                if (!audit.warnings().isEmpty() && !validatedActions.isEmpty()) {
-                    Fm9Action first = validatedActions.get(0);
-                    List<String> mergedWarnings = new ArrayList<>(first.validationWarnings());
-                    mergedWarnings.addAll(audit.warnings());
-                    validatedActions.set(0, withWarnings(first, mergedWarnings));
-                }
-            }
-
-            // D2 Parallel Wet-Only Guard (blocks explicit Mix < 99% or THRU bypass; auto-injects omitted wet-only settings!)
-            Set<Integer> parallelWetIds = new LinkedHashSet<>(solverMarkedParallelWetIds);
-            if (sawTopologyAction) {
-                parallelWetIds.addAll(audit.parallelWetEffectIds());
-            } else {
-                // Even without structural change, guard any block already on a parallel wet branch that this plan edits!
-                for (int eid : audit.parallelWetEffectIds()) {
-                    if (touchedEffectIds.contains(eid)) {
-                        parallelWetIds.add(eid);
+                // A fault that was on the rig before this plan, and that the plan does not make worse, must not
+                // refuse the plan: otherwise one stray block blocks every edit and pushes the planner towards
+                // deleting blocks nobody asked it to touch. A full rebuild owns the whole grid, so it gets no pass.
+                TopologyAudit before = hasLiveGrid && !sawFullRebuild
+                        ? Fm9TopologyValidator.audit(initialGrid, catalog, liveReverbQualityByEid)
+                        : null;
+                for (int i = 0; i < audit.blockingErrors().size(); i++) {
+                    String key = audit.faultKeys().get(i);
+                    String message = audit.blockingErrors().get(i);
+                    boolean alreadyThere = before != null && before.faultKeys().contains(key)
+                            && (!Fm9TopologyValidator.FAULT_CPU.equals(key)
+                                    || audit.estimatedCpuPct() <= before.estimatedCpuPct() + 0.05);
+                    if (alreadyThere) {
+                        planWarnings.add("Already the case before this plan, and not changed by it: " + message);
+                    } else {
+                        allBlockingErrors.add(message);
                     }
                 }
+                planWarnings.addAll(audit.warnings());
             }
 
-            for (int eid : parallelWetIds) {
+            // D2 Parallel Wet-Only Guard. The decision follows the dry signal through the finished grid; see
+            // Fm9TopologyValidator.decideWetOnly. Settings are only ever injected for blocks this plan placed.
+            Set<Integer> declaredWetOnGrid = new LinkedHashSet<>(solverMarkedParallelWetIds);
+            declaredWetOnGrid.retainAll(simGrid.occupiedBlockEffectIds());
+            Set<Integer> placedOnGrid = new LinkedHashSet<>(planPlacedEffectIds);
+            placedOnGrid.retainAll(simGrid.occupiedBlockEffectIds());
+            WetGuardDecision guard = Fm9TopologyValidator.decideWetOnly(simGrid, catalog,
+                    new WetGuardRequest(declaredWetOnGrid, placedOnGrid, wetOnlyBeforePlan, mixAfterPlan));
+            planWarnings.addAll(guard.notes());
+
+            Set<Integer> madeWetOnlyByGuard = new LinkedHashSet<>();
+            for (int eid : guard.mustBeWetOnly()) {
                 Optional<BlockSpec> bsOpt = catalog.blockByEffectId(eid);
                 Optional<BlockRoutingProfile> rpOpt = catalog.routingProfileByEffectId(eid);
                 if (bsOpt.isEmpty() || rpOpt.isEmpty()) {
@@ -595,33 +706,37 @@ public final class Fm9PlanValidator {
                 BlockRoutingProfile rp = rpOpt.get();
                 int inst = bs.instanceForEffectId(eid);
                 String blkTag = bs.family() + " " + inst;
+                boolean placedByThisPlan = declaredWetOnGrid.contains(eid) || placedOnGrid.contains(eid);
+                RigBlockSnapshot liveBlock = liveBlockByEffectId.get(eid);
+                boolean mixInjected = false;
 
-                // 1. Check explicit Mix violation
-                if (!rp.mixParam().isBlank()) {
-                    Double explicitMix = writtenMixByEid.get(eid);
-                    if (explicitMix != null && explicitMix < 99.0) {
-                        allBlockingErrors.add("Parallel Wet-Only Guard: " + blkTag
-                                + " sits on a parallel branch alongside a dry path — setting " + rp.mixParam()
-                                + " = " + explicitMix + "% causes +6 dB dry doubling and comb filtering. "
-                                + "Set " + rp.mixParam() + " = 100.0 and blend wet level via " + rp.levelParam()
-                                + " (e.g. -10 to -6 dB), with " + rp.bypassModeParam() + " = \""
-                                + rp.preferredParallelBypassMode() + "\".");
-                    } else if (explicitMix == null && sawTopologyAction) {
-                        // Auto-inject Mix = 100% cleanly!
-                        Optional<ParamSpec> mp = bs.findParam(rp.mixParam());
-                        if (mp.isPresent()) {
-                            validatedActions.add(new Fm9Action(
-                                    "set_param", bs.family(), inst, mp.get().name(), 100.0, null,
-                                    "%", "", mp.get().displayLabel(), null, null,
-                                    "Auto-injected parallel wet-only guard (100% wet prevents +6 dB dry doubling)",
-                                    List.of(), List.of(),
-                                    "{\"kind\":\"set_param\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
-                                            + ",\"param\":\"" + mp.get().name() + "\",\"value\":100.0}"));
-                        }
+                // 1. Mix: an explicit value below full wet is the plan's mistake; an omitted one is filled in.
+                Double explicitMix = writtenMixByEid.get(eid);
+                if (explicitMix != null && explicitMix < Fm9TopologyValidator.WET_ONLY_MIX_PCT) {
+                    allBlockingErrors.add("Parallel Wet-Only Guard: " + blkTag
+                            + " sits on a parallel branch alongside a dry path — setting " + rp.mixParam()
+                            + " = " + explicitMix + "% causes +6 dB dry doubling and comb filtering. "
+                            + "Set " + rp.mixParam() + " = 100.0 and blend wet level via " + rp.levelParam()
+                            + " (e.g. -10 to -6 dB), with " + rp.bypassModeParam() + " = \""
+                            + rp.preferredParallelBypassMode() + "\".");
+                } else if (explicitMix == null && placedByThisPlan) {
+                    Double liveMix = liveNumeric(liveBlock, rp.mixParam());
+                    Optional<ParamSpec> mp = bs.findParam(rp.mixParam());
+                    // A block that is already (as good as) fully wet is left exactly as it was balanced.
+                    if (mp.isPresent() && (liveMix == null || liveMix < Fm9TopologyValidator.WET_ONLY_MIX_PCT)) {
+                        validatedActions.add(new Fm9Action(
+                                "set_param", bs.family(), inst, mp.get().name(), 100.0, null,
+                                "%", "", mp.get().displayLabel(), null, null,
+                                "Auto-injected parallel wet-only guard (100% wet prevents +6 dB dry doubling)",
+                                List.of(), List.of(),
+                                "{\"kind\":\"set_param\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                        + ",\"param\":\"" + mp.get().name() + "\",\"value\":100.0}"));
+                        mixInjected = true;
+                        madeWetOnlyByGuard.add(eid);
                     }
                 }
 
-                // 2. Check explicit Bypass Mode violation
+                // 2. Bypass mode: THRU lets the dry signal through the branch whenever the block is bypassed.
                 if (!rp.bypassModeParam().isBlank() && !rp.preferredParallelBypassMode().isBlank()) {
                     String explicitByp = writtenBypassModeByEid.get(eid);
                     if (explicitByp != null && "THRU".equalsIgnoreCase(explicitByp)) {
@@ -629,27 +744,26 @@ public final class Fm9PlanValidator {
                                 + " sits on a parallel wet branch — setting " + rp.bypassModeParam()
                                 + " = \"THRU\" leaks a second dry signal (+6 dB boost / comb filter) when bypassed. "
                                 + "Use \"" + rp.preferredParallelBypassMode() + "\".");
-                    } else if (explicitByp == null && sawTopologyAction) {
+                    } else if (explicitByp == null && placedByThisPlan) {
                         Optional<ParamSpec> bp = bs.findParam(rp.bypassModeParam());
-                        if (bp.isPresent()) {
-                            int ord = bp.get().resolveOptionOrdinal(rp.preferredParallelBypassMode());
-                            if (ord >= 0) {
-                                String opt = bp.get().optionAt(ord);
-                                validatedActions.add(new Fm9Action(
-                                        "set_enum", bs.family(), inst, bp.get().name(), (double) ord, null,
-                                        opt, "", bp.get().displayLabel(), null, null,
-                                        "Auto-injected parallel wet-only guard (prevents dry leak on bypass)",
-                                        List.of(), List.of(),
-                                        "{\"kind\":\"set_enum\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
-                                                + ",\"param\":\"" + bp.get().name() + "\",\"option\":\"" + opt + "\"}"));
-                            }
+                        int ord = bp.map(x -> x.resolveOptionOrdinal(rp.preferredParallelBypassMode())).orElse(-1);
+                        String liveMode = liveOption(liveBlock, rp.bypassModeParam());
+                        if (ord >= 0 && !bp.get().optionAt(ord).equalsIgnoreCase(liveMode)) {
+                            String opt = bp.get().optionAt(ord);
+                            validatedActions.add(new Fm9Action(
+                                    "set_enum", bs.family(), inst, bp.get().name(), (double) ord, null,
+                                    opt, "", bp.get().displayLabel(), null, null,
+                                    "Auto-injected parallel wet-only guard (prevents dry leak on bypass)",
+                                    List.of(), List.of(),
+                                    "{\"kind\":\"set_enum\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                            + ",\"param\":\"" + bp.get().name() + "\",\"option\":\"" + opt + "\"}"));
                         }
                     }
                 }
 
-                // 3. Auto-inject tasteful -9 dB wet level if Mix was auto-injected & Level was omitted
-                if (!rp.levelParam().isBlank() && !writtenLevelEids.contains(eid)
-                        && writtenMixByEid.get(eid) == null && sawTopologyAction) {
+                // 3. Level: a starting blend for a block that has just been made wet-only. A block that was
+                //    wet-only already keeps the level it was balanced at, and so does one the plan set.
+                if (mixInjected && !rp.levelParam().isBlank() && !writtenLevelEids.contains(eid)) {
                     Optional<ParamSpec> lp = bs.findParam(rp.levelParam());
                     if (lp.isPresent()) {
                         validatedActions.add(new Fm9Action(
@@ -662,6 +776,108 @@ public final class Fm9PlanValidator {
                     }
                 }
             }
+
+            // Configure any auto-inserted VOLPAN pass-through hops as transparent unity stereo bridges
+            // (so a preset's stale Volume=0 or Auto-Swell state can never mute a parallel lane).
+            Set<Integer> liveAutoPassThrough = new LinkedHashSet<>(autoPassThroughEffectIds);
+            liveAutoPassThrough.retainAll(simGrid.occupiedBlockEffectIds());
+            for (int hopEid : liveAutoPassThrough) {
+                Optional<BlockSpec> bsOpt = catalog.blockByEffectId(hopEid);
+                if (bsOpt.isEmpty()) {
+                    continue;
+                }
+                BlockSpec bs = bsOpt.get();
+                int inst = bs.instanceForEffectId(hopEid);
+                String bridgeReason = "Unity pass-through bridge (FM9 cannot insert multiple shunts via SysEx)";
+                bs.findParam("VOLUME_TYPE").ifPresent(tp -> {
+                    int ord = tp.resolveOptionOrdinal("VOLUME");
+                    if (ord >= 0) {
+                        validatedActions.add(new Fm9Action(
+                                "set_enum", bs.family(), inst, tp.name(), (double) ord, null,
+                                tp.optionAt(ord), "", tp.displayLabel(), null, null, bridgeReason,
+                                List.of(), List.of(),
+                                "{\"kind\":\"set_enum\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                        + ",\"param\":\"" + tp.name() + "\",\"option\":\"" + tp.optionAt(ord) + "\"}"));
+                    }
+                });
+                bs.findParam("VOLUME_GAIN").ifPresent(gp -> validatedActions.add(new Fm9Action(
+                        "set_param", bs.family(), inst, gp.name(), 10.0, null,
+                        gp.unit(), "", gp.displayLabel(), null, null, bridgeReason,
+                        List.of(), List.of(),
+                        "{\"kind\":\"set_param\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                + ",\"param\":\"" + gp.name() + "\",\"value\":10.0}")));
+                bs.findParam("VOLUME_LEVEL").ifPresent(lp -> validatedActions.add(new Fm9Action(
+                        "set_param", bs.family(), inst, lp.name(), 0.0, null,
+                        lp.unit(), "", lp.displayLabel(), null, null, bridgeReason,
+                        List.of(), List.of(),
+                        "{\"kind\":\"set_param\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                + ",\"param\":\"" + lp.name() + "\",\"value\":0.0}")));
+                bs.findParam("VOLUME_BYPASSMODE").ifPresent(bp -> {
+                    int ord = bp.resolveOptionOrdinal("THRU");
+                    if (ord >= 0) {
+                        validatedActions.add(new Fm9Action(
+                                "set_enum", bs.family(), inst, bp.name(), (double) ord, null,
+                                bp.optionAt(ord), "", bp.displayLabel(), null, null, bridgeReason,
+                                List.of(), List.of(),
+                                "{\"kind\":\"set_enum\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                        + ",\"param\":\"" + bp.name() + "\",\"option\":\"" + bp.optionAt(ord) + "\"}"));
+                    }
+                });
+                validatedActions.add(new Fm9Action(
+                        "set_bypass", bs.family(), inst, "", null, Boolean.FALSE,
+                        "", "", "", null, null, bridgeReason,
+                        List.of(), List.of(),
+                        "{\"kind\":\"set_bypass\",\"block\":\"" + bs.family() + "\",\"instance\":" + inst
+                                + ",\"bypassed\":false}"));
+            }
+
+            // Something that was like this before the plan is reported, not rewritten.
+            for (int eid : guard.leakingDry()) {
+                if (!sawTopologyAction && !touchedEffectIds.contains(eid)) {
+                    continue;
+                }
+                Double mix = mixAfterPlan.get(eid);
+                planWarnings.add(Fm9GridModel.labelFor(eid, catalog) + " runs on a parallel row alongside the dry "
+                        + "signal" + (mix != null ? String.format(Locale.ROOT, " at Mix %.0f%%", mix) : "")
+                        + ", so the dry signal is doubled there. This plan leaves it as it is; set its Mix to 100% "
+                        + "and blend with its Level to fix that.");
+            }
+
+            // The guard must never be the reason the guitar disappears; a plan that sets every path to
+            // 100% wet itself is told so.
+            if (sawTopologyAction || !writtenMixByEid.isEmpty()) {
+                Set<Integer> wetByMix = new LinkedHashSet<>();
+                mixAfterPlan.forEach((eid, mix) -> {
+                    if (mix >= Fm9TopologyValidator.WET_ONLY_MIX_PCT) {
+                        wetByMix.add(eid);
+                    }
+                });
+                Set<Integer> wetAfterPlan = new LinkedHashSet<>(wetByMix);
+                wetAfterPlan.addAll(madeWetOnlyByGuard);
+                if (!Fm9TopologyValidator.hasDryPath(simGrid, catalog, wetAfterPlan)) {
+                    if (Fm9TopologyValidator.hasDryPath(simGrid, catalog, wetByMix)) {
+                        allBlockingErrors.add("Parallel Wet-Only Guard: making "
+                                + labels(madeWetOnlyByGuard, catalog) + " wet-only would leave no dry signal path "
+                                + "from INPUT to OUTPUT. Keep one lane dry (\"wet_only\": false).");
+                    } else if (!wetByMix.isEmpty()
+                            && Fm9TopologyValidator.hasDryPath(simGrid, catalog, Set.of())) {
+                        planWarnings.add("After this plan no dry signal reaches the output: every path runs through a "
+                                + "block at 100% Mix (" + labels(wetByMix, catalog) + "). Lower one Mix or keep a "
+                                + "dry lane unless a fully wet sound is intended.");
+                    }
+                }
+            }
+        }
+
+        if (!planWarnings.isEmpty() && !validatedActions.isEmpty()) {
+            Fm9Action first = validatedActions.get(0);
+            List<String> mergedWarnings = new ArrayList<>(first.validationWarnings());
+            for (String w : planWarnings) {
+                if (!mergedWarnings.contains(w)) {
+                    mergedWarnings.add(w);
+                }
+            }
+            validatedActions.set(0, withWarnings(first, mergedWarnings));
         }
 
         // D7 Scene Revert warning when mutating bypass/channel across multiple scenes
@@ -692,6 +908,140 @@ public final class Fm9PlanValidator {
                 gridDiff,
                 estimatedCpuPct
         );
+    }
+
+    /**
+     * The instance number a block token carries: {@code "DELAY 2"} and {@code "DELAY2"} give 2. Returns 0 when
+     * the token has no number and -1 when it ends in a number the FM9 has no instance for.
+     */
+    static int instanceInToken(String blockToken) {
+        if (blockToken == null) {
+            return 0;
+        }
+        String s = blockToken.strip();
+        int digits = 0;
+        while (digits < s.length() && Character.isDigit(s.charAt(s.length() - 1 - digits))) {
+            digits++;
+        }
+        if (digits == 0 || digits == s.length()) {
+            return 0;
+        }
+        if (digits > 1) {
+            return -1;
+        }
+        int inst = s.charAt(s.length() - 1) - '0';
+        return inst >= 1 && inst <= 4 ? inst : -1;
+    }
+
+    private static RawActionItem withInstance(RawActionItem item, int instance) {
+        return new RawActionItem(
+                item.kind(), item.block(), instance, item.param(), item.value(), item.option(), item.typeName(),
+                item.bypassed(), item.channel(), item.bank(), item.slot(), item.position(), item.reason(),
+                item.rawJson(), item.afterBlock(), item.beforeBlock(), item.bridgeWithShunt(),
+                item.parallelBranch(), item.topologySpec());
+    }
+
+    /** Why a block that is already placed is not where an insert's anchors want it ({@code ""} when it is). */
+    private static String misplacedAgainstAnchors(
+            Fm9GridModel grid,
+            GridCoord at,
+            RawActionItem item,
+            Fm9UnifiedCatalog catalog
+    ) {
+        if (!item.afterBlock().isBlank()) {
+            Optional<GridCoord> anchor = Fm9GridLayoutSolver.resolveOnGrid(grid, BlockRef.parse(item.afterBlock()), catalog);
+            if (anchor.isEmpty() || !Fm9GridLayoutSolver.isNextBlockBehind(grid, anchor.get(), at)) {
+                return "not directly after " + item.afterBlock();
+            }
+        }
+        if (!item.beforeBlock().isBlank()) {
+            Optional<GridCoord> anchor = Fm9GridLayoutSolver.resolveOnGrid(grid, BlockRef.parse(item.beforeBlock()), catalog);
+            if (anchor.isEmpty() || !Fm9GridLayoutSolver.isNextBlockBehind(grid, at, anchor.get())) {
+                return "not directly before " + item.beforeBlock();
+            }
+        }
+        return "";
+    }
+
+    /** Records the cells that held a block before a grid edit and hold a shunt after it. */
+    private static void noteVacatedCells(Fm9GridModel before, Fm9GridModel after, Set<GridCoord> vacated) {
+        for (CellState was : before.allCells()) {
+            if (was.isBlock() && after.cellAt(was.row(), was.col()).shunt()) {
+                vacated.add(was.coord());
+            }
+        }
+    }
+
+    /**
+     * Removes branches that this plan left with nothing but shunts on them.
+     *
+     * <p>A branch is only removed when it leaves its split on another row (the lane that continues the
+     * split's own row is the main one and stays bridged) and when the dry signal still reaches the output
+     * without it, so the one lane that carries the guitar is never taken away.
+     */
+    private static Fm9GridModel pruneBranchesLeftBare(
+            Fm9GridModel grid,
+            Set<GridCoord> vacated,
+            Map<Integer, Double> mixAfterPlan,
+            Fm9UnifiedCatalog catalog,
+            List<String> notes
+    ) {
+        Set<Integer> wetOnly = new LinkedHashSet<>();
+        mixAfterPlan.forEach((eid, mix) -> {
+            if (mix >= Fm9TopologyValidator.WET_ONLY_MIX_PCT) {
+                wetOnly.add(eid);
+            }
+        });
+        Fm9GridModel current = grid;
+        boolean pruned = true;
+        while (pruned) {
+            pruned = false;
+            for (List<GridCoord> lane : Fm9TopologyValidator.bareParallelLanes(current, catalog)) {
+                GridCoord first = lane.get(0);
+                boolean emptiedByThisPlan = lane.stream().anyMatch(vacated::contains);
+                boolean leavesItsSplitOnAnotherRow = current.incomingNeighbors(first.row(), first.col()).stream()
+                        .noneMatch(src -> src.row() == first.row());
+                if (!emptiedByThisPlan || !leavesItsSplitOnAnotherRow) {
+                    continue;
+                }
+                Fm9GridModel.Builder b = current.toBuilder();
+                for (GridCoord c : lane) {
+                    b.clearCell(c.row(), c.col(), false);
+                    b.clearAllCablesAt(c.row(), c.col());
+                }
+                Fm9GridModel without = b.build();
+                if (Fm9TopologyValidator.hasDryPath(current, catalog, wetOnly)
+                        && !Fm9TopologyValidator.hasDryPath(without, catalog, wetOnly)) {
+                    continue; // it is the lane that carries the dry signal
+                }
+                notes.add("The branch on row R" + (first.row() + 1) + " was left with no blocks on it and is "
+                        + "removed too: an empty branch would be a second copy of the dry signal.");
+                current = without;
+                pruned = true;
+                break;
+            }
+        }
+        return current;
+    }
+
+    private static Double liveNumeric(RigBlockSnapshot liveBlock, String paramName) {
+        if (liveBlock == null || paramName == null || paramName.isBlank()) {
+            return null;
+        }
+        DecodedParamValue v = liveBlock.params().get(paramName);
+        return v == null || !Double.isFinite(v.numericValue()) ? null : Double.valueOf(v.numericValue());
+    }
+
+    private static String liveOption(RigBlockSnapshot liveBlock, String paramName) {
+        if (liveBlock == null || paramName == null || paramName.isBlank()) {
+            return "";
+        }
+        DecodedParamValue v = liveBlock.params().get(paramName);
+        return v == null ? "" : v.optionLabel().strip();
+    }
+
+    private static String labels(Set<Integer> effectIds, Fm9UnifiedCatalog catalog) {
+        return effectIds.stream().map(eid -> Fm9GridModel.labelFor(eid, catalog)).collect(Collectors.joining(", "));
     }
 
     private static void seedAllChannelSubtypes(
@@ -813,7 +1163,7 @@ public final class Fm9PlanValidator {
         return new Fm9Action(
                 item.kind(),
                 resolvedBlock,
-                item.instance(),
+                Math.max(1, item.instance()),
                 resolvedParam,
                 value,
                 item.bypassed(),

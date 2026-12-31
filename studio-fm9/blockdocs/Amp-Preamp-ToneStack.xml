@@ -1,0 +1,719 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Amp" family="AMP" split="preamp"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Amp-Preamp-ToneStack.md"/>
+  </meta>
+  <overview>The Preamp, Tone Stack, Boost, Bright &amp; Triode Clipping split of the FM9 Amp block (AMP, split preamp; 2 instances, 4 channels each, 336 FW 13.00 amp models and 138 tone stacks) models the complete front-end and voltage-amplification physics of classic, boutique, modern high-gain, and Fractal-original tube amplifiers under the Cygnus engine. It covers pre-distortion dynamics and conditioning (Input Dynamics, Input Trim, 15 built-in pedal-curve Input Boost types, Definition tilt EQ, Preamp Low Cut, and Cut switch), gain-stage topologies and bright-cap physics (Drive, Overdrive, Drivetype, Bright, Bright Cap), relocatable passive or active tone stacks (Tonetype, Toneloc, Tonefreq, Fat, Bass/Mid/Treble), Jose-style zener diode Saturation, component-level triode clipping and grid-conduction bias excursion (Preamp Tube Type, Offset 1/2, Hardness 2, Cliptype 2, Triode1/2 ratios and time constants, Wshpf/Wslpf), cathode-follower compression and grid clipping (CF/CB suite, Preamp Comp Type), post-preamp high-frequency shaping (High Cut, Hitreble/Bright shelf, Preamp Presence, Plate Suppressor Diodes), Output Comp Clarity sidechain weighting, and integrated power-tube Bias Tremolo. Reach for these controls to sculpt amp gain staging, switch between pre-distortion Fender/Mesa Mark tightness and post-distortion Marshall/Soldano/Friedman authority, tighten low-end chugs before clipping, and fine-tune tactile tube feel under the fingers.</overview>
+  <tab name="Amp — Preamp, Tone Stack, Boost, Bright &amp; Triode Clipping">
+    <parameter pid="10" symbol="DISTORT_TYPE" label="Type" type="enum">
+      <summary>Selects the active component-modeled amplifier circuit from 336 FW 13.00 models.</summary>
+      <technical>Master 336-state amplifier selector (ordinals 0–335, from 59 Bassguy Bright through Brit JVM Crunch Red) that loads the chosen amplifier's complete virtual schematic, including preamp stage count, Drivetype, Tonetype, Toneloc, Tonefreq, Bright/Bright Cap, Pretubetype, Offset 1/2, Hardness 2, Triode1/2 dynamics, cathode follower calibration, Platediode, power amp architecture, and default speaker impedance curve.</technical>
+      <functional>Always choose Type first before dialing tone or advanced controls. Pick American Fender cleans (Deluxe Verb Vibrato, Double Verb Vibrato), British Class-A chime (Class-A 30W TB, Hipower Brilliant), classic crunch (Plexi 50W High 1, 59 Bassguy Bright, Brit 800 2204 High), pre-distortion tight leads (USA MK IIC+ Bright, USA MK IV Lead), or modern post-stack high-gain (Recto2 Red Modern, PVH 6160, 5153, Brit JVM Crunch Red, FAS Stealth Blue). Use Channels A–D to host up to four distinct amps per Amp block instance.</functional>
+      <interdependencies>Changing Type resets all model-specific preamp, tone stack, cathode follower, power amp, and default cabinet-resonance parameters to the new amp's factory schematic. Also determines which controls appear in the FM9 Authentic view versus Ideal view and whether Overdrive (DISTORT_DRIVE2) is active via Drivetype.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="DISTORT_DRIVE" label="Drive" type="cont" min="0" max="10">
+      <summary>Primary preamp input gain potentiometer (0 to 10; UI: Input Drive) driving the initial triode stages.</summary>
+      <technical>Linear-tapered primary gain control spanning 0.00 to 10.00 (displayed as Input Drive on the Ideal page, or model-authentic Volume/Gain/Drive/Treble Drive on the Authentic page), controlling signal amplitude feeding the first preamp clipping stages.</technical>
+      <functional>Sets core preamp headroom and distortion density. Use 1.0–3.5 for glassy cleans and edge-of-breakup dynamics, 4.0–6.5 for classic crunch and articulate rock rhythm, and 7.0–9.5 for saturated cascading lead sustain. On modern high-gain models, pairing moderate Drive (4.5–6.5) with Boost = ON (T808, SUPER OD, or GRINDER) yields tighter pick attack and cleaner chord separation than maxing Drive alone.</functional>
+      <interdependencies>Directly governs Bright Cap (DISTORT_BRIGHTCAP) intensity when Bright = ON: treble bypass peaks at low Drive (1.5–4.0) and tapers smoothly to zero at Drive = 10.0 as the virtual wiper shorts across the capacitor. Interacts with Overdrive (DISTORT_DRIVE2) according to Drivetype. Use Trim (DISTORT_TRIM) to scale input saturation cleanly without altering Bright Cap treble taper.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="DISTORT_BASS" label="Bass" type="cont" min="0" max="10">
+      <summary>Low-frequency tone stack control (0 to 10) whose tightness and clipping impact depend on Toneloc and Tonetype.</summary>
+      <technical>Linear-tapered low-frequency tone stack potentiometer spanning 0.00 to 10.00 inside the circuit selected by Tonetype (DISTORT_TONETYPE) at the position set by Toneloc (DISTORT_TONELOC). Acts interactively in passive FMV stacks, or as an independent ±12 dB active band centered flat at 5.00 when Tonetype = ACTIVE.</technical>
+      <functional>On pre-distortion high-gain amps (Mesa Mark IIC+/IV/V, Dumble ODS), keep Bass very low (0.5–2.5) so sub-bass does not mud out the clipping triodes, restoring post-preamp weight with the Amp Output Graphic EQ. On vintage Plexis, low Bass (1.5–3.5) prevents phase-inverter flub; on clean Blackface or modern post-stack models (Brit 800, Recto, PVH 6160), 3.5–6.5 yields full punchy lows.</functional>
+      <interdependencies>Strongly interactive with Treble and Mid in passive FMV stacks — raising Treble above 7.5 diminishes Bass authority. Frequency crossover shifts with Tonefreq and Fat. On post-stack amps, tighten flubby distortion upstream using Low Cut Freq (DISTORT_HPFREQ) or Cut (DISTORT_CUT) rather than starving Bass completely.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="DISTORT_MID" label="Mid" type="cont" min="0" max="10">
+      <summary>Midrange tone stack control (0 to 10) adjusting passive mid-notch depth or active midrange boost/cut.</summary>
+      <technical>Linear-tapered midrange control spanning 0.00 to 10.00 inside the active tone stack (Tonetype). In classic passive FMV circuits, sets resistance from the bass/mid junction to ground, controlling the depth of the inherent midrange scoop centered near Tonefreq. On vintage amps lacking a physical Mid knob (e.g., Deluxe Reverb, Vox Top Boost), defaults to the authentic fixed internal resistor value while remaining editable on the Ideal page.</technical>
+      <functional>Governs mix projection, guitar body, and perceived gain. Dial 2.0–4.0 for classic scooped Blackface shimmer or thrash chug; run 5.0–8.0 to flatten the passive notch, thicken vocal punch, and push rock rhythms and solos through dense cymbals and drums.</functional>
+      <interdependencies>Directly paired with Tonefreq (sets the notch center frequency), Fat (shifts the notch downward for thicker lower-mids), and Bass/Treble (setting all three to 0 on classic passive FMV stacks produces near-silence). Independent and flat at 5.00 when Tonetype = ACTIVE.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="DISTORT_TREBLE" label="Treble" type="cont" min="0" max="10">
+      <summary>High-frequency tone stack control (0 to 10) — the dominant blend wiper in passive FMV stacks and single Tone knob on Tweeds.</summary>
+      <technical>Linear-tapered high-frequency tone stack control spanning 0.00 to 10.00. In classic passive Fender/Marshall/Vox (FMV) circuits, Treble acts physically as a blend wiper between the treble-capacitor leg and the bass/mid branch, making it the primary tonal and gain-shaping pivot. On single-tone Tweed models (e.g., Deluxe Tweed), maps to the amp's sole Tone control.</technical>
+      <functional>Controls upper-register bite, string articulation, and overall gain feel. On pre-distortion Mesa Mark and Fender circuits, setting Treble high (6.5–8.5) simultaneously boosts drive, adds upper-harmonic cut, and tightens low-end feel by reducing bass-branch weight. On bright Plexis or Vox Top Boost models, moderating Treble (4.0–6.0) keeps top end musical.</functional>
+      <interdependencies>In passive FMV stacks, raising Treble progressively attenuates Bass and Mid authority. Distinct from Bright/Bright Cap (which tapers with Drive), Hitreble (post-preamp ±12 dB shelving filter), High Cut (DISTORT_HICUT), and power-amp negative-feedback Presence.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="DISTORT_HPFREQ" label="Low Cut Freq" type="cont" units="Hz" min="10" max="1000">
+      <summary>Preamp input high-pass filter (10 to 1000 Hz; UI: Low Cut) removing sub-bass mud before clipping.</summary>
+      <technical>Log-tapered first-order high-pass filter spanning 10.0 Hz to 1000.0 Hz placed at the preamp input ahead of the distortion stages, modeling the input coupling-capacitor network of the virtual amplifier.</technical>
+      <functional>Primary surgical tightening tool for boomy vintage or modern high-gain models. Model defaults sit around 10–80 Hz; raise to 70–130 Hz to tighten humbucker palm-mutes without losing warmth, 140–250 Hz for razor-focused drop-tuned 7-/8-string metal chugs, or 400–1000 Hz for lo-fi/treble-boosted special effects.</functional>
+      <interdependencies>Filters upstream of distortion — preventing sub-bass intermodulation before triode clipping, unlike post-amp Bass or Cab Low Cut. Stacks cumulatively with Cut (DISTORT_CUT), bass-cutting Boost Types (T808, SUPER OD, GRINDER, TREBLE BOOST), Definition, and interstage Wshpf (DISTORT_WSHPF). Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="DISTORT_TONEFREQ" label="Tonefreq" type="cont" units="Hz" min="200" max="2000">
+      <summary>Scales the passive tone stack's center frequency (200 to 2000 Hz; UI: Tone Stack Freq) without changing topology.</summary>
+      <technical>Log-tapered frequency-scaling control spanning 200.0 Hz to 2000.0 Hz (UI: Tone Stack Freq) that shifts the reactive capacitor/resistor frequency center of the selected passive tone stack, moving its midrange scoop notch and Bass/Treble crossover point proportionally.</technical>
+      <functional>Shifts the vocal character of the amp's EQ. Pull below default (300–480 Hz) to move the scoop lower for thicker, warmer lower-mid growl and darker upper-mids; push higher (700–1200 Hz) for leaner low-mids and snappier upper-mid bark. Subtle ±100–200 Hz tweaks quickly re-voice an amp between single-coil and humbucker guitars.</functional>
+      <interdependencies>Automatically defaults to the authentic mid-notch frequency of the selected Tonetype and resets when changing Type or Tonetype. Interacts directly with Bass, Mid, Treble, and Fat (which similarly shifts tone-stack resonance downward).</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="DISTORT_BRIGHTCAP" label="Bright Cap" type="cont" units="pF" min="10" max="9999.9998">
+      <summary>Capacitance in picofarads (10 to 10000 pF) of the treble-peaker capacitor across the Input Drive pot.</summary>
+      <technical>Log-tapered capacitance control spanning 10.0 pF to 9999.9998 pF (~10 nF) modeling the physical bright capacitor wired across the input-to-wiper lugs of the Drive potentiometer whenever Bright (DISTORT_BRIGHT) is ON.</technical>
+      <functional>Sculpts upper-register sparkle and crunch bite at low-to-moderate Drive. Small caps (47–120 pF, classic Fender Blackface) add airy glassy shimmer; medium caps (470–1000 pF, JCM800) add crisp crunch bite; large caps (2200–5000 pF, 1959SLP Plexi) pass broad upper-mids for fierce perceived gain and bark. Lowering an aggressive 4700 pF Plexi cap to 500–1000 pF tames shrillness while preserving vintage snap.</functional>
+      <interdependencies>Completely inactive when Bright (DISTORT_BRIGHT) is OFF. Effect scales inversely with Drive (DISTORT_DRIVE) — strongest at low Drive (1.5–4.0) and tapering cleanly to zero at Drive = 10.0 as the pot shorts the cap out. Independent of Trim (DISTORT_TRIM).</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="DISTORT_WSLPF" label="Wslpf" type="cont" units="Hz" min="400" max="40000">
+      <summary>Preamp waveshaper/interstage low-pass filter (400 to 40000 Hz) controlling high-frequency bandwidth inside clipping.</summary>
+      <technical>Log-tapered low-pass filter spanning 400.0 Hz to 40,000.0 Hz operating inside the preamp waveshaper/triode clipping chain (analogous to interstage/plate snubber capacitance limiting upper-frequency bandwidth within distortion stages, distinct from post-preamp High Cut DISTORT_HICUT).</technical>
+      <functional>Shapes the raw high-frequency grain generated inside preamp saturation. High settings (15,000–40,000 Hz) retain full raw pick sizzle and glassy upper harmonics; pulling down to 4,000–10,000 Hz smooths harsh interstage buzz into a creamier, more liquid lead sustain; low settings (400–2,000 Hz) yield dark, wooly jazz or vintage fuzz textures.</functional>
+      <interdependencies>Operates inside the nonlinear preamp distortion loop, altering harmonic intermodulation directly rather than simply rolling off output brightness like High Cut (DISTORT_HICUT) or Hitreble. Pairs with Wshpf (DISTORT_WSHPF) to frame the waveshaper passband. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="DISTORT_TONELOC" label="Toneloc" type="enum">
+      <summary>Sets where the tone stack is inserted in the amplifier circuit (PRE, POST, MID, END, or PRE-MID; UI: Tone Stack Location).</summary>
+      <technical>Five-position signal-path routing selector (ordinals 0–4; UI: Tone Stack Location) repositioning the Bass/Mid/Treble tone stack (Tonetype) ahead of preamp clipping, between preamp triodes, between preamp and power amp, or after the virtual power amp.</technical>
+      <functional>Defaults to each amp model's authentic schematic location (PRE for Fender Blackface/Mesa Mark, POST for Marshall/Soldano/Friedman/Rectifier), and serves as a powerful amp-modding switch — giving a Marshall tight pre-distortion Mark feel (PRE), giving a Mesa Mark intuitive post-distortion EQ sweep (POST), or turning TMB into a pure post-power-amp EQ (END).</functional>
+      <interdependencies>Fundamentally alters how Bass, Mid, Treble, Tonefreq, and Fat interact with preamp saturation, low-end tightness, and power-tube breakup. Reset to the amp model's authentic topology whenever Type changes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="PRE">
+          <technical>Inserts the tone stack at the preamp input ahead of all primary triode clipping stages (authentic Fender Blackface and Mesa/Boogie Mark I–V topology).</technical>
+          <functional>Choose when you want Bass, Mid, and Treble to directly reshape clipping feel and tightness — keep Bass low (0.5–2.5) and Treble high (7–8.5) for tight high-gain focus.</functional>
+        </value>
+        <value ordinal="1" painted="POST">
+          <technical>Places the tone stack after the preamp gain stages and ahead of the power amp, typically buffered by a cathode follower (authentic Marshall, Soldano, Friedman, and Rectifier topology).</technical>
+          <functional>Choose for intuitive post-distortion frequency sculpting of already-saturated preamp harmonics without radically shifting clipping tightness.</functional>
+        </value>
+        <value ordinal="2" painted="MID">
+          <technical>Inserts the tone stack between the penultimate (Triode 1) and final (Triode 2) preamp triode clipping stages.</technical>
+          <functional>Choose for a hybrid boutique feel where initial grit forms before EQ while final saturation texture and harmonics remain sensitive to tone-stack adjustments.</functional>
+        </value>
+        <value ordinal="3" painted="END">
+          <technical>Places the tone stack after the virtual power amp section — a physically impossible routing in a real tube amplifier.</technical>
+          <functional>Choose when you want Bass, Mid, and Treble to act as a pristine final room/mix EQ that never alters preamp distortion or power-tube sag.</functional>
+        </value>
+        <value ordinal="4" painted="PRE-MID">
+          <technical>Inserts the tone stack after the first preamp gain stage and ahead of the final two cascading triode stages.</technical>
+          <functional>Choose to preserve authentic V1 input dynamics and bright-cap bite before sculpting the signal driving the main overdrive stages, akin to select Dumble/Mesa/hot-rodded topologies.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="27" symbol="DISTORT_OFFSET1" label="Offset 1" type="cont" min="-1" max="1">
+      <summary>Quiescent DC bias offset (-1 to +1) of the penultimate preamp triode stage (Triode 1), shaping early clipping symmetry.</summary>
+      <technical>Linear-tapered DC operating-point bias offset spanning -1.000 to +1.000 applied to the penultimate preamp triode stage (Triode 1), governing waveform symmetry and even-versus-odd harmonic generation prior to the final preamp stage.</technical>
+      <functional>Near 0.000, Triode 1 clips symmetrically with clear, cutting odd-order harmonics. Nudging gently off-center (±0.10 to ±0.35) introduces warmer 2nd-order even harmonics and subtle vintage bloom; extreme values (±0.60 to ±1.00) push toward asymmetric cold-clipper gating or raw fuzz textures.</functional>
+      <interdependencies>Cascades directly into Offset 2 (DISTORT_OFFSET2, Preamp Bias) and serves as the resting bias point modulated by Triode1ratio (DISTORT_TRIODE1RATIO). Most audible at crunch-to-high-gain Drive levels. Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="28" symbol="DISTORT_CLIPTYPE2" label="Cliptype 2" type="enum">
+      <summary>Selects the mathematical or physical clipping transfer curve (13 modes) of the final preamp stage (Triode 2).</summary>
+      <technical>Thirteen-option nonlinear transfer-function selector (ordinals 0–12) governing the final preamp stage's clipping model — spanning Cygnus dynamic vacuum-tube triode models (TRIODE, TRIODE+SAT, TRIODE+SAT1), Child–Langmuir 3/2-power space-charge laws (3/2 HARD, 3/2 SOFT), and classic polynomial/waveshaper curves (SOFT, HARD, SQUARE, CUBIC, ABS, TUBE, QUARTIC, PUSH-PULL).</technical>
+      <functional>Modern FW 13.00 amp models automatically load authentic dynamic triode physics (TRIODE, TRIODE+SAT, TRIODE+SAT1). Deep-edit sound designers can swap Cliptype 2 to radically reshape distortion texture — from silky studio overdrive (SOFT, CUBIC, ABS, 3/2 SOFT) to biting aggression (HARD, 3/2 HARD, PUSH-PULL) or experimental fuzz (SQUARE, QUARTIC).</functional>
+      <interdependencies>Directly interacts with Offset 2 (Preamp Bias), Hardness 2 (Preamp Tube Hardness), Wshpf/Wslpf, and Triode2* bias-excursion parameters. Reset to the selected amp's authentic physical law whenever Type is changed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="SOFT">
+          <technical>Smooth hyperbolic-tangent-style soft-knee saturator with gradual compression onset and steep upper-harmonic roll-off.</technical>
+          <functional>Choose for polite, warm, pedal-like overdrive with minimal top-end fizz on smooth jazz-fusion or mellow rock leads.</functional>
+        </value>
+        <value ordinal="1" painted="HARD">
+          <technical>Sharp-knee peak limiter clamping positive and negative waveform excursions abruptly, generating dense upper odd-order harmonics.</technical>
+          <functional>Choose for aggressive, biting diode/transistor-style crunch with fierce pick attack and edgy high-gain grit.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Extreme high-slope comparator-like transfer curve driving waveform peaks rapidly into near-square-wave saturation.</technical>
+          <functional>Choose for intense, gated synth-fuzz or industrial noise textures rather than conventional tube amp breakup.</functional>
+        </value>
+        <value ordinal="3" painted="CUBIC">
+          <technical>Third-order polynomial soft waveshaper (x - x^3/3 family) generating warm 3rd-order harmonic enrichment smoothly prior to peak limiting.</technical>
+          <functional>Choose for thick, open, classic blues-rock crunch with a very natural transition from clean to overdrive.</functional>
+        </value>
+        <value ordinal="4" painted="ABS">
+          <technical>Rational asymptotic soft-clipping curve (x / (1 + |x|)) featuring a broad, forgiving knee with no abrupt saturation corner.</technical>
+          <functional>Choose for fluid, compressed, low-harshness sustain that keeps fast legato lines effortlessly smooth.</functional>
+        </value>
+        <value ordinal="5" painted="TUBE">
+          <technical>Legacy generalized asymmetric vacuum-tube waveshaper blending warm 2nd- and 3rd-order harmonics without full dynamic grid-conduction memory.</technical>
+          <functional>Choose for vintage digital-tube crunch with warm even-harmonic coloration and simpler, tighter transient tracking than full dynamic triodes.</functional>
+        </value>
+        <value ordinal="6" painted="QUARTIC">
+          <technical>Fourth-order polynomial shaping adding pronounced even-order (2nd/4th) harmonic richness and faster asymmetric onset than CUBIC.</technical>
+          <functional>Choose for harmonically dense, chewy overdrive textures leaning toward thick vintage fuzz-rock coloration.</functional>
+        </value>
+        <value ordinal="7" painted="PUSH-PULL">
+          <technical>Symmetrical opposing-half transfer curve modeling push-pull even-harmonic cancellation with focused odd-harmonic reinforcement.</technical>
+          <functional>Choose for tight, punchy, articulate rock/metal crunch with crisp chord definition and low mid-mud.</functional>
+        </value>
+        <value ordinal="8" painted="3/2 HARD">
+          <technical>Child–Langmuir 3/2-power space-charge tube current law paired with a sharper saturation clipping knee.</technical>
+          <functional>Choose for crisp, sparkling, highly dynamic tube attack with clear high-gain note separation.</functional>
+        </value>
+        <value ordinal="9" painted="3/2 SOFT">
+          <technical>Child–Langmuir 3/2-power space-charge tube law paired with a gentler, rounder clipping transition.</technical>
+          <functional>Choose for warm, singing vintage tube bloom with expressive pick dynamics and silky upper-harmonic decay.</functional>
+        </value>
+        <value ordinal="10" painted="TRIODE">
+          <technical>Full Fractal dynamic vacuum-tube triode simulation incorporating plate-load characteristics, asymmetric grid conduction, and time-variant bias physics.</technical>
+          <functional>The authentic FW 13.00 benchmark for natural tube amp realism, touch responsiveness, and organic harmonic bloom.</functional>
+        </value>
+        <value ordinal="11" painted="TRIODE+SAT">
+          <technical>Full dynamic triode simulation integrated with a secondary zener/saturation clamping stage for tighter peak control and denser harmonic output.</technical>
+          <functional>Choose for hot-rodded modded-Marshall crunch and compressed, singing rock and metal lead sustain.</functional>
+        </value>
+        <value ordinal="12" painted="TRIODE+SAT1">
+          <technical>Alternate dynamic triode-plus-saturation topology variant featuring distinct saturation staging and threshold geometry tuned for specific amp circuits.</technical>
+          <functional>Choose when auditioning an alternative compressed high-gain harmonic grain and pick feel versus TRIODE+SAT.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="36" symbol="DISTORT_DRIVETYPE" label="Drivetype" type="enum">
+      <summary>Defines the preamp input potentiometer and dual-channel mixing topology (8 modes) governing Drive and Overdrive interaction.</summary>
+      <technical>Eight-state front-end gain-potentiometer and channel-routing topology selector (ordinals 0–7) specifying how Drive (DISTORT_DRIVE) and Overdrive (DISTORT_DRIVE2) wire into the initial preamp stages and passive mixing/loading networks.</technical>
+      <functional>Set automatically by Type to mirror each modeled amp's real front panel. Explains why Overdrive operates on Mesa Mark, Dumble ODS, Jumped Plexi/Bassman/Hiwatt, and 5E3 Tweed Deluxe models while remaining inactive on single-gain NORMAL amps.</functional>
+      <interdependencies>Directly gates whether Overdrive (DISTORT_DRIVE2) is active and dictates its interaction with Drive (DISTORT_DRIVE) and Bright Cap (DISTORT_BRIGHTCAP). Reset whenever Type changes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NORMAL">
+          <technical>Single input gain potentiometer routing where Drive controls V1 gain and Overdrive (DISTORT_DRIVE2) is inactive.</technical>
+          <functional>Standard single-gain amp architecture used by Fender Blackface, Vox AC30, JCM800 2204, and single-channel Plexi models.</functional>
+        </value>
+        <value ordinal="1" painted="DUAL">
+          <technical>Cascaded two-potentiometer gain topology where Drive sets the initial preamp gain stage and Overdrive controls a second cascaded overdrive stage.</technical>
+          <functional>Used by Mesa Mark IIC+/IV/V, Dumble ODS, and dual-gain boutique models — balance Drive for input weight/feel and Overdrive for liquid saturation.</functional>
+        </value>
+        <value ordinal="2" painted="JUMPED HIWATT">
+          <technical>Models patch-cable jumping of the Brilliant (Drive) and Normal (Overdrive) channels of a 4-input Hiwatt DR103 through its passive mixing network.</technical>
+          <functional>Blends Hiwatt's glassy Brilliant chime with Normal channel weight for authoritative, high-headroom British crunch.</functional>
+        </value>
+        <value ordinal="3" painted="JUMPED BASSMAN">
+          <technical>Models a jumpered 4-input 5F6-A Tweed Bassman (59 Bassguy) blending Bright (Drive) and Normal (Overdrive) channels with authentic interactive loading.</technical>
+          <functional>Choose for woody, singing blues-rock overdrive combining Bright channel bite with thick Normal channel body.</functional>
+        </value>
+        <value ordinal="4" painted="JUMPED TWEED">
+          <technical>Models a jumpered 5E3 Tweed Deluxe driving both Instrument (Drive) and Mic (Overdrive) channels simultaneously into the shared unbuffered passive mixer.</technical>
+          <functional>Delivers explosive, saggy, fuzz-edged vintage tweed overdrive with extreme dual-knob tonal interactivity.</functional>
+        </value>
+        <value ordinal="5" painted="TWEED">
+          <technical>Models single-channel input into a 5E3 Tweed Deluxe where the unused channel's volume pot (Overdrive) still interactively loads the active channel (Drive) to ground.</technical>
+          <functional>Authentic 5E3 quirk — turn the unused Overdrive knob up or down to reshape midrange bite, high-end sparkle, and low-end tightness without jumping channels.</functional>
+        </value>
+        <value ordinal="6" painted="GANGED">
+          <technical>Dual-gang potentiometer coupling where a single Drive sweep scales two cascaded gain controls in tandem.</technical>
+          <functional>Sweeps smoothly and rapidly from pristine clean headroom into thick cascaded saturation on one control.</functional>
+        </value>
+        <value ordinal="7" painted="JUMPED PLEXI">
+          <technical>Models patch-cable jumping of Channel 1 High Treble (Drive, with bright cap) and Channel 2 Normal (Overdrive) on a 4-input Marshall 1959/1987/JTM45 Plexi.</technical>
+          <functional>Classic arena-rock recipe — set Drive (5–8) for cutting Marshall bark and blend Overdrive (2–5) underneath for thick low-end chest punch without mud.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="38" symbol="DISTORT_WSHPF" label="Wshpf" type="cont" units="Hz" min="2" max="2000">
+      <summary>Preamp waveshaper/interstage high-pass filter (2 to 2000 Hz) controlling bass passing between clipping stages.</summary>
+      <technical>Log-tapered interstage high-pass filter spanning 2.0 Hz to 2000.0 Hz modeling coupling-capacitor low-frequency roll-off between early preamp gain stages and the final triode stage (Triode 2), downstream of input Low Cut Freq (DISTORT_HPFREQ).</technical>
+      <functional>Controls how much low-end weight enters final-stage preamp saturation. Keep low (2–50 Hz) for massive vintage sub-low bloom and sag; raise to 70–180 Hz to tighten cascaded high-gain chugs and eliminate interstage blocking distortion while preserving warmth; push 250–2000 Hz for thin, aggressive treble-boosted cut.</functional>
+      <interdependencies>Stacks with input Low Cut Freq (DISTORT_HPFREQ) and Cut (DISTORT_CUT) while specifically regulating low-frequency drive into Triode 2 and Triode2ratio bias excursion. Pairs with Wslpf (DISTORT_WSLPF). Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="DISTORT_CFCLIP" label="Cfclip" type="cont" min="0" max="1">
+      <summary>Cathode Follower clipping/compression depth (0 to 1; UI: CF Compression / Preamp Comp amount).</summary>
+      <technical>Linear-tapered depth control spanning 0.000 to 1.000 governing the intensity of dynamic compression and asymmetrical clipping produced when preceding triodes drive the virtual cathode follower stage into grid conduction.</technical>
+      <functional>Defaults to 0.000 on amps lacking a cathode follower (e.g., Fender Blackface/Tweed) and to calibrated non-zero values on cathode-follower circuits (Marshall, Soldano, Friedman, Rectifier). Turn up (0.30–0.75) for chewy Marshall-style sustain, rounded transients, and singing legato bloom — even on non-CF amps creatively; turn down (0.00–0.20) for faster, snappier modern rhythm attack.</functional>
+      <interdependencies>Works in concert with Cfthresh, Cbratio, Cbtime, Cfhardness, Cfgrid, and Precomptype (AUTHENTIC vs. IDEAL). Pushing Drive or Boost harder drives more signal into the cathode follower, increasing audible compression.</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="DISTORT_TONETYPE" label="Tonetype" type="enum">
+      <summary>Selects the tone stack circuit model from 138 FW 13.00 options (DEFAULT, ACTIVE, NEUTRAL, and 135 amp stacks; UI: Tone Stack Type).</summary>
+      <technical>138-option tone-stack architecture selector (ordinals 0–137; UI: Tone Stack Type) spanning DEFAULT (matches active amp Type), ACTIVE (independent 3-band ±12 dB active EQ, flat at 5.0), NEUTRAL (flat reference), and 135 modeled amplifier tone stacks from BROWNFACE, BLACKFACE, BASSGUY, TOP BOOST, PLEXI, HI POWER, USA NORMAL/FAT, RECTO1, SKYLINE, PVH 6160, and SOLO 100 through REVV PURPLE/RED/GREEN, 5153 RED STEALTH, and SUPRO 1695T.</technical>
+      <functional>Leave on DEFAULT for authentic amp behavior, choose ACTIVE when you want surgical, non-interactive Bass/Mid/Treble shaping without passive mid-notch quirks, or cross-pollinate stacks for hardware-impossible amp mods (e.g., PLEXI stack in a Fender Twin for British midrange bark, or BLACKFACE in a Marshall for glassy scooped cleans).</functional>
+      <interdependencies>Defines the interactive law of Bass, Mid, Treble, and Fat, and resets Tonefreq to the chosen stack's native frequency center. Routed at the circuit point selected by Toneloc (DISTORT_TONELOC). Resets to DEFAULT when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="DISTORT_BRIGHT" label="Bright" type="enum">
+      <summary>Engages or bypasses the virtual Bright Cap across the Input Drive pot (OFF or ON; UI: Bright Switch).</summary>
+      <technical>Two-state switch (ordinals 0–1; UI: Bright Switch) connecting or disconnecting Bright Cap (DISTORT_BRIGHTCAP) in parallel across the Input Drive potentiometer wiper. Distinct from the -12 to +12 dB post-preamp shelving knob Hitreble (DISTORT_HITREBLE).</technical>
+      <functional>Leave ON for authentic Fender sparkle, Vox chime, or classic Plexi/JCM800 upper-mid bite at low-to-moderate Drive. Switch OFF to instantly tame piercing high frequencies on vintage Marshalls, Twins, or bright single-coil guitars (note that turning Bright OFF on Marshalls also lowers perceived gain/bite).</functional>
+      <interdependencies>Directly gates Bright Cap (DISTORT_BRIGHTCAP), which has zero effect when Bright = OFF. Its audible impact tapers smoothly toward zero as Drive (DISTORT_DRIVE) approaches 10.0. Reset when switching Type.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disconnects Bright Cap from the Input Drive potentiometer, giving frequency-flat attenuation across the full pot rotation.</technical>
+          <functional>Choose to smooth ice-picky treble on Plexis, Twins, or bright guitars at low-to-mid Drive, emulating a clipped bright-cap modification.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Wires Bright Cap across the Input Drive potentiometer so high frequencies bypass pot resistance at lower Drive positions.</technical>
+          <functional>Choose for authentic Fender glassiness, crisp pick snap, and classic Marshall upper-mid aggression at low-to-moderate Drive settings.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="46" symbol="DISTORT_BOOST" label="Boost" type="enum">
+      <summary>Engages the Amp block's built-in front-end Input Boost circuit (OFF or ON) with zero Drive-block CPU cost.</summary>
+      <technical>Two-state switch (ordinals 0–1; UI: Input Boost) inserting the selected Boost Type (DISTORT_BOOSTTYPE) EQ filter and Boost Level (DISTORT_BOOSTLVL) clean gain immediately ahead of V1 without adding pedal diode clipping or external block overhead.</technical>
+      <functional>Emulates running a classic overdrive or clean-boost pedal in front of the amp with pedal Drive at 0 and Level cranked. Assign Boost to a Control Switch or Scene toggle for effortless rhythm-to-lead saturation lifts, or keep it ON with T808, SUPER OD, or GRINDER to tighten modern high-gain rhythm tones.</functional>
+      <interdependencies>Directly gates Boost Type (DISTORT_BOOSTTYPE) and Boost Level (DISTORT_BOOSTLVL) — both are inactive when Boost = OFF. Sits downstream of Trim and upstream of Drive, Bright Cap, and Low Cut Freq.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Bypasses the internal Input Boost EQ curve and gain stage completely.</technical>
+          <functional>Choose for unmodified amp input response, pure cleans, or when pushing the amp with an external Drive block for pedal-side diode clipping.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages the active Boost Type frequency-shaping network and Boost Level (+0 to +24 dB) clean gain ahead of V1.</technical>
+          <functional>Choose to tighten low end, push midrange articulation, and slam the preamp tubes harder for tight metal rhythm or switchable solo sustain.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="48" symbol="DISTORT_OFFSET2" label="Offset 2" type="cont" min="-1" max="1">
+      <summary>Quiescent DC bias point (-1 to +1; UI: Preamp Bias) of the final preamp triode, controlling even vs. odd harmonics.</summary>
+      <technical>Linear-tapered DC bias operating point spanning -1.000 to +1.000 (UI: Preamp Bias on the Preamp page) for the final preamp gain triode (Triode 2, excluding the cathode follower), directly governing clipping asymmetry and harmonic structure.</technical>
+      <functional>A cornerstone advanced feel control. Settings near 0.000 produce symmetrical clipping dominated by clear, aggressive odd harmonics; shifting away from 0.000 (±0.15 to ±0.45) introduces asymmetric clipping rich in warm 2nd-order harmonics, rounding pick attack and imparting classic cold-clipper chime or vocal warmth; extreme values (±0.70 to ±1.00) yield gated or splatty fuzz.</functional>
+      <interdependencies>Designed to be dialed together with Hardness 2 (DISTORT_HARDNESS2, Preamp Tube Hardness) to balance chime and smoothness, and serves as the resting bias point around which Triode2ratio/Triode2extime/Triode2rectime dynamically excurse. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="51" symbol="DISTORT_CUT" label="Cut" type="enum">
+      <summary>Quick binary pre-distortion low-cut switch (OFF or ON; UI: Cut Switch) to instantly tighten boomy low end.</summary>
+      <technical>Two-state toggle (ordinals 0–1; UI: Cut Switch, located below Bass on the Ideal/Tone page) engaging a fixed high-pass filter ahead of the preamp distortion stages. Distinct from Vox-style power-amp high-frequency Hi Cut (DISTORT_PAHICUT, pid 139).</technical>
+      <functional>Fastest one-click fix for loose, flubby low-end distortion on vintage Tweeds, Plexis, Rectifiers, or dark neck-pickup humbuckers — immediately focusing palm-mutes and chord clarity without tweaking Low Cut Freq.</functional>
+      <interdependencies>Operates upstream of clipping regardless of Toneloc and stacks cumulatively with Low Cut Freq (DISTORT_HPFREQ), bass-cutting Boost Types, and positive Definition. Reset when changing Type.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Bypasses the fixed pre-distortion low-cut filter, leaving input bass roll-off governed by Low Cut Freq (DISTORT_HPFREQ) and any active Boost Type.</technical>
+          <functional>Choose to preserve full low-end body and warmth on clean tones, single-coils, and fat blues rhythms.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Inserts the fixed pre-distortion input high-pass filter to attenuate sub-bass frequencies before V1 clipping.</technical>
+          <functional>Choose to instantly cure flubby bass on cranked Plexis, Tweeds, Rectifiers, or high-output humbuckers for tight, focused crunch.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="53" symbol="DISTORT_TRIM" label="Trim" type="cont" min="0.1" max="10">
+      <summary>Clean linear input gain multiplier (0.1 to 10, unity 1.0; UI: Input Trim) spanning ±20 dB ahead of Drive.</summary>
+      <technical>Log-tapered clean scalar gain spanning 0.100 (-20.0 dB) to 10.000 (+20.0 dB) with unity at 1.000 (UI: Input Trim), placed at the very front of the preamp upstream of Input Drive and its Bright Cap with zero frequency coloration.</technical>
+      <functional>Acts like swapping guitar pickup output or replacing V1 with a lower- or higher-gain tube. Use 0.50–0.75 to mimic a 12AY7/5751 in V1 for cleaner headroom or to tame hot active pickups; use 1.40–2.50 to drive vintage single-coils with humbucker authority; push 3.0–10.0 for massive flat clean-boost saturation.</functional>
+      <interdependencies>Unlike Drive (DISTORT_DRIVE), Trim adjusts preamp saturation cleanly without changing the Drive-dependent treble taper of Bright Cap (DISTORT_BRIGHTCAP). Stacks linearly with Boost Level (DISTORT_BOOSTLVL) and Input Dynamics (DISTORT_INDYNAMICS).</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="DISTORT_HARDNESS2" label="Hardness 2" type="cont" min="0" max="10">
+      <summary>Controls how sharply preamp triodes enter saturation (0 to 10; UI: Preamp Tube Hardness).</summary>
+      <technical>Linear-tapered clipping-knee sharpness parameter spanning 0.00 to 10.00 (UI: Preamp Tube Hardness, historically Triode Hardness on the Preamp page) governing the transition abruptness of the virtual preamp triode transfer curve.</technical>
+      <functional>Lower values (1.5–4.5) soften the clipping knee with steeper upper-harmonic roll-off for warm, creamy, forgiving blues and legato tones. Higher values (6.0–9.0) sharpen the knee so overtones decay less steeply, adding sparkle, crisp pick bite, and stronger note separation on complex chords and edge-of-breakup crunch.</functional>
+      <interdependencies>Tuned directly alongside Offset 2 (DISTORT_OFFSET2, Preamp Bias) and Pretubetype (DISTORT_PRETUBETYPE), modifying the saturation knee of the active Cliptype 2 model. Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="60" symbol="DISTORT_SATSWITCH" label="Saturation Switch" type="enum">
+      <summary>Engages a Jose Arredondo-style zener diode clipping mod between preamp and tone stack (OFF, ON, or ON (IDEAL)).</summary>
+      <technical>Three-state switch (ordinals 0–2; UI: Saturation Switch on the Preamp page) inserting a simulated zener-diode clipping stage between the preamp gain stages and the tone stack, offering either authentic hardware insertion-loss behavior (ON) or level-compensated output (ON (IDEAL)).</technical>
+      <functional>Instantly hot-rods classic vintage Marshalls (Plexi, Brit 800, Brit JM45) or crunch models into aggressive, compressed 1980s rock/metal monsters with effortless pinch harmonics and thick sustain. Reach for ON (IDEAL) for maximum punch and seamless live switching without volume drop, or ON for authentic Jose-mod circuit drop.</functional>
+      <interdependencies>Directly gates Saturation Drive (DISTORT_SATDRIVE), which is inactive when Saturation Switch = OFF. Authentic ON drops preamp level feeding the power amp (compensate via Level or Master Volume); ON (IDEAL) eliminates that drop.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Bypasses the zener-diode saturation clipping stage completely; preamp distortion comes strictly from virtual tube triodes.</technical>
+          <functional>Choose for open, dynamic, unmodified all-tube clean and classic crunch response.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages the authentic Jose-mod zener-diode clipping network between preamp and tone stack, accurately modeling physical diode insertion-loss volume drop.</technical>
+          <functional>Choose for strict real-world modded-Marshall harmonic compression and tight grit when compensating output via Level or replicating hardware switch behavior.</functional>
+        </value>
+        <value ordinal="2" painted="ON (IDEAL)">
+          <technical>Engages the same zener-diode harmonic clipping and compression while eliminating the authentic insertion-loss volume drop.</technical>
+          <functional>Choose for a hotter, punchier, more aggressive hot-rodded output into the power amp and seamless rhythm-to-lead saturation boosts.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="75" symbol="DISTORT_PRETUBETYPE" label="Pretubetype" type="enum">
+      <summary>Selects the physical preamp vacuum-tube transfer model from 9 measured triode and pentode types (UI: Preamp Tube Type).</summary>
+      <technical>Nine-state tube-physics selector (ordinals 0–8; UI: Preamp Tube Type on the Preamp page) replacing preamp tube transfer curves, linearity, grid-conduction knees, and harmonic footprints based on measured real-world valves (with the EF86 pentode gain-normalized to drop into 12AX7 amp topologies).</technical>
+      <functional>Refines feel, compression speed, pick attack, and harmonic texture under overdrive without acting as a blunt static EQ. Pick 12AX7A JJ or 12AX7A SYL for tight, aggressive modern rock/metal; 12AX7A RCA, 7025, or ECC803S for warm, touch-sensitive vintage blues; ECC83 for creamy British crunch; or EF86 for unmistakable woody Vox/Matchless pentode chime.</functional>
+      <interdependencies>Interacts closely with Hardness 2, Offset 2, Drive, and cathode-follower dynamics; subtle on pristine cleans and increasingly vivid as preamp saturation climbs. Reset to each model's authentic stock tube whenever Type changes.</interdependencies>
+      <types>
+        <value ordinal="0" painted="12AX7A SYL">
+          <technical>Measured transfer model of a vintage NOS American Sylvania 12AX7A dual-triode featuring higher linearity and crisp upper-harmonic projection.</technical>
+          <functional>Choose for bright, punchy, aggressive rock and metal articulation with snarling upper-mids and strong pick clarity.</functional>
+        </value>
+        <value ordinal="1" painted="ECC83">
+          <technical>Measured model of the classic European ECC83 dual-triode (Mullard/European lineage) with smooth saturation knee and rich midrange harmonic density.</technical>
+          <functional>Choose for warm, creamy British crunch and singing classic-rock lead compression on Plexi, JCM800, and Vox models.</functional>
+        </value>
+        <value ordinal="2" painted="7025">
+          <technical>Model of the ruggedized, low-noise industrial 7025 12AX7 variant historically installed in sensitive vintage Fender V1 sockets.</technical>
+          <functional>Choose for warm, articulate American cleans and a smooth, rounded, low-harshness transition into blues edge-of-breakup.</functional>
+        </value>
+        <value ordinal="3" painted="12AX7A JJ">
+          <technical>Model of modern short-plate JJ Electronic 12AX7A tubes characterized by darker upper-harmonic roll-off and firm low-end tracking.</technical>
+          <functional>Choose for thick, fat midrange grunt, tight bass, and tamed top-end fizz on modern high-gain metal or overly bright amps.</functional>
+        </value>
+        <value ordinal="4" painted="ECC803S">
+          <technical>Model of long-plate ECC803S dual-triode construction exhibiting softer clipping onset and richer, complex 3D harmonic overtones.</technical>
+          <functional>Choose for liquid, expressive, touch-sensitive vintage sustain and blooming warmth on blues-rock and studio leads.</functional>
+        </value>
+        <value ordinal="5" painted="EF86">
+          <technical>Model of the high-gain EF86 small-signal pentode tube, gain-normalized to 12AX7 circuit levels while retaining authentic pentode clipping curvature.</technical>
+          <functional>Choose for unique woody, glassy, compressed midrange bite famous from early Vox AC15 and Matchless circuits.</functional>
+        </value>
+        <value ordinal="6" painted="12AX7A RCA">
+          <technical>Model of vintage American RCA black-/gray-plate 12AX7A tubes with warm asymmetric harmonic sweetness and slightly spongier dynamic feel.</technical>
+          <functional>Choose for classic-rock and blues warmth with musical mid-presence and smoother highs than 12AX7A SYL.</functional>
+        </value>
+        <value ordinal="7" painted="12AX7A">
+          <technical>Neutral baseline modern-production 12AX7A triode model with balanced gain, linear headroom, and symmetrical breakup.</technical>
+          <functional>Choose as a clean, balanced all-around reference tube when you want predictable tracking and minimal coloration.</functional>
+        </value>
+        <value ordinal="8" painted="12AX7B">
+          <technical>Model of Asian/Shuguang 12AX7B plate-current and clipping behavior exhibiting a slightly hotter, punchier upper-midrange push.</technical>
+          <functional>Choose to inject lively grit, cutting upper-mid aggression, and heightened bite into hard-rock and high-gain patches.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="76" symbol="DISTORT_CLARITY" label="Clarity" type="cont" min="0.1" max="10">
+      <summary>Adjusts low-frequency sidechain weighting (0.1 to 10; UI: Output Comp Clarity) so bass doesn't pump Output Compression.</summary>
+      <technical>Linear-tapered detector frequency-weighting parameter spanning 0.10 to 10.00 (UI: Output Comp Clarity on the Dynamics page, housed in this split by catalog symbol) controlling how strongly bass frequencies trigger gain reduction in the Amp block's built-in Output Compressor.</technical>
+      <functional>Prevents heavy low-E palm-mutes or extended-range chords from falsely pumping and choking compressed high-end attack. Raise to 5.0–9.0 for open, articulate compressed rhythms and singing leads; lower to 0.5–3.0 for thicker, full-bandwidth vintage compression squash.</functional>
+      <interdependencies>Directly gated by Output Compression (DISTORT_COMPRESSION in Amp-EQ-Dynamics-Output.md) — completely inaudible when Compression = 0.0. Most audible at Compression = 2.0–6.0 in Feedback or Output modes.</interdependencies>
+    </parameter>
+    <parameter pid="80" symbol="DISTORT_DRIVE2" label="Overdrive" type="cont" min="0" max="10">
+      <summary>Secondary preamp gain pot (0 to 10) for cascaded dual-gain amps, Jumped vintage channels, or 5E3 interactive loading.</summary>
+      <technical>Linear-tapered secondary preamp potentiometer spanning 0.00 to 10.00 (UI: Overdrive, or Channel 2 / Normal Drive on Jumped models) wired into the front end according to Drivetype (DISTORT_DRIVETYPE).</technical>
+      <functional>On dual-gain models (Mesa Mark IIC+/IV/V, Dumble ODS), pairs with Drive to dial liquid cascaded lead saturation (5.0–8.5). On JUMPED Plexi, Bassman, and Hiwatt models, blends the warm Normal channel (2.0–5.5) beneath the Bright/Treble Drive channel. On single-input 5E3 TWEED models, turning this unused-channel pot reshapes passive midrange and treble loading.</functional>
+      <interdependencies>Strictly gated by Drivetype (DISTORT_DRIVETYPE) — completely inactive on single-gain NORMAL amp models. Interacts closely with Drive (DISTORT_DRIVE) and Bright Cap on jumped and tweed circuits.</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="DISTORT_FAT" label="Fat" type="enum">
+      <summary>Shifts the passive tone stack's center frequency downward (OFF or ON; UI: Fat Switch) for thicker midrange body.</summary>
+      <technical>Two-state tone-stack frequency-shift toggle (ordinals 0–1; UI: Fat Switch on the Tone/Ideal page) lowering the passive tone stack's resonant midrange notch center (akin to increasing tone-stack capacitance or engaging Mesa/boutique Fat switches).</technical>
+      <functional>Adds immediate vocal warmth, thickness, and lower-mid authority without raising gain or turning sub-bass muddy. Indispensable for thickening Strat/Tele single-coils, making solo scenes bloom in a band mix, or filling out scooped Fender Blackface models; leave OFF for razor-tight modern metal rhythm.</functional>
+      <interdependencies>Acts directly on the tone stack defined by Tonetype and Tonefreq at Toneloc. Pairs effectively with Cut = ON or Low Cut Freq = 80–110 Hz when you want fat midrange punch without loose sub-bass.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Runs the passive tone stack at its native capacitor alignment and Tonefreq center.</technical>
+          <functional>Choose for tight low-mids, crisp rhythm separation, and classic scooped Blackface or modern high-gain clarity.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Shifts the tone stack's effective center frequency downward to broaden lower-midrange passband emphasis.</technical>
+          <functional>Choose to fatten single-coil pickups, thicken expressive lead scenes, or inject warm vocal bloom into vintage crunch amps.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="85" symbol="DISTORT_DEFINITION" label="Definition" type="cont" min="-10.0001" max="10.0001">
+      <summary>Pre-distortion tilt EQ (-10 to +10, ~1 kHz pivot) shifting an amp's character between dark vintage and crisp modern.</summary>
+      <technical>Linear-tapered bipolar tilt equalizer spanning -10.0001 to +10.0001 pivoted around ~1 kHz and placed at the very front of the Amp block prior to all preamp clipping and tone-stack stages.</technical>
+      <functional>Single-knob voicing modifier that re-sculpts how the preamp distorts. Turn positive (+1.5 to +5.0) to boost highs while cutting lows — converting dark, wooly vintage amps (Tweed Bassman, JTM45, dark Plexi) into tight, crisp modern rhythm tones; turn negative (-1.5 to -5.0) to boost lows and soften highs for warm vintage girth on thin guitars or bright modern amps.</functional>
+      <interdependencies>Because it acts pre-distortion, changes harmonic breakup texture fundamentally rather than just final tone balance. Stacks cumulatively with Low Cut Freq (DISTORT_HPFREQ), Cut, and Boost Type. Defaults to a model-calibrated baseline when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="DISTORT_CFTHRESH" label="Cfthresh" type="cont" units="%" min="0" max="100">
+      <summary>Cathode Follower compression threshold (0 to 100%) setting when virtual CF grid conduction starts clamping.</summary>
+      <technical>Linear-tapered threshold control spanning 0.0% to 100.0% establishing the internal signal-amplitude level at which the virtual cathode follower begins drawing grid current and applying dynamic compression.</technical>
+      <functional>Controls how early cathode-follower squish engages as you dig into the strings. Lower settings (15–40%) bring fluid sustain and rounded attack in smoothly even at moderate picking or crunch gain; higher settings (60–90%) keep light playing wide open and compress only hard pick transients and loud power chords.</functional>
+      <interdependencies>Coupled directly with Cfclip (depth), Cbratio (ratio), Cbtime (time constant), Cfhardness, Cfgrid, and Precomptype. Minimal or no audible effect when Cfclip = 0 or Cbratio = 0%. Reset when changing Type.</interdependencies>
+    </parameter>
+    <parameter pid="87" symbol="DISTORT_CFGRID" label="Cfgrid" type="cont" units="%" min="0" max="100">
+      <summary>Cathode Follower grid-clipping hardness (0 to 100%; UI: CF Grid Clipping), morphing vintage NOS vs. modern tubes.</summary>
+      <technical>Linear-tapered percentage spanning 0.0% to 100.0% (UI: CF Grid Clipping on the Advanced/Preamp page) modeling how softly or abruptly the cathode-follower tube's grid clips when driven positive into grid conduction.</technical>
+      <functional>Dial lower values (0–40%) to emulate the softer, warmer, more forgiving grid clipping of classic vintage Western NOS tubes (Mullard, Sylvania, RCA); dial higher values (60–100%) to replicate modern Russian and Chinese preamp tubes that clip more abruptly with tighter, edgier upper-harmonic bite.</functional>
+      <interdependencies>Works alongside Cfclip, Cfhardness, Cfthresh, Cbratio, and Cbtime. Audible primarily on cathode-follower amp models (Marshall, Soldano, Friedman, Rectifier) driven into grid conduction. Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="DISTORT_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Post-preamp low-pass filter (200 to 20000 Hz; UI: Preamp High Cut) rolling off fizz before the power amp.</summary>
+      <technical>Log-tapered first-order low-pass filter spanning 200.0 Hz to 20,000.0 Hz positioned at the output of the preamp immediately ahead of the power amp. Distinct from Vox power-amp Hi Cut (DISTORT_PAHICUT, pid 139) and interstage Wslpf (pid 21).</technical>
+      <functional>Cleanest high-end smoother for taming harsh preamp fizz without dulling core midrange snap. Keep at 20,000 Hz for stock full bandwidth; pull down to 5,500–9,500 Hz on high-gain amps to polish brittle close-mic IR sizzle; lower to 2,000–4,500 Hz for dark jazz or velvety woman-tone leads.</functional>
+      <interdependencies>Filters preamp harmonics before they hit power-tube saturation and negative-feedback Presence. Complements Hitreble (post-preamp ±12 dB shelving filter) and downstream Cab block High Cut. Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="95" symbol="DISTORT_TREMFREQ" label="Tremfreq" type="cont" units="Hz" min="0.2" max="20">
+      <summary>Modulation rate in Hz (0.2 to 20 Hz; UI: Bias Trem Frequency) for the Amp block's integrated power-tube Bias Tremolo.</summary>
+      <technical>Log-tapered free-running LFO frequency control spanning 0.20 Hz to 20.00 Hz (UI: Bias Trem Frequency; grouped in this catalog split) setting the oscillation rate of the Amp block's power-tube quiescent-bias modulation.</technical>
+      <functional>Dial 1.5–3.5 Hz for slow ambient/swamp throb, 4.0–6.0 Hz for authentic Fender Brownface/Vibroverb pulse, 6.5–9.0 Hz for classic surf shimmer, or 10.0–20.0 Hz for fast rotary/vibrato-like flutter.</functional>
+      <interdependencies>Completely inaudible unless Tremdepth (DISTORT_TREMDEPTH) is above 0% and Power Amp Modeling is enabled (DISTORT_PAONOFF = ON, Supply Sag &gt; 0). Free-running in Hz with no tempo-sync division inside the Amp block.</interdependencies>
+    </parameter>
+    <parameter pid="96" symbol="DISTORT_TREMDEPTH" label="Tremdepth" type="cont" units="%" min="0" max="100">
+      <summary>Modulation depth (0 to 100%; UI: Bias Trem Depth) of true self-ducking power-tube Bias Tremolo.</summary>
+      <technical>Linear-tapered modulation depth spanning 0.0% to 100.0% (UI: Bias Trem Depth) directly modulating the quiescent bias current of the virtual power tubes at the rate set by Tremfreq.</technical>
+      <functional>Delivers authentic organic tube bias tremolo that is naturally self-ducking (receding on hard pick attacks and swelling smoothly as notes sustain and decay) with subtle Univibe-like harmonic/phase shift. Use 35–65% for lush classic pulse, or push 80–100% into driven vintage power tubes for gritty crossover modulation.</functional>
+      <interdependencies>Requires Power Amp Modeling active (DISTORT_PAONOFF = ON, Supply Sag &gt; 0) and interacts strongly with Master Volume, Power Tube Bias, and Negative Feedback (Amp-PowerAmp-Speaker-Supply.md). Completely bypassed at 0.0%.</interdependencies>
+    </parameter>
+    <parameter pid="99" symbol="DISTORT_CBRATIO" label="Cbratio" type="cont" units="%" min="0" max="100">
+      <summary>Cathode Follower compression ratio (0 to 100%; UI: CF Ratio) controlling how tightly peaks clamp above threshold.</summary>
+      <technical>Linear-tapered compression ratio control spanning 0.0% to 100.0% (UI: CF Ratio on Advanced/Preamp Dynamics pages) determining maximum gain reduction applied by the cathode-follower/cathode-bias compression stage once signal exceeds Cfthresh.</technical>
+      <functional>At 0%, preamp CF compression ratio is disabled; moderate values (25–55%) produce classic Marshall/Soldano dynamic peak control with crisp pick attack; high values (65–100%) heavily clamp peaks for liquid, sustained legato leads.</functional>
+      <interdependencies>Directly paired with Cbtime (time constant), Cfthresh (threshold), Cfclip (CF compression depth), and Precomptype (AUTHENTIC vs. IDEAL). Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="100" symbol="DISTORT_CBTIME" label="Cbtime" type="cont" units="ms" min="1" max="100">
+      <summary>Cathode Follower compression time constant (1 to 100 ms; UI: CF Time) shaping preamp attack and recovery feel.</summary>
+      <technical>Log-tapered envelope time constant spanning 1.0 ms to 100.0 ms (UI: CF Time on Advanced/Preamp Dynamics pages) governing attack and recovery speed of the cathode-follower/cathode-bias dynamic compression engine.</technical>
+      <functional>Tunes the tactile snap and bounce of preamp compression. Short values (1–10 ms) clamp and recover rapidly for tight metal alternate picking and crisp palm-mutes (very fast times near 1–2 ms can add slight buzz under heavy bass); longer values (15–60 ms) let initial transients pop before blooming into spongy vintage sag.</functional>
+      <interdependencies>Directly shapes the envelope behavior of Cbratio and Cfclip above Cfthresh, responding differently under Precomptype = AUTHENTIC vs. IDEAL. Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="103" symbol="DISTORT_HITREBLE" label="Hitreble" type="cont" units="dB" min="-12" max="12">
+      <summary>Post-preamp high-frequency shelving EQ (-12 to +12 dB; UI: Bright shelving knob / High Treble).</summary>
+      <technical>Linear-tapered high-frequency shelving filter spanning -12.0 dB to +12.0 dB (UI: Bright shelving knob, historically High Treble / Hi Treble) located between the preamp output and power amp. Originally created to replicate the Mesa/Boogie Triaxis Presence control (a high-frequency cut shelf where Triaxis 10 = 0 dB and lower values cut toward -12 dB).</technical>
+      <functional>Adds crisp top-end air and sparkle (+1.0 to +4.5 dB) or gently trims shrill preamp highs (-1.5 to -6.0 dB) uniformly across all Drive settings without changing passive tone-stack midrange interaction.</functional>
+      <interdependencies>Completely independent of Bright (DISTORT_BRIGHT) and Bright Cap (DISTORT_BRIGHTCAP) — never fades out at high Drive. Complements High Cut (DISTORT_HICUT, low-pass roll-off) and Prepresence ahead of the power amp. Defaults to 0.0 dB on most amps or negative cut on Triaxis models.</interdependencies>
+    </parameter>
+    <parameter pid="105" symbol="DISTORT_INDYNAMICS" label="Indynamics" type="cont" min="-10" max="10">
+      <summary>Bipolar pre-amp dynamics processor (-10 compress to +10 expand; UI: Input Dynamics) shaping touch sensitivity.</summary>
+      <technical>Linear-tapered real-time dynamics engine spanning -10.0 to +10.0 (neutral at 0.0; UI: Input Dynamics on the Dynamics page) positioned directly at the Amp block input ahead of all preamp gain stages — compressing incoming signal below zero and expanding transients above zero.</technical>
+      <functional>Dial negative (-1.5 to -4.5) for effortless legato sustain, even country picking, and liquid lead compression without spending a Compressor block; dial positive (+1.5 to +4.5) to expand picking transients, making clean and crunch amps feel dramatically punchier, crunchier, and more touch-sensitive. Avoid extremes (&lt;-7 or &gt;+7) unless intentional pumping or peak clipping is desired.</functional>
+      <interdependencies>Directly modulates instantaneous signal amplitude hitting Trim, Boost, Drive, and triode/CF stages — positive values slam hard pick attacks deeper into breakup while allowing light playing to clean up faster.</interdependencies>
+    </parameter>
+    <parameter pid="111" symbol="DISTORT_SATDRIVE" label="Saturation Drive" type="cont" min="1" max="10">
+      <summary>Sets clipping intensity (1 to 10) of the Jose-style zener diode Saturation stage when Saturation Switch is active.</summary>
+      <technical>Linear-tapered drive level spanning 1.00 to 10.00 (typical default 4.00; UI: Saturation Drive on the Preamp page) controlling signal push into the simulated zener-diode clipping circuit between the preamp and tone stack.</technical>
+      <functional>Use 1.5–3.0 for subtle harmonic hair and gentle peak tightening; 3.5–5.5 for classic hot-rodded 80s Marshall grind, compression, and singing harmonics; 6.5–10.0 for dense, heavily compressed fuzz-leaning high gain.</functional>
+      <interdependencies>Strictly gated by Saturation Switch (DISTORT_SATSWITCH) — completely inaudible when Saturation Switch = OFF, active in both ON and ON (IDEAL) modes. Scales interactively with upstream Drive and Boost level.</interdependencies>
+    </parameter>
+    <parameter pid="112" symbol="DISTORT_TRIODE2RATIO" label="Triode2ratio" type="cont" units="%" min="0" max="200">
+      <summary>Final preamp triode (Triode 2) dynamic bias-excursion depth (0 to 200%, 100% = stock schematic).</summary>
+      <technical>Linear-tapered dynamic bias-excursion scaling ratio spanning 0.0% to 200.0% controlling how far the final preamp triode's (Triode 2) operating bias shifts dynamically when overdriven into positive grid conduction.</technical>
+      <functional>Controls breathing, bounce, and dynamic harmonic shift in the final preamp clipping stage. Lower to 0–40% for locked, clinical static bias and razor-tight metal palm-mutes with zero blocking-distortion smudge; keep 80–120% for authentic lively tube bloom; push 140–200% for exaggerated spongy sag and vintage blocking-distortion choke on heavy lows.</functional>
+      <interdependencies>Directly gates Triode2extime (DISTORT_TRIODE2EXTIME) and Triode2rectime (DISTORT_TRIODE2RECTIME) — both time constants are inaudible at 0%. Shifts dynamically around Offset 2 (DISTORT_OFFSET2) and is strongly excited by bass passing Low Cut Freq and Wshpf.</interdependencies>
+    </parameter>
+    <parameter pid="113" symbol="DISTORT_TRIODE2EXTIME" label="Triode2extime" type="cont" units="ms" min="0.1" max="100">
+      <summary>Triode 2 bias-excursion attack time (0.1 to 100 ms) modeling grid-conduction coupling-cap charging speed.</summary>
+      <technical>Log-tapered RC charging time constant spanning 0.10 ms to 100.00 ms for Triode 2, governing how rapidly the virtual interstage coupling capacitor charges and shifts the grid bias away from rest during heavy grid conduction.</technical>
+      <functional>Shapes transient grip under heavy picking. Fast times (0.1–2.5 ms) pull bias instantly on pick impact for tight, compressed modern articulation; slower times (8–40 ms) let initial pick snap punch through cleanly before the tube blooms into dynamic sag and sustain.</functional>
+      <interdependencies>Directly gated by Triode2ratio (DISTORT_TRIODE2RATIO &gt; 0%) and paired with Triode2rectime (DISTORT_TRIODE2RECTIME) to define Triode 2's full grid-conduction attack/release envelope.</interdependencies>
+    </parameter>
+    <parameter pid="114" symbol="DISTORT_TRIODE2RECTIME" label="Triode2rectime" type="cont" units="ms" min="0.2" max="200">
+      <summary>Triode 2 bias-excursion recovery time (0.2 to 200 ms) modeling how quickly grid bias returns to rest.</summary>
+      <technical>Log-tapered RC discharge/bleed time constant spanning 0.20 ms to 200.00 ms for Triode 2, governing how quickly accumulated grid-conduction charge dissipates back to the resting bias point (Offset 2) after signal peaks decay.</technical>
+      <functional>Dictates note-to-note recovery and blocking feel. Short recovery (1–15 ms) snaps the preamp straight back to full clarity between rapid alternate-picked notes and staccato metal chugs; longer recovery (25–120 ms) yields lush, chewy lead bloom (extreme settings under heavy bass can audibly choke briefly after huge power chords).</functional>
+      <interdependencies>Directly gated by Triode2ratio (DISTORT_TRIODE2RATIO &gt; 0%) and paired with Triode2extime. Tightening bass upstream via Low Cut Freq or Wshpf reduces how deeply Triode 2 enters bias excursion.</interdependencies>
+    </parameter>
+    <parameter pid="117" symbol="DISTORT_PRECOMPTYPE" label="Precomptype" type="enum">
+      <summary>Switches preamp/cathode-follower dynamic compression modeling between AUTHENTIC and IDEAL algorithms (UI: Preamp Comp Type).</summary>
+      <technical>Two-mode algorithm selector (ordinals 0–1; UI: Preamp Comp Type on the Preamp/Dynamics page) choosing between nonlinear impedance-loaded physical cathode-follower compression (AUTHENTIC) and a linearized, tighter bass-focused model (IDEAL).</technical>
+      <functional>Choose AUTHENTIC for bold, warm, organically loose vintage Marshall/Plexi bounce and singing classic-rock bloom; switch to IDEAL for tighter bass tracking, sharper chord separation, and focused modern high-gain metal precision.</functional>
+      <interdependencies>Directly shapes the tonal and low-end response of Cfclip, Cfthresh, Cbratio, and Cbtime whenever preamp/CF compression is active (Cfclip &gt; 0).</interdependencies>
+      <types>
+        <value ordinal="0" painted="AUTHENTIC">
+          <technical>Full nonlinear, impedance-loaded vacuum-tube cathode-follower compression model retaining natural low-end bloom and harmonic intermodulation.</technical>
+          <functional>Choose for bolder, looser, vintage-authentic rock, blues, and classic Marshall feel.</functional>
+        </value>
+        <value ordinal="1" painted="IDEAL">
+          <technical>Mathematically linearized compression algorithm preserving smooth sustain and touch sensitivity while eliminating low-frequency intermodulation bloat.</technical>
+          <functional>Choose for tighter low end, cleaner palm-mutes, and crisp chord focus on modern high-gain metal and fusion leads.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="118" symbol="DISTORT_TRIODE1RATIO" label="Triode1ratio" type="cont" units="%" min="-200" max="200">
+      <summary>Penultimate preamp triode (Triode 1) bipolar dynamic bias-excursion scaling ratio (-200 to +200%).</summary>
+      <technical>Linear-tapered bipolar dynamic bias-excursion and stage-interaction ratio spanning -200.0% to +200.0% for Triode 1, controlling both magnitude and polarity of operating-point shift prior to Triode 2.</technical>
+      <functional>Fine-tunes early-stage dynamic bloom and transient symmetry. Near 0%, Triode 1 tracks rigidly without bias drift; positive values (+40% to +130%) impart authentic warm interstage tube compression and harmonic swell; negative values (-40% to -150%) invert excursion polarity around Offset 1 to reshape even/odd transient bite experimentally.</functional>
+      <interdependencies>Operates dynamically around Offset 1 (DISTORT_OFFSET1) and feeds directly into Wshpf/Wslpf and Triode 2 (Offset 2, Triode2ratio). Reset to factory schematic calibration when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="119" symbol="DISTORT_CFHARDNESS" label="Cfhardness" type="cont" min="0" max="10">
+      <summary>Cathode Follower clipping knee hardness (0 to 10; UI: CF Hardness) controlling smoothness and overtone decay.</summary>
+      <technical>Linear-tapered clipping-shape control spanning 0.00 to 10.00 (UI: CF Hardness on the Preamp/Advanced page) governing the knee sharpness, warmth, smoothness, and harmonic decay of distortion generated within the cathode follower stage.</technical>
+      <functional>Lower values (1.5–4.5) produce warmer, softer cathode-follower saturation with silky harmonic decay; higher values (6.0–9.0) sharpen the clipping knee for edgier crunch, tighter transient snap, and more aggressive upper-mid bite on Marshalls, Soldanos, and Friedmans.</functional>
+      <interdependencies>Works alongside Cfclip, Cfgrid, Cfthresh, Cbratio, and Cbtime; primarily audible on cathode-follower amp models with active CF compression (Cfclip &gt; 0). Reset when switching Type.</interdependencies>
+    </parameter>
+    <parameter pid="128" symbol="DISTORT_BOOSTLVL" label="Boost Level" type="cont" units="dB" min="0" max="24">
+      <summary>Clean input gain boost in dB (0 to 24 dB, typical default 12 dB) applied when Boost is ON.</summary>
+      <technical>Linear-tapered gain stage spanning 0.00 dB to 24.00 dB positioned at the preamp input ahead of V1 whenever Boost (DISTORT_BOOST) is ON, colored by the active Boost Type (DISTORT_BOOSTTYPE) EQ filter.</technical>
+      <functional>Use 4.0–8.0 dB for subtle tightness and edge-of-breakup lift without muddying chords; 10.0–14.0 dB to replicate a classic Tube Screamer/SD-1 high-gain boost (Drive=0, Level=max); 16.0–24.0 dB to push low-gain Plexi, Bassman, or AC30 preamps into roaring overdrive. Even at 0.00 dB, engaging Boost = ON still applies Boost Type's EQ curve cleanly.</functional>
+      <interdependencies>Strictly gated by Boost (DISTORT_BOOST = ON) and shaped by Boost Type (DISTORT_BOOSTTYPE). Stacks cleanly downstream of Trim (DISTORT_TRIM).</interdependencies>
+    </parameter>
+    <parameter pid="129" symbol="DISTORT_BOOSTTYPE" label="Boost Type" type="enum">
+      <summary>Selects from 15 pre-distortion pedal and custom EQ boost curves applied ahead of V1 when Boost is ON.</summary>
+      <technical>Fifteen-option input-EQ contour selector (ordinals 0–14; UI: Boost Type on the Preamp page) emulating the linear frequency-shaping curves of classic overdrive/boost pedals (set with Drive at 0 and Level cranked) and custom Fractal/artist circuits ahead of V1 — zero pedal diode clipping, zero extra Drive-block CPU.</technical>
+      <functional>Match curve to goal: T808 or SUPER OD for classic tight metal/hard rock, GRINDER or JP IIC+ SHRED for surgical extended-range and Petrucci high-gain, TREBLE BOOST or SHIMMER for dark non-master vintage amps, CC BOOST or MID BOOST for singing solos, and NEUTRAL, RCB BOOST, or FAS BOOST for transparent level lifts.</functional>
+      <interdependencies>Strictly gated by Boost (DISTORT_BOOST = ON) and scaled in gain by Boost Level (DISTORT_BOOSTLVL). Bass-cutting boosts (T808, SUPER OD, GRINDER, TREBLE BOOST) stack with Low Cut Freq (DISTORT_HPFREQ) and Cut — avoid over-thinning lows by stacking all three aggressively.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NEUTRAL">
+          <technical>Flat, uncolored full-bandwidth clean level boost ahead of V1 (the sole Input Boost mode on legacy Axe-Fx II/AX8 units).</technical>
+          <functional>Choose when you love the amp's exact native EQ and want a pure footswitchable gain and saturation push.</functional>
+        </value>
+        <value ordinal="1" painted="T808">
+          <technical>Pre-amp EQ curve of an Ibanez TS808/TS9 Tube Screamer featuring low-end roll-off, an iconic ~720 Hz midrange hump, and gentle treble smoothing.</technical>
+          <functional>The go-to high-gain tightener for Rectifiers, Marshalls, 5150s, and Soldanos — eliminates bass flub and focuses palm-mutes and lead mids.</functional>
+        </value>
+        <value ordinal="2" painted="T808 MOD">
+          <technical>Modified Tube Screamer EQ contour with slightly fuller low-end retention and a smoother, less nasal midrange peak than stock T808.</technical>
+          <functional>Choose when stock T808 sounds slightly too thin or honky on single-coils or bright amps while retaining tight low-end control.</functional>
+        </value>
+        <value ordinal="3" painted="SUPER OD">
+          <technical>Input EQ contour of a Boss SD-1 Super OverDrive with steeper bass cut and a slightly higher, edgier upper-midrange peak than T808.</technical>
+          <functional>Classic 1980s hard-rock and hot-rodded JCM800 weapon delivering sharper pick bite and nastier upper-mid cut.</functional>
+        </value>
+        <value ordinal="4" painted="FULL OD">
+          <technical>Frequency contour of a Fulltone Fulldrive 2 featuring broader, warmer midrange emphasis and fuller bass passband than a standard Tube Screamer.</technical>
+          <functional>Choose for smooth, open blues-rock rhythm push, touch-sensitive Fender/Vox breakup, and fat singing leads.</functional>
+        </value>
+        <value ordinal="5" painted="AC BOOST">
+          <technical>EQ profile modeled on the Xotic AC Booster — warm, open bandwidth with rich lower-mid body and smooth treble gloss.</technical>
+          <functional>Choose to thicken thin single-coils and add open, amp-like warmth to classic rock and fusion leads without aggressive mid-honk.</functional>
+        </value>
+        <value ordinal="6" painted="SHIMMER">
+          <technical>Fractal Audio custom upper-harmonic boost contour engineered specifically for non-master-volume vintage amplifiers.</technical>
+          <functional>Choose to inject crisp presence, sparkle, and un-scooped gain push into dark Plexis, JTM45s, Tweed Bassmans, and Vox AC15/AC30 models.</functional>
+        </value>
+        <value ordinal="7" painted="FAS BOOST">
+          <technical>Fractal Audio proprietary clean-boost filter combining tight sub-bass control with a smooth, slightly dark upper register.</technical>
+          <functional>Ultra-versatile transparent workhorse that tightens high-gain models and fattens clean/crunch amps without adding fizz.</functional>
+        </value>
+        <value ordinal="8" painted="GRINDER">
+          <technical>Modeled after the Fortin Grind boost pedal — aggressive sub-bass high-pass tightening paired with fierce upper-mid/presence articulation.</technical>
+          <functional>Premier modern metal and 7-/8-string djent tightener making even massive, loose amps track with razor-sharp percussive snap.</functional>
+        </value>
+        <value ordinal="9" painted="TREBLE BOOST">
+          <technical>Classic Dallas Rangemaster treble-booster EQ curve aggressively slashing low end while strongly pushing upper-mids and treble.</technical>
+          <functional>Choose to transform dark vintage British amps (AC30, Plexi, Laney) into snarling Brian May, Tony Iommi, or Rory Gallagher crunch machines.</functional>
+        </value>
+        <value ordinal="10" painted="MID BOOST">
+          <technical>Fractal custom midrange-peaking boost curve focused squarely in the guitar's vocal mix band.</technical>
+          <functional>Ideal solo-scene boost — rockets lead lines forward through dense rhythm guitars and cymbals with minimal raw volume jump.</functional>
+        </value>
+        <value ordinal="11" painted="CC BOOST">
+          <technical>Custom Parametric-EQ-derived boost curve created by Fractal educator Cooper Carter and codified by Cliff Chase — clean bass trim with articulate upper-mid lift.</technical>
+          <functional>Choose to elevate single-coil pickups toward humbucker authority and give rock/blues leads open, effortless harmonic cut.</functional>
+        </value>
+        <value ordinal="12" painted="SHRED BOOST">
+          <technical>Tight, high-gain boost contour emphasizing rapid pick articulation and focused upper-mids without scooping core body.</technical>
+          <functional>Choose for high-speed shred picking, neoclassical leads, and articulated high-gain legato where every note must pop distinctly.</functional>
+        </value>
+        <value ordinal="13" painted="RCB BOOST">
+          <technical>Modeled after the Xotic RC Booster — near-transparent, wide-bandwidth clean boost imparting subtle harmonic gloss and low-end solidity.</technical>
+          <functional>Choose as an always-on enhancer or transparent solo lift adding body and sparkle without altering the amp's native EQ signature.</functional>
+        </value>
+        <value ordinal="14" painted="JP IIC+ SHRED">
+          <technical>Replicates the physical Shred switch circuit of John Petrucci's Mesa/Boogie JP-2C amplifier, tightening pre-distortion lows and adding focused upper-mid harmonic sizzle.</technical>
+          <functional>Choose for authentic Petrucci Mark IIC+ rhythm aggression and razor-sharp lead cut, or to tighten any Mesa Mark or high-gain amp model.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="137" symbol="DISTORT_PREPRESENCE" label="Prepresence" type="cont" min="0" max="10">
+      <summary>Preamp-side high-frequency presence contour (0 to 10; UI: Preamp Presence) operating upstream of the power amp.</summary>
+      <technical>Linear-tapered high-frequency presence filter spanning 0.00 to 10.00 (UI: Preamp Presence) located inside the preamp section prior to the master volume and power amp — distinct from power-amp negative-feedback Presence (pid 30).</technical>
+      <functional>Modeled for rack preamps and specialized amps incorporating preamp-side presence circuits. Raise to inject upper-mid bite, pick edge, and harmonic sheen before the power tubes (letting those highs saturate organically through the power stage); lower to darken and smooth the signal feeding the power amp.</functional>
+      <interdependencies>Acts upstream of power-amp Presence, Master Volume, and NFB, working alongside High Cut (DISTORT_HICUT) and Hitreble (DISTORT_HITREBLE) at the preamp-to-power-amp handoff. Primarily calibrated for amp models with preamp-side presence topologies.</interdependencies>
+    </parameter>
+    <parameter pid="143" symbol="DISTORT_PLATEDIODE" label="Platediode" type="enum">
+      <summary>Engages virtual Plate Suppressor Diodes (OFF or ON) to clamp inductive voltage undershoot and tame close-mic fizz.</summary>
+      <technical>Two-state toggle (ordinals 0–1; UI: Plate Suppressor Diodes) simulating high-voltage flyback/snubber suppressor diodes wired across tube plates (famous in boutique circuits like the Trainwreck Express) to clamp negative inductive kickback spikes.</technical>
+      <functional>Enabled automatically on models whose real schematics use plate suppressor diodes (such as Trainwreck Express) and OFF by default on standard Fender/Marshall/Mesa amps. Manually enabling Platediode = ON on any driven amp smoothly rounds harsh pick spikes and noticeably trims high-frequency fizz under close-miked cabinet IRs without dulling core treble.</functional>
+      <interdependencies>Most audible when driving the amp moderately to heavily into saturation through bright, close-miked IRs. Reset to the amp model's authentic factory state whenever Type is changed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Standard open-plate operation without plate-suppressor diode clamping, passing full inductive kickback transients and raw upper harmonics.</technical>
+          <functional>Authentic default for most vintage and modern tube amps — preserves unrestrained snap, bite, and raw top-end edge.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages virtual plate-suppressor (snubber/flyback) diodes to clamp severe plate voltage undershoot and suppress upper-harmonic kickback spikes.</technical>
+          <functional>Authentic Trainwreck Express response, and a clean deep-edit trick on any amp to curb close-mic IR fizz and smooth harsh transients.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Tight Mesa Mark IIC+ Modern Metal Rhythm (Pre-Distortion Stack Mastery)</title>
+      <settings>Type = USA MK IIC+ Bright
+Drive = 7.50
+Overdrive = 7.20
+Bass = 1.20
+Mid = 3.50
+Treble = 7.80
+Toneloc = PRE
+Boost = ON
+Boost Type = JP IIC+ SHRED
+Boost Level = 6.00 dB
+Low Cut Freq = 95 Hz
+High Cut = 8200 Hz</settings>
+      <why>Because the Mark passive tone stack sits pre-distortion (PRE), keeping Bass near 1.20 stops low-end mud from choking the cascaded triodes while high Treble (7.80) maximizes tight harmonic gain; JP IIC+ SHRED adds crisp pick-attack sizzle, and the Amp block's post-preamp 5-Band Mark Output Graphic EQ restores massive low-end punch cleanly.</why>
+    </protip>
+    <protip>
+      <title>Hot-Rodded Jose / Brown-Sound Plexi Crunch</title>
+      <settings>Type = Plexi 50W High 1
+Drive = 6.20
+Trim = 1.15
+Bass = 2.00
+Mid = 7.50
+Treble = 6.80
+Bright = ON
+Bright Cap = 1000 pF
+Cut = ON
+Saturation Switch = ON (IDEAL)
+Saturation Drive = 4.20
+Cfclip = 0.45
+Cfhardness = 5.50
+Precomptype = AUTHENTIC</settings>
+      <why>Reducing Bright Cap from stock 4700 pF to 1000 pF keeps Marshall upper-mid snap without ice-pick harshness, Cut = ON plus low Bass eliminates classic Plexi low-end flub, and Saturation Switch = ON (IDEAL) adds Jose Arredondo zener-diode compression and effortless pinch harmonics without the authentic volume drop.</why>
+    </protip>
+    <protip>
+      <title>Boosted JCM800 Tight 80s Hard-Rock &amp; Metal Rhythm</title>
+      <settings>Type = Brit 800 2204 High
+Drive = 6.80
+Trim = 1.10
+Bass = 4.50
+Mid = 6.50
+Treble = 5.80
+Bright = ON
+Bright Cap = 470 pF
+Boost = ON
+Boost Type = SUPER OD
+Boost Level = 12.00 dB
+Low Cut Freq = 105 Hz
+High Cut = 7600 Hz
+Precomptype = IDEAL
+Definition = 1.20</settings>
+      <why>The post-distortion Marshall tone stack thrives on a pre-distortion Boss SD-1 (SUPER OD) mid-bite curve and 105 Hz Low Cut Freq to tighten palm-mutes before V1, while Precomptype = IDEAL reins in cathode-follower bass bloom for ferocious, articulate fast rhythm tracking.</why>
+    </protip>
+    <protip>
+      <title>Glassy Blackface Edge-of-Breakup with Self-Ducking Bias Tremolo</title>
+      <settings>Type = Deluxe Verb Vibrato
+Drive = 4.60
+Trim = 0.85
+Bass = 4.20
+Mid = 5.60
+Treble = 6.20
+Bright = ON
+Bright Cap = 47 pF
+Fat = OFF
+Pretubetype = 7025
+Indynamics = 2.50
+Tremfreq = 4.20 Hz
+Tremdepth = 55.0 %</settings>
+      <why>Trim = 0.85 and a 7025 preamp tube keep Fender chime crisp while positive Indynamics (2.50) expands hard pick attacks dynamically into warm breakup; power-tube Bias Tremolo (requires Power Amp Modeling ON) self-ducks naturally under hard picking and blooms lushly on decaying chords.</why>
+    </protip>
+    <protip>
+      <title>Thick Single-Coil Singing Lead (Fat Switch + CC Boost + Input Compression)</title>
+      <settings>Type = Brit JM45
+Drive = 5.50
+Bass = 3.80
+Mid = 6.80
+Treble = 5.40
+Fat = ON
+Tonefreq = 450 Hz
+Boost = ON
+Boost Type = CC BOOST
+Boost Level = 10.00 dB
+Indynamics = -2.50
+Hardness 2 = 4.50
+Offset 2 = 0.20
+Platediode = ON</settings>
+      <why>Fat = ON and Tonefreq = 450 Hz inject vocal lower-mid body into thin single-coils, CC BOOST lifts singing upper-mid clarity, negative Indynamics (-2.50) delivers silky legato sustain without a Compressor block, and Offset 2 = 0.20 with Platediode = ON yields warm even-harmonic bloom free of close-mic fizz.</why>
+    </protip>
+    <protip>
+      <title>Surgical 7-/8-String Modern Metal / Djent Rhythm</title>
+      <settings>Type = PVH 6160
+Drive = 5.00
+Trim = 0.90
+Bass = 3.60
+Mid = 6.20
+Treble = 6.50
+Boost = ON
+Boost Type = GRINDER
+Boost Level = 14.00 dB
+Low Cut Freq = 155 Hz
+Wshpf = 140 Hz
+Definition = 2.50
+Precomptype = IDEAL
+Triode2ratio = 35.0 %
+Triode2rectime = 4.0 ms
+High Cut = 7200 Hz</settings>
+      <why>GRINDER paired with 155 Hz input Low Cut Freq, 140 Hz interstage Wshpf, and Definition = 2.50 strips low-B/F# mud ahead of every clipping stage, while lowering Triode2ratio to 35% with fast 4.0 ms Triode2rectime and Precomptype = IDEAL eliminates blocking-distortion smear on syncopated palm-mutes.</why>
+    </protip>
+    <protip>
+      <title>Chimey Boutique EF86 Pentode + Rangemaster Treble-Boost Crunch</title>
+      <settings>Type = Class-A 15W TB
+Drive = 5.20
+Bass = 3.80
+Mid = 6.00
+Treble = 5.80
+Pretubetype = EF86
+Boost = ON
+Boost Type = TREBLE BOOST
+Boost Level = 9.00 dB
+Hitreble = -1.50 dB
+Hardness 2 = 6.50
+Platediode = ON</settings>
+      <why>Swapping to the gain-normalized EF86 pentode imparts unmistakable woody, compressed British midrange texture, TREBLE BOOST slashes wooly lows while driving singing upper-mid harmonics into the Vox preamp, and Hitreble = -1.50 dB plus Platediode = ON keep top-end chime vocal rather than piercing.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Amp_block" title="Fractal Audio Wiki: Amp Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Amplifier_models_list" title="Fractal Audio Wiki: Amplifier Models List &amp; Yek's Guide to the Fractal Audio Amp Models"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems: Fractal Audio Blocks Guide (Axe-Fx III / FM9 / FM3)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio Systems: FM9 Owner's Manual"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Tech_Notes" title="Fractal Audio Wiki: Cliff Chase's Tech Notes Index"/>
+    <source url="https://forum.fractalaudio.com/forums/fm9-discussion.133/" title="Fractal Audio Forum: FM9 Discussion (Cliff Chase, Cooper Carter, Leon Todd, Yek)"/>
+    <source url="https://robrobinette.com/How_Amps_Work.htm" title="Rob Robinette: How Tube Amps Work (FMV Passive Tone Stacks, Bright Caps &amp; 5E3 Circuits)"/>
+    <source url="https://www.valvewizard.co.uk/dccf.html" title="Merlin Blencowe (The Valve Wizard): The DC-Coupled Cathode Follower"/>
+  </sources>
+</blockdocs>

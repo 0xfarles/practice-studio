@@ -38,6 +38,7 @@ DEFAULT_TOPOLOGIES = (
     REPO_ROOT
     / "studio-fm9/src/main/resources/com/studio/fm9/catalog/fm9_amp_topologies.json"
 )
+DEFAULT_STUDIO_BLOCKDOCS = REPO_ROOT / "studio-fm9/blockdocs"
 DEFAULT_OUTPUT = (
     REPO_ROOT
     / "studio-fm9/src/main/resources/com/studio/fm9/catalog/fm9_fw13_unified_catalog.json"
@@ -238,7 +239,7 @@ def _parse_record(cur: _Cursor, expect_pid: int | tuple[int], allow_null: bool =
             if cur.remaining() < 4:
                 return None
             n = cur.u32()
-            if not 1 <= n <= 64 or cur.remaining() < n:
+            if not 0 <= n <= 64 or cur.remaining() < n:
                 return None
             raw = cur.raw(n)
             if not all(0x20 <= c <= 0x7E for c in raw):
@@ -513,10 +514,17 @@ def _norm_key(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", s.lower())
 
 
-def _compact_text(s: str | None, max_chars: int = 340) -> str:
+def _is_real_doc_text(s: str | None) -> bool:
     if not s:
+        return False
+    stripped = s.strip()
+    return bool(stripped) and "__FILL__" not in stripped
+
+
+def _compact_text(s: str | None, max_chars: int = 340) -> str:
+    if not _is_real_doc_text(s):
         return ""
-    clean = re.sub(r"\s+", " ", s.strip())
+    clean = re.sub(r"\s+", " ", (s or "").strip())
     if len(clean) <= max_chars:
         return clean
     # Trim cleanly on sentence boundary if possible
@@ -525,6 +533,205 @@ def _compact_text(s: str | None, max_chars: int = 340) -> str:
     if dot >= max_chars // 2:
         return cut[: dot + 1]
     return cut.rstrip() + "..."
+
+
+def _find_pid_by_sym_tail(tail: str, params_by_pid: dict[int, dict[str, Any]]) -> int | None:
+    target = _norm_key(tail)
+    for pid, p in params_by_pid.items():
+        if _norm_key(p["name"].split("_", 1)[-1]) == target:
+            return pid
+    return None
+
+
+def _resolve_xml_param_to_pid(
+    family: str,
+    tab_name: str,
+    full_path: str,
+    label: str,
+    params_by_pid: dict[int, dict[str, Any]],
+    tab_field_to_pid: dict[tuple[str, str], int],
+    *,
+    symbol_attr: str = "",
+    geq_band_counter: list[int] | None = None,
+) -> tuple[int | None, str | None]:
+    """Resolves an XML <parameter> element to (pid, optional_clean_label_override).
+
+    Handles:
+      1. Exact FW 13.00 symbol="..." binding (studio-fm9 native blockdocs).
+      2. Path-aware / indexed bindings (MULTICOMP bands 1..3, SYNTH voices 1..3, GEQ bands 1..10,
+         DRIVE 10-band EQ & diode params, ROTARY, FORMANT, ENHANCER, RINGMOD, PHASER, FLANGER, CHORUS).
+      3. wire/<Block>.json exact (tab_name, fname) binding.
+      4. Generic _match_field_to_pid fallback.
+    """
+    if symbol_attr:
+        up = symbol_attr.strip().upper()
+        for pid, p in params_by_pid.items():
+            if p["name"].upper() == up:
+                return pid, None
+
+    fname = full_path.split(".")[-1] if "." in full_path else full_path
+    nf = _norm_key(fname)
+
+    # MULTICOMP: preserve bands.low / bands.mid / bands.high -> suffix 1 / 2 / 3
+    if family == "MULTICOMP":
+        parts = [pt.lower() for pt in full_path.split(".")]
+        band_idx = {"low": "1", "mid": "2", "high": "3"}
+        if len(parts) >= 3 and parts[-3] == "bands" and parts[-2] in band_idx:
+            bname = parts[-2]
+            idx = band_idx[bname]
+            leaf = parts[-1]
+            if leaf == "crossover":
+                sym_tail = "freq1" if bname == "mid" else ("freq2" if bname == "high" else "")
+                if sym_tail:
+                    lbl = "Low/Mid Crossover" if bname == "mid" else "Mid/High Crossover"
+                    return _find_pid_by_sym_tail(sym_tail, params_by_pid), lbl
+            band_leaf_map = {
+                "threshold": ("thresh", "Threshold"),
+                "ratio": ("ratio", "Ratio"),
+                "attack": ("attack", "Attack"),
+                "release": ("release", "Release"),
+                "level": ("level", "Level"),
+                "detector": ("detect", "Detector"),
+                "mute": ("mute", "Mute"),
+            }
+            if leaf in band_leaf_map:
+                stem, nice = band_leaf_map[leaf]
+                pid = _find_pid_by_sym_tail(f"{stem}{idx}", params_by_pid)
+                return pid, f"{bname.capitalize()} {nice}"
+        if nf == "crossoverslope":
+            return _find_pid_by_sym_tail("order", params_by_pid), "Crossover Slope"
+
+    # SYNTH: preserve SynthVoiceConfig{1,2,3} -> suffix 1 / 2 / 3
+    if family == "SYNTH":
+        m_voice = re.match(r"^SynthVoiceConfig([123])$", tab_name)
+        if m_voice:
+            v = m_voice.group(1)
+            if nf == "trackingmode":
+                return _find_pid_by_sym_tail("pd_range", params_by_pid), "Tracking Mode"
+            voice_map = {
+                "type": ("type", "Type"),
+                "frequency": ("freq", "Frequency"),
+                "track": ("track", "Track"),
+                "shift": ("shift", "Shift"),
+                "tune": ("detune", "Tune"),
+                "dutycycle": ("duty", "Duty Cycle"),
+                "voicelevel": ("level", "Level"),
+                "voicepan": ("pan", "Pan"),
+                "attack": ("attack", "Attack"),
+                "filterfrequency": ("hicut", "Filter Frequency"),
+                "filterq": ("q", "Filter Q"),
+            }
+            if nf in voice_map:
+                stem, nice = voice_map[nf]
+                return _find_pid_by_sym_tail(f"{stem}{v}", params_by_pid), f"Voice {v} {nice}"
+
+    # GEQ: ordered band sliders in XML map to GEQ_GAIN1..10 (avoids 'Mid'->'Mix' OCR trap!)
+    if family == "GEQ":
+        non_bands = {"level", "balance", "bypassmode", "masterq", "type"}
+        if nf not in non_bands and geq_band_counter is not None:
+            geq_band_counter[0] += 1
+            idx = geq_band_counter[0]
+            if 1 <= idx <= 10:
+                return _find_pid_by_sym_tail(f"gain{idx}", params_by_pid), f"Band {idx} Gain"
+
+    # DRIVE: 10-band DriveEQ + explicit diode/advanced/tone symbols
+    if family == "DRIVE":
+        drive_eq_map = {
+            "100": ("eq1", "EQ 100 Hz"),
+            "160": ("eq2", "EQ 160 Hz"),
+            "250": ("eq3", "EQ 250 Hz"),
+            "400": ("eq4", "EQ 400 Hz"),
+            "640": ("eq5", "EQ 640 Hz"),
+            "1000": ("eq6", "EQ 1000 Hz"),
+            "1600": ("eq7", "EQ 1600 Hz"),
+            "2500": ("eq8", "EQ 2500 Hz"),
+            "4000": ("eq9", "EQ 4000 Hz"),
+            "6400": ("eq10", "EQ 6400 Hz"),
+        }
+        if tab_name == "DriveEQ" and nf in drive_eq_map:
+            stem, nice = drive_eq_map[nf]
+            return _find_pid_by_sym_tail(stem, params_by_pid), nice
+        drive_explicit = {
+            "diodeplustype": ("pdtype", "Diode+ Type"),
+            "diodeplusquantity": ("pdqty", "Diode+ Quantity"),
+            "diodeminustype": ("ndtype", "Diode- Type"),
+            "diodeminusquantity": ("ndqty", "Diode- Quantity"),
+            "midfrequency": ("midfreq", "Mid Frequency"),
+            "drylevel": ("drygain", "Dry Level"),
+            "samplerate": ("resample", "Sample Rate"),
+            "slewrate": ("slew", "Slew Rate"),
+            "bassresponse": ("bass", "Bass Response"),
+        }
+        if nf in drive_explicit:
+            stem, nice = drive_explicit[nf]
+            return _find_pid_by_sym_tail(stem, params_by_pid), nice
+
+    # ROTARY: explicit unambiguous mapping (fixes highLevel colliding with ROTARY_LEVEL!)
+    if family == "ROTARY":
+        rotary_map = {
+            "lowdepth": ("lfdepth", "Low Depth"),
+            "hidepth": ("hfdepth", "Hi Depth"),
+            "highlevel": ("hflevel", "High Level"),
+            "level": ("level", "Level"),
+            "rotorlength": ("hflength", "Rotor Length"),
+            "micspacing": ("width", "Mic Spacing"),
+            "lowratemult": ("lowrate", "Low Rate Mult"),
+            "hitimeconstant": ("hightime", "Hi Time Constant"),
+            "lowtimeconstant": ("lowtime", "Low Time Constant"),
+            "stereospread": ("spread", "Stereo Spread"),
+            "micdistance": ("micdist", "Mic Distance"),
+        }
+        if nf in rotary_map:
+            stem, nice = rotary_map[nf]
+            return _find_pid_by_sym_tail(stem, params_by_pid), nice
+
+    # FORMANT: fixes OCR label='Mix' on Formant.mid (really F2!) + resonance/control
+    if family == "FORMANT":
+        formant_map = {
+            "start": ("f1", "Start"),
+            "mid": ("f2", "Mid"),
+            "end": ("f3", "End"),
+            "resonance": ("q", "Resonance"),
+            "control": ("ctrl", "Control"),
+            "mix1": ("mix", "Mix"),
+        }
+        if nf in formant_map:
+            stem, nice = formant_map[nf]
+            return _find_pid_by_sym_tail(stem, params_by_pid), nice
+
+    # ENHANCER, RINGMOD, PHASER, FLANGER, CHORUS verified synonyms
+    per_family_map: dict[str, dict[str, tuple[str, str]]] = {
+        "ENHANCER": {
+            "panleft": ("panl", "Pan Left"),
+            "panright": ("panr", "Pan Right"),
+        },
+        "RINGMOD": {
+            "frequency": ("coarse", "Frequency"),
+            "frequencymultiplier": ("fine", "Frequency Multiplier"),
+        },
+        "PHASER": {
+            "lowcut": ("hpf", "Low Cut"),
+            "quantize": ("lfoquantize", "Quantize"),
+        },
+        "FLANGER": {
+            "autodepth": ("auto", "Auto Depth"),
+            "exponent": ("vcok", "Exponent"),
+        },
+        "CHORUS": {
+            "autodepth": ("auto", "Auto Depth"),
+        },
+    }
+    if family in per_family_map and nf in per_family_map[family]:
+        stem, nice = per_family_map[family][nf]
+        return _find_pid_by_sym_tail(stem, params_by_pid), nice
+
+    # Wire-proven (tab_name, fname) binding next
+    pid_hit = tab_field_to_pid.get((tab_name, fname))
+    if pid_hit is not None and pid_hit in params_by_pid:
+        return pid_hit, None
+
+    # Generic fallback
+    return _match_field_to_pid(fname, label, params_by_pid), None
 
 
 def _match_field_to_pid(
@@ -537,17 +744,42 @@ def _match_field_to_pid(
     if not nf and not nl:
         return None
 
-    # Exact match on humanized label or stripped symbol suffix
-    for pid, p in params_by_pid.items():
-        sym_tail = _norm_key(p["name"].split("_", 1)[-1])
-        disp_norm = _norm_key(p["displayLabel"])
-        if nl and (nl == disp_norm or nl == sym_tail):
-            return pid
-        if nf and (nf == sym_tail or nf == disp_norm):
-            return pid
+    # 1. Exact match on specific field_name first (avoids generic UI labels like "Phase"/"Rate"/"Threshold"
+    #    colliding LFO2/LFO3 or Compander onto LFO1/Ducker!)
+    if nf:
+        for pid, p in params_by_pid.items():
+            sym_tail = _norm_key(p["name"].split("_", 1)[-1])
+            if nf == sym_tail:
+                return pid
 
-    # Common Fractal UI label <-> symbol stem synonyms
+    # 2. Common Fractal UI field_name / label <-> FW 13.00 symbol stem synonyms
     synonyms = {
+        "feedbackll": "feedl",
+        "feedbackrr": "feedr",
+        "feedbacklr": "feedlr",
+        "feedbackrl": "feedrl",
+        "lfo1rate": "rate1",
+        "lfo2rate": "rate2",
+        "lfo3rate": "rate3",
+        "lfo4rate": "rate4",
+        "lfo1depth": "depth1",
+        "lfo2depth": "depth2",
+        "lfo3depth": "depth3",
+        "lfo4depth": "depth4",
+        "diffuserlforate": "diffrate",
+        "diffuserlfodepth": "diffdepth",
+        "diffusionlforate": "diffrate",
+        "diffusionlfodepth": "diffdepth",
+        "drydiffusion": "drydiffuse",
+        "bitreduction": "bitreduce",
+        "highcutslope": "lpforder",
+        "lowcutslope": "hpforder",
+        "lowcutfrequency": "locut",
+        "highcutfrequency": "hicut",
+        "holdfeedback": "holdfdbk",
+        "stackfeedback": "stackfdbk",
+        "companderthreshold": "compthresh",
+        "duckerthreshold": "thresh",
         "compression": "sustain",
         "tune": "tone",
         "lookaheadtime": "delaytime",
@@ -564,17 +796,27 @@ def _match_field_to_pid(
         "masterpan": "mstrpan",
         "masterrate": "mstrrate",
         "masterdepth": "mstrdepth",
-        "diffusion": "diffmix",
+        "diffusion": "diffuse",
         "diffusiontime": "difftime",
     }
-    alt = synonyms.get(nl) or synonyms.get(nf)
-    if alt:
-        for pid, p in params_by_pid.items():
-            sym_tail = _norm_key(p["name"].split("_", 1)[-1])
-            if sym_tail == alt:
-                return pid
+    for cand_key in (nf, nl):
+        alt = synonyms.get(cand_key)
+        if alt:
+            for pid, p in params_by_pid.items():
+                sym_tail = _norm_key(p["name"].split("_", 1)[-1])
+                if sym_tail == alt or (alt == "diffuse" and sym_tail == "diffmix"):
+                    return pid
 
-    # Prefix / substring fallback if unique
+    # 3. Exact match on humanized displayLabel / symbol suffix
+    for pid, p in params_by_pid.items():
+        sym_tail = _norm_key(p["name"].split("_", 1)[-1])
+        disp_norm = _norm_key(p["displayLabel"])
+        if nf and nf == disp_norm:
+            return pid
+        if nl and (nl == disp_norm or nl == sym_tail):
+            return pid
+
+    # 4. Prefix / substring fallback only if unique AND not colliding with another field stem
     cands: list[int] = []
     for pid, p in params_by_pid.items():
         sym_tail = _norm_key(p["name"].split("_", 1)[-1])
@@ -585,11 +827,67 @@ def _match_field_to_pid(
     return None
 
 
+def _extract_xml_param_doc(
+    pel: ET.Element,
+    overview_txt: str,
+) -> dict[str, Any] | None:
+    """Extracts non-__FILL__ prose from an XML <parameter> element, or None if empty/unfilled."""
+    summary = _compact_text(pel.findtext("summary"), 180)
+    functional = _compact_text(pel.findtext("functional"), 280)
+    interdep = _compact_text(pel.findtext("interdependencies"), 240)
+    enum_docs: dict[str, str] = {}
+    for vel in pel.findall("./types/value"):
+        vp = (vel.attrib.get("painted") or vel.attrib.get("constant") or "").strip()
+        vf = _compact_text(vel.findtext("functional") or vel.findtext("technical"), 160)
+        if vp and vf:
+            enum_docs[vp] = vf
+    if not (summary or functional or interdep or enum_docs):
+        return None
+    doc_obj: dict[str, Any] = {
+        "summary": summary,
+        "functional": functional,
+        "interdependencies": interdep,
+    }
+    if enum_docs:
+        doc_obj["enumValues"] = enum_docs
+    if overview_txt:
+        doc_obj["overview"] = overview_txt
+    return doc_obj
+
+
+def _extract_xml_protips(xroot: ET.Element) -> list[str]:
+    protips_list: list[str] = []
+    for pt in xroot.findall("./protips/protip")[:2]:
+        pt_title = (pt.findtext("title") or "").strip()
+        pt_why = _compact_text(pt.findtext("why"), 180)
+        if _is_real_doc_text(pt_title) and _is_real_doc_text(pt_why):
+            protips_list.append(f"{pt_title}: {pt_why}")
+    return protips_list
+
+
+def _load_universal_docs(studio_xml_root: Path) -> dict[str, dict[str, Any]]:
+    """Loads suffix -> ParamDoc fallback map from studio-fm9/blockdocs/universal_controls.xml."""
+    uni_path = studio_xml_root / "universal_controls.xml"
+    if not uni_path.is_file():
+        return {}
+    root = ET.parse(uni_path).getroot()
+    out: dict[str, dict[str, Any]] = {}
+    for pel in root.findall(".//parameter"):
+        suf = (pel.attrib.get("suffix") or "").strip().upper()
+        if not suf:
+            continue
+        doc_obj = _extract_xml_param_doc(pel, "")
+        if doc_obj:
+            out[suf] = doc_obj
+    return out
+
+
 def compile_unified_catalog(
     cache_path: str,
     fm9_edit_path: str,
     javabot_dir: str,
     topologies_path: str,
+    studio_blockdocs_dir: str = str(DEFAULT_STUDIO_BLOCKDOCS),
     report_doc_gaps: bool = False,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
@@ -599,8 +897,9 @@ def compile_unified_catalog(
 
     inv_root = Path(javabot_dir) / "javabot-fractal/inventory/fm9"
     xml_root = Path(javabot_dir) / "javabot-fractal/blockdocs/fm9"
+    studio_xml_root = Path(studio_blockdocs_dir)
 
-    # Pre-index XML files by TabDef name AND by blockType
+    # Pre-index javabot-fractal XML files by TabDef name AND across ALL referenced blocks
     xml_by_tab: dict[str, ET.Element] = {}
     xml_by_block: dict[str, list[tuple[str, ET.Element]]] = {}
     if xml_root.is_dir():
@@ -611,9 +910,30 @@ def compile_unified_catalog(
             b_el = root.find("./meta/block")
             btype = b_el.attrib.get("type", "") if b_el is not None else ""
             subs = root.findall("./meta/subtypes/subtype")
-            blk = (subs[0].attrib.get("block") if subs and subs[0].attrib.get("block") else btype) or ""
-            if blk:
+            blk_set = sorted({s.attrib.get("block", "").strip() for s in subs if s.attrib.get("block", "").strip()})
+            if not blk_set and btype:
+                blk_set = [btype]
+            for blk in blk_set:
                 xml_by_block.setdefault(blk, []).append((tname, root))
+
+    # Pre-index first-party FW 13.00-native studio-fm9/blockdocs/*.xml overlay by canonical family & inv_name
+    studio_xml_by_key: dict[str, list[tuple[str, ET.Element]]] = {}
+    if studio_xml_root.is_dir():
+        for xp in sorted(studio_xml_root.glob("*.xml")):
+            if xp.name == "universal_controls.xml":
+                continue
+            root = ET.parse(xp).getroot()
+            b_el = root.find("./meta/block")
+            keys: set[str] = set()
+            if b_el is not None:
+                if b_el.attrib.get("family"):
+                    keys.add(b_el.attrib["family"].strip().upper())
+                if b_el.attrib.get("type"):
+                    keys.add(b_el.attrib["type"].strip().upper())
+            for k in sorted(keys):
+                studio_xml_by_key.setdefault(k, []).append((xp.stem, root))
+
+    universal_docs_by_suffix = _load_universal_docs(studio_xml_root)
 
     # Extract factory cab banks from cache_banks (after CAB section 11: Factory 1 [1024], Factory 2 [1024], Legacy [189])
     cab_banks_raw = [b for b in cache_banks if b.get("after_section") == 11]
@@ -626,7 +946,7 @@ def compile_unified_catalog(
         factory_cabs["3"] = cab_banks_raw[2]["names"]  # Legacy (189)
 
     blocks_out: list[dict[str, Any]] = []
-    doc_gap_rows: list[tuple[str, int, int, list[str]]] = []
+    doc_gap_rows: list[dict[str, Any]] = []
     total_named_active = 0
 
     for (
@@ -770,6 +1090,109 @@ def compile_unified_catalog(
         subtype_specs: list[dict[str, Any]] = []
         documented_tabs = 0
         undocumented_tabs: list[str] = []
+        tab_to_pids: dict[str, set[int]] = {}
+        block_specific_doc_pids: set[int] = set()
+        studio_subtype_summaries: dict[str, str] = {}
+
+        # Step 1: Parse javabot-fractal XMLs for EVERY block (including AMP & PLEX if present)
+        # Skip unfilled __FILL__ slots cleanly so sentinels never leak into the catalog.
+        # For GEQ, visit 10-band Constant Q first so canonical 10-band prose wins for GEQ_GAIN1..10.
+        jb_xmls = list(xml_by_block.get(inv_name, []))
+        if family == "GEQ":
+            jb_xmls.sort(key=lambda pair: (0 if pair[0] == "GEQ._10BandConstantQ" else 1, pair[0]))
+
+        for tname, xroot in jb_xmls:
+            overview_txt = _compact_text(xroot.findtext("./overview"), 320)
+            protips_list = _extract_xml_protips(xroot)
+            geq_counter = [0]
+            tab_had_real_doc = False
+
+            for pel in xroot.findall(".//parameter"):
+                ppath = pel.attrib.get("path", "")
+                plabel = pel.attrib.get("label", "")
+                pid_hit, clean_lbl = _resolve_xml_param_to_pid(
+                    family, tname, ppath, plabel, params_by_pid, tab_field_to_pid,
+                    symbol_attr=pel.attrib.get("symbol", ""),
+                    geq_band_counter=geq_counter,
+                )
+                if pid_hit is None or pid_hit not in params_by_pid:
+                    continue
+                tab_to_pids.setdefault(tname, set()).add(pid_hit)
+                p_obj = params_by_pid[pid_hit]
+                if clean_lbl:
+                    p_obj["displayLabel"] = clean_lbl
+                elif plabel and p_obj["displayLabel"] == humanize_symbol(p_obj["name"]):
+                    p_obj["displayLabel"] = plabel
+                if pel.attrib.get("units") and not p_obj.get("unit"):
+                    p_obj["unit"] = pel.attrib["units"]
+
+                doc_obj = _extract_xml_param_doc(pel, overview_txt)
+                if doc_obj is not None:
+                    tab_had_real_doc = True
+                    block_specific_doc_pids.add(pid_hit)
+                    # Keep richest doc if shared across tabs (for GEQ keep 10-Band Constant Q canonical doc)
+                    if "doc" not in p_obj or (
+                        family != "GEQ"
+                        and len(doc_obj["functional"]) > len(p_obj["doc"].get("functional", ""))
+                    ):
+                        p_obj["doc"] = doc_obj
+                    if protips_list and "protips" not in p_obj:
+                        p_obj["protips"] = protips_list
+            if tab_had_real_doc:
+                documented_tabs += 1
+
+        # Step 2: Overlay first-party FW 13.00-native studio-fm9/blockdocs/*.xml (always supersedes javabot!)
+        studio_xmls_seen: set[str] = set()
+        studio_xml_count = 0
+        for lookup_key in (family.upper(), inv_name.upper()):
+            for tname, xroot in studio_xml_by_key.get(lookup_key, []):
+                if tname in studio_xmls_seen:
+                    continue
+                studio_xmls_seen.add(tname)
+                overview_txt = _compact_text(xroot.findtext("./overview"), 320)
+                protips_list = _extract_xml_protips(xroot)
+                file_had_real = False
+
+                for sel in xroot.findall("./subtypes/subtype") + xroot.findall("./meta/subtypes/subtype"):
+                    sname = (sel.attrib.get("name") or sel.attrib.get("painted") or "").strip()
+                    ssum = _compact_text(sel.findtext("summary") or sel.attrib.get("summary"), 240)
+                    if sname and ssum:
+                        studio_subtype_summaries[_norm_key(sname)] = ssum
+
+                for pel in xroot.findall(".//parameter"):
+                    ppath = pel.attrib.get("path", "")
+                    plabel = pel.attrib.get("label", "")
+                    pid_hit, clean_lbl = _resolve_xml_param_to_pid(
+                        family, tname, ppath, plabel, params_by_pid, tab_field_to_pid,
+                        symbol_attr=pel.attrib.get("symbol", ""),
+                    )
+                    if pid_hit is None or pid_hit not in params_by_pid:
+                        continue
+                    p_obj = params_by_pid[pid_hit]
+                    if clean_lbl:
+                        p_obj["displayLabel"] = clean_lbl
+                    elif plabel and p_obj["displayLabel"] == humanize_symbol(p_obj["name"]):
+                        p_obj["displayLabel"] = plabel
+                    doc_obj = _extract_xml_param_doc(pel, overview_txt)
+                    if doc_obj is not None:
+                        file_had_real = True
+                        block_specific_doc_pids.add(pid_hit)
+                        p_obj["doc"] = doc_obj
+                        if protips_list:
+                            p_obj["protips"] = protips_list
+                if file_had_real:
+                    studio_xml_count += 1
+
+        # Step 3: Universal right-column control doc fallback (only where no block-specific doc exists)
+        universal_fallback_pids: set[int] = set()
+        for pid, p_obj in params_by_pid.items():
+            if p_obj.get("hidden") or "doc" in p_obj:
+                continue
+            sym_tail = p_obj["name"].split("_", 1)[-1].upper()
+            udoc = universal_docs_by_suffix.get(sym_tail)
+            if udoc is not None:
+                p_obj["doc"] = dict(udoc)
+                universal_fallback_pids.add(pid)
 
         if family == "AMP":
             # Tier B: Curated Amp Circuit Topologies across all 336 FW 13.00 amp models
@@ -798,7 +1221,7 @@ def compile_unified_catalog(
                 inactive_pids = sorted(
                     name_to_pid[nm] for nm in inactive_names if nm in name_to_pid
                 )
-                lineage = lineage_notes.get(amp_name, "")
+                lineage = studio_subtype_summaries.get(_norm_key(amp_name)) or lineage_notes.get(amp_name, "")
                 summary = f"{lineage} [{chosen_topo_id}]" if lineage else f"{amp_name} [{chosen_topo_id}: {tdef['label']}]"
                 subtype_specs.append({
                     "ordinal": ord_idx,
@@ -835,12 +1258,13 @@ def compile_unified_catalog(
                     pid for pid, p in params_by_pid.items()
                     if any(p["name"].startswith(pref) for pref in inact_prefs)
                 )
+                sub_sum = studio_subtype_summaries.get(_norm_key(sub_name)) or (matched_prof or {}).get("summary", menu_summary)
                 subtype_specs.append({
                     "ordinal": ord_idx,
                     "name": sub_name,
                     "topology": "PLEX_MATRIX",
                     "visibility": "curated_topology" if matched_prof else "full_block",
-                    "summary": (matched_prof or {}).get("summary", menu_summary),
+                    "summary": sub_sum,
                     "circuitNotes": "",
                     "activePids": active_pids,
                     "inactivePids": inactive_pids,
@@ -865,57 +1289,7 @@ def compile_unified_catalog(
                         menu_idx_to_name.setdefault(f"{int(idx_s):02d}", pnt)
                         menu_idx_to_name.setdefault(idx_s, pnt)
 
-            # Parse every XML belonging to this block and bind <parameter> docs to pids!
-            tab_to_pids: dict[str, set[int]] = {}
-            for tname, xroot in xml_by_block.get(inv_name, []):
-                documented_tabs += 1
-                overview_txt = _compact_text(xroot.findtext("./overview"), 320)
-                protips_list: list[str] = []
-                for pt in xroot.findall("./protips/protip")[:2]:
-                    pt_title = (pt.findtext("title") or "").strip()
-                    pt_why = _compact_text(pt.findtext("why"), 180)
-                    if pt_title:
-                        protips_list.append(f"{pt_title}: {pt_why}")
-
-                for pel in xroot.findall(".//parameter"):
-                    ppath = pel.attrib.get("path", "")
-                    fname = ppath.split(".")[-1] if "." in ppath else ppath
-                    plabel = pel.attrib.get("label", "")
-                    pid_hit = tab_field_to_pid.get((tname, fname))
-                    if pid_hit is None:
-                        pid_hit = _match_field_to_pid(fname, plabel, params_by_pid)
-                    if pid_hit is None or pid_hit not in params_by_pid:
-                        continue
-                    tab_to_pids.setdefault(tname, set()).add(pid_hit)
-                    p_obj = params_by_pid[pid_hit]
-                    if plabel and p_obj["displayLabel"] == humanize_symbol(p_obj["name"]):
-                        p_obj["displayLabel"] = plabel
-                    if pel.attrib.get("units") and not p_obj.get("unit"):
-                        p_obj["unit"] = pel.attrib["units"]
-
-                    enum_docs: dict[str, str] = {}
-                    for vel in pel.findall("./types/value"):
-                        vp = (vel.attrib.get("painted") or vel.attrib.get("constant") or "").strip()
-                        vf = _compact_text(vel.findtext("functional") or vel.findtext("technical"), 160)
-                        if vp and vf:
-                            enum_docs[vp] = vf
-
-                    doc_obj: dict[str, Any] = {
-                        "summary": _compact_text(pel.findtext("summary"), 180),
-                        "functional": _compact_text(pel.findtext("functional"), 280),
-                        "interdependencies": _compact_text(pel.findtext("interdependencies"), 240),
-                    }
-                    if enum_docs:
-                        doc_obj["enumValues"] = enum_docs
-                    if overview_txt and "blockOverview" not in p_obj:
-                        doc_obj["overview"] = overview_txt
-                    # Keep richest doc if shared across tabs
-                    if "doc" not in p_obj or len(doc_obj["functional"]) > len(p_obj["doc"].get("functional", "")):
-                        p_obj["doc"] = doc_obj
-                    if protips_list and "protips" not in p_obj:
-                        p_obj["protips"] = protips_list
-
-            # Also harvest tab -> pid sets from tabs/records/<TabDef>.json and <Block>.json
+            # Harvest tab -> pid sets from tabs/records/<TabDef>.json and <Block>.json
             if vec_file.is_file():
                 vdata = json.loads(vec_file.read_text("utf-8")).get("subtypes") or {}
                 all_tabs = sorted({t for s in vdata.values() for t in s.values()})
@@ -926,12 +1300,15 @@ def compile_unified_catalog(
                     if trec_file.is_file():
                         trecs = json.loads(trec_file.read_text("utf-8")).get("records") or {}
                         for fname, fobj in trecs.items():
-                            pid_hit = tab_field_to_pid.get((tname, fname))
-                            if pid_hit is None:
-                                pid_hit = _match_field_to_pid(fname, fobj.get("label", ""), params_by_pid)
+                            pid_hit, clean_lbl = _resolve_xml_param_to_pid(
+                                family, tname, f"{tname}.{fname}", fobj.get("label", ""),
+                                params_by_pid, tab_field_to_pid,
+                            )
                             if pid_hit is not None and pid_hit in params_by_pid:
                                 tab_to_pids.setdefault(tname, set()).add(pid_hit)
-                                if fobj.get("label"):
+                                if clean_lbl:
+                                    params_by_pid[pid_hit]["displayLabel"] = clean_lbl
+                                elif fobj.get("label"):
                                     params_by_pid[pid_hit]["displayLabel"] = fobj["label"]
                                 if fobj.get("units") and not params_by_pid[pid_hit].get("unit"):
                                     params_by_pid[pid_hit]["unit"] = fobj["units"]
@@ -941,7 +1318,10 @@ def compile_unified_catalog(
                     parts = rkey.split("/")
                     if len(parts) == 3:
                         _sname, tname, fname = parts
-                        pid_hit = _match_field_to_pid(fname, fobj.get("label", ""), params_by_pid)
+                        pid_hit, _ = _resolve_xml_param_to_pid(
+                            family, tname, f"{tname}.{fname}", fobj.get("label", ""),
+                            params_by_pid, tab_field_to_pid,
+                        )
                         if pid_hit is not None and pid_hit in params_by_pid:
                             tab_to_pids.setdefault(tname, set()).add(pid_hit)
 
@@ -960,11 +1340,17 @@ def compile_unified_catalog(
 
                 univ_pids = {pid for pid, p in params_by_pid.items() if p.get("universal")}
                 all_non_hidden = sorted(pid for pid, p in params_by_pid.items() if not p.get("hidden", False))
+                # Only PIDs actually mapped to at least one subtype's tab can be proven subtype-exclusive!
+                # Never blacklist globally-unmapped FW 13.00 PIDs into every subtype's inactivePids.
+                mapped_union_pids: set[int] = set()
+                for t_pids in tab_to_pids.values():
+                    mapped_union_pids |= t_pids
+                unmapped_safe_pids = set(all_non_hidden) - mapped_union_pids
 
                 for ord_idx, sub_name in enumerate(wire_subtypes):
                     nk = _norm_key(sub_name)
                     tabs_for_sub = norm_sub_to_tabs.get(nk)
-                    sub_summary = menu_entries.get(nk, "")
+                    sub_summary = studio_subtype_summaries.get(nk) or menu_entries.get(nk, "")
                     if tabs_for_sub:
                         tab_pids: set[int] = set()
                         all_tabs_mapped = True
@@ -974,8 +1360,8 @@ def compile_unified_catalog(
                             else:
                                 all_tabs_mapped = False
                         if tab_pids and all_tabs_mapped:
-                            act = sorted(tab_pids | univ_pids)
-                            inact = sorted(set(all_non_hidden) - set(act))
+                            act = sorted(tab_pids | univ_pids | unmapped_safe_pids)
+                            inact = sorted((mapped_union_pids - set(act)) & set(all_non_hidden))
                             vis = "tab_vector_exact"
                         elif tab_pids:
                             # Partial tab coverage (e.g. MultiTap/Pitch tabs without records.json yet) -> Tier C safe union
@@ -1002,13 +1388,18 @@ def compile_unified_catalog(
                 # Subtype-bearing block without tabs/vectors (e.g. Enhancer, GEQ, Wah, Tremolo, RingMod)
                 # Check if XML per-subtype files exist (e.g. Enhancer.Classic.xml, GEQ.*.xml, RingMod.*.xml)
                 sub_xml_pids: dict[str, set[int]] = {}
-                for _tname, xroot in xml_by_block.get(inv_name, []):
+                for tname, xroot in xml_by_block.get(inv_name, []):
                     sels = xroot.findall("./meta/subtypes/subtype")
                     p_ids: set[int] = set()
+                    geq_counter = [0]
                     for pel in xroot.findall(".//parameter"):
                         ppath = pel.attrib.get("path", "")
-                        fname = ppath.split(".")[-1] if "." in ppath else ppath
-                        pid_hit = _match_field_to_pid(fname, pel.attrib.get("label", ""), params_by_pid)
+                        pid_hit, _ = _resolve_xml_param_to_pid(
+                            family, tname, ppath, pel.attrib.get("label", ""),
+                            params_by_pid, tab_field_to_pid,
+                            symbol_attr=pel.attrib.get("symbol", ""),
+                            geq_band_counter=geq_counter,
+                        )
                         if pid_hit is not None:
                             p_ids.add(pid_hit)
                     for sel in sels:
@@ -1033,13 +1424,31 @@ def compile_unified_catalog(
                         "ordinal": ord_idx,
                         "name": sub_name,
                         "visibility": vis,
-                        "summary": menu_entries.get(nk, ""),
+                        "summary": studio_subtype_summaries.get(nk) or menu_entries.get(nk, ""),
                         "activePids": act,
                         "inactivePids": inact,
                     })
 
-        if undocumented_tabs or documented_tabs:
-            doc_gap_rows.append((family, documented_tabs, len(undocumented_tabs), undocumented_tabs))
+        ctrl_params = [
+            p for p in params_by_pid.values()
+            if not p.get("hidden", False) and not p["name"].endswith(("_BYPASS", "_SCENEIGNORE"))
+        ]
+        spec_cnt = sum(1 for p in ctrl_params if p["pid"] in block_specific_doc_pids)
+        univ_cnt = sum(1 for p in ctrl_params if p["pid"] in universal_fallback_pids)
+        miss_cnt = len(ctrl_params) - spec_cnt - univ_cnt
+        sub_sum_cnt = sum(1 for s in subtype_specs if (s.get("summary") or "").strip())
+        doc_gap_rows.append({
+            "family": family,
+            "ctrl": len(ctrl_params),
+            "specific": spec_cnt,
+            "universal": univ_cnt,
+            "missing": miss_cnt,
+            "sub_total": len(subtype_specs),
+            "sub_sum": sub_sum_cnt,
+            "jb_tabs": documented_tabs,
+            "studio_xmls": studio_xml_count,
+            "undoc_tabs": undocumented_tabs,
+        })
 
         aliases = sorted({family, macho_pref, inv_name.upper(), grid_label.upper(), *extra_aliases})
         blocks_out.append({
@@ -1061,10 +1470,37 @@ def compile_unified_catalog(
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     if report_doc_gaps:
-        print(f"=== blockdocs XML Coverage Report ({elapsed_ms:.0f} ms) ===")
-        for fam, doc_n, gap_n, gaps in sorted(doc_gap_rows):
-            status = "COMPLETE" if gap_n == 0 else f"{gap_n} undocumented tab(s): {', '.join(gaps[:6])}"
-            print(f"  {fam:12s}: {doc_n:2d} documented XML tabs | {status}")
+        tot_ctrl = sum(r["ctrl"] for r in doc_gap_rows)
+        tot_spec = sum(r["specific"] for r in doc_gap_rows)
+        tot_univ = sum(r["universal"] for r in doc_gap_rows)
+        tot_miss = sum(r["missing"] for r in doc_gap_rows)
+        tot_sub = sum(r["sub_total"] for r in doc_gap_rows)
+        tot_sub_sum = sum(r["sub_sum"] for r in doc_gap_rows)
+        print(f"=== FM9 FW 13.00 Documentation Coverage Report ({len(doc_gap_rows)} blocks, {elapsed_ms:.0f} ms) ===")
+        print(f"{'Block':12s} {'Ctrl':>4s} {'BlockDoc':>8s} {'UnivDoc':>7s} {'Missing':>7s} {'Cov%':>5s} {'SubSum':>9s} {'Sources'}")
+        print("-" * 82)
+        for r in sorted(doc_gap_rows, key=lambda x: (-x["missing"], x["family"])):
+            cov = 100.0 * (r["specific"] + r["universal"]) / r["ctrl"] if r["ctrl"] else 100.0
+            sub_s = f"{r['sub_sum']}/{r['sub_total']}" if r["sub_total"] else "-"
+            src_parts = []
+            if r["studio_xmls"]:
+                src_parts.append(f"studio:{r['studio_xmls']}")
+            if r["jb_tabs"]:
+                src_parts.append(f"jb:{r['jb_tabs']}")
+            if r["undoc_tabs"]:
+                src_parts.append(f"undocTabs:{len(r['undoc_tabs'])}")
+            src_str = ", ".join(src_parts) if src_parts else "none"
+            print(
+                f"{r['family']:12s} {r['ctrl']:4d} {r['specific']:8d} {r['universal']:7d} "
+                f"{r['missing']:7d} {cov:4.0f}% {sub_s:>9s} {src_str}"
+            )
+        print("-" * 82)
+        tot_cov = 100.0 * (tot_spec + tot_univ) / tot_ctrl if tot_ctrl else 100.0
+        print(
+            f"{'TOTAL':12s} {tot_ctrl:4d} {tot_spec:8d} {tot_univ:7d} "
+            f"{tot_miss:7d} {tot_cov:4.1f}% {tot_sub_sum:>4d}/{tot_sub:<4d} "
+            f"(block-specific: {100.0 * tot_spec / tot_ctrl:.1f}%)"
+        )
 
     return {
         "schemaVersion": 1,
@@ -1086,6 +1522,7 @@ def main() -> None:
     ap.add_argument("--fm9-edit", default=DEFAULT_FM9_EDIT, help="Path to FM9-Edit Mach-O binary")
     ap.add_argument("--javabot-dir", default=DEFAULT_JAVABOT, help="Path to local javabot repo")
     ap.add_argument("--topologies", default=str(DEFAULT_TOPOLOGIES), help="Path to fm9_amp_topologies.json")
+    ap.add_argument("--studio-blockdocs", default=str(DEFAULT_STUDIO_BLOCKDOCS), help="Path to first-party studio-fm9/blockdocs directory")
     ap.add_argument("--output", default=str(DEFAULT_OUTPUT), help="Output classpath JSON path")
     ap.add_argument("--report-doc-gaps", action="store_true", help="Print blockdocs XML coverage & gap report")
     ap.add_argument("--dry-run", action="store_true", help="Compile and validate in memory without writing disk")
@@ -1097,6 +1534,7 @@ def main() -> None:
         fm9_edit_path=args.fm9_edit,
         javabot_dir=args.javabot_dir,
         topologies_path=args.topologies,
+        studio_blockdocs_dir=args.studio_blockdocs,
         report_doc_gaps=args.report_doc_gaps,
     )
     dt_ms = (time.perf_counter() - t0) * 1000.0

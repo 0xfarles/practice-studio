@@ -2,11 +2,8 @@ package com.studio.fm9.sysex;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -45,7 +42,18 @@ public final class Fm9SysexProtocol {
     public static final int SUB_GRID_SELECT = 0x30;
     public static final int SUB_GRID_PLACE = 0x32;
     public static final int SUB_GRID_CABLE = 0x35;
+    public static final int SUB_CPU_READ = 0x37;
     public static final int SUB_SET_CONT = 0x52;
+
+    // Empirically verified FM9 FW 13.00 passive live telemetry PIDs (readable via 0x01 0x10)
+    public static final int OUT_VU_LEFT_PID = 16;
+    public static final int OUT_VU_RIGHT_PID = 17;
+    public static final int IN_LEVEL_PID = 8;
+    public static final int AMP_VCCMON_PID = 124;
+    public static final int AMP_GAINMON_PID = 125;
+    public static final int AMP_MDMON_PID = 126;
+    public static final int AMP_INDYNMON_PID = 127;
+    public static final int AMP_VPLATEMON_PID = 136;
 
     public static final int WIRE_GRID_ROWS = 6;
     public static final int WIRE_GRID_COLS = 14;
@@ -78,9 +86,21 @@ public final class Fm9SysexProtocol {
     }
 
     public static final int SHUNT_EFFECT_ID_BASE = 1024;
+    /**
+     * Legacy upper bound kept for backwards compatibility; on FM9 FW 13.00 only
+     * {@link #SHUNT_EFFECT_ID_BASE} ({@code 1024 = 0x0400}) is a shunt ID, and
+     * {@code 1061..1087} ({@code 1024 + 37..63}) actually place real blocks.
+     */
     public static final int SHUNT_EFFECT_ID_MAX = 1151;
 
+    public static final int GRID_CMD_FRAME_LENGTH = 23;
+    public static final int GRID_ACK_STATUS_OFFSET = 17;
+
     public static boolean isShuntEffectId(int effectId) {
+        return effectId == SHUNT_EFFECT_ID_BASE;
+    }
+
+    public static boolean isLegacyShuntPoolId(int effectId) {
         return effectId >= SHUNT_EFFECT_ID_BASE && effectId <= SHUNT_EFFECT_ID_MAX;
     }
 
@@ -181,6 +201,24 @@ public final class Fm9SysexProtocol {
 
     public static int unpack14(byte lo, byte hi) {
         return (lo & 0x7F) | ((hi & 0x7F) << 7);
+    }
+
+    public static int[] encodeUint32Septets(int value) {
+        return new int[] {
+                value & 0x7F,
+                (value >>> 7) & 0x7F,
+                (value >>> 14) & 0x7F,
+                (value >>> 21) & 0x7F,
+                (value >>> 28) & 0x0F
+        };
+    }
+
+    public static int decodeUint32Septets(byte s0, byte s1, byte s2, byte s3, byte s4) {
+        return (s0 & 0x7F)
+                | ((s1 & 0x7F) << 7)
+                | ((s2 & 0x7F) << 14)
+                | ((s3 & 0x7F) << 21)
+                | ((s4 & 0x0F) << 28);
     }
 
     public static int[] encodeFloat32Septets(float value) {
@@ -342,19 +380,46 @@ public final class Fm9SysexProtocol {
         return frame(FN_MULTI, SUB_GRID_READ, 0x00);
     }
 
-    /** {@code fn = 0x01, sub = 0x30} — Select routing grid cell ({@code cellIndex = col * 6 + wireRow}). */
+    /**
+     * {@code fn = 0x01, sub = 0x30} — Select routing grid cell ({@code cellIndex = col * 6 + wireRow}).
+     * Full 23-byte editor frame with raw 5-septet unsigned {@code cellIndex} (truncated 15-byte frames
+     * are rejected by FM9 FW 13.00 with status {@code 0x05}, leaving the cursor at {@code R1:C1}).
+     */
     public static byte[] buildGridSelectCell(int cellIndex) {
-        return frame(FN_MULTI, SUB_GRID_SELECT, 0x00, 0x00, 0x00, 0x00, 0x00, cellIndex & 0x7F);
+        requireGridCellIndex(cellIndex);
+        int[] pos5 = encodeUint32Septets(cellIndex);
+        return frame(FN_MULTI, SUB_GRID_SELECT, 0x00, 0x00, 0x00, 0x00, 0x00,
+                pos5[0], pos5[1], pos5[2], pos5[3], pos5[4], 0x00, 0x00, 0x00, 0x00);
     }
 
-    /** {@code fn = 0x01, sub = 0x32} — Place block (or 0 to delete) at {@code cellIndex = col * 6 + wireRow}. */
+    /**
+     * {@code fn = 0x01, sub = 0x32} — Place block (or {@code 0} to delete) at
+     * {@code cellIndex = col * 6 + wireRow}. Full 23-byte editor frame; must follow
+     * {@link #buildGridSelectCell(int)}.
+     */
     public static byte[] buildGridPlaceBlock(int effectId, int cellIndex) {
+        requireGridCellIndex(cellIndex);
+        if (effectId < 0 || effectId > 0x3FFF) {
+            throw new IllegalArgumentException("FM9 effect ID out of range (0..16383): " + effectId);
+        }
         int[] blk = pack14(effectId);
-        return frame(FN_MULTI, SUB_GRID_PLACE, 0x00, blk[0], blk[1], 0x00, 0x00, cellIndex & 0x7F);
+        int[] pos = pack14(cellIndex);
+        return frame(FN_MULTI, SUB_GRID_PLACE, 0x00, blk[0], blk[1], 0x00, 0x00,
+                pos[0], pos[1], 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
     }
 
-    /** {@code fn = 0x01, sub = 0x35} — Connect or disconnect a routing cable between two grid cells. */
+    /**
+     * {@code fn = 0x01, sub = 0x35} — Connect or disconnect a routing cable between two grid cells.
+     * A cable only ever runs from one column to the next.
+     */
     public static byte[] buildGridCable(int srcCol, int srcWireRow, int dstCol, int dstWireRow, boolean connect) {
+        if (srcCol < 0 || dstCol >= WIRE_GRID_COLS || dstCol != srcCol + 1
+                || srcWireRow < 0 || srcWireRow >= WIRE_GRID_ROWS
+                || dstWireRow < 0 || dstWireRow >= WIRE_GRID_ROWS) {
+            throw new IllegalArgumentException("No FM9 grid cable from row " + srcWireRow + " col " + srcCol
+                    + " to row " + dstWireRow + " col " + dstCol
+                    + " (rows 0.." + (WIRE_GRID_ROWS - 1) + ", from one column to the next)");
+        }
         int srcIdx = srcCol * WIRE_GRID_ROWS + srcWireRow;
         int dstIdx = dstCol * WIRE_GRID_ROWS + dstWireRow;
         int c0 = (srcIdx >>> 1) & 0x7F;
@@ -365,11 +430,45 @@ public final class Fm9SysexProtocol {
                 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, c0, c1, c2);
     }
 
+    /** A value that is out of range must be refused here: masking it would address a different cell. */
+    private static void requireGridCellIndex(int cellIndex) {
+        if (cellIndex < 0 || cellIndex >= WIRE_GRID_ROWS * WIRE_GRID_COLS) {
+            throw new IllegalArgumentException("FM9 grid cell index out of range (0.."
+                    + (WIRE_GRID_ROWS * WIRE_GRID_COLS - 1) + "): " + cellIndex);
+        }
+    }
+
     /** {@code fn = 0x01, sub = 0x10, 0x00} — Passive parameter value + display-text read. */
     public static byte[] buildDisplayRead(int effectId, int pid) {
         int[] blk = pack14(effectId);
         int[] prm = pack14(pid);
         return frame(FN_MULTI, SUB_DISPLAY_READ, 0x00, blk[0], blk[1], prm[0], prm[1]);
+    }
+
+    /**
+     * {@code fn = 0x01, sub = 0x37, 0x00} — Read-only live hardware DSP CPU % query.
+     * Empirically verified on FM9 FW 13.00: returns a 23-byte frame carrying IEEE-754 {@code float32}
+     * CPU percentage at bytes {@code 12..16}.
+     */
+    public static byte[] buildCpuRead() {
+        return frame(FN_MULTI, SUB_CPU_READ, 0x00,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00);
+    }
+
+    /** Parses the 23-byte {@code 0x01 0x37} live hardware DSP CPU % reply (IEEE-754 float32). */
+    public static double parseCpuRead(byte[] raw) {
+        byte[] full = fromTransport(raw);
+        if (!isFractalFm9(full) || functionByte(full) != FN_MULTI
+                || subFunctionByte(full) != SUB_CPU_READ || full.length < 19) {
+            throw new IllegalArgumentException("Invalid 0x01 0x37 CPU reply (len=" + full.length + ")");
+        }
+        float cpu = decodeFloat32Septets(full[12], full[13], full[14], full[15], full[16]);
+        if (!Float.isFinite(cpu) || cpu < 0.0f || cpu > 100.0f) {
+            throw new IllegalArgumentException("Out-of-range FM9 CPU readout: " + cpu);
+        }
+        return cpu;
     }
 
     /** {@code fn = 0x01, sub = 0x52, 0x00} — Continuous normalized {@code [0.0..1.0]} parameter SET. */
@@ -528,6 +627,30 @@ public final class Fm9SysexProtocol {
         return new BulkDumpResult(effectId, declaredWords, arr, complete);
     }
 
+    /**
+     * Parses the hardware status flag from a 23-byte {@code 0x01 0x30} (select), {@code 0x01 0x32}
+     * (place/clear), or {@code 0x01 0x35} (cable) ACK reply.
+     *
+     * <p>Empirically verified on FM9 FW 13.00: the status code sits at byte index {@code 17}
+     * ({@code 0x00} = success, {@code 0x02} = refused/already on grid/occupied,
+     * {@code 0x05} = malformed select, {@code 0x06} = cable endpoint empty). Returns {@code -1}
+     * if {@code raw} is not a valid reply for {@code expectedSub}.
+     */
+    public static int parseGridAckStatus(byte[] raw, int expectedSub) {
+        byte[] full = fromTransport(raw);
+        if (!isFractalFm9(full) || subFunctionByte(full) != expectedSub) {
+            return -1;
+        }
+        if (full.length >= GRID_CMD_FRAME_LENGTH) {
+            return full[GRID_ACK_STATUS_OFFSET] & 0x7F;
+        }
+        // Legacy compact synthetic ACK fallback for older test fixtures
+        if (expectedSub == SUB_GRID_PLACE && full.length >= 12) {
+            return full[10] & 0x7F;
+        }
+        return -1;
+    }
+
     /** Decodes an outgoing {@code 0x01 0x35} routing cable frame back into coordinates and connect/disconnect flag. */
     public static CableCommand parseGridCableCommand(byte[] raw) {
         byte[] full = fromTransport(raw);
@@ -559,29 +682,16 @@ public final class Fm9SysexProtocol {
      *   <li>{@code bit 10 (0x0400)}: {@code SHUNT} flag when {@code hi16 == 0}</li>
      *   <li>{@code bits 0..5 (0x003F)}: 6-bit incoming-cable bitmask from {@code col - 1}</li>
      * </ul>
-     * Also retains {@code statusDump} mod-128 alias fallback for legacy 7-bit fixtures.
+     * The effect ID is taken exactly as the cell holds it. (An earlier decoder read only 7 bits and
+     * guessed the rest from the status dump; with the full 16 bits that guess could only ever turn one
+     * real block into another, e.g. Graphic EQ 1 (50) into Plex Delay 1 (178).)
+     *
+     * @param statusDump not used for decoding; kept so callers that have one need not change
      */
     public static List<RawGridCell> parseGridRead(byte[] raw, List<StatusRow> statusDump) {
         byte[] full = fromTransport(raw);
         if (!isFractalFm9(full) || subFunctionByte(full) != SUB_GRID_READ || full.length < GRID_REPLY_LENGTH) {
             throw new IllegalArgumentException("Invalid 0x01 0x2E grid reply (len=" + full.length + ")");
-        }
-
-        Set<Integer> exactOnGrid = new HashSet<>();
-        Map<Integer, Integer> uniqueMod128 = new HashMap<>();
-        if (statusDump != null) {
-            Map<Integer, List<Integer>> buckets = new HashMap<>();
-            for (StatusRow sr : statusDump) {
-                if ((sr.effectId() >= 37 && sr.effectId() < 200) || sr.effectId() >= 206) {
-                    exactOnGrid.add(sr.effectId());
-                    buckets.computeIfAbsent(sr.effectId() & 0x7F, k -> new ArrayList<>()).add(sr.effectId());
-                }
-            }
-            for (Map.Entry<Integer, List<Integer>> e : buckets.entrySet()) {
-                if (e.getValue().size() == 1) {
-                    uniqueMod128.put(e.getKey(), e.getValue().get(0));
-                }
-            }
         }
 
         List<RawGridCell> cells = new ArrayList<>(WIRE_GRID_ROWS * WIRE_GRID_COLS);
@@ -605,13 +715,7 @@ public final class Fm9SysexProtocol {
                 if (hi16 == 256 || isShuntEffectId(hi16)) {
                     shunt = true;
                 } else if (hi16 >= 37) {
-                    if (exactOnGrid.contains(hi16)) {
-                        resolvedId = hi16;
-                    } else if (uniqueMod128.containsKey(hi16 & 0x7F)) {
-                        resolvedId = uniqueMod128.get(hi16 & 0x7F);
-                    } else {
-                        resolvedId = hi16;
-                    }
+                    resolvedId = hi16;
                 }
                 cells.add(new RawGridCell(row, col, resolvedId, shunt, inRowMask));
             }

@@ -1,12 +1,14 @@
 package com.studio.fm9;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -37,6 +39,8 @@ import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
 import com.studio.fm9.ui.Fm9MiniChainBar;
+import com.studio.fm9.ui.Fm9ProcessingStreamPanel;
+import com.studio.fm9.ui.Fm9StreamViewState;
 import com.studio.fm9.ui.Fm9ToneChatPanel;
 import com.studio.fm9.ui.Fm9WorkbenchController;
 
@@ -54,6 +58,9 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     private final Fm9WorkbenchController controller;
     private final boolean ownsController;
     private final Fm9WorkbenchController.Listener controllerListener;
+    private final Fm9WorkbenchController.StreamListener streamListener;
+    private final java.util.function.Consumer<Integer> syncListener =
+            bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmPillText(bpm));
     private final Fm9MiniChainBar miniChainBar;
 
     // Header widgets
@@ -66,9 +73,13 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     private final JButton abBtn = new JButton("A/B");
     private final JCheckBox wholeRigCheck = new JCheckBox("Whole Rig", false);
 
-    // Center transcript + review card
+    // Center transcript / processing card + review card
+    private final CardLayout centerCards = new CardLayout();
+    private final JPanel centerCardPanel = new JPanel(centerCards);
+    private final Fm9ProcessingStreamPanel processingPanel;
     private final JTextArea transcript = new JTextArea();
     private final JPanel reviewCard = new JPanel(new BorderLayout(0, 6));
+    private final JButton traceBtn = new JButton("Trace");
     private final JTextArea reviewText = new JTextArea();
     private final JButton confirmSendBtn = new JButton("✓ Confirm & Send");
     private final JButton discardPlanBtn = new JButton("✕ Discard");
@@ -80,6 +91,9 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     private final JButton planToneBtn = new JButton("Plan Tone");
 
     private boolean syncingUi = false;
+    private boolean viewingTrace = false;
+    private Fm9PlanProposal lastReviewProposal;
+    private String activeCenterCard = "TRANSCRIPT";
 
     /** Legacy standalone constructor (creates a private controller owned and closed by this drawer). */
     public Fm9ToneDrawer(
@@ -102,6 +116,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         this.controller = Objects.requireNonNull(controller, "controller");
         this.ownsController = ownsController;
         this.miniChainBar = new Fm9MiniChainBar(controller, onOpenGridTab);
+        this.processingPanel = new Fm9ProcessingStreamPanel(controller, true, this::exitTraceView);
 
         setBackground(ThemeSupport.BG_CARD);
         setBorder(ThemeSupport.cardBorder());
@@ -119,8 +134,16 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
                 SwingUtilities.invokeLater(this::syncFromController);
             }
         };
+        this.streamListener = state -> {
+            if (SwingUtilities.isEventDispatchThread()) {
+                onStreamUpdated(state);
+            } else {
+                SwingUtilities.invokeLater(() -> onStreamUpdated(state));
+            }
+        };
         controller.addListener(controllerListener);
-        controller.tempoSync().addSyncListener(bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmPillText(bpm)));
+        controller.addStreamListener(streamListener);
+        controller.tempoSync().addSyncListener(syncListener);
 
         syncFromController();
     }
@@ -306,12 +329,31 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         reviewHeader.setFont(reviewHeader.getFont().deriveFont(Font.BOLD, 11f));
         reviewHeader.setForeground(ThemeSupport.ACCENT_AMBER);
 
-        reviewCard.add(reviewHeader, BorderLayout.NORTH);
+        traceBtn.setFocusable(false);
+        traceBtn.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
+        traceBtn.setForeground(ThemeSupport.TEXT_MUTED);
+        traceBtn.setMargin(new Insets(1, 6, 1, 6));
+        traceBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        traceBtn.setToolTipText("Inspect the model reasoning, drafted changes, and repair trace for this plan");
+        traceBtn.addActionListener(e -> openTraceView());
+        traceBtn.setVisible(false);
+
+        JPanel reviewTop = new JPanel(new BorderLayout(6, 0));
+        reviewTop.setOpaque(false);
+        reviewTop.add(reviewHeader, BorderLayout.WEST);
+        reviewTop.add(traceBtn, BorderLayout.EAST);
+
+        reviewCard.add(reviewTop, BorderLayout.NORTH);
         reviewCard.add(reviewScroll, BorderLayout.CENTER);
         reviewCard.add(reviewBtns, BorderLayout.SOUTH);
         reviewCard.setVisible(false);
 
-        center.add(transcriptScroll, BorderLayout.CENTER);
+        centerCardPanel.setOpaque(false);
+        centerCardPanel.add(transcriptScroll, "TRANSCRIPT");
+        centerCardPanel.add(processingPanel, "PROCESSING");
+        showCenterCard("TRANSCRIPT");
+
+        center.add(centerCardPanel, BorderLayout.CENTER);
         center.add(reviewCard, BorderLayout.SOUTH);
         return center;
     }
@@ -413,6 +455,61 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         controller.confirmPendingPlanAsync();
     }
 
+    private void onStreamUpdated(Fm9StreamViewState state) {
+        if (state != null && state.active()) {
+            viewingTrace = false;
+            processingPanel.updateState(state);
+            showCenterCard("PROCESSING");
+            reviewCard.setVisible(false);
+        } else if (!viewingTrace) {
+            processingPanel.updateState(Fm9StreamViewState.idle());
+            showCenterCard("TRANSCRIPT");
+            Fm9PlanProposal prop = controller.pendingProposal();
+            reviewCard.setVisible(prop != null && prop.ok());
+        }
+    }
+
+    public void openTraceView() {
+        if (controller.isLlmStreaming() || !controller.hasStagedPlanTrace()) {
+            return;
+        }
+        viewingTrace = true;
+        processingPanel.updateState(controller.stagedPlanTrace());
+        showCenterCard("PROCESSING");
+        reviewCard.setVisible(false);
+    }
+
+    public void exitTraceView() {
+        viewingTrace = false;
+        if (controller.isLlmStreaming()) {
+            processingPanel.updateState(controller.streamViewState());
+            showCenterCard("PROCESSING");
+            reviewCard.setVisible(false);
+        } else {
+            processingPanel.updateState(Fm9StreamViewState.idle());
+            showCenterCard("TRANSCRIPT");
+            Fm9PlanProposal prop = controller.pendingProposal();
+            reviewCard.setVisible(prop != null && prop.ok());
+        }
+    }
+
+    public String activeCenterCardName() {
+        return activeCenterCard;
+    }
+
+    public Fm9ProcessingStreamPanel processingPanel() {
+        return processingPanel;
+    }
+
+    public boolean isTraceButtonVisible() {
+        return traceBtn.isVisible();
+    }
+
+    private void showCenterCard(String card) {
+        this.activeCenterCard = card;
+        centerCards.show(centerCardPanel, card);
+    }
+
     private void syncFromController() {
         syncingUi = true;
         try {
@@ -461,17 +558,44 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
                 promptInput.setText(suggested);
             }
 
+            if (prop != lastReviewProposal) {
+                lastReviewProposal = prop;
+                viewingTrace = false;
+            }
+            boolean hasTrace = controller.hasStagedPlanTrace();
+            traceBtn.setVisible(hasTrace);
+
+            String staleReason = controller.pendingPlanStaleReason();
             if (prop != null && prop.ok()) {
-                reviewText.setText(Fm9ToneChatPanel.formatProposalReview(prop));
-                reviewText.setCaretPosition(0);
-                reviewCard.setVisible(true);
-            } else {
+                // Only touch the text when it changed, so polling does not scroll a long plan back to the top.
+                String review = Fm9ToneChatPanel.formatProposalReview(prop, staleReason);
+                if (!review.equals(reviewText.getText())) {
+                    reviewText.setText(review);
+                    reviewText.setCaretPosition(0);
+                }
+            }
+
+            if (controller.isLlmStreaming()) {
+                viewingTrace = false;
+                processingPanel.updateState(controller.streamViewState());
+                showCenterCard("PROCESSING");
                 reviewCard.setVisible(false);
+            } else if (viewingTrace && prop != null && prop.ok() && hasTrace) {
+                processingPanel.updateState(controller.stagedPlanTrace());
+                showCenterCard("PROCESSING");
+                reviewCard.setVisible(false);
+            } else {
+                viewingTrace = false;
+                showCenterCard("TRANSCRIPT");
+                reviewCard.setVisible(prop != null && prop.ok());
             }
 
             askChatBtn.setEnabled(!busy);
             planToneBtn.setEnabled(!busy);
-            confirmSendBtn.setEnabled(!busy && prop != null && prop.ok() && !prop.hasBlockingErrors());
+            confirmSendBtn.setEnabled(controller.canConfirmPendingPlan());
+            confirmSendBtn.setToolTipText(staleReason.isEmpty()
+                    ? "Transmit reviewed changes to FM9 edit buffer & verify readback (⌘Enter)"
+                    : "Unavailable: " + staleReason + " since this plan was staged. Re-plan or Discard.");
 
             miniChainBar.refresh();
             revalidate();
@@ -517,6 +641,9 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     @Override
     public void close() {
         controller.removeListener(controllerListener);
+        controller.removeStreamListener(streamListener);
+        controller.tempoSync().removeSyncListener(syncListener);
+        processingPanel.close();
         if (ownsController) {
             controller.close();
         }

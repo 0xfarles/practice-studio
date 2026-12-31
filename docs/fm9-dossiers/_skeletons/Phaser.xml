@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Phaser" family="PHASER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="__FILL__" date="__FILL__" dossier="__FILL__"/>
+  </meta>
+  <overview>__FILL__</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Digital Mono">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="1" name="Digital Stereo">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="2" name="Script 45">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="3" name="Script 90">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="4" name="Block 90">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="5" name="Classic Vibe">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="6" name="Stereo 8-Stage">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="7" name="Barber Pole">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="8" name="Stripe 90">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="9" name="Naughty Rock">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="10" name="FAS Vibe">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="11" name="Treadle Phaser">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="12" name="Virtuoso Phaser">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="13" name="Borg Phaser">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="14" name="Ultra-Super-Mega Phaser">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="15" name="Mutated Twin-Phaser">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="16" name="Modern Vibe">
+      <summary>__FILL__</summary>
+    </subtype>
+    <subtype ordinal="17" name="FAS Vibe II">
+      <summary>__FILL__</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Phaser (PHASER)">
+    <parameter pid="3" symbol="PHASER_LFOTYPE" label="LFO Type" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="11" symbol="PHASER_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="PHASER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="PHASER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="PHASER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="PHASER_MODE" label="Mode" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="NORMAL">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="VIBE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="BARBERPOLE">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="22" symbol="PHASER_LFORESET" label="Lforeset" type="enum">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="1" painted="0 DEG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="2" painted="90 DEG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="3" painted="180 DEG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+        <value ordinal="4" painted="270 DEG">
+          <technical>__FILL__</technical>
+          <functional>__FILL__</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="25" symbol="PHASER_VCRK" label="Vcrk" type="cont" min="0.1" max="10">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="PHASER_LAMPRE" label="Lampre" type="cont" min="68" max="680">
+      <summary>__FILL__</summary>
+      <technical>__FILL__</technical>
+      <functional>__FILL__</functional>
+      <interdependencies>__FILL__</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>__FILL__</title>
+      <settings>__FILL__</settings>
+      <why>__FILL__</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="__FILL__" title="__FILL__"/>
+  </sources>
+</blockdocs>

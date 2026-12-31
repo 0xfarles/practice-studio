@@ -108,6 +108,7 @@ public final class Fm9ContextBuilder {
                 Output ONLY a single valid JSON object (no markdown fences, no prose outside JSON) matching this schema:
 
                 {
+                  "thinking": "2-4 concise sentences in plain musical prose explaining your signal-chain topology, amp/cab choice, subtype picks, and wet/dry balance before listing actions",
                   "summary": "1-2 sentence musical summary of the proposed FM9 edit-buffer changes",
                   "inspect_requests": [],
                   "actions": [
@@ -137,9 +138,13 @@ public final class Fm9ContextBuilder {
                 3. ENGAGE BYPASSED BLOCKS: If you configure a currently BYPASSED block that should now be heard, include
                    {"kind": "set_bypass", "block": "...", "instance": 1, "bypassed": false, "reason": "Engage block"}.
                 4. TOPOLOGY & PARALLEL ROUTING LAWS (NEVER EMIT RAW ROW/COL COORDINATES OR CABLES!):
-                   - For scratch rigs or major re-architecting, emit "set_topology" FIRST using coordinate-free "stages"/"lanes" (1 lane = serial; 2..5 lanes = parallel fan-out & rejoin; the Java solver auto-places Input 1/Output 1, allocates instances, pads ragged parallel lanes with shunts, and routes all 6x14 cables!).
-                   - For targeted edits on the existing grid, use "insert_block", "remove_block" (default bridge_with_shunt=true), "move_block", or "add_parallel_branch".
-                   - PARALLEL WET-ONLY LAW: Whenever a time/ambient/mod block (DELAY, REVERB, MULTITAP, PLEX, PITCH, CHORUS, etc.) runs in parallel alongside a dry path that rejoins downstream, ALWAYS set Mix = 100.0%, control blend via Level (e.g. -10 to -6 dB), and set Bypass Mode = "MUTE FX IN" (or "MUTE OUT" for mod blocks) to avoid +6 dB dry doubling!
+                   - For scratch rigs or major re-architecting, emit "set_topology" FIRST using coordinate-free "stages"/"lanes" (1 lane = serial; 2..5 lanes = parallel fan-out & rejoin; the Java solver auto-places Input 1/Output 1 compactly with ZERO trailing shunts, allocates instances, and routes all 6x14 cables!).
+                   - FM9 HARDWARE SHUNT LAW: Real FM9 firmware cannot create multiple new shunts via USB SysEx. Prefer EQUAL-length parallel lanes inside each stage (e.g. [["DELAY"], {"blocks": ["REVERB"], "wet_only": true}]); shorter ragged lanes automatically bridge with unused unity Vol/Pan pass-through hops (up to 4 total). For "add_parallel_branch", keep split_from..merge_into tight (1..4 columns apart).
+                   - For targeted edits on the existing grid, use "insert_block", "remove_block" (compacts the row cleanly), "move_block", or "add_parallel_branch".
+                   - ANCHORS ARE EXACT: "after": "X" puts the block in the very next slot behind X and "before": "X" in the slot directly in front of X (neighbours slide over when a free slot exists on that row). Give both only when the second block is downstream of the first. "move_block" needs an anchor. If the validator reports there is no room, pick another anchor or use "set_topology".
+                   - WHICH INSTANCE: name it with "instance" or in the block token ("DELAY 2"); when both are given they must agree. With neither, instance 1 is meant.
+                   - LANE ROLES: in a parallel stage the FIRST lane carries the dry signal and every other lane is wet-only, unless a lane says otherwise with {"blocks": [...], "wet_only": true|false}. Keep exactly one lane dry. A lane with its own AMP or CAB (dual-amp rigs) is a separate voice: its effects keep their normal Mix.
+                   - PARALLEL WET-ONLY LAW: Whenever a time/ambient/mod block (DELAY, REVERB, MULTITAP, PLEX, PITCH, CHORUS, etc.) runs in parallel alongside a dry path that rejoins downstream, ALWAYS set Mix = 100.0%, control blend via Level (e.g. -10 to -6 dB), and set Bypass Mode = "MUTE FX IN" (or "MUTE OUT" for mod blocks) to avoid +6 dB dry doubling! For a block THIS plan places on a wet-only lane, omitted Mix / Level / Bypass Mode are filled in for you; blocks the plan does not place are never rewritten, so set them yourself if the user asks for that.
                    - Keep total estimated FM9 DSP CPU load <= 80%.
                 5. INSPECT BOUNCE (RARELY NEEDED): If you need the full parameter schema of an off-grid block/subtype not already included below, you may return {"summary": "Inspecting schema", "inspect_requests": [{"block": "...", "subtype": "..."}], "actions": []}.
                 """);
@@ -472,8 +477,13 @@ public final class Fm9ContextBuilder {
         if (lowPrompt.isBlank()) {
             return "";
         }
+        // Normalize hyphens/punctuation to single spaces so "dual-delay" matches "Dual Delay"
+        // and "quad-diffusor" matches "Quad Diffusor".
+        String normPrompt = " " + lowPrompt.replaceAll("[^a-z0-9+]+", " ").strip() + " ";
         for (SubtypeSpec s : b.subtypes()) {
-            if (lowPrompt.contains(s.name().toLowerCase(Locale.ROOT))) {
+            String lowName = s.name().toLowerCase(Locale.ROOT);
+            String normName = " " + lowName.replaceAll("[^a-z0-9+]+", " ").strip() + " ";
+            if (lowPrompt.contains(lowName) || (!normName.isBlank() && normPrompt.contains(normName))) {
                 return s.name();
             }
         }

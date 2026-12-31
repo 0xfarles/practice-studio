@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="RingMod" family="RINGMOD"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/RingMod.md"/>
+  </meta>
+  <overview>The FM9 RingMod block ("RngMod", 1 instance, 2 channels, no Global block support) is a four-quadrant amplitude modulator that multiplies your instrument against an internal sine carrier oscillator to generate sum and difference sidebands while suppressing the original dry fundamental — yielding metallic bells, gongs, Dalek/robotic voices, and sub-20 Hz amplitude tremolo. Designed by Cliff Chase explicitly to make ring modulation genuinely musical rather than merely robotic, the FM9 implementation adds two standout capabilities over vintage analog units: pitch tracking (with selectable Guitar and Bass pitch-detector ranges) that locks the carrier to your played note for consonant intervals such as a famously clean octave-down "fake bass," and Hilbert-transformer Single-Sideband modes (SSB UPPER and SSB LOWER) that convert the block into a cleaner upward or downward frequency shifter. Reach for RingMod when you want tracked octave-down/sub-bass tones, shimmering low-Hz frequency-shifter swirl, rhythmic sub-audio tremolo, or clangorous sci-fi textures.</overview>
+  <tab name="RingMod (RINGMOD)">
+    <parameter pid="10" symbol="RINGMOD_TYPE" label="Type" type="enum">
+      <summary>Selects the modulation sideband topology: double-sideband ring modulation (CLASSIC) or Hilbert single-sideband frequency shifting (SSB UPPER / SSB LOWER).</summary>
+      <technical>Three-mode sideband architecture selector (with SSB modes introduced platform-wide in Axe-Fx III firmware 1.13). CLASSIC runs standard four-quadrant double-sideband suppressed-carrier (DSB-SC) multiplication, outputting both sum (Fin + Fc) and difference (Fin - Fc) sidebands for every input harmonic while suppressing the original tones. SSB UPPER and SSB LOWER employ a Hilbert transformer to cancel the opposing sideband, outputting solely the sum (upward frequency shift) or difference (downward frequency shift) sideband family at half the spectral density.</technical>
+      <functional>Choose CLASSIC for canonical, dense, metallic ring-mod sounds — bells, gongs, Dalek/computer voices, sub-20 Hz tremolo, or pitch-tracked octave-down ("fake bass"). Choose SSB UPPER for brighter, thinner, sparkling upward frequency shifts and detune-adjacent shimmer; choose SSB LOWER for darker, phasey, uni-vibe-like downward swirl at low frequencies or hollow, underwater, spectrally inverted tones at higher frequencies.</functional>
+      <interdependencies>Type — not Balance — controls sideband selection (Balance is strictly stereo left/right output pan). Interacts directly with Frequency (crossing ~20 Hz flips CLASSIC between tremolo and audio-rate sidebands; low-Hz SSB produces smooth phaser/detune movement), Mix (keeping dry blended below ~50% preserves a tonal anchor and AM-like warmth; 100% Mix exposes pure sidebands), and High Cut Frequency (essential for taming brittle high sidebands, particularly in CLASSIC and SSB UPPER). All three types share the same Frequency, Frequency Multiplier, and pitch-tracking engine.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CLASSIC">
+          <technical>Four-quadrant double-sideband suppressed-carrier (DSB-SC) ring modulation producing both sum (Fin + Fc) and difference (Fin - Fc) sidebands for every input partial while suppressing both the original input fundamental and carrier.</technical>
+          <functional>The densest, most clangorous, canonical ring-mod voice (and the only mode available on legacy Axe-Fx II/AX8 hardware). Reach for CLASSIC for bells, gongs, Dalek voices, harsh industrial textures, sub-20 Hz rhythmic tremolo, and clean pitch-tracked octave-down tones.</functional>
+        </value>
+        <value ordinal="1" painted="SSB UPPER">
+          <technical>Single-sideband upper modulation using a Hilbert transformer to cancel the difference sideband so only the sum family (Fin + Fc) survives, shifting every partial upward by a fixed Hz offset (linear frequency shifting rather than harmonic pitch shifting).</technical>
+          <functional>Half as dense as CLASSIC, yielding brighter, cleaner, more controllable inharmonic textures. Great for sparkling, crystalline, detune-like shimmer at low frequencies (1–5 Hz, Mix 10–30%) or bright upward bell-like shifts at higher carrier frequencies.</functional>
+        </value>
+        <value ordinal="2" painted="SSB LOWER">
+          <technical>Single-sideband lower modulation using a Hilbert transformer to cancel the sum sideband so only the difference family (Fin - Fc) survives, shifting the spectrum downward by the effective carrier frequency; partials shifted below 0 Hz fold back upward (spectral inversion).</technical>
+          <functional>Produces darker, hollower downward-shifted textures with half the clang of CLASSIC. Use low carrier frequencies (1–5 Hz) with modest Mix (10–30%) for subtle, chewy, phaser/uni-vibe-like motion, or larger shifts for descending underwater and spectrally inverted experimental effects.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="12" symbol="RINGMOD_PD_RANGE" label="PD Range" type="enum">
+      <summary>Selects the internal pitch detector's frequency range (GUITAR or BASS) when pitch tracking locks the carrier oscillator to your played notes.</summary>
+      <technical>Two-state pitch-detector range selector (catalog symbol RINGMOD_PD_RANGE, displayed as Tracking Mode on the FM9 hardware UI and in firmware release notes, introduced alongside enhanced pitch tracking up to ~F#6). Tunes the pitch detector's low-frequency analysis window: GUITAR targets standard guitar fundamentals, while BASS shifts the detectable floor down by one full octave to approximately F#0. Does not change the underlying ring-modulation or SSB sideband math.</technical>
+      <functional>Leave on GUITAR for standard 6-string guitars in conventional tunings to keep pitch tracking tight and responsive. Switch to BASS when playing bass guitar, baritone, 7-/8-string extended-range guitars, or heavily drop-tuned riffs so low-string fundamentals track cleanly without octave-jumping or mistracking.</functional>
+      <interdependencies>Active only when pitch tracking (catalog symbol RINGMOD_TRACK, OFF/ON) is turned ON; has no effect when operating in fixed-carrier manual Frequency mode. Directly feeds the reference pitch scaled by Frequency Multiplier (effective carrier = detected pitch x Frequency Multiplier), so matching PD Range to your instrument is essential for stable, glitch-free octave-down (Frequency Multiplier = 0.500) tracking on low strings.</interdependencies>
+      <types>
+        <value ordinal="0" painted="GUITAR">
+          <technical>Configures the pitch detector's analysis window for standard guitar fundamental frequencies (tracking up to roughly F#6) with minimal low-frequency detection latency.</technical>
+          <functional>Default choice for standard-tuned 6-string guitars; gives tight, accurate note lock for consonant pitch-tracked ring modulation and octave-down "fake bass" lines.</functional>
+        </value>
+        <value ordinal="1" painted="BASS">
+          <technical>Shifts the pitch detector's detectable range downward by one octave, extending reliable fundamental pitch tracking down to approximately F#0.</technical>
+          <functional>Choose for bass guitars, baritones, 7-/8-string guitars, and low drop-tuned riffs whenever low fundamentals fall below the GUITAR detector window and cause octave jumps or misfires.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Clean Tracked Octave-Down ("Fake Bass") for Guitar</title>
+      <settings>Type = CLASSIC
+Tracking Mode = ON
+PD Range = GUITAR
+Frequency Multiplier = 0.500
+Mix = 65%
+High Cut Frequency = 2500 Hz
+Level = +2.0 dB
+Bypass Mode = THRU</settings>
+      <why>Pitch tracking locks the sine carrier to half your played note's fundamental (Multiplier = 0.500) so the difference sideband yields a rock-solid sub-octave that Cliff Chase notes tracks cleaner than analog octavers; rolling High Cut down removes upper ring-mod fizz and emphasizes the warm bass octave.</why>
+    </protip>
+    <protip>
+      <title>Filthy Fuzzy Octave for Bass or Extended-Range Guitars</title>
+      <settings>Type = CLASSIC
+Tracking Mode = ON
+PD Range = BASS
+Frequency Multiplier = 0.500
+Mix = 60%
+High Cut Frequency = 1800 Hz
+Level = +3.0 dB
+Bypass Mode = THRU</settings>
+      <why>Switching PD Range to BASS shifts the pitch detector down an octave (to ~F#0) so low bass or drop-tuned riffs lock cleanly without octave jumps; placing a Drive block (such as Face Fuzz or PI Fuzz) immediately after RingMod turns the tracked sub-octave into a massive, filthy octave-fuzz synth tone.</why>
+    </protip>
+    <protip>
+      <title>Subtle Warm SSB Detune and Uni-Vibe Swirl</title>
+      <settings>Type = SSB LOWER
+Tracking Mode = OFF
+Frequency = 2.50 Hz
+Frequency Multiplier = 1.000
+Mix = 25%
+High Cut Frequency = 4500 Hz
+Level = 0.0 dB
+Bypass Mode = THRU</settings>
+      <why>Single-sideband lower shifting at a slow 2.50 Hz offset creates gentle, phasey, uni-vibe-adjacent motion with half the spectral density of Classic mode; keeping Mix low preserves your dry note as a warm tonal anchor while High Cut smooths the top end.</why>
+    </protip>
+    <protip>
+      <title>Hidden Sub-Audio Ring-Mod Tremolo</title>
+      <settings>Type = CLASSIC
+Tracking Mode = OFF
+Frequency = 4.50 Hz
+Frequency Multiplier = 1.000
+Mix = 75%
+High Cut Frequency = 12000 Hz
+Level = +1.5 dB
+Bypass Mode = THRU</settings>
+      <why>Dropping Frequency below the ~20 Hz audio threshold turns Classic ring modulation into pure sine-wave amplitude modulation (tremolo) whose rate equals the Frequency knob in Hz and whose depth is dialed smoothly with Mix.</why>
+    </protip>
+    <protip>
+      <title>Classic Dalek Clang and Expression-Swept Bell/Laser</title>
+      <settings>Type = CLASSIC
+Tracking Mode = OFF
+Frequency = 30.0 Hz (assign Expression Pedal for 30–1200 Hz sweeps)
+Frequency Multiplier = 1.000
+Mix = 85%
+High Cut Frequency = 6500 Hz
+Level = +3.0 dB
+Bypass Mode = THRU</settings>
+      <why>A fixed 30 Hz carrier recreates the classic BBC Radiophonic Workshop Dalek clang, while sweeping Frequency into the hundreds of Hz via an expression pedal transitions seamlessly into shimmering metallic bells, gongs, and sci-fi laser drops; Level recovers loudness lost from carrier suppression.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Ring_Modulator_block" title="Fractal Audio Wiki — Ring Modulator block (Cliff Chase design notes, SSB modes, sub-audio tremolo, and tracked octave-down recipe)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023) — Ring Modulator block and common Bypass Mode / Balance / Mix definitions"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Firmware release notes (Axe-Fx III FW 1.13 SSB Upper/Lower, FM9/Axe-Fx III Bass PD Range down to F#0) and 8 Ways to Use the Ring Mod"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio Systems — FM9 Owner's Manual (block instance/channel counts and modifier assignment)"/>
+  </sources>
+</blockdocs>

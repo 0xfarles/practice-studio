@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2" scope="universal">
+  <meta>
+    <block type="Universal" family="UNIVERSAL"/>
+    <emitted tool="practice-studio" firmware="13.00"/>
+  </meta>
+  <overview>Shared fallback documentation for Fractal Audio FM9 FW 13.00 universal right-column Master Settings and common block controls. Block-specific XML documentation always takes precedence over these defaults.</overview>
+  <tab name="Universal Controls">
+    <parameter suffix="MIX" label="Mix">
+      <summary>Controls the wet/dry balance between processed effect signal and dry input signal (0% = dry only, 100% = wet only).</summary>
+      <technical>Uses Fractal Audio's equal-power/tapered Mix law: 0% passes dry at unity with wet muted, 50% places dry and wet equally balanced, and 100% passes wet only with dry completely removed.</technical>
+      <functional>In series routing, dial Mix to taste (typically 15–35% for rhythmic delays/reverbs, 30–50% for modulation). On a parallel wet branch alongside a dry path, ALWAYS set Mix to 100% and blend via Level to prevent +6 dB dry doubling and comb filtering.</functional>
+      <interdependencies>Interacts directly with Level, Kill Dry, and Bypass Mode. On parallel wet branches, Mix must be 100% (or Kill Dry = ON) with Bypass Mode set to Mute FX In or Mute Out rather than Thru.</interdependencies>
+    </parameter>
+    <parameter suffix="LEVEL" label="Level">
+      <summary>Adjusts the overall output level of the block in dB for unity-gain matching or wet-branch blending.</summary>
+      <technical>Post-effect output trim (typically -80.0 dB to +20.0 dB, default 0.0 dB). Does not alter internal circuit saturation, gain structure, or effect character.</technical>
+      <functional>Use in series to match engaged vs. bypassed loudness cleanly across scenes without changing tone. On a 100%-wet parallel branch, Level is your primary wet-send blend control (typically -12 to -6 dB).</functional>
+      <interdependencies>Interacts with Bypass Mode: in Mute FX In / Mute FX Out modes, Level still scales the dry signal passing through the block, so keep Level near 0 dB in series when using spillover bypass modes.</interdependencies>
+    </parameter>
+    <parameter suffix="PAN" label="Balance">
+      <summary>Sets the left/right stereo balance or pan position of the block's output (-100 left to +100 right).</summary>
+      <technical>Stereo balance control centered at 0.0; moving toward -100 attenuates the right channel and moving toward +100 attenuates the left channel.</technical>
+      <functional>Leave centered at 0.0 for normal stereo rigs. Pan opposing parallel blocks left and right to widen a stereo field, or shift a block to compensate for asymmetric dual-amp/cab panning.</functional>
+      <interdependencies>Stacks with downstream Balance/Pan controls and Output block Balance. In Mute FX In / Mute FX Out bypass modes, Balance continues to affect the dry pass-through signal.</interdependencies>
+    </parameter>
+    <parameter suffix="BALANCE" label="Balance">
+      <summary>Sets the left/right stereo balance of the block's output (-100 left to +100 right).</summary>
+      <technical>Stereo balance control centered at 0.0; moving toward -100 attenuates the right channel and moving toward +100 attenuates the left channel.</technical>
+      <functional>Leave at 0.0 for centered stereo output; offset to place parallel wet branches or dual-path voices left or right in the stereo image.</functional>
+      <interdependencies>Stacks with downstream stereo balance controls and still applies to dry pass-through in Mute FX bypass modes.</interdependencies>
+    </parameter>
+    <parameter suffix="BYPASSMODE" label="Bypass Mode">
+      <summary>Determines how dry and wet audio paths behave when the block is bypassed.</summary>
+      <technical>Selects the bypass routing topology between Thru (unprocessed dry pass-through), Mute (complete silence), and wet-tail-preserving Mute FX In / Mute FX Out / Mute In / Mute Out modes.</technical>
+      <functional>Use Thru for serial pedals/amps; use Mute FX In on delays/reverbs so tails decay naturally (spillover) when bypassed; on parallel wet branches, NEVER use Thru (it leaks a second +6 dB dry copy) — use Mute FX In for time FX or Mute Out for modulation.</functional>
+      <interdependencies>Coupled with Mix and Level: Mute FX In / Mute FX Out keep the block's Level and Balance active on the dry path even when bypassed, and are mandatory for parallel wet-only routing.</interdependencies>
+      <types>
+        <value constant="THRU" painted="THRU">
+          <technical>Passes the input straight to the output unaffected by the block's Level or Balance when bypassed.</technical>
+          <functional>Standard choice for serial blocks that do not need spillover tails. Never use on a parallel wet-only branch alongside a dry shunt.</functional>
+        </value>
+        <value constant="MUTE_FX_IN" painted="MUTE FX IN">
+          <technical>Cuts the input feed into the wet effect engine while leaving the wet output open so existing repeats/tails decay naturally; dry continues through at the block's Level/Balance.</technical>
+          <functional>Best choice for delays, reverbs, multitaps, and plex blocks — preserves natural spillover trails in series and prevents dry doubling on parallel wet branches.</functional>
+        </value>
+        <value constant="MUTE_FX_OUT" painted="MUTE FX OUT">
+          <technical>Silences the wet effect output immediately while passing dry audio through at the block's Level/Balance.</technical>
+          <functional>Use when you want an instant cutoff of wet trails on bypass without muting the dry path.</functional>
+        </value>
+        <value constant="MUTE_IN" painted="MUTE IN">
+          <technical>Mutes the block's input completely (both dry and wet feed) while letting existing wet tails decay at the output.</technical>
+          <functional>Ideal for parallel wet-only time-based blocks when you want spillover decay and zero dry bleed on bypass.</functional>
+        </value>
+        <value constant="MUTE_OUT" painted="MUTE OUT">
+          <technical>Silences the block's entire output immediately when bypassed.</technical>
+          <functional>Standard safe bypass mode for parallel modulation or utility branches that have no spillover tails and must not leak dry signal.</functional>
+        </value>
+        <value constant="MUTE" painted="MUTE">
+          <technical>Mutes the block's output completely when bypassed.</technical>
+          <functional>Use on parallel paths or kill-switch/dual-amp branches where bypassing should silence that lane completely.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter suffix="KILLDRY" label="Kill Dry">
+      <summary>Removes the dry signal from the block's output regardless of the Mix setting.</summary>
+      <technical>Boolean switch (OFF/ON) that zeroes the internal dry path inside the block while letting the Mix knob act purely as a wet-path level control.</technical>
+      <functional>Turn ON for parallel wet-only branches so you can keep Mix below 100% without ever leaking a duplicate dry signal into the rejoin node.</functional>
+      <interdependencies>Overrides the dry component of Mix. Works alongside Bypass Mode (Mute FX In / Mute In) to guarantee a 100%-wet parallel branch.</interdependencies>
+    </parameter>
+    <parameter suffix="INPUTSELECT" label="Input Select">
+      <summary>Chooses whether the block processes Left, Right, or summed L+R from its stereo input.</summary>
+      <technical>Input routing selector feeding the block's processing core: SUM L+R sums both channels to mono (or feeds stereo engines both channels), LEFT isolates the left channel, RIGHT isolates the right channel.</technical>
+      <functional>Leave on SUM L+R (or Stereo) for standard rigs; select LEFT or RIGHT to process only one side of a dual-path or hard-panned stereo signal chain.</functional>
+      <interdependencies>Only makes an audible difference when upstream blocks produce a stereo signal with distinct left and right content.</interdependencies>
+      <types>
+        <value constant="SUM_LR" painted="SUM L+R">
+          <technical>Sums incoming left and right channels equally to feed the block.</technical>
+          <functional>Default choice for mono sources and normal full-signal processing.</functional>
+        </value>
+        <value constant="LEFT" painted="LEFT">
+          <technical>Feeds only the left input channel into the block and ignores the right channel.</technical>
+          <functional>Use to isolate the left side of a hard-panned dual-amp or stereo split chain.</functional>
+        </value>
+        <value constant="RIGHT" painted="RIGHT">
+          <technical>Feeds only the right input channel into the block and ignores the left channel.</technical>
+          <functional>Use to isolate the right side of a hard-panned dual-amp or stereo split chain.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter suffix="INPUTSEL" label="Input Select">
+      <summary>Chooses whether the block processes Left, Right, or summed L+R from its stereo input.</summary>
+      <technical>Input routing selector feeding the block's processing core from the left channel, right channel, or summed L+R.</technical>
+      <functional>Leave on SUM L+R for standard rigs; pick LEFT or RIGHT when isolating one half of a dual-path stereo routing.</functional>
+      <interdependencies>Audible only when receiving distinct stereo left/right signals from upstream blocks.</interdependencies>
+    </parameter>
+    <parameter suffix="INGAIN" label="Input Gain">
+      <summary>Controls the level of the signal entering the wet effect engine without changing dry level.</summary>
+      <technical>Pre-effect wet-send level (typically 0–100%). Unlike Mix, lowering Input Gain reduces input into the effect while allowing existing tails/repeats to ring out naturally.</technical>
+      <functional>Attach an expression pedal or scene controller to Input Gain for smooth swells into delays/reverbs without cutting off existing tails.</functional>
+      <interdependencies>Works upstream of Feedback and Mix; at 0% no new audio enters the wet path, while Bypass Mode Mute FX In achieves the same on bypass.</interdependencies>
+    </parameter>
+    <parameter suffix="INPUTGAIN" label="Input Gain">
+      <summary>Controls the level of the signal entering the wet effect engine without changing dry level.</summary>
+      <technical>Pre-effect wet-send gain scaling the signal entering the DSP core while leaving the dry pass-through intact.</technical>
+      <functional>Use for expression-pedal wet swells or to tame hot upstream signals before hitting a wet effect engine.</functional>
+      <interdependencies>Upstream of Mix and Feedback; lowering Input Gain lets existing delay or reverb tails decay uninterrupted.</interdependencies>
+    </parameter>
+    <parameter suffix="TYPE" label="Type">
+      <summary>Selects the active hardware model, voicing, or DSP algorithm subtype for this block.</summary>
+      <technical>Primary subtype selector that loads the circuit topology, default tuning, and active parameter set for the chosen model/algorithm.</technical>
+      <functional>Choose the subtype that matches the target tonal lineage or algorithm character first, since switching Type resets or re-scopes subtype-specific parameters.</functional>
+      <interdependencies>Determines which block parameters are active vs. inactive; always set Type before dialing subtype-dependent parameters.</interdependencies>
+    </parameter>
+    <parameter suffix="MODEL" label="Type">
+      <summary>Selects the active voiced model preset/subtype for this block.</summary>
+      <technical>Primary voiced-model selector configuring the underlying algorithm and default tonal parameters.</technical>
+      <functional>Pick the model that matches your target vintage/modern hardware lineage first, then refine tone and timing controls.</functional>
+      <interdependencies>Determines the active parameter subset and base voicing; switch models before setting detailed parameters.</interdependencies>
+    </parameter>
+    <parameter suffix="BASETYPE" label="Algorithm Type">
+      <summary>Selects the underlying DSP algorithm architecture for this block.</summary>
+      <technical>Core algorithm selector governing signal-routing topology and which specialized tabs/parameters are active.</technical>
+      <functional>Select the foundational algorithm structure (e.g. Quad Diffusor, Plex Verb, Shimmer Verb) before fine-tuning individual tap/voice parameters.</functional>
+      <interdependencies>Changes the set of active parameters on the block; switching Algorithm Type can override voiced subtype defaults.</interdependencies>
+    </parameter>
+  </tab>
+</blockdocs>

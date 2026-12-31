@@ -1,0 +1,838 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Cab" family="CAB"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Cab.md"/>
+  </meta>
+  <overview>The Cab block converts the raw electrical output of a modeled power amp into the sound of a mic'd guitar or bass loudspeaker in a physical space using low-latency FIR impulse-response (IR) convolution. On the FM9, two Cab block instances are available, each providing two independent IR mixer slots and four channels (A–D); CAB 1 executes on a dedicated FIR co-processor accelerator with minimal CPU cost, whereas CAB 2 runs on general DSP and consumes more CPU. The block operates in either Legacy mode (static IRs from 2,048 Factory, 189 Legacy, 1,024/1,048 User, and Scratchpad slots with selectable Standard or UltraRes length) or Dyna-Cab mode (66 onboard robot-captured cabinets in FW 13.00 — expanded from 45 in FW 12.00 — offering continuous mic selection, Cap-to-Edge position, and grille distance, minimum-phase time alignment, and automatic speaker impedance curve pairing with the Amp block). Integrated studio-desk mic preamp saturation, a 3-band console EQ, independent per-slot and master Low/High Cut filters, sub-millisecond phase alignment, and an early-reflection Room/Air engine make it the primary mix-shaping stage in any direct rig. Unless Preamp Drive is engaged, convolution is strictly linear and time-invariant, so the main grid-placement concern is keeping stereo effects from collapsing into a mono cab path.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="LEGACY">
+      <summary>Loads fixed static impulse responses across two mixer slots from Factory 1 (1,024 IRs), Factory 2 (1,024 IRs), User (1,024/1,048 slots), Legacy (189 Axe-Fx II XL+/AX8 IRs), and volatile Scratchpad memory, with selectable Standard or UltraRes resolution and simulated per-slot Proximity. Choose Legacy mode when using favorite third-party IR packs, Tone Match exports, or the punchier API-preamp-voiced classic Factory/Legacy library where mic type, position, and distance are baked into each file.</summary>
+    </subtype>
+    <subtype ordinal="1" name="DYNA-CAB">
+      <summary>Fractal Audio's robot-captured virtual cabinet engine (66 factory cabinets on FM9 FW 13.00, expanded from 45 in FW 12.00), allowing real-time choice of cabinet, microphone (Condenser, Ribbon, Dynamic 1, Dynamic 2), radial Cap-to-Edge Position (0–10), and grille Distance (0–24 cm) per slot. All onboard FM9 Dyna-Cab IRs run at 1024-sample resolution, were captured through a Neve preamp (yielding slightly rounder, darker mids than API-captured legacy IRs), are minimum-phase time-aligned for phase-coherent blending unless Auto Align is turned OFF, and supply measured speaker impedance curves to the Amp block via Auto Dyna-Cab Impedance.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Cab (CAB)">
+    <parameter pid="0" symbol="CABINET_BANK1" label="Bank 1" type="enum">
+      <summary>Selects the IR memory bank feeding Slot 1 when operating in Legacy mode.</summary>
+      <technical>Bank selector (5 banks) indexing the static impulse-response library for Slot 1 in LEGACY mode: two 1,024-slot Factory banks, the writable User bank, the 189-slot Legacy bank, and the volatile Scratchpad audition bank.</technical>
+      <functional>Choose FACTORY 1 or FACTORY 2 to browse the 2,048 built-in static IRs, USER for imported third-party or custom IRs, LEGACY for classic Axe-Fx II XL+/AX8 captures, or SCRATCHPAD when rapidly auditioning captures from FM9-Edit or Cab-Lab.</functional>
+      <interdependencies>Active only when Mode is set to LEGACY; ignored in DYNA-CAB mode (which uses Dynacab Type 1). Pairs directly with Type 1, which selects the numeric IR index within the chosen bank.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FACTORY 1">
+          <technical>First read-only factory bank holding 1,024 static impulse responses (indices 0–1023, numbered 1–1024 on hardware).</technical>
+          <functional>Primary built-in static IR collection spanning classic combos, vintage British stacks, and modern high-gain cabinets captured by Fractal and partner producers.</functional>
+        </value>
+        <value ordinal="1" painted="FACTORY 2">
+          <technical>Second read-only factory bank holding an additional 1,024 static impulse responses (indices 0–1023), bringing the onboard static factory total to 2,048 IRs.</technical>
+          <functional>Extended factory library featuring additional speaker/mic pairings, producer mixes, and boutique cabinets when Factory 1 does not hold the exact voice you want.</functional>
+        </value>
+        <value ordinal="2" painted="USER">
+          <technical>Non-volatile user-writable IR storage bank (1,024 slots per FM9 product specification; 1,048 noted on the Fractal Wiki) populated via FM9-Edit or Cab-Manage.</technical>
+          <functional>Use for third-party commercial IRs, custom cabinet captures, Cab-Lab mixes, or Tone Match exports.</functional>
+        </value>
+        <value ordinal="3" painted="LEGACY">
+          <technical>Read-only bank containing 189 classic static impulse responses carried forward from the Axe-Fx II XL+ and AX8 library.</technical>
+          <functional>Reach for LEGACY when recreating older Fractal presets or seeking the punchier API-preamp midrange character of earlier-generation captures.</functional>
+        </value>
+        <value ordinal="4" painted="SCRATCHPAD">
+          <technical>Temporary volatile RAM bank (16 audition slots on current Fractal hardware) cleared automatically on power cycle.</technical>
+          <functional>Ideal for fast live auditioning of IRs and custom blends from Cab-Lab or FM9-Edit without overwriting permanent User bank slots.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="CABINET_BANK2" label="Bank 2" type="enum">
+      <summary>Selects the IR memory bank feeding Slot 2 when operating in Legacy mode.</summary>
+      <technical>Bank selector (5 banks) indexing the static impulse-response library for Slot 2 in LEGACY mode, independent of Bank 1 so Slot 1 and Slot 2 can pull IRs from different banks simultaneously.</technical>
+      <functional>Use alongside Bank 1 to blend static IRs across banks — for example, a Factory 1 SM57 capture in Slot 1 paired with a User ribbon capture or Legacy room IR in Slot 2.</functional>
+      <interdependencies>Active only when Mode is LEGACY; ignored in DYNA-CAB mode (which uses Dynacab Type 2). Pairs with Type 2 for IR slot indexing and Mute 2 to enable or silence Slot 2.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FACTORY 1">
+          <technical>First read-only factory bank holding 1,024 static impulse responses (indices 0–1023) for Slot 2.</technical>
+          <functional>Select to pair a second built-in Factory 1 mic or cabinet voice alongside Slot 1.</functional>
+        </value>
+        <value ordinal="1" painted="FACTORY 2">
+          <technical>Second read-only factory bank holding 1,024 additional static impulse responses (indices 0–1023) for Slot 2.</technical>
+          <functional>Select to blend extended Factory 2 speaker captures or studio mixes against Slot 1.</functional>
+        </value>
+        <value ordinal="2" painted="USER">
+          <technical>Non-volatile user-writable IR bank (1,024/1,048 slots) for Slot 2.</technical>
+          <functional>Load a complementary third-party, custom, or Tone Match IR in Slot 2 to thicken or brighten Slot 1.</functional>
+        </value>
+        <value ordinal="3" painted="LEGACY">
+          <technical>Read-only bank of 189 Axe-Fx II XL+/AX8 static impulse responses for Slot 2.</technical>
+          <functional>Blend a familiar classic-era IR underneath a newer Factory or User capture for extra midrange punch.</functional>
+        </value>
+        <value ordinal="4" painted="SCRATCHPAD">
+          <technical>Temporary volatile RAM audition bank cleared on power-down, assigned to Slot 2.</technical>
+          <functional>Test incoming Cab-Lab or FM9-Edit IR captures against a fixed reference cab in Slot 1 before committing them to User memory.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="4" symbol="CABINET_TYPE1" label="Type 1" type="cont" min="0" max="1023">
+      <summary>Selects the numeric static IR slot index within Bank 1 in Legacy mode.</summary>
+      <technical>Zero-indexed integer selector (0 to 1023, corresponding to displayed IR slots 1–1024) that loads a static FIR impulse response from the bank chosen by Bank 1. In banks with fewer than 1,024 populated locations (such as LEGACY with 189 or SCRATCHPAD), higher unpopulated indices produce silence.</technical>
+      <functional>Because static IRs bake speaker, microphone, position, and distance into one file, selecting Type 1 is the largest single tonal decision in Legacy mode. Sweep within a speaker family (e.g., Greenback, V30, Jensen) to audition mic flavors before reaching for EQ.</functional>
+      <interdependencies>Active only when Mode is LEGACY. Indexed inside Bank 1; IR convolution length is controlled by Length 1, and Mute 1 must not be set to MUTE (nor Mute 2 set to SOLO) for Slot 1 to be heard.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="CABINET_TYPE2" label="Type 2" type="cont" min="0" max="1023">
+      <summary>Selects the numeric static IR slot index within Bank 2 in Legacy mode.</summary>
+      <technical>Zero-indexed integer selector (0 to 1023, displayed as slots 1–1024) loading a static FIR impulse response from Bank 2 into Slot 2. Selecting an empty User or out-of-range Scratchpad/Legacy index yields no output from Slot 2 (useful if intentionally isolating the Air direct path).</technical>
+      <functional>Pair a complementary IR in Slot 2 — such as a darker ribbon or Greenback capture under a brighter SM57/V30 in Slot 1 — to fill out midrange body, tame fizz, or build a wide stereo dual-cab image.</functional>
+      <interdependencies>Active only when Mode is LEGACY. Indexed inside Bank 2; resolution follows Length 2. If Slot 1 and Slot 2 use non-minimum-phase third-party IRs, check phase coherence with Delay 1/Delay 2 on the Align page.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="CABINET_LEVEL1" label="Level 1" type="cont" units="dB" min="-40" max="0">
+      <summary>Sets the relative mix ratio of Slot 1 against Slot 2 inside the Cab block's auto-normalized mixer.</summary>
+      <technical>Per-slot mixer attenuation from -40.0 dB to 0.0 dB (default 0.0 dB). Because the Cab block normalizes overall summed output across active IR slots for constant loudness, this control adjusts relative slot balance rather than true master volume.</technical>
+      <functional>Treat Level 1 and Level 2 as a blend ratio: leaving Slot 1 at 0 dB and pulling Slot 2 down by -3 to -9 dB subtly layers Slot 2 underneath without changing overall preset loudness. With only Slot 1 active, lowering Level 1 has no audible volume effect (normalization compensates), and turning both slots down equally does nothing.</functional>
+      <interdependencies>Works directly against Level 2 and Mute 1/Mute 2. Use master Level (CABINET_LEVEL) to raise or lower actual block output volume. Interacts with Pan 1/Pan 2 when matching stereo loudness across asymmetrically panned slots.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="CABINET_LEVEL2" label="Level 2" type="cont" units="dB" min="-40" max="0">
+      <summary>Sets the relative mix ratio of Slot 2 against Slot 1 inside the Cab block's auto-normalized mixer.</summary>
+      <technical>Per-slot mixer attenuation from -40.0 dB to 0.0 dB (default 0.0 dB) feeding the block's level-normalized internal IR mixer.</technical>
+      <functional>Ideal for feathering a secondary mic or cabinet under Slot 1: set Slot 1 (e.g., Dynamic 1) at 0 dB and bring Slot 2 (e.g., Ribbon or Condenser) to -2 to -6 dB to add body or sparkle without overpowering the primary voice. Turning both slots equally down produces no loudness change.</functional>
+      <interdependencies>Directly coupled with Level 1 through automatic output normalization; does not act as a master volume when Slot 2 is the only active slot. Mute 2 completely disables Slot 2 (saving CPU) rather than relying on -40 dB attenuation.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="CABINET_PAN1" label="Pan 1" type="cont" min="-100" max="100">
+      <summary>Positions Slot 1 across the stereo field from hard left (-100) through center (0) to hard right (+100).</summary>
+      <technical>Unitless stereo pan/balance control spanning -100 (hard left) to +100 (hard right), default 0 (center). Total block loudness remains normalized across active slots, though two mono slots panned center sum ~6 dB louder than a stereo pair panned hard L/R.</technical>
+      <functional>Keep both Pan 1 and Pan 2 at 0 for a big, focused mono blend. Pan Slot 1 left (e.g., -50 to -100) and Slot 2 right (+50 to +100) to create a wide dual-mic or dual-cab stereo spread.</functional>
+      <interdependencies>Stereo width survives only if all downstream blocks stay stereo — placing a mono block after the Cab collapses Pan 1/Pan 2 back to mono. Works alongside Pan 2, Micspace (Room stereo width), Input Select (STEREO routes Left input to Slot 1), and master Pan.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="CABINET_PAN2" label="Pan 2" type="cont" min="-100" max="100">
+      <summary>Positions Slot 2 across the stereo field from hard left (-100) through center (0) to hard right (+100).</summary>
+      <technical>Unitless stereo pan/balance control spanning -100 (hard left) to +100 (hard right), default 0 (center), applied post-convolution to Slot 2 prior to the block's master stereo bus.</technical>
+      <functional>Leave at 0 to sum Slot 2 cleanly on top of Slot 1 in mono, or pan opposite Pan 1 (e.g., Pan 1 = -75, Pan 2 = +75) for double-mic'd stereo width. Partial panning (±35 to ±65) keeps center weight solid while widening headphones and stereo FRFR rigs.</functional>
+      <interdependencies>Requires a stereo downstream signal chain to remain audible. Interacts with Pan 1, Level 1/Level 2 (note the ~6 dB center-sum vs. hard-panned level difference), Input Select (STEREO feeds Right input to Slot 2), and master Pan.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="CABINET_DELAY1" label="Delay 1" type="cont" units="ms" min="0" max="1">
+      <summary>Applies up to 1.0 ms of fine phase/time-alignment delay to Slot 1 on the Align page.</summary>
+      <technical>Sub-millisecond fractional delay line from 0.000 ms to 1.000 ms (up to ~48 samples at 48 kHz, roughly 34 cm of sound travel in air). Fractal normalizes slot delays relative to the smallest offset to minimize added system latency.</technical>
+      <functional>Leave at 0.000 ms for minimum-phase IRs and auto-aligned Dyna-Cabs. Raise slightly to time-align a faster-onset static IR in Slot 1 with a later-onset IR in Slot 2, or intentionally dial ~0.06 ms relative offset (Cliff Chase / GM Arts tip) to carve a natural comb-filter high-end shave (-3 dB near 4.2 kHz, notch near 8.3 kHz) mimicking standing off-axis without EQ.</functional>
+      <interdependencies>Audible only in relation to Slot 2 (Delay 2) or another parallel path (such as Air &gt; 0%). In DYNA-CAB mode, interacts with Auto Align: when Auto Align is ON, Dyna-Cabs start phase-locked so Delay 1 adds pure intentional offset; when OFF, Dynacab Z 1/Z 2 distance differences already add arrival time. Visually assisted by Zoom on the hardware Align graph.</interdependencies>
+    </parameter>
+    <parameter pid="17" symbol="CABINET_DELAY2" label="Delay 2" type="cont" units="ms" min="0" max="1">
+      <summary>Applies up to 1.0 ms of fine phase/time-alignment delay to Slot 2 on the Align page.</summary>
+      <technical>Sub-millisecond delay from 0.000 ms to 1.000 ms delaying Slot 2's convolved output relative to Slot 1, normalized internally to the shortest active slot delay to avoid unnecessary throughput latency.</technical>
+      <functional>Leave at 0.000 ms for tight, phase-coherent dual-mic blends. Dial 0.04–0.12 ms on Slot 2 (keeping Delay 1 at 0.00 ms) to soften piercing high-gain fizz via organic acoustic comb filtering (roughly 1000 / (4 * delay_ms) Hz for the first -3 dB shoulder; 0.06 ms softens ~4.2 kHz and nulls ~8.3 kHz), or use 0.25–1.0 ms with hard L/R panning for subtle Haas stereo widening.</functional>
+      <interdependencies>Acts relative to Delay 1. In DYNA-CAB mode, stacks on top of Auto Align (OFF already imparts physical delay from Dynacab Z 1 vs. Dynacab Z 2). Visualized on the Align page using Zoom.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="CABINET_PROXIMITY1" label="Proximity 1" type="cont" min="0" max="10">
+      <summary>Simulates directional microphone close-mic bass boost (proximity effect) for Slot 1 in Legacy mode.</summary>
+      <technical>Low-frequency boost filter (0.00 to 10.00, default 0 = off) modeling the acoustic pressure-gradient proximity effect of a cardioid or figure-8 mic placed close to a speaker cone, tuned around the corner frequency set by Proxfreq.</technical>
+      <functional>In Legacy mode, raise to 1.5–4.5 to add chest, low-end thump, and studio closeness to thin or distant static IRs without adding a separate EQ block. Higher values (6–10) yield heavy, boomy low-end emphasis useful for thickening small-combo IRs or single-note leads.</functional>
+      <interdependencies>Active in LEGACY mode; in DYNA-CAB mode there is no separate Proximity amount knob because physical grille Distance (Dynacab Z 1) directly captures real mic proximity. Corner frequency is set globally by Proxfreq (20–200 Hz); pair with Low Cut 1 or master Low Cut if sub-bass gets loose.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="CABINET_PROXIMITY2" label="Proximity 2" type="cont" min="0" max="10">
+      <summary>Simulates directional microphone close-mic bass boost (proximity effect) for Slot 2 in Legacy mode.</summary>
+      <technical>Per-slot low-frequency proximity boost (0.00 to 10.00, default 0 = off) acting on Slot 2 around the shared Proxfreq corner frequency.</technical>
+      <functional>Dial up on a darker secondary static IR in Slot 2 to build bottom-end weight beneath a tight, lean primary IR in Slot 1, or leave at 0 to keep Slot 2 focused on upper-mid clarity.</functional>
+      <interdependencies>Active in LEGACY mode (superseded in DYNA-CAB mode by Dynacab Z 2 distance modeling). Governed in frequency by Proxfreq and balanced by Low Cut 2 and Level 2.</interdependencies>
+    </parameter>
+    <parameter pid="24" symbol="CABINET_MUTE1" label="Mute 1" type="enum">
+      <summary>Sets Slot 1 to active (--), muted (saving CPU), or soloed for isolated auditioning.</summary>
+      <technical>Three-state channel-strip switch controlling Slot 1 convolution engagement and mixer routing. Muting disables Slot 1's FIR convolution processing and reclaims DSP load.</technical>
+      <functional>Keep on -- during normal dual-slot operation; flip to SOLO while dialing Slot 1's cab, mic, Position, Distance, and cuts so you hear Slot 1 cleanly without altering Level 1/Level 2, or set to MUTE when running a single-IR rig.</functional>
+      <interdependencies>Interacts directly with Mute 2 and automatic output normalization (muting one slot or soloing the other keeps total Cab loudness constant). Muting unused slots reduces CPU, which is especially valuable on CAB 2 (no FIR accelerator). Note: in DYNA-CAB mode, Slot 1's cabinet selection is still the slot linked to Amp Auto Dyna-Cab Impedance.</interdependencies>
+      <types>
+        <value ordinal="0" painted="--">
+          <technical>Normal unmuted state: Slot 1 convolves audio and feeds the Cab mixer at Level 1 and Pan 1 unless Slot 2 is set to SOLO.</technical>
+          <functional>Standard working position for active single-cab or blended dual-cab rigs.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences Slot 1 and bypasses its FIR convolution processing, freeing DSP/CPU resources.</technical>
+          <functional>Use to compare Slot 2 alone or disable Slot 1 permanently when only one IR slot is needed.</functional>
+        </value>
+        <value ordinal="2" painted="SOLO">
+          <technical>Routes only Slot 1 to the Cab mixer output while muting Slot 2 (unless Slot 2 is also soloed), with output loudness auto-normalized.</technical>
+          <functional>Essential workflow tool when sweeping Dynacab R 1 / Z 1 or per-slot cuts so you can hear Slot 1 in isolation before blending Slot 2 back in.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="25" symbol="CABINET_MUTE2" label="Mute 2" type="enum">
+      <summary>Sets Slot 2 to active (--), muted (saving CPU), or soloed for isolated auditioning.</summary>
+      <technical>Three-state channel-strip switch controlling Slot 2 convolution engagement and mixer routing. Setting MUTE turns off Slot 2's convolution engine to reduce CPU consumption.</technical>
+      <functional>Use MUTE on single-cab presets to conserve CPU rather than turning Level 2 to -40 dB. Use SOLO when dialing Slot 2's mic position, distance, or high/low cuts — especially when nudging a fizzier secondary mic toward the cone edge — before returning to -- to judge the blend.</functional>
+      <interdependencies>Coupled with Mute 1 and mixer auto-normalization (enabling or muting Slot 2 keeps overall output loudness steady). Disabling Slot 2 via MUTE saves notable CPU on CAB 2 since CAB 2 does not use the FM9 FIR accelerator.</interdependencies>
+      <types>
+        <value ordinal="0" painted="--">
+          <technical>Normal unmuted state: Slot 2 runs convolution and blends into the Cab mixer via Level 2 and Pan 2 (unless Slot 1 is soloed).</technical>
+          <functional>Use whenever running a two-mic or two-cabinet blend.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences Slot 2 and shuts down its FIR convolution engine to save CPU.</technical>
+          <functional>Best setting for single-IR tones or for quick A/B checks of what Slot 2 contributes to your blend.</functional>
+        </value>
+        <value ordinal="2" painted="SOLO">
+          <technical>Isolates Slot 2 at normalized loudness while muting Slot 1 (unless Slot 1 is also soloed).</technical>
+          <functional>Use while positioning and EQing Slot 2 independently so you can spot boom or fizz before mixing it back with Slot 1.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="28" symbol="CABINET_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Controls the true master output volume of the entire Cab block in dB.</summary>
+      <technical>Linear post-convolution, post-preamp, post-room output gain trim spanning -80.0 dB to +20.0 dB (default 0.0 dB). Does not alter preamp saturation or frequency response.</technical>
+      <functional>Unlike Level 1 and Level 2 (which act only as a normalized blend ratio), this is the actual loudness control for preset leveling, scene volume matching, and compensating for differences between centered mono blends and hard-panned stereo cabs (~6 dB quieter). Keep near 0 dB as a baseline and trim to maintain healthy headroom into downstream blocks.</functional>
+      <interdependencies>Independent of Level 1/Level 2 auto-normalization and downstream of Preamp Drive/Saturation. Bypassed when the block is bypassed in THRU mode; silenced on bypass in MUTE mode.</interdependencies>
+    </parameter>
+    <parameter pid="29" symbol="CABINET_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the master left/right stereo balance of the Cab block's final output.</summary>
+      <technical>Post-mixer stereo balance control from -100 (hard left) to +100 (hard right), centered at 0. Moving toward -100 attenuates the right output channel; moving toward +100 attenuates the left output channel.</technical>
+      <functional>Leave at 0 for normal mono or centered stereo rigs. Pan hard or partially opposite when running CAB 1 and CAB 2 in parallel for dual-amp stereo rigs, or use slight offsets to re-center an asymmetric dual-cab blend.</functional>
+      <interdependencies>Applies downstream of per-slot Pan 1/Pan 2 and the stereo Room/Micspace engine. Downstream mono blocks will collapse any stereo offset set here.</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="CABINET_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the Cab block passes unprocessed raw audio (THRU) or mutes the lane (MUTE).</summary>
+      <technical>Bypass routing switch selecting between direct unprocessed pass-through and full output mute when the Cab block is disengaged.</technical>
+      <functional>Use THRU on serial single-cab presets when you may bypass the Cab to feed a real power amp and guitar speaker cabinet. Always use MUTE when running two parallel Cab blocks (switching between CAB 1 and CAB 2 across scenes) so the bypassed Cab never leaks harsh, un-cab'd raw amp audio into the mix.</functional>
+      <interdependencies>Essential when building parallel dual-Cab or dual-Amp/Cab grids. When bypassed in THRU mode, Level and Pan are bypassed along with convolution, preamp, cuts, and room.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes the block's input straight to its output untouched, bypassing IR convolution, preamp, EQ, cuts, room, Level, and Pan.</technical>
+          <functional>Standard for serial presets when bypassing cabinet simulation to run into an external physical guitar cab, or for checking raw amp output. Never use on an inactive parallel Cab lane feeding FRFR/FOH.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences the Cab block's output completely whenever the block is bypassed.</technical>
+          <functional>Mandatory for parallel dual-Cab rigs so bypassing one Cab block cleanly mutes its branch instead of blasting un-filtered raw power-amp fizz into the active Cab's mix.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="31" symbol="CABINET_MODE" label="Mode" type="enum">
+      <summary>Switches the Cab block's core architecture between Legacy static IRs and Dyna-Cab continuous virtual miking.</summary>
+      <technical>Top-level operating mode selector (matching the block's two subtypes) choosing between static IR convolution (LEGACY) and robot-captured continuous mic-grid convolution (DYNA-CAB).</technical>
+      <functional>Pick DYNA-CAB for fast, intuitive studio-style tone shaping via cabinet, mic, Cap-to-Edge Position, and Distance without scrolling through thousands of static files. Pick LEGACY when you rely on specific third-party IR packs, Tone Match captures, UltraRes user IRs, or classic API-preamp Factory/Legacy IRs.</functional>
+      <interdependencies>Determines which slot parameters govern convolution: LEGACY activates Bank 1/2, Type 1/2, Length 1/2, and Proximity 1/2; DYNA-CAB activates Dynacab Type 1/2, Dynacab Mic 1/2, Dynacab R 1/2, Dynacab Z 1/2, and Auto Align. Mixer, cuts, preamp, room, air, align delay, and output controls remain active in both modes. In DYNA-CAB mode, Slot 1's cab also drives the Amp block's Auto Dyna-Cab Impedance curve.</interdependencies>
+      <types>
+        <value ordinal="0" painted="LEGACY">
+          <technical>Engages the static IR loader across Factory 1/2 (2,048 IRs), User (1,024/1,048 slots), Legacy (189 IRs), and Scratchpad banks with selectable STANDARD or ULTRA-RES convolution length and simulated Proximity.</technical>
+          <functional>Choose for third-party IR libraries, Tone Match captures, or the punchier API-captured mids of classic Factory/Legacy IRs where mic placement is fixed in the file.</functional>
+        </value>
+        <value ordinal="1" painted="DYNA-CAB">
+          <technical>Engages Fractal's robot-captured continuous mic-positioning engine (66 factory cabs in FW 13.00, 1024-sample IRs on FM9, Neve-preamp captured, minimum-phase aligned, with embedded measured speaker impedance curves).</technical>
+          <functional>Choose to sculpt brightness and proximity continuously like moving real studio mics across a speaker cone, blend phase-aligned mics effortlessly, and auto-match your Amp block's Speaker Impedance Curve.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="33" symbol="CABINET_DRIVE" label="Drive" type="cont" min="0.01" max="10">
+      <summary>Controls how hard the convolved cabinet signal drives the Cab block's modeled studio mic preamp or tape stage.</summary>
+      <technical>Input drive gain (0.01 to 10.00, linear taper) feeding the nonlinear preamp/console/tape transfer function selected by Preamp Type. At minimum (0.01) the stage runs clean; raising Drive pushes internal level toward and past 0 dB VU clipping onset, converting the normally linear Cab block into a nonlinear processor.</technical>
+      <functional>Unlike Amp block Drive, this models downstream studio-desk saturation for glue, compression, and harmonic sparkle rather than guitar-amp crunch. Gentle values (1.5–3.5, e.g., 2.5 with TAPE 50us) impart subtle studio sheen and polish; pushing higher turns increasingly gritty and eventually raspy/nasty past clipping onset (Cliff Chase drives FET I up to replicate close-mic'd SM57 iso-cab preamp grit).</functional>
+      <interdependencies>Completely inert when Preamp Type is NONE. Works with Saturation (harmonic symmetry) to define preamp distortion flavor, and benefits from Preamp Mode = HIGH QUALITY oversampling whenever pushed audibly to prevent aliasing. Because any Drive makes the Cab block nonlinear, grid placement relative to other nonlinear blocks then affects tone. Independent of Bass/Mid/Treble and Low/High Cut.</interdependencies>
+    </parameter>
+    <parameter pid="34" symbol="CABINET_BIAS" label="Saturation" type="cont" min="0" max="10">
+      <summary>Adjusts the ratio of even-to-odd harmonics generated by the Cab block's modeled mic preamp.</summary>
+      <technical>Nonlinear bias/symmetry parameter (0.00 to 10.00, default 0.00) controlling harmonic composition of the active Preamp Type distortion stage: lower settings favor odd-order harmonics, higher settings increase asymmetric even-order harmonics.</technical>
+      <functional>Shapes the tonal flavor of preamp drive rather than raw distortion amount. Keep at 0 for crisp, edgy solid-state bite (Cliff's SM57 iso-cab FET recipe uses Saturation = 0); dial 2.0–3.5 alongside modest Drive (e.g., 2.5 on TAPE 50us) for warm, rounded studio-console glue; higher values soften transients further with thick even-order warmth.</functional>
+      <interdependencies>Inert unless Preamp Type is not NONE, and requires Drive to excite distortion audibly. Pair with Preamp Mode = HIGH QUALITY at noticeable Drive/Saturation settings to avoid aliasing. Independent of Bass/Mid/Treble EQ.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="CABINET_ROOMMIX" label="Room Level" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet mix of the Cab block's built-in early-reflection room simulator and acts as its master enable.</summary>
+      <technical>Wet blend percentage (0.0% to 100.0%, default 0.0%) for a streamlined version of the Reverb block's early-reflection generator running in parallel with the dry convolved cab signal. At 0%, the room engine is disengaged; raising it above 0% activates the DSP and adds modest CPU load.</technical>
+      <functional>0% yields a pure close-mic'd studio sound. Subtle values (3–10%) gently de-sterilize direct tones for live/FOH without sounding reverberant; 30–50% (up to ~70% on headphones) delivers an overt "amp in the room" feel, though exceeding ~10–15% in dense mixes can quickly sound hollow or cave-like. Cliff notes that a dedicated Reverb block's room-matched early reflections are inherently higher fidelity, making Cab Room best when reverb is added in post or for quick monitoring ambience.</functional>
+      <interdependencies>Master gate for every Room parameter: at 0%, Room Size, Room Shape, Room Diffusion, LF Damping, HF Damping, Floorlvl, and Micspace have zero audible effect. Adds CPU when active; stereo room width requires a stereo path downstream.</interdependencies>
+    </parameter>
+    <parameter pid="36" symbol="CABINET_ROOMSIZE" label="Room Size" type="cont" units="m" min="3" max="30">
+      <summary>Sets the physical dimensions of the Cab block's modeled early-reflection room in meters.</summary>
+      <technical>Virtual room size parameter spanning 3.0 m to 30.0 m (logarithmic taper, default 10.0 m) scaling the delay times of the early-reflection tap cluster and floor bounce.</technical>
+      <functional>Small settings (3–6 m) keep reflections tight, dense, and cabinet-sized so the guitar retains punchy directness; medium settings (8–12 m) emulate a studio live room; large settings (20–30 m) space reflections further apart for an open, ambient hall character.</functional>
+      <interdependencies>Gated by Room Level &gt; 0%. Interacts closely with Room Shape (ROOM vs. HALL), Room Diffusion (raise diffusion to smooth metallic ringing in small rooms), and Floorlvl (bounce delay scales with room size).</interdependencies>
+    </parameter>
+    <parameter pid="37" symbol="CABINET_MICSPACE" label="Micspace" type="cont" min="0" max="100">
+      <summary>Sets the virtual spacing between the stereo room microphones (0 to 100 cm) to control room stereo width.</summary>
+      <technical>Virtual microphone separation control spanning 0 to 100 (physically centimeters, default 17.0 cm matching the classic ORTF stereo mic spacing), producing inter-channel time and level differences across the left and right room outputs.</technical>
+      <functional>0 collapses the room reflections to mono; the 17 cm default delivers natural ORTF stereo perspective; pushing toward 50–100 cm creates a very wide stereo room field that sounds expansive on headphones or stereo monitors, though extreme spacing can sound overly diffuse or phasey if summed to mono.</functional>
+      <interdependencies>Gated by Room Level &gt; 0% and audible only when the downstream grid stays stereo. Works alongside per-slot Pan 1/Pan 2 and Floorlvl to build stereo width.</interdependencies>
+    </parameter>
+    <parameter pid="38" symbol="CABINET_LOCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>Sets the master high-pass filter cutoff frequency (-3 dB) for the entire Cab block.</summary>
+      <technical>Master Butterworth high-pass blocking filter downstream of the per-slot Low Cut 1/2 filters, sweeping 20.0 Hz to 2,000 Hz (logarithmic taper, default 20.0 Hz). At its 20 Hz minimum the filter is effectively off; rolloff steepness is determined by Preloslope.</technical>
+      <functional>One of the most important mix-placement controls in the FM9: setting 80–150 Hz clears sub-bass rumble and carves space for bass guitar and kick drum (Cliff Chase's mix-ready baseline is ~80 Hz at 12 dB/oct). Because the master Low Cut extends up to 2,000 Hz (far higher than per-slot cuts), settings of 300–1,200 Hz can also create lo-fi telephone or AM-radio intro textures.</functional>
+      <interdependencies>Operates completely independently of Preamp Type (active even when Preamp Type is NONE). Steepness is governed by Preloslope. Cascades in series after Low Cut 1/Low Cut 2, so matching frequencies on per-slot and master cuts stacks their effective slope.</interdependencies>
+    </parameter>
+    <parameter pid="39" symbol="CABINET_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Sets the master low-pass filter cutoff frequency (-3 dB) for the entire Cab block.</summary>
+      <technical>Master Butterworth low-pass blocking filter downstream of per-slot High Cut 1/2, sweeping 200 Hz to 20,000 Hz (logarithmic taper, default 10,000 Hz; fully open at 20,000 Hz). Rolloff steepness is set by Prehislope.</technical>
+      <functional>The primary global fizz and harshness tamer. Typical mix values fall between 5,000 and 10,000 Hz (Cliff's baseline is ~7,500 Hz at 12 dB/oct; dense high-gain mixes often drop to 5,500–6,500 Hz, or use 24 dB/oct and pull down just until fizz vanishes). Pushing below ~4,500 Hz begins sacrificing pick attack and note separation, while the extended low reach down to 200 Hz allows radical muffled special effects.</functional>
+      <interdependencies>Operates independently of Preamp Type (works with Preamp Type = NONE). Steepness is governed by Prehislope. Cascades after High Cut 1/High Cut 2 and complements Dynacab R 1/R 2 (moving mics toward the cone edge reduces harshness organically before filtering).</interdependencies>
+    </parameter>
+    <parameter pid="40" symbol="CABINET_ZOOM" label="Zoom" type="numeric_enum" min="0" max="1">
+      <summary>Toggles magnification on the Cab block's Align-page waveform display for precise visual phase alignment.</summary>
+      <technical>Two-state UI display magnification toggle (0 = normal scale, 1 = zoomed-in scale) for the superimposed impulse-response onset graph on the hardware/editor Align page. Purely a visual inspection control with zero impact on audio DSP or sound.</technical>
+      <functional>Toggle to 1 (zoomed in) while inspecting the first transient peaks of Slot 1 and Slot 2 on the Align page so you can line up non-minimum-phase third-party IRs sample-accurately using Delay 1 and Delay 2, or return to 0 to view wider timing offsets.</functional>
+      <interdependencies>Visual companion to Delay 1 and Delay 2 on the Align page; has no audio interaction with any signal-processing parameter.</interdependencies>
+    </parameter>
+    <parameter pid="41" symbol="CABINET_PROXFREQ" label="Proxfreq" type="cont" units="Hz" min="20" max="200">
+      <summary>Sets the corner frequency of the Cab block's modeled microphone proximity bass boost.</summary>
+      <technical>Global proximity-filter frequency tuning from 20.0 Hz to 200.0 Hz (logarithmic taper, default 120.0 Hz), defining the spectral region boosted by close-mic proximity modeling.</technical>
+      <functional>Lower toward 20–70 Hz for deep, subby low-end weight; keep near 100–130 Hz for traditional cabinet thump; raise toward 150–200 Hz to push emphasis into the upper-bass/low-mids for extra "chest" and punch.</functional>
+      <interdependencies>Directly tunes the frequency range of Proximity 1 and Proximity 2 in LEGACY mode. In DYNA-CAB mode, the block does not expose a separate Proximity amount knob because Dynacab Z 1/Z 2 captures real physical proximity; Proxfreq remains a carry-over frequency control tied to proximity modeling.</interdependencies>
+    </parameter>
+    <parameter pid="42" symbol="CABINET_INPUTSEL" label="Input Select" type="enum">
+      <summary>Determines whether the Cab block processes Left, Right, summed mono L+R, or independent Stereo input channels.</summary>
+      <technical>Pre-convolution input-routing selector configuring how the stereo input pair feeding the Cab block maps into Slot 1 and Slot 2.</technical>
+      <functional>Use SUM L+R (or LEFT/RIGHT for split paths) when feeding a single mono amp into both blended IR slots; choose STEREO when preserving true stereo separation from dual hard-panned Amp blocks or pre-cab stereo effects so Left feeds Slot 1 and Right feeds Slot 2 independently.</functional>
+      <interdependencies>Interacts closely with upstream Amp/effect Balance and per-slot Pan 1/Pan 2. Even with STEREO selected here, any mono block placed downstream of the Cab will collapse the stereo image back to mono.</interdependencies>
+      <types>
+        <value ordinal="0" painted="STEREO">
+          <technical>Keeps incoming Left and Right channels independent through the Cab block, feeding Left to Slot 1 and Right to Slot 2 in dual-channel stereo processing.</technical>
+          <functional>Choose when running two hard-panned Amp blocks into a single Cab block or preserving pre-cab stereo modulation/delay separation.</functional>
+        </value>
+        <value ordinal="1" painted="LEFT">
+          <technical>Taps only the incoming Left channel to feed both IR slots while discarding the Right channel.</technical>
+          <functional>Use to isolate the left side of a hard-panned dual-amp or split stereo chain feeding dedicated separate Cab blocks.</functional>
+        </value>
+        <value ordinal="2" painted="RIGHT">
+          <technical>Taps only the incoming Right channel to feed both IR slots while discarding the Left channel.</technical>
+          <functional>Use to isolate the right side of a hard-panned dual-amp or split stereo chain feeding dedicated separate Cab blocks.</functional>
+        </value>
+        <value ordinal="3" painted="SUM L+R">
+          <technical>Sums incoming Left and Right channels equally into a single mono signal feeding both IR slots.</technical>
+          <functional>Default safe choice for standard single-amp presets where you want one amp to drive both Slot 1 and Slot 2 equally before blending or panning them.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="43" symbol="CABINET_PRETYPE" label="Preamp Type" type="enum">
+      <summary>Selects the modeled studio microphone preamp, console strip, or analog tape saturation voicing (or NONE to bypass).</summary>
+      <technical>Twelve-mode nonlinear studio-front-end selector positioned post-convolution and pre-console-EQ. Choosing NONE bypasses nonlinear modeling (saving CPU and keeping the Cab block linear); Tape types differ by NAB/IEC EQ time constant (70 µs warmest, 35 µs brightest). Fractal intentionally avoids naming exact commercial preamp models.</technical>
+      <functional>Pick NONE for pure uncolored IR convolution and minimal CPU; Tape 50us or Vintage for studio-desk glue and warmth; FET I/II for punchy crisp compression (Cliff's SM57 iso-cab trick uses FET I); Transformer for iron weight; Tube for soft round warmth; Exciter for upper-harmonic cut.</functional>
+      <interdependencies>Gates Drive and Saturation (both inert when NONE). Does NOT gate Bass, Mid, Treble, Low Cut, or High Cut — those always work. Interacts with Preamp Mode (HIGH QUALITY prevents aliasing when driving hard; ECONOMY with a non-Tape type and Drive/Saturation at minimum nulls to NONE, yielding a pure 3-band EQ at ~1% CPU). Selecting a driven non-NONE type makes the Cab block nonlinear, making grid order matter.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NONE">
+          <technical>Bypasses the nonlinear preamp/tape modeling stage completely, saving CPU and preserving strict linearity/order-independence.</technical>
+          <functional>Default choice when you want pure cabinet convolution without studio-desk distortion; Bass/Mid/Treble EQ and Low/High Cuts remain fully usable.</functional>
+        </value>
+        <value ordinal="1" painted="TUBE">
+          <technical>Models a vacuum-tube microphone preamp gain stage with smooth, soft-clipping harmonic transfer characteristics.</technical>
+          <functional>Adds warm, round studio tube bloom and gentle transient softening — great for taking the clinical edge off clean or crunch tones.</functional>
+        </value>
+        <value ordinal="2" painted="BIPOLAR">
+          <technical>Models a discrete bipolar junction transistor (BJT) solid-state mic preamp stage.</technical>
+          <functional>Delivers assertive solid-state grit and forward midrange bite when pushed; well suited for aggressive rock and punk textures.</functional>
+        </value>
+        <value ordinal="3" painted="FET I">
+          <technical>Models a Field-Effect Transistor (FET) studio preamp voicing (first circuit flavor) with punchy, crisp saturation.</technical>
+          <functional>Produces tight, immediate studio compression and crisp upper-mid snap; Cliff Chase uses FET I with elevated Drive and Saturation at 0 to recreate SM57 iso-cab mic-preamp crunch.</functional>
+        </value>
+        <value ordinal="4" painted="FET II">
+          <technical>Models an alternate FET mic preamp voicing with a slightly different clipping contour and harmonic tilt than FET I.</technical>
+          <functional>Choose when you want punchy, focused FET compression and clarity with a slightly different midrange/saturation shade from FET I.</functional>
+        </value>
+        <value ordinal="5" painted="TRANSFORMER">
+          <technical>Models magnetic saturation of an audio input/output transformer core, emphasizing low-frequency iron heft and subtle harmonic thickening.</technical>
+          <functional>Adds weighty studio solidity and smooth low-mid density without sounding overtly distorted — ideal for fattening tight modern guitars and bass.</functional>
+        </value>
+        <value ordinal="6" painted="TAPE 70us">
+          <technical>Models analog magnetic tape saturation using a 70 µs equalization time constant (the warmest, darkest of the three tape models).</technical>
+          <functional>Provides lush tape compression, softened high-end transients, and vintage studio warmth for taming bright cabs or gluing classic rock tones.</functional>
+        </value>
+        <value ordinal="7" painted="TAPE 50us">
+          <technical>Models analog magnetic tape saturation using a 50 µs equalization time constant, balancing warmth and top-end sparkle between 70 µs and 35 µs.</technical>
+          <functional>The all-around "studio desk warmth" favorite (used in Fractal's staff preset at Drive 2.5, Saturation 2.5) for effortless console glue and subtle harmonic polish.</functional>
+        </value>
+        <value ordinal="8" painted="TAPE 35us">
+          <technical>Models analog magnetic tape saturation using a 35 µs equalization time constant (the brightest of the three tape models).</technical>
+          <functional>Adds lively top-end air and sparkling tape compression to darker ribbon or Greenback blends without sounding harsh.</functional>
+        </value>
+        <value ordinal="9" painted="VINTAGE">
+          <technical>Models an older, colored vintage analog mixing-console preamp stage.</technical>
+          <functional>Imparts retro studio character, midrange density, and organic harmonic glue across classic rock, blues, and indie tones.</functional>
+        </value>
+        <value ordinal="10" painted="MODERN">
+          <technical>Models a cleaner, wider-bandwidth modern mixing-console preamp topology with tighter headroom.</technical>
+          <functional>Use for subtle studio polish and hi-fi punch when you want transparent console sheen without vintage darkening.</functional>
+        </value>
+        <value ordinal="11" painted="EXCITER">
+          <technical>Models a high-frequency harmonic exciter circuit that synthesizes upper-order presence harmonics above the core guitar spectrum.</technical>
+          <functional>Adds crisp top-end sheen and mix-cutting clarity to dark or dense tones where conventional treble boosting would sound brittle.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="44" symbol="CABINET_BASS" label="Bass" type="cont" units="dB" min="-12" max="12">
+      <summary>Adjusts the low-frequency band of the Cab block's post-preamp 3-band console EQ.</summary>
+      <technical>Broad low-frequency console EQ band spanning -12.0 dB to +12.0 dB (default 0.0 dB), identical in topology to the "3 Band Console" type in the Graphic EQ block and positioned after Preamp Type saturation. Fractal does not publish the exact band center frequency.</technical>
+      <functional>Broad and highly musical — tiny moves of ±0.5 to ±1.5 dB often suffice (Fractal's studio-desk recipe uses +0.75 dB). Boost gently to add bottom-end authority or cut slightly to tighten a boomy cabinet without altering amp gain structure.</functional>
+      <interdependencies>Operates after Preamp Type distortion and remains active even when Preamp Type is NONE (using a non-Tape type in ECONOMY mode with Drive/Saturation at minimum yields zero-coloration 3-band EQ at ~1% CPU). Distinct from the steep Low Cut high-pass blocking filters.</interdependencies>
+    </parameter>
+    <parameter pid="45" symbol="CABINET_MID" label="Mid" type="cont" units="dB" min="-12" max="12">
+      <summary>Adjusts the midrange band of the Cab block's post-preamp 3-band console EQ.</summary>
+      <technical>Broad midrange console EQ band spanning -12.0 dB to +12.0 dB (default 0.0 dB), matching the center band of the Graphic EQ block's "3 Band Console" model and applied after Preamp Type saturation. Note: FW 13.00 labels this cleanly as "Mid", resolving an earlier FW 12.00 inventory UI artifact that mislabeled it "Mix".</technical>
+      <functional>Powerful mix-placement lever where ±0.5 to ±2.0 dB dramatically changes how a guitar sits in a band. A slight push (+0.75 to +1.5 dB) restores punch to darker Neve-captured Dyna-Cabs and helps solos cut; a gentle cut (-1 to -2 dB) relaxes honky or overly congested combos.</functional>
+      <interdependencies>Applied post-Preamp Type and completely independent of Drive/Saturation; works even when Preamp Type is NONE. Pairs with Bass and Treble as a cohesive 3-band console strip.</interdependencies>
+    </parameter>
+    <parameter pid="46" symbol="CABINET_TREBLE" label="Treble" type="cont" units="dB" min="-12" max="12">
+      <summary>Adjusts the high-frequency band of the Cab block's post-preamp 3-band console EQ.</summary>
+      <technical>Broad high-frequency console EQ band spanning -12.0 dB to +12.0 dB (default 0.0 dB), identical to the top band of the Graphic EQ block's "3 Band Console" model and placed downstream of Preamp Type saturation.</technical>
+      <functional>Broad, smooth top-end tilt where ±0.5 to ±1.5 dB makes an immediate difference. Pull down slightly (-0.75 to -2.0 dB) for a quick, warm console rolloff without losing cab open-ness, or lift +0.75 to +1.5 dB to add studio air and pick definition.</functional>
+      <interdependencies>Independent of Drive/Saturation and active even when Preamp Type is NONE. Works differently from High Cut: Treble gently tilts upper frequencies across a broad band, whereas High Cut sharply blocks ultrasonic fizz above its cutoff.</interdependencies>
+    </parameter>
+    <parameter pid="47" symbol="CABINET_OVERSAMPLE" label="Preamp Mode" type="enum">
+      <summary>Toggles oversampling on the Cab block's mic preamp emulation to trade CPU against aliasing suppression.</summary>
+      <technical>DSP quality selector switching the Cab preamp nonlinear stage between non-oversampled execution (ECONOMY) and oversampled anti-aliased processing (HIGH QUALITY).</technical>
+      <functional>Select HIGH QUALITY whenever driving the preamp noticeably for studio warmth or crunch — the smoother, cleaner upper-mid character is clearly audible at moderate-to-high Drive. Keep on ECONOMY when Preamp Type is NONE, when Drive/Saturation are near zero, or when conserving CPU on dense presets.</functional>
+      <interdependencies>Directly impacts CPU and harmonic fidelity when Preamp Type is not NONE. Known FM9 tip: any non-Tape Preamp Type in ECONOMY mode with Drive and Saturation at minimum nulls to NONE, giving a transparent 3-band console EQ for ~1% CPU.</interdependencies>
+      <types>
+        <value ordinal="0" painted="ECONOMY">
+          <technical>Runs the Cab preamp model at native sample rate without oversampling to keep CPU usage minimal.</technical>
+          <functional>Default low-CPU setting; best when using the preamp bypassed (NONE), using the zero-drive 3-band EQ trick, or running very light saturation where aliasing is negligible.</functional>
+        </value>
+        <value ordinal="1" painted="HIGH QUALITY">
+          <technical>Enables internal oversampling on the nonlinear preamp/tape stage to suppress aliasing distortion at higher CPU cost.</technical>
+          <functional>Choose whenever actively pushing Drive and Saturation (e.g., Tape 50us desk warmth or FET crunch) for noticeably cleaner, smoother high-frequency saturation.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="53" symbol="CABINET_FLOORLVL" label="Floorlvl" type="cont" units="%" min="-100" max="100">
+      <summary>Controls the intensity and polarity of the modeled floor reflection inside the Cab block's room simulator.</summary>
+      <technical>Gain and polarity control (-100.0% to +100.0%) for the simulated acoustic floor bounce beneath the cabinet (factory default 50%, though legacy presets initialize to 0% to preserve backward compatibility). Positive percentages sum a normal-polarity bounce; negative percentages invert the reflection polarity.</technical>
+      <functional>Plays a major role in creating a convincing "amp in the room" sensation by introducing low-mid comb-filter floor coupling: low positive settings (10–25%) mimic a carpeted stage/studio, higher values (40–75%) mimic hard wood or tile floors. Negative values are physically unrealistic but can be used creatively for hollow, phasey comb coloration.</functional>
+      <interdependencies>Gated by Room Level &gt; 0% (completely silent at Room Level = 0%). Interacts with Room Size (which scales floor-bounce delay time) and Micspace.</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="CABINET_AIR" label="Air" type="cont" units="%" min="0" max="100">
+      <summary>Mixes a low-pass-filtered feed of the direct un-cab'd input signal in parallel with the processed cabinet sound.</summary>
+      <technical>Parallel dry-bypass blend (0.0% to 100.0%, default 0.0%) that routes a low-pass-filtered copy of the raw pre-convolution input around the speaker IRs and sums it into the Cab output. Filter cutoff is controlled by Airfreq.</technical>
+      <functional>Intended to add a touch of direct "air" or acoustic immediacy (you can audition Air solo by selecting an empty User IR slot and raising Air). Use very conservatively (0–10%) — Cliff Chase notes it easily introduces phase/comb-filter issues and has even considered removing it, so most modern presets leave Air at 0% and use Room Level or Dyna-Cab Distance instead.</functional>
+      <interdependencies>Master gate for Airfreq (at Air = 0%, Airfreq does nothing). Carries a strong phase-cancellation risk when blended with multiple IRs, non-minimum-phase static IRs, or slots with non-zero Delay 1/Delay 2 — risk rises further as Airfreq increases.</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="CABINET_AIRFREQ" label="Airfreq" type="cont" units="Hz" min="2000" max="20000">
+      <summary>Sets the low-pass cutoff frequency of the parallel direct signal blended in by Air.</summary>
+      <technical>Low-pass filter cutoff spanning 2,000 Hz to 20,000 Hz (logarithmic taper, default ~5,000 Hz) applied exclusively to the parallel Air signal path.</technical>
+      <functional>Keep lower (2,000–4,000 Hz) if you want Air to add only warm low-mid direct body; raise toward 8,000–20,000 Hz for brighter upper-harmonic sheen or near-full-bandwidth direct mix.</functional>
+      <interdependencies>Completely gated by Air &gt; 0% — when Air is at its default 0%, changing Airfreq produces zero audible difference. Higher Airfreq settings expose more high-frequency direct signal and increase phase-cancellation/comb-filtering risk against multi-IR blends.</interdependencies>
+    </parameter>
+    <parameter pid="56" symbol="CABINET_ROOMSHAPE" label="Room Shape" type="enum">
+      <summary>Selects the acoustic geometry and early-reflection pattern of the Cab block's room simulator.</summary>
+      <technical>Two-mode room-geometry selector (HALL default, or ROOM) switching the reflection tap pattern and density of the Cab block's early-reflection engine.</technical>
+      <functional>Switch from the default HALL to ROOM (at modest Room Level) when seeking a grounded, natural "amp in the room" monitor tone without ambient wash; stay on HALL when you want a broader, more spacious reflection field.</functional>
+      <interdependencies>Gated by Room Level &gt; 0%. Works together with Room Size, Room Diffusion, LF Damping, HF Damping, and Floorlvl.</interdependencies>
+      <types>
+        <value ordinal="0" painted="HALL">
+          <technical>Generates wider, more spread-out, longer-spaced early reflections modeled after a larger hall-like acoustic geometry (factory default).</technical>
+          <functional>Creates a more ambient, spacious surround feel; keep Room Level conservative to prevent a hollow or reverberant cave sound.</functional>
+        </value>
+        <value ordinal="1" painted="ROOM">
+          <technical>Generates tighter, earlier, denser reflection clusters modeled after a smaller physical tracking or rehearsal room.</technical>
+          <functional>Preferred by most players for realistic, tight "amp in the room" monitoring on headphones or FRFR speakers without washing out attack.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="57" symbol="CABINET_LFDAMPING" label="LF Damping" type="cont" min="0" max="10">
+      <summary>Attenuates low frequencies within the Cab block's room reflections to prevent room boom.</summary>
+      <technical>Low-frequency absorption control (0.00 to 10.00, default 0.00) acting exclusively on the early-reflection room engine's wet signal.</technical>
+      <functional>Raise to 2.0–6.0 when Room Level is active on high-gain or heavy-low-end presets to keep the virtual room tight and prevent muddy bass buildup without thinning the direct close-mic'd guitar tone.</functional>
+      <interdependencies>Gated by Room Level &gt; 0%. Shapes only the room reflections (never the direct cab slots); balances alongside HF Damping and Floorlvl.</interdependencies>
+    </parameter>
+    <parameter pid="58" symbol="CABINET_HFDAMPING" label="HF Damping" type="cont" min="0" max="10">
+      <summary>Attenuates high frequencies within the Cab block's room reflections to darken room ambience.</summary>
+      <technical>High-frequency absorption control (0.00 to 10.00, default 0.00) modeling absorptive soft surfaces inside the early-reflection room generator.</technical>
+      <functional>Raise to 3.0–7.0 to tame bright, splashy, or brittle room reflections on distorted guitars — simulating curtains, couches, and carpet so the room adds warmth and depth instead of fizz.</functional>
+      <interdependencies>Gated by Room Level &gt; 0%. Affects only the reflected room signal; pairs with LF Damping and Room Diffusion.</interdependencies>
+    </parameter>
+    <parameter pid="59" symbol="CABINET_DIFFUSION" label="Room Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Diffuses discrete early reflections in the Cab room simulator into a smoother, denser wash.</summary>
+      <technical>Diffusion amount from 0.0% to 100.0% (default 0.0%) smearing individual early-reflection echoes in the room engine into a continuous cluster.</technical>
+      <functional>Low values (0–20%) retain crisp, slappy early reflections that sound immediate and physical; higher values (40–100%) eliminate metallic flutter or comb ringing in small rooms and push the sound closer to a smooth studio reverb.</functional>
+      <interdependencies>Gated by Room Level &gt; 0%. Interacts closely with Room Size and Room Shape — smaller Room Size values benefit most from moderate-to-high diffusion to avoid metallic ringing.</interdependencies>
+    </parameter>
+    <parameter pid="62" symbol="CABINET_LOCUT1" label="Low Cut 1" type="cont" units="Hz" min="20" max="200">
+      <summary>Sets the per-slot high-pass filter cutoff frequency (-3 dB) for Slot 1.</summary>
+      <technical>Dedicated Butterworth high-pass filter on Slot 1 sweeping 20.0 Hz to 200.0 Hz (logarithmic taper, default 20.0 Hz). At its 20 Hz minimum endpoint the filter is effectively off; filter order is set by Low Cut Slope 1.</technical>
+      <functional>Carves excess low-end rumble from Slot 1 independently of Slot 2 (typically 80–150 Hz in band mixes). Useful when you want Slot 1 (e.g., an SM57 or combo cab) high-passed tighter around 110–140 Hz while letting Slot 2 carry deeper cabinet thump, or vice versa.</functional>
+      <interdependencies>Slope controlled by Low Cut Slope 1. Active in both LEGACY and DYNA-CAB modes regardless of Preamp Type. Cascades upstream of the master Low Cut (CABINET_LOCUT); overlapping cutoffs stack toward a steeper combined rolloff.</interdependencies>
+    </parameter>
+    <parameter pid="63" symbol="CABINET_LOCUT2" label="Low Cut 2" type="cont" units="Hz" min="20" max="200">
+      <summary>Sets the per-slot high-pass filter cutoff frequency (-3 dB) for Slot 2.</summary>
+      <technical>Dedicated Butterworth high-pass filter on Slot 2 sweeping 20.0 Hz to 200.0 Hz (logarithmic taper, default 20.0 Hz = off). Filter order is controlled by Low Cut Slope 2.</technical>
+      <functional>Independently trims sub-bass boom on Slot 2 — especially helpful when Slot 2 hosts a close-mic'd Ribbon mic with heavy proximity bass (set 100–160 Hz to keep the Ribbon's rich midrange warmth without muddying Slot 1's tight low end).</functional>
+      <interdependencies>Slope controlled by Low Cut Slope 2. Active in both modes regardless of Preamp Type. Cascades upstream of master Low Cut and interacts strongly with Dynacab Z 2 (close ribbon proximity) or Proximity 2.</interdependencies>
+    </parameter>
+    <parameter pid="66" symbol="CABINET_HICUT1" label="High Cut 1" type="cont" units="Hz" min="2000" max="20000">
+      <summary>Sets the per-slot low-pass filter cutoff frequency (-3 dB) for Slot 1.</summary>
+      <technical>Dedicated Butterworth low-pass filter on Slot 1 sweeping 2,000 Hz to 20,000 Hz (logarithmic taper, default 20,000 Hz). At its 20,000 Hz maximum endpoint the filter is off (wide open) and only takes effect once lowered below 20 kHz; filter order is set by High Cut Slope 1.</technical>
+      <functional>Shaves harsh upper fizz off Slot 1 without dulling Slot 2. Typical working values are 5,500–9,500 Hz (Cliff's mix start is ~7,500 Hz; aggressive high-gain taming can dip to 4,500–5,500 Hz). Ideal for taming a bright Dynamic 1 (SM57) cap-position slot while leaving a secondary Condenser or Ribbon slot more open.</functional>
+      <interdependencies>Slope controlled by High Cut Slope 1. Active in both LEGACY and DYNA-CAB modes regardless of Preamp Type. Cascades upstream of master High Cut (default 10,000 Hz) and complements Dynacab R 1 (moving toward the cone edge naturally reduces highs before filtering).</interdependencies>
+    </parameter>
+    <parameter pid="67" symbol="CABINET_HICUT2" label="High Cut 2" type="cont" units="Hz" min="2000" max="20000">
+      <summary>Sets the per-slot low-pass filter cutoff frequency (-3 dB) for Slot 2.</summary>
+      <technical>Dedicated Butterworth low-pass filter on Slot 2 sweeping 2,000 Hz to 20,000 Hz (logarithmic taper, default 20,000 Hz = off). Rolloff steepness is set by High Cut Slope 2.</technical>
+      <functional>Independently shapes top-end rolloff on Slot 2 — leave high or off on a naturally dark Ribbon slot, or pull down to 5,000–7,500 Hz on a bright V30/Condenser slot to keep dual-cab blends smooth and non-fatiguing.</functional>
+      <interdependencies>Slope controlled by High Cut Slope 2. Active in both modes regardless of Preamp Type. Cascades upstream of master High Cut and interacts with Dynacab R 2 position.</interdependencies>
+    </parameter>
+    <parameter pid="70" symbol="CABINET_LENGTH1" label="Length 1" type="enum">
+      <summary>Selects Standard or UltraRes IR convolution resolution for Slot 1 in Legacy mode.</summary>
+      <technical>IR processing-length switch for Slot 1 in LEGACY mode toggling between standard-resolution convolution and Fractal's proprietary UltraRes high-resolution low-frequency spectral processing.</technical>
+      <functional>Use ULTRA-RES whenever loading UltraRes Factory or User IRs for fuller, more natural low-end cabinet resonance; drop to STANDARD to reclaim CPU in packed presets (especially on CAB 2) with minimal tonal compromise.</functional>
+      <interdependencies>Applies only in LEGACY mode (in DYNA-CAB mode, FM9 onboard factory Dyna-Cab IRs run at a fixed 1024-sample length). Directly affects Cab block CPU usage, particularly on CAB 2 which does not run on the FIR accelerator.</interdependencies>
+      <types>
+        <value ordinal="0" painted="STANDARD">
+          <technical>Processes Slot 1 using standard-resolution IR convolution length, requiring less DSP overhead than UltraRes.</technical>
+          <functional>Choose for non-UltraRes legacy IRs or as an effective CPU-saving measure in complex presets when low-frequency spectral nuance is secondary.</functional>
+        </value>
+        <value ordinal="1" painted="ULTRA-RES">
+          <technical>Engages Fractal Audio's proprietary UltraRes processing for Slot 1, delivering substantially higher spectral resolution in the low frequencies without conventional long-IR latency penalties.</technical>
+          <functional>Preferred default for UltraRes Factory and User IRs when you want maximum cabinet resonance realism and have CPU headroom available.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="71" symbol="CABINET_LENGTH2" label="Length 2" type="enum">
+      <summary>Selects Standard or UltraRes IR convolution resolution for Slot 2 in Legacy mode.</summary>
+      <technical>IR processing-length switch for Slot 2 in LEGACY mode selecting between STANDARD and ULTRA-RES convolution resolution independently of Slot 1.</technical>
+      <functional>Run ULTRA-RES for maximum low-end fidelity on dual-IR Legacy rigs, or drop Slot 2 to STANDARD (especially when Slot 2 is high-passed higher or tucked quietly under Slot 1) to trim CPU usage effortlessly.</functional>
+      <interdependencies>Applies only in LEGACY mode (ignored in DYNA-CAB mode, where onboard FM9 Dyna-Cabs use 1024 samples). Directly influences CPU footprint alongside Mute 2 and CAB 1 vs. CAB 2 placement.</interdependencies>
+      <types>
+        <value ordinal="0" painted="STANDARD">
+          <technical>Processes Slot 2 at standard IR convolution resolution with reduced DSP cost.</technical>
+          <functional>Smart CPU-saver for a secondary supporting IR slot whose deep sub-bass is already rolled off by Low Cut 2.</functional>
+        </value>
+        <value ordinal="1" painted="ULTRA-RES">
+          <technical>Processes Slot 2 with Fractal's UltraRes high-resolution low-frequency spectral engine.</technical>
+          <functional>Use when Slot 2 supplies primary low-end body or stands hard-panned on its own side of a stereo Legacy rig.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="74" symbol="CABINET_LOSLOPE1" label="Low Cut Slope 1" type="enum">
+      <summary>Sets the Butterworth filter rolloff steepness (6–24 dB/oct) for Slot 1's Low Cut 1 filter.</summary>
+      <technical>Four-position filter-order selector (1st through 4th order maximally-flat Butterworth: 6, 12, 18, or 24 dB/octave; default 12 dB/OCT) governing Low Cut 1 only.</technical>
+      <functional>Choose 6 dB/OCT for a gentle, musical taper that thins bass smoothly; 12 dB/OCT as the versatile studio standard; 18 or 24 dB/OCT to wall off sub-bass rumble tightly while keeping lower-mid punch intact right above the cutoff.</functional>
+      <interdependencies>Governs Low Cut 1 exclusively (no audible effect when Low Cut 1 is at 20 Hz). Cascades with master Low Cut / Preloslope.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order maximally-flat Butterworth high-pass slope (-6 dB per octave below Low Cut 1).</technical>
+          <functional>Most gentle and organic bass rolloff; eases low-end weight away gradually without sounding filtered.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order maximally-flat Butterworth high-pass slope (-12 dB per octave below Low Cut 1; default).</technical>
+          <functional>Balanced studio standard for tightening boom cleanly while preserving natural cabinet feel.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order maximally-flat Butterworth high-pass slope (-18 dB per octave below Low Cut 1).</technical>
+          <functional>Firm sub-bass cleanup that carves space for bass/kick more decisively than 12 dB/OCT without full brick-wall steepness.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order maximally-flat Butterworth high-pass slope (-24 dB per octave below Low Cut 1; steepest available).</technical>
+          <functional>Brick-wall surgical sub-rumble removal for tight modern metal rhythms or boomy rooms where every hertz below cutoff must vanish.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="75" symbol="CABINET_LOSLOPE2" label="Low Cut Slope 2" type="enum">
+      <summary>Sets the Butterworth filter rolloff steepness (6–24 dB/oct) for Slot 2's Low Cut 2 filter.</summary>
+      <technical>Four-position Butterworth filter-order selector (6, 12, 18, or 24 dB/octave; default 12 dB/OCT) governing Low Cut 2 independently of Slot 1.</technical>
+      <functional>Use 6 or 12 dB/OCT for natural blending of Slot 2, or 18–24 dB/OCT when tightly pruning proximity boom on a close Ribbon mic without eating into its warm lower-midrange body.</functional>
+      <interdependencies>Governs Low Cut 2 exclusively (inactive when Low Cut 2 is at 20 Hz). Cascades with master Low Cut / Preloslope.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order Butterworth high-pass slope (-6 dB/octave) on Slot 2.</technical>
+          <functional>Smooth, natural low-end taper for subtle blending without abrupt cutoff boundaries.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order Butterworth high-pass slope (-12 dB/octave; default) on Slot 2.</technical>
+          <functional>Reliable everyday slope for clearing sub-bass clutter on a secondary cab or mic.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order Butterworth high-pass slope (-18 dB/octave) on Slot 2.</technical>
+          <functional>Tighter low-end control for reining in bass-heavy 4x12 or close-mic'd ribbon captures.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order Butterworth high-pass slope (-24 dB/octave; steepest available) on Slot 2.</technical>
+          <functional>Surgical brick-wall bass removal so Slot 2 contributes mids/highs with zero sub-frequency collision against Slot 1.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="78" symbol="CABINET_HISLOPE1" label="High Cut Slope 1" type="enum">
+      <summary>Sets the Butterworth filter rolloff steepness (6–24 dB/oct) for Slot 1's High Cut 1 filter.</summary>
+      <technical>Four-position maximally-flat Butterworth low-pass filter-order selector (6, 12, 18, or 24 dB/octave; default 12 dB/OCT) governing High Cut 1 only.</technical>
+      <functional>Pick 6 dB/OCT for a warm, natural vintage top-end slope; 12 dB/OCT for classic balanced fizz control; 18 or 24 dB/OCT to slice off spiky SM57 or high-gain sizzle cleanly while leaving bite right below the cutoff untouched.</functional>
+      <interdependencies>Governs High Cut 1 exclusively (no effect when High Cut 1 is at 20,000 Hz). Cascades with master High Cut / Prehislope.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order Butterworth low-pass slope (-6 dB/octave above High Cut 1).</technical>
+          <functional>Warmest, most musical top-end softening; feels like natural air absorption or a darker mic rather than an EQ brick wall.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order Butterworth low-pass slope (-12 dB/octave; default) on Slot 1.</technical>
+          <functional>Balanced default slope that trims close-mic fizz while keeping pick attack organic.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order Butterworth low-pass slope (-18 dB/octave) on Slot 1.</technical>
+          <functional>Focused fizz suppression letting you keep High Cut 1 slightly higher without harsh upper sizzle leaking through.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order Butterworth low-pass slope (-24 dB/octave; steepest available) on Slot 1.</technical>
+          <functional>Surgical brick-wall fizz killer — lowers harsh high-gain hash abruptly while preserving clarity right up to the cutoff frequency.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="79" symbol="CABINET_HISLOPE2" label="High Cut Slope 2" type="enum">
+      <summary>Sets the Butterworth filter rolloff steepness (6–24 dB/oct) for Slot 2's High Cut 2 filter.</summary>
+      <technical>Four-position Butterworth low-pass filter-order selector (6, 12, 18, or 24 dB/octave; default 12 dB/OCT) governing High Cut 2 independently of Slot 1.</technical>
+      <functional>Use 6 dB/OCT for gentle darkening of a bright Condenser or V30 slot, 12 dB/OCT for standard control, or 24 dB/OCT for hard surgical fizz removal on a high-gain secondary mic.</functional>
+      <interdependencies>Governs High Cut 2 exclusively (inactive when High Cut 2 is at 20,000 Hz). Cascades with master High Cut / Prehislope.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order Butterworth low-pass slope (-6 dB/octave) on Slot 2.</technical>
+          <functional>Gentle, musical top-end easing ideal for blending a smooth supporting mic.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order Butterworth low-pass slope (-12 dB/octave; default) on Slot 2.</technical>
+          <functional>Go-to balanced high-cut slope for general live and recording blends.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order Butterworth low-pass slope (-18 dB/octave) on Slot 2.</technical>
+          <functional>Decisive upper-frequency control when 12 dB/OCT leaves too much hiss on bright mics.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order Butterworth low-pass slope (-24 dB/octave; steepest available) on Slot 2.</technical>
+          <functional>Brick-wall cutoff for hard fizz removal without muddying Slot 2's upper-mid presence.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="82" symbol="CABINET_PRELOSLOPE" label="Preloslope" type="enum">
+      <summary>Sets the Butterworth filter rolloff steepness (6–24 dB/oct) for the block's master Low Cut filter.</summary>
+      <technical>Four-position maximally-flat Butterworth high-pass filter-order selector (6, 12, 18, or 24 dB/octave; default 12 dB/OCT) governing master Low Cut (CABINET_LOCUT) downstream of both IR slots.</technical>
+      <functional>Keep on 12 dB/OCT for Cliff's mix-ready ~80 Hz baseline; soften to 6 dB/OCT for vintage open-back feel; steepen to 18 or 24 dB/OCT for surgical FOH/live sub-bass clamping without losing cabinet chest above the cutoff.</functional>
+      <interdependencies>Governs master Low Cut only (inactive when Low Cut is at 20 Hz). Works even when Preamp Type is NONE, and stacks in series with Low Cut Slope 1/2 if per-slot cuts are also active.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order Butterworth master high-pass slope (-6 dB/octave below master Low Cut).</technical>
+          <functional>Gentle, transparent bass taper that preserves vintage warmth while gently controlling sub-lows.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order Butterworth master high-pass slope (-12 dB/octave; default).</technical>
+          <functional>Classic mix-ready standard (paired with ~80 Hz Low Cut) that keeps guitars tight without sounding thin.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order Butterworth master high-pass slope (-18 dB/octave).</technical>
+          <functional>Firm global rumble rejection for loud stage/PA environments and extended-range guitars.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order Butterworth master high-pass slope (-24 dB/octave; steepest available).</technical>
+          <functional>Brick-wall sub-bass wall that clears kick/bass room cleanly right below your chosen Low Cut frequency.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="83" symbol="CABINET_PREHISLOPE" label="Prehislope" type="enum">
+      <summary>Sets the Butterworth filter rolloff steepness (6–24 dB/oct) for the block's master High Cut filter.</summary>
+      <technical>Four-position maximally-flat Butterworth low-pass filter-order selector (6, 12, 18, or 24 dB/octave; default 12 dB/OCT) governing master High Cut (CABINET_HICUT) across the combined block output.</technical>
+      <functional>Use 6 dB/OCT for warm, chewy vintage rolloff (e.g., 6–7 kHz); 12 dB/OCT for Cliff's ~7.5 kHz studio baseline; 24 dB/OCT to shave off the final sliver of modern high-gain fizz sharply without dulling core pick attack.</functional>
+      <interdependencies>Governs master High Cut only (inactive when High Cut is at 20,000 Hz). Fully operational even when Preamp Type is NONE, and cascades with High Cut Slope 1/2 if per-slot cuts are also engaged.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/OCT">
+          <technical>1st-order Butterworth master low-pass slope (-6 dB/octave above master High Cut).</technical>
+          <functional>Most musical, gradual high-end rolloff — ideal for warm, chewy vintage tones where steep filters feel unnatural.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/OCT">
+          <technical>2nd-order Butterworth master low-pass slope (-12 dB/octave; default).</technical>
+          <functional>Versatile studio default (paired with ~7.5 kHz High Cut) balancing natural air with fizz control.</functional>
+        </value>
+        <value ordinal="2" painted="18 dB/OCT">
+          <technical>3rd-order Butterworth master low-pass slope (-18 dB/octave).</technical>
+          <functional>Tighter global fizz containment for bright FRFR monitors or live PA rigs.</functional>
+        </value>
+        <value ordinal="3" painted="24 dB/OCT">
+          <technical>4th-order Butterworth master low-pass slope (-24 dB/octave; steepest available).</technical>
+          <functional>Surgical fizz removal (classic modern-rock technique: set 24 dB/OCT and lower High Cut just until harsh sizzle disappears).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="85" symbol="CABINET_DYNACAB_TYPE1" label="Dynacab Type 1" type="enum">
+      <summary>Selects which robot-captured factory Dyna-Cab cabinet is loaded into Slot 1 (66 onboard cabs in FW 13.00).</summary>
+      <technical>Cabinet selector spanning 66 built-in Dyna-Cab models in FM9 FW 13.00 (ordinals 0–65, expanded from 45 in FW 12.00; default 4x12 RECTO STRAIGHT). Each onboard FM9 Dyna-Cab runs at 1024-sample resolution, was robot-captured through a Neve preamp (producing slightly rounder/darker mids than API-captured legacy IRs), is minimum-phase time-aligned across all mic positions and distances, and carries a measured speaker impedance curve.</technical>
+      <functional>The single most decisive tonal choice in Dyna-Cab mode (~50%+ of an amp+cab voice). FW 13.00 spans American combos (1x8 5F1 TWEED, 1x8/1x10 PRINCETONE, 1x12 DELUXE VERB/TWEED, 2x12 DOUBLE VERB, 1x15 VIBROVERB, 2x12 65 BASSGUY, 1x12 BLACK MAGICK), Vox/Class-A chime (2x12 CLASS-A 30W with beam blockers, 2x12 CLASS-A 30W PRE-ROLA, 1x12 CLASS-A 15W, 1x12 AC20, 2x12 CHIEFMAN, 2x12 MATCHBOX D-30 25W/30W), Marshall/British stacks (4x12 1960TV, 4x12 1960B CREAMBACK/T1221 PRE-ROLA/T75, 4x12 BASKETWEAVE T1511, 4x12 FRIEDMAN GB &amp; V30, 4x12 LERXST, 4x12 SOLO 100, 4x12 CITRUS &amp; CITRUS 1970s), modern high-gain/boutique (4x12 RECTO STRAIGHT/SLANT, 4x12 USA MC90 — Cliff's personal gigging cab, 4x12 5153, 2x12/4x12 5153 STEALTH, 4x12 UBER T75/V30, 1x12 SCHOLZ, 1x12 SUHR ACE50, 2x12 JAZZ 120), EV/Dumble (4x12 RUMBLE EV12L/EV12S), and bass cabs (1x15 PORTABASS, 8x10 SV BASS, 1x15/2x10 HEART KEY, 4x10 BASSGUY RI). Speaker type drives core character (Greenback = woody/soft top, V30 = bright/aggressive cut, EV = hi-fi/deep, Alnico = chime/compression) while cab size governs low-end authority vs. midrange focus.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Critical Amp-block coupling: Slot 1's selected cabinet on CAB 1 automatically sets Amp 1's Speaker Impedance Curve when Auto Dyna-Cab Impedance is enabled in the Amp block (CAB 2 Slot 1 controls Amp 2; if only CAB 1 is present it controls both amps). Forms the tone triangle with Dynacab Mic 1, Dynacab R 1, and Dynacab Z 1.</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="CABINET_DYNACAB_TYPE2" label="Dynacab Type 2" type="enum">
+      <summary>Selects which robot-captured factory Dyna-Cab cabinet is loaded into Slot 2 (66 onboard cabs in FW 13.00).</summary>
+      <technical>Cabinet selector spanning the same 66 built-in FM9 FW 13.00 Dyna-Cab models (ordinals 0–65, 1024-sample Neve-captured minimum-phase IR sets; default 4x12 RECTO STRAIGHT) for Slot 2.</technical>
+      <functional>Use the same cabinet as Slot 1 to build a classic studio dual-mic blend (e.g., Dynamic 1 near cap + Ribbon near edge on 2x12 5153 STEALTH), or load a contrasting speaker family to combine complementary strengths — such as 4x12 FRIEDMAN V30 + 4x12 FRIEDMAN GB (bite + woody warmth) or 4x12 FRIEDMAN V30 + 4x12 1960TV (tight growl without ice-pick top end).</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Unlike Slot 1, Dynacab Type 2 does NOT drive the Amp block's Auto Dyna-Cab Impedance curve — making Slot 2 freely swappable for tonal blending without shifting power-amp impedance feel. Pairs with Dynacab Mic 2, Dynacab R 2, Dynacab Z 2, Level 2, and Mute 2 (muting Slot 2 saves CPU).</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="CABINET_DYNACAB_MIC1" label="Dynacab Mic 1" type="enum">
+      <summary>Selects the modeled studio microphone capturing Slot 1 in Dyna-Cab mode.</summary>
+      <technical>Four-mic selector (default Dynamic 1) switching among the four robot-captured microphones measured for every onboard Dyna-Cab: Condenser (Soyuz 023 Bomblet), Ribbon (model intentionally unconfirmed by Fractal), Dynamic 1 (Shure SM57), and Dynamic 2 (Shure SM7B). All mic captures are time-aligned to a common minimum-phase reference.</technical>
+      <functional>Dynamic 1 (SM57) is the classic mix-cutting primary mic; Dynamic 2 (SM7B) is smoother and fuller solo; Ribbon tames harsh highs and adds warm low-mid body; Condenser adds extended airy detail for cleans or top-end sparkle.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Interacts heavily with Dynacab R 1 (sweet spot shifts per mic) and Dynacab Z 1 (proximity bass is strongest on Ribbon and Condenser). Blends phase-coherently with Dynacab Mic 2 when Auto Align is ON.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Condenser">
+          <technical>Large-diaphragm FET condenser capture based on the Soyuz 023 Bomblet (praised by Cliff Chase as the best-sounding condenser he has used), featuring extended high-frequency bandwidth and pronounced close-mic proximity response.</technical>
+          <functional>Bright, immediate, and detailed — first call for sparkling studio cleans, acoustic-like chime, or adding open air above a darker slot.</functional>
+        </value>
+        <value ordinal="1" painted="Ribbon">
+          <technical>Dark, smooth figure-8-style ribbon microphone capture with strong close-mic proximity bass and natural upper-frequency rolloff (Fractal has deliberately left the exact onboard ribbon model unconfirmed, noting commercial packs include both Royer R-121 and Shure KSM313).</technical>
+          <functional>Darkest and moodiest of the four mics; ideal for smoothing fizzy high-gain amps, building warm chewy vintage tones, or adding body — pull Dynacab Z 1 back 10–20 cm if close-mic bass gets boomy.</functional>
+        </value>
+        <value ordinal="2" painted="Dynamic 1">
+          <technical>Cardioid dynamic microphone capture modeled on the Shure SM57, characterized by an assertive upper-midrange presence peak and tight, leaner low end (default for Slot 1).</technical>
+          <functional>Brightest and most nasal/cutting voice — can sound spiky alone near the cap, but is the industry-standard rock/metal lead and rhythm mic that slices through dense mixes, especially when blended with a Ribbon in Slot 2.</functional>
+        </value>
+        <value ordinal="3" painted="Dynamic 2">
+          <technical>Large-diaphragm dynamic microphone capture modeled on the Shure SM7B, sharing the focused punch of an SM57 with fuller low end and a flatter, smoother upper-mid response.</technical>
+          <functional>Cliff Chase's preferred single standalone mic — reach for Dynamic 2 whenever Dynamic 1 feels too spiky or thin on its own.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="90" symbol="CABINET_DYNACAB_MIC2" label="Dynacab Mic 2" type="enum">
+      <summary>Selects the modeled studio microphone capturing Slot 2 in Dyna-Cab mode.</summary>
+      <technical>Four-mic selector (default Ribbon) choosing among Condenser (Soyuz 023 Bomblet), Ribbon, Dynamic 1 (Shure SM57), and Dynamic 2 (Shure SM7B) for Slot 2, all minimum-phase time-aligned with Slot 1.</technical>
+      <functional>Pairing Ribbon in Slot 2 against Dynamic 1 in Slot 1 is the quintessential studio bite+body combination. Alternatively, put Condenser in Slot 2 for airy clean shimmer or pair Dynamic 1 + Dynamic 2 for focused modern high-gain punch.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Interacts directly with Dynacab R 2, Dynacab Z 2 (pull Ribbon back 6–20 cm to control proximity boom), Level 2, and Auto Align (keeps both mics phase-locked unless turned OFF).</interdependencies>
+      <types>
+        <value ordinal="0" painted="Condenser">
+          <technical>Soyuz 023 Bomblet large-diaphragm condenser capture for Slot 2 with wide top-end extension and strong close proximity.</technical>
+          <functional>Blend gently (-3 to -9 dB) under a dark Dynamic or Ribbon Slot 1 to inject upper-end detail and immediate studio sparkle.</functional>
+        </value>
+        <value ordinal="1" painted="Ribbon">
+          <technical>Warm, dark ribbon microphone capture for Slot 2 (exact onboard model intentionally unconfirmed by Fractal) with strong proximity effect and smooth top-end rolloff (default for Slot 2).</technical>
+          <functional>The go-to partner beneath Dynamic 1: rounds off harshness, thickens lower mids, and adds moody studio weight; back off Dynacab Z 2 or engage Low Cut 2 if low end blooms.</functional>
+        </value>
+        <value ordinal="2" painted="Dynamic 1">
+          <technical>Shure SM57 dynamic microphone capture for Slot 2 with pronounced upper-mid cut and lean low end.</technical>
+          <functional>Useful when Slot 1 holds a dark Ribbon or smooth Dynamic 2 and you want to dial in extra upper-mid aggression or run dual-57 stereo cabinets.</functional>
+        </value>
+        <value ordinal="3" painted="Dynamic 2">
+          <technical>Shure SM7B dynamic microphone capture for Slot 2 offering fuller lows and a smoother, flatter top than Dynamic 1.</technical>
+          <functional>Pairs cleanly with Dynamic 1 for a wide, smooth dual-dynamic rock blend without the heavy low-end bloom of a close Ribbon.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="93" symbol="CABINET_DYNACAB_R1" label="Dynacab R 1" type="cont" min="0" max="10">
+      <summary>Moves Slot 1's virtual microphone radially from the speaker dust-cap center (0) to the outer cone edge (10).</summary>
+      <technical>Radial mic-position parameter spanning 0.00 (Cap center) to 10.00 (Cone edge), default 2.11 on Slot 1. Continuously selects/interpolates IRs robot-captured along a radial axis from cone center toward the nearest cabinet corner (away from adjacent speakers to minimize inter-speaker bleed).</technical>
+      <functional>One of the two most powerful tone controls in Dyna-Cab mode. At 0 (Cap): brightest, most direct, most full-range — great for cut, though often ice-picky/fizzy on high gain. Moving toward 10 (Edge): progressively darker, warmer, and smoother until extreme edge values turn muffled. Rock/metal rhythm sweet spot is roughly 2–6; warm/dark voices live around 7–9. Together with Slot 2's 8.45 default, the factory spread creates an instant bright+dark blend.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Interacts closely with Dynacab Mic 1 (ideal cap/edge sweet spot varies by cabinet and mic), Dynacab Z 1 (distance), and High Cut 1 / master High Cut (moving toward the edge tames fizz organically so less filtering is needed).</interdependencies>
+    </parameter>
+    <parameter pid="94" symbol="CABINET_DYNACAB_R2" label="Dynacab R 2" type="cont" min="0" max="10">
+      <summary>Moves Slot 2's virtual microphone radially from the speaker dust-cap center (0) to the outer cone edge (10).</summary>
+      <technical>Radial mic-position parameter spanning 0.00 (Cap center) to 10.00 (Cone edge), default 8.45 on Slot 2, indexing the same corner-directed robot-captured radial scan for Slot 2's cabinet and mic.</technical>
+      <functional>Defaults near the outer edge (8.45) to complement Slot 1's brighter cap-side position (2.11). Sweep inward toward 3–5 to brighten Slot 2 and add midrange articulation, or keep around 6.5–9.0 on a Ribbon slot for warm, smooth, chewy body without competing fizz.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Forms the Slot 2 tone triangle with Dynacab Mic 2 and Dynacab Z 2; solo Slot 2 via Mute 2 = SOLO while sweeping Dynacab R 2 to find the exact spot where harshness disappears before un-soloing.</interdependencies>
+    </parameter>
+    <parameter pid="97" symbol="CABINET_DYNACAB_Z1" label="Dynacab Z 1" type="cont" min="0" max="24">
+      <summary>Adjusts Slot 1's virtual microphone distance from the cabinet grille cloth (0 to 24 cm).</summary>
+      <technical>Axial mic-distance control spanning 0.00 to 24.00 (physically centimeters; default 3.51 cm on Slot 1), where 0.00 is as close to the grille cloth as physically possible without touching. Replaces Legacy Proximity 1 with real captured proximity physics. Because Dyna-Cabs are minimum-phase aligned when Auto Align is ON, changing Distance alters tone and room/proximity balance without adding arrival delay.</technical>
+      <functional>The second key Dyna-Cab shaping lever. Close distances (0–3.5 cm) deliver maximum proximity bass, tight punch, and in-your-face aggression; pulling back (6–24 cm) progressively rolls off proximity boom, clears up low-mid mud, and introduces open acoustic air. Pull back 10–20 cm when a close Ribbon or Condenser sounds overly boomy.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Directly interacts with Auto Align (ON = pure tonal distance change with zero phase delay; OFF = greater distance also adds real-world acoustic time delay relative to Slot 2), Dynacab Mic 1 (Ribbon/Condenser show the strongest proximity bass shift), Dynacab R 1, and Delay 1 on the Align page.</interdependencies>
+    </parameter>
+    <parameter pid="98" symbol="CABINET_DYNACAB_Z2" label="Dynacab Z 2" type="cont" min="0" max="24">
+      <summary>Adjusts Slot 2's virtual microphone distance from the cabinet grille cloth (0 to 24 cm).</summary>
+      <technical>Axial mic-distance control spanning 0.00 to 24.00 (physically centimeters; default 4.86 cm on Slot 2), indexing robot-captured grille-distance IRs for Slot 2. Minimum-phase time-aligned when Auto Align is ON; replaces Legacy Proximity 2.</technical>
+      <functional>Match Dynacab Z 2 to Dynacab Z 1 (e.g., both ~3.5 cm) for a cohesive, familiar close-mic pair, or pull Slot 2 back to 8–20 cm — especially on the default Ribbon mic — to trim proximity boom and add airy studio depth around a tight, close Slot 1.</functional>
+      <interdependencies>Active only when Mode is DYNA-CAB. Interacts directly with Auto Align (if OFF, any distance difference between Dynacab Z 1 and Dynacab Z 2 adds acoustic delay and comb filtering), Dynacab Mic 2, Dynacab R 2, and Low Cut 2.</interdependencies>
+    </parameter>
+    <parameter pid="105" symbol="CABINET_AUTO_ALIGN" label="Auto Align" type="enum">
+      <summary>Keeps Dyna-Cab microphone captures automatically phase-aligned regardless of grille distance (ON) or enables physical distance delay (OFF).</summary>
+      <technical>Dyna-Cab time-alignment switch (added in FM9 FW 11). When ON, minimum-phase processing aligns all Dyna-Cab IRs to a common onset reference regardless of Dynacab Z 1/Z 2 distance; when OFF, increasing distance also introduces realistic acoustic propagation delay normalized to the closest active mic.</technical>
+      <functional>Leave ON for clean, full-bodied, phase-coherent blends across any combination of cabs, mics, and distances. Turn OFF when you intentionally want physical mic-distance time offset to create organic comb-filter softening between two slots placed at different distances.</functional>
+      <interdependencies>Active in DYNA-CAB mode and directly coupled to Dynacab Z 1 vs. Dynacab Z 2 differences. Manual Delay 1 and Delay 2 adjustments on the Align page remain active regardless of Auto Align, allowing intentional micro-delay offsets even with Auto Align ON.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables automatic distance time-alignment so differences between Dynacab Z 1 and Dynacab Z 2 impart physical acoustic propagation delay (normalized to the closest mic to minimize latency).</technical>
+          <functional>Choose when intentionally using real-world distance offsets between two mics to create off-axis comb filtering and smooth upper harmonics without EQ.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Maintains minimum-phase time alignment across all Dyna-Cab IRs so Dynacab Z 1/Z 2 changes affect tone (proximity/air) only, with zero phase shift between slots (default).</technical>
+          <functional>Safest, punchiest setting for mixing any two cabinets, mics, or distances freely without hollow phase cancellation; still allows deliberate micro-offsets via Delay 1/Delay 2.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Modern Rock Rhythm — Friedman GB &amp; V30 Blend</title>
+      <settings>Mode = DYNA-CAB
+Dynacab Type 1 = 4x12 FRIEDMAN GB
+Dynacab Mic 1 = Dynamic 1
+Dynacab R 1 = 5.0
+Dynacab Z 1 = 3.5
+Dynacab Type 2 = 4x12 FRIEDMAN V30
+Dynacab Mic 2 = Ribbon
+Dynacab R 2 = 5.0
+Dynacab Z 2 = 3.5
+Auto Align = ON
+Low Cut = 80 Hz
+Preloslope = 12 dB/OCT
+High Cut = 6500 Hz
+Prehislope = 24 dB/OCT</settings>
+      <why>The Greenback 4x12 softens top-end harshness while the V30 supplies tight midrange bite, and Dynamic 1 plus Ribbon pairs attack with studio body; pulling the steep 24 dB/OCT master High Cut down just until fizz vanishes leaves core pick clarity intact.</why>
+    </protip>
+    <protip>
+      <title>Cliff's Mix-Ready Cuts &amp; Studio Desk Warmth</title>
+      <settings>Low Cut = 80 Hz
+Preloslope = 12 dB/OCT
+High Cut = 7500 Hz
+Prehislope = 12 dB/OCT
+Preamp Type = TAPE 50us
+Preamp Mode = HIGH QUALITY
+Drive = 2.5
+Saturation = 2.5
+Bass = 0.75 dB
+Mid = 1.0 dB
+Treble = 1.0 dB</settings>
+      <why>Carving close-mic sub-rumble at 80 Hz and fizz at 7.5 kHz places the guitar cleanly in a mix like a producer would, while oversampled Tape 50us saturation plus subtle 3-band console EQ adds authentic mixing-desk glue and harmonic sparkle.</why>
+    </protip>
+    <protip>
+      <title>Low-End Growl, Zero Ice Pick — V30 &amp; 1960TV Blend</title>
+      <settings>Mode = DYNA-CAB
+Dynacab Type 1 = 4x12 FRIEDMAN V30
+Dynacab Mic 1 = Dynamic 1
+Dynacab R 1 = 3.5
+Dynacab Z 1 = 3.0
+Dynacab Type 2 = 4x12 1960TV
+Dynacab Mic 2 = Ribbon
+Dynacab R 2 = 6.5
+Dynacab Z 2 = 6.0
+Level 1 = 0.0 dB
+Level 2 = -2.0 dB
+Auto Align = ON</settings>
+      <why>The V30 4x12 with a close Dynamic 1 delivers tight, aggressive low-end growl, while the woody Greenback 1960TV captured further toward the cone edge with a Ribbon rounds off piercing upper-mid spikes cleanly.</why>
+    </protip>
+    <protip>
+      <title>Off-Axis High-Shave via Micro-Delay (No EQ)</title>
+      <settings>Mode = DYNA-CAB
+Auto Align = ON
+Delay 1 = 0.00 ms
+Delay 2 = 0.06 ms
+Level 1 = 0.0 dB
+Level 2 = 0.0 dB
+Pan 1 = 0
+Pan 2 = 0</settings>
+      <why>Introducing a tiny 0.06 ms relative offset between two equal-level summed slots creates a natural comb-filter -3 dB rolloff around 4.2 kHz and a null near 8.3 kHz, replicating standing slightly off-axis from a speaker cabinet without EQ phase artifacts.</why>
+    </protip>
+    <protip>
+      <title>Natural Headphone / FRFR "Amp in the Room" Ambience</title>
+      <settings>Room Shape = ROOM
+Room Level = 35%
+Room Size = 8.0 m
+Floorlvl = 40%
+Room Diffusion = 15%
+LF Damping = 2.5
+HF Damping = 3.5
+Micspace = 17</settings>
+      <why>Tight Room early reflections paired with a moderate floor bounce and ORTF 17 cm mic spacing de-sterilize direct tones for headphones or FRFR monitoring without turning washy; drop Room Level to 8–10% for live FOH mixes so the sound never turns hollow or cave-like.</why>
+    </protip>
+    <protip>
+      <title>Warm, Chewy Vintage Edge-Mic Voice</title>
+      <settings>Mode = DYNA-CAB
+Dynacab Type 1 = 4x12 1960TV
+Dynacab Mic 1 = Ribbon
+Dynacab R 1 = 8.0
+Dynacab Z 1 = 8.0
+Mute 2 = MUTE
+High Cut = 6500 Hz
+Prehislope = 6 dB/OCT
+Room Shape = ROOM
+Room Level = 10%
+Amp Block: Auto Dyna-Cab Impedance = ON</settings>
+      <why>Pushing a Ribbon mic near the cone edge (8.0) of a woody Greenback cabinet rolls off harshness organically, moderate distance (8.0 cm) trades close-mic boom for airy bloom, and a gentle 6 dB/OCT high cut plus 10% room reflection completes the chewy vintage feel while matching the Amp's impedance curve to Slot 1.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Cab_block" title="Fractal Audio Wiki: Cab Block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Impulse_responses_(IR)" title="Fractal Audio Wiki: Impulse Responses (IR Resolution &amp; UltraRes)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Reverb_block" title="Fractal Audio Wiki: Reverb Block (Room &amp; Floor Reflections)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_-_FM9" title="Fractal Audio Wiki: FM9 Firmware Release Notes (FW 10.00–13.00)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide (June 2023)"/>
+    <source url="https://shop.fractalaudio.com/dynacab-packs/" title="Fractal Audio Store: DynaCab Packs (Official Microphone &amp; Cabinet Specifications)"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum: DynaCab Lineage, Neve vs. API Capture, Preamp Modeling, Micro-Delay Alignment &amp; Room Ambience Threads"/>
+  </sources>
+</blockdocs>

@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Compressor" family="COMP"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Compressor.md"/>
+  </meta>
+  <overview>The FM9 Compressor block ("Comp") provides two independent four-channel dynamics instances hosting 19 selectable sub-types spanning OTA stompbox squeeze boxes (Dynami-Comp, Econo-Dyno-Comp), JFET pedals and rack units (Citrus Juicer/Orange Squeezer, JFET Pedal, Rockguy, 1176-style JFET Studio), LA-2A-style Optical photocell and Fairchild-style Vari-Mu Tube compressors, feedforward and feedback VCA compressors and upward sustainers, a single-knob Dynamics Processor, and a transient-shaping Compander. Rather than applying a single generic curve with voicing switches, the firmware models the underlying gain-reduction elements and distinguishes feedforward topologies (smooth release, fat compression) from feedback topologies (smoother, output-sensing response) as well as downward compressors from upward sustainers. This document covers the block's shared Sidechain routing and parametric/emphasis filtering, universal output, mix, bypass, and type controls, Auto Att/Rel and Auto Makeup toggles, Instrument/Line input calibration, secondary threshold, and Compander compansion/transient-match parameters.</overview>
+  <tab name="Compressor (COMP)">
+    <parameter pid="4" symbol="COMP_LEVEL" label="Level" type="cont" units="dB" min="-20" max="20">
+      <summary>Post-compression output trim in dB for unity-gain matching, clean boosting, or parallel wet-branch blending.</summary>
+      <technical>Linear output gain stage spanning -20 to +20 dB (default 0 dB) placed after the dynamics gain-reduction element. It adjusts output level cleanly without altering internal circuit drive, detector sensitivity, or compression ratio; per Fractal Audio documentation, Level is simply an output number that can safely be pushed above 0 dB without distorting the model.</technical>
+      <functional>Set by A/B toggling bypass to match engaged and bypassed volume across scenes, or boost above 0 dB to run a transparent model such as Classic VCA Compressor as a clean boost. Use it to touch up loudness whenever Auto Makeup is OFF, at extreme thresholds, or with lower-output single-coil pickups (Auto Makeup assumes humbucker-level input). When running the block on a 100%-wet parallel grid lane (New York compression), Level acts as your primary compressed-return blend control.</functional>
+      <interdependencies>Interacts with Auto Makeup (Automode), Inputswitch (Instrument vs. Line calibration), Mix, and Bypass Mode. In MUTE FX OUT bypass mode, Level continues to scale the bypassed dry pass-through signal, so keep Level near 0 dB in series if using MUTE FX OUT.</interdependencies>
+    </parameter>
+    <parameter pid="6" symbol="COMP_AUTO" label="Auto" type="enum">
+      <summary>Toggles program-dependent automatic Attack and Release scaling (Auto Att/Rel) on supported compressor types.</summary>
+      <technical>Two-state switch (OFF/ON) engaging the dynamic Attack/Release filter (labeled Auto Att/Rel in FM9-Edit). When ON, the compressor continuously varies effective attack and release times as a percentage of the set Attack Time and Release Time based on incoming program material (reacting faster to sudden transients to suppress pumping) at a small extra CPU cost. Applies to VCA, Analog, and Dynamics algorithms; removed or not applicable on newer circuit-modeled types whose gain-reduction elements already exhibit native program-dependent timing (VCA Bus, Dynami-Comp, JFET, Optical, Rockguy, Vari-Mu Tube, Citrus Juicer).</technical>
+      <functional>Turn ON for smooth, transparent leveling across passages that move between quiet fingerpicking and heavy strumming without manual timing tweaks. Turn OFF when you need strict, predictable envelope behavior — such as snappy country chicken-pickin' squish, brickwall peak limiting, or locked rhythmic sidechain pumping.</functional>
+      <interdependencies>Modulates the manual Attack Time and Release Time controls as a percentage of their programmed values rather than bypassing them entirely. Not exposed on hardware-modeled sub-types with built-in dynamic time constants (VCA Bus, Dynami-Comp, JFET Pedal/Studio, Optical, Rockguy, Vari-Mu, Citrus Juicer) or on Compander.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables program-dependent timing modulation so the gain computer strictly obeys the manual Attack Time and Release Time constants and avoids the extra CPU load of the auto-timing filter.</technical>
+          <functional>Choose OFF for tight, repeatable transient control — country squish, hard peak limiting, or tempo-locked sidechain ducking where fixed attack and release timing is essential.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages the dynamic attack/release filter, automatically scaling effective attack and release times relative to the set knob values according to transient speed and program energy.</technical>
+          <functional>Choose ON on supported Analog, VCA, or Dynamics sub-types to curb pumping artifacts and maintain smooth, natural leveling across widely varying playing dynamics.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="8" symbol="COMP_LOWCUT" label="Low Cut" type="cont" units="Hz" min="20" max="2000">
+      <summary>High-pass filter on the sidechain detector path that reduces sensitivity to low-frequency energy.</summary>
+      <technical>Logarithmic high-pass filter spanning 20 to 2000 Hz (default 20 Hz) inserted exclusively in the sidechain detector path. Raising the cutoff rolls off low frequencies feeding the envelope follower while leaving the audio output path completely unfiltered.</technical>
+      <functional>Leave at 20 Hz for full-range broadband detection. Raise into the 80–250 Hz range (or higher on drop-tuned guitars and bass) to stop heavy low strings or palm-mutes from over-triggering gain reduction and pumping the entire signal.</functional>
+      <interdependencies>Affects only the detector sidechain, never output tone directly. Operates independently alongside High Cut and the parametric Sidechain Filter (Filter Type, Frequency, Q, Gain). Available on all sub-types except Compander (which has no Sidechain tab).</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="COMP_SIDECHAIN" label="Sidechain Source" type="enum">
+      <summary>Selects the internal, grid-row, or hardware-input signal feeding the compressor's envelope detector.</summary>
+      <technical>Twelve-way detector routing selector choosing which audio feed drives gain reduction independently of the audio passing through the block's gain element: the block's own summed stereo input (BLOCK L+R), an isolated channel (BLOCK L or BLOCK R), any of the six layout grid rows (ROW 1–ROW 6), or physical hardware inputs (INPUT 1–INPUT 3). External row and input selections tap signal entering the grid even if the Compressor block sits downstream; physical Input selections may tap ahead of the Input block's noise gate.</technical>
+      <functional>Keep on BLOCK L+R for normal self-keyed compression. Switch to BLOCK L or BLOCK R after stereo effects with phase-inverted channels (chorus, stereo delay, enhancer) to prevent phase cancellation in the detector. Select a ROW or INPUT source for external keying and ducking — such as ducking a wet reverb/delay branch from the dry guitar row, or driving rhythmic dance/industrial pumping from a tempo-synced Synth pulse or external kick feed.</functional>
+      <interdependencies>The selected Sidechain Source feeds Low Cut, High Cut, and the Sidechain parametric filter (Filter Type, Frequency, Q, Gain) before driving Threshold and Ratio/Compression. When ducking from an external key, set Automode (Auto Makeup) OFF and Mix to 100% so makeup gain and dry bleed do not fight the ducking. Physical INPUT taps can precede the input noise gate, so noisy pickups may require higher Threshold or a post-gate ROW tap. Unavailable on Compander.</interdependencies>
+      <types>
+        <value ordinal="0" painted="BLOCK L+R">
+          <technical>Sums the left and right channels arriving at the Compressor block's own input to feed the envelope detector (default).</technical>
+          <functional>Standard setting for normal self-keyed mono or stereo compression where gain reduction tracks the audio passing directly through the block.</functional>
+        </value>
+        <value ordinal="1" painted="ROW 1">
+          <technical>Taps grid Row 1 as the external sidechain detector key signal independently of the audio entering the Compressor block.</technical>
+          <functional>Ideal when Row 1 carries your primary dry guitar chain and the Compressor sits on a parallel wet delay or reverb lane (e.g., Row 2) to automatically duck wet tails while you play.</functional>
+        </value>
+        <value ordinal="2" painted="ROW 2">
+          <technical>Taps grid Row 2 as the external sidechain detector key signal independently of the audio entering the Compressor block.</technical>
+          <functional>Use when a trigger signal — such as a parallel dry path, secondary amp chain, or tempo-synced Synth block for rhythmic pumping — is routed along Row 2.</functional>
+        </value>
+        <value ordinal="3" painted="ROW 3">
+          <technical>Taps grid Row 3 as the external sidechain detector key signal independently of the audio entering the Compressor block.</technical>
+          <functional>Use when routing a dedicated key source (such as a Synth pulse, auxiliary instrument lane, or alternate signal branch) along Row 3 to duck or modulate this Compressor.</functional>
+        </value>
+        <value ordinal="4" painted="ROW 4">
+          <technical>Taps grid Row 4 as the external sidechain detector key signal independently of the audio entering the Compressor block.</technical>
+          <functional>Use in multi-lane presets when the desired ducking or rhythmic pumping key signal runs on Row 4.</functional>
+        </value>
+        <value ordinal="5" painted="ROW 5">
+          <technical>Taps grid Row 5 as the external sidechain detector key signal independently of the audio entering the Compressor block.</technical>
+          <functional>Use in complex grid layouts when an auxiliary sidechain trigger path (e.g., Synth block, vocal/aux input, or parallel dry tap) occupies Row 5.</functional>
+        </value>
+        <value ordinal="6" painted="ROW 6">
+          <technical>Taps grid Row 6 as the external sidechain detector key signal independently of the audio entering the Compressor block.</technical>
+          <functional>Use when keeping a dedicated, muted or isolated external trigger lane on the bottom grid row (Row 6) to key rhythmic pumping or wet-effect ducking.</functional>
+        </value>
+        <value ordinal="7" painted="INPUT 1">
+          <technical>Taps physical hardware Input 1 directly as the detector key signal; taps signal entering the grid and may sample ahead of the Input 1 block's noise gate.</technical>
+          <functional>Use to key a post-amp or wet-branch compressor directly from raw guitar pick dynamics regardless of upstream amp saturation or ambience; watch threshold if pickup noise sits ahead of the gate.</functional>
+        </value>
+        <value ordinal="8" painted="INPUT 2">
+          <technical>Taps physical hardware Input 2 directly as the external detector key signal (may sample ahead of Input 2's noise gate).</technical>
+          <functional>Choose when feeding an external trigger source — such as a kick drum, secondary instrument, or aux track connected to Input 2 — to duck or pump the FM9 guitar path.</functional>
+        </value>
+        <value ordinal="9" painted="INPUT 3">
+          <technical>Taps physical hardware Input 3 directly as the external detector key signal (may sample ahead of Input 3's noise gate).</technical>
+          <functional>Choose when routing an external hardware trigger or backing-track key signal into Input 3 to drive sidechain ducking without mixing it into the guitar audio path.</functional>
+        </value>
+        <value ordinal="10" painted="BLOCK L">
+          <technical>Feeds only the left channel of the Compressor block's own stereo input into the detector, ignoring the right channel while still applying linked gain reduction to the block.</technical>
+          <functional>Use when placing the Compressor after a stereo effect with phase-inverted or decorrelated L/R channels (chorus, stereo delay, enhancer) to prevent L+R phase cancellation from confusing the detector, or to key stereo compression from the left side.</functional>
+        </value>
+        <value ordinal="11" painted="BLOCK R">
+          <technical>Feeds only the right channel of the Compressor block's own stereo input into the detector, ignoring the left channel while still applying linked gain reduction to the block.</technical>
+          <functional>Use after phase-decorrelated stereo effects when the right channel provides the cleaner trigger reference, avoiding L+R detector cancellation, or to key stereo compression solely from the right channel of a dual-path rig.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="11" symbol="COMP_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Blends compressed wet signal against uncompressed dry input (0% = dry only, 100% = compressed only).</summary>
+      <technical>Linear wet/dry balance control spanning 0 to 100% (default 100%). At 0% only dry audio passes; intermediate values perform internal parallel ("New York") compression inside the single block; at 100% the output is purely the compressed signal.</technical>
+      <functional>Keep at 100% for conventional serial compression, limiting, and external-key ducking (lower values let un-ducked dry audio bleed through). Dial back to 40–70% with aggressive squash to achieve one-block parallel compression that retains crisp natural pick transients while adding dense sustain underneath. On a separate parallel wet grid row, always set Mix to 100% and blend with Level.</functional>
+      <interdependencies>Interacts strongly with Look-Ahead Time: because non-zero Look-Ahead delays the compressed audio path by up to 2 ms, setting Mix below 100% with Look-Ahead &gt; 0 ms can introduce phase cancellation/comb filtering — set Look-Ahead Time to 0 ms for internal parallel compression. On external parallel grid branches, pair Mix = 100% with Bypass Mode = MUTE OUT.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="COMP_TYPE" label="Type" type="enum">
+      <summary>Selects one of the 19 modeled hardware or Fractal-original compressor, sustainer, dynamics, or compander algorithms.</summary>
+      <technical>Nineteen-option algorithm selector (ordinals 0–18) covering the overhauled FW 9.0+/11.0+ dynamics suite: Modern VCA Compressor, Econo-Dyno-Comp, Dynami-Comp Modern, Dynamics Processor, Optical Compressor (LA-2A/T4 photocell), Vari-Mu Tube Compressor (Fairchild remote-cutoff tube), Analog Compressor, Dynami-Comp Classic (CA3080A MXR Dyna Comp), JFET Studio Compressor (UREI 1176-style), VCA FF Sustainer, VCA Bus Compressor (SSL-style feedback VCA), VCA FB Sustainer, Compander, Classic VCA Compressor (feedforward VCA / Woodshed-style), Analog Sustainer, JFET Pedal Compressor, Rockguy Compressor (Rockman-style), Dynami-Comp Soft, and Citrus Juicer (Dan Armstrong Orange Squeezer). Determines the gain-reduction element, feedforward vs. feedback sensing, downward vs. upward behavior, and active parameter set.</technical>
+      <functional>Choose Type first based on the target dynamics feel: Analog or Classic VCA for transparent clean leveling and Keeley/Woodshed-style glue; Dynami-Comp or Citrus Juicer for classic pedal squish and country/Knopfler snap (or Econo-Dyno-Comp for low CPU); JFET Studio for fast, gritty 1176 peak finishing on guitar or bass; Optical or Vari-Mu Tube for smooth LA-2A/Fairchild warmth; Analog or VCA Sustainers for upward-compressed singing sustain; Dynamics Processor for single-knob compress/expand or Schaffer compander chains; and Compander for transient attack sculpting.</functional>
+      <interdependencies>Re-scopes which block parameters are active (Ratio/Threshold on Analog/VCA vs. Compression/Drive/Tune on pedal/rack models, Dynamics on Dynamics Processor, or Compansion/Time/Compmatch with no Sidechain tab on Compander). Also determines whether Auto Att/Rel (Auto) and Auto Makeup (Automode) are switchable or baked into the modeled circuit, and whether Attack/Release are fixed or program-dependent.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="COMP_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry and compressed audio paths behave when the Compressor block is bypassed.</summary>
+      <technical>Three-way bypass topology selector switching between unprocessed pass-through (THRU), immediate muting of the compressed wet path while keeping dry routed through the block's Level trim (MUTE FX OUT), or full block output silence (MUTE OUT).</technical>
+      <functional>Use THRU for standard serial placement in front of or after the Amp block. Use MUTE OUT whenever the Compressor sits on a parallel wet-only compression row alongside a dry shunt so bypassing removes the compressed layer cleanly without a +6 dB dry volume jump. Use MUTE FX OUT in series only if you specifically want the block's Level control to remain active on the bypassed dry signal.</functional>
+      <interdependencies>Coupled directly with Mix and Level: never use THRU on a parallel wet-only lane (pair Mix = 100% with MUTE OUT instead). In MUTE FX OUT mode, non-zero Level adjustments still scale the bypassed dry audio.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes the block input straight to the output when bypassed, completely bypassing the dynamics engine and the block's Level control.</technical>
+          <functional>Standard, clean choice for serial compressor placement. Never use on a parallel wet-only compression branch alongside a dry shunt, as it leaks a duplicate dry copy on bypass.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Immediately mutes the compressed wet output on bypass while passing dry signal through the block's Level stage.</technical>
+          <functional>Use in series if you want the Compressor's Level control to continue governing dry gain when bypassed; keep Level near 0 dB to avoid unwanted volume jumps.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences the entire output of the Compressor block (both dry and compressed paths) immediately when bypassed.</technical>
+          <functional>Mandatory safe mode for parallel wet-only compression or ducked-lane branches so bypassing cleanly drops that lane out of the mix without dry doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="16" symbol="COMP_AUTOMODE" label="Automode" type="enum">
+      <summary>Toggles Automatic Makeup Gain (Auto Makeup) to maintain roughly constant perceived loudness as compression depth changes.</summary>
+      <technical>Two-state switch (OFF/ON) controlling automatic output makeup gain (labeled Auto Makeup on supported types). When ON, it computes compensating gain from the active Threshold and Ratio settings, calibrated to nominal humbucker input level when Inputswitch = INSTRUMENT (or post-amp level when LINE). On circuit-modeled types with inherent hardware makeup gain (such as Dynami-Comp, JFET, Optical, and Vari-Mu), makeup is built into the algorithm rather than switchable; this toggle is exposed on types where Auto Makeup can be turned off (Analog, Classic/Modern VCA, VCA Bus, Sustainers).</technical>
+      <functional>Keep ON while dialing Threshold and Ratio on VCA or Analog types so perceived loudness stays roughly matched as you adjust squash, making A/B tone comparisons reliable. Turn OFF for external-key sidechain ducking (where makeup gain fights the ducking), strict transparent peak limiting, or when dialing manual gain strictly via Level for single-coil pickups or extreme thresholds.</functional>
+      <interdependencies>Calibrated directly by Inputswitch (INSTRUMENT before the Amp block, LINE after the Amp block) and driven by Threshold and Ratio. Because Auto Makeup assumes humbucker-level input, extreme thresholds or low-output pickups still benefit from a final manual trim on Level. Baked into inherent-makeup models (Dynami-Comp, etc.) where the toggle is not exposed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables automatic makeup gain so output volume reflects raw gain reduction plus manual Level trim only.</technical>
+          <functional>Choose OFF for sidechain ducking, brickwall peak limiting, upward-sustainer noise management, or full manual loudness matching via Level.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Engages automatic output gain compensation scaled from Threshold, Ratio, and the Inputswitch reference level.</technical>
+          <functional>Choose ON on supported Analog and VCA types to hold perceived volume steady while adjusting compression depth; set Inputswitch appropriately and fine-tune final loudness with Level.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="19" symbol="COMP_INPUTSWITCH" label="Inputswitch" type="enum">
+      <summary>Calibrates the compressor's nominal input reference between pre-amp Instrument level and post-amp Line level.</summary>
+      <technical>Two-position reference-level selector (labeled Input Level on the FM9) switching the Auto Makeup gain calibration between nominal guitar/instrument pickup level (INSTRUMENT) and hotter post-amp studio line level (LINE). Per Cliff Chase, its purpose is specifically to calibrate Auto Makeup behavior ("It just makes the Auto-Makeup work better") for the block's position in the signal chain.</technical>
+      <functional>Set to INSTRUMENT when placing the Compressor ahead of the Amp block for stompbox compression, clean sustain, or pick-attack control. Switch to LINE whenever placing the Compressor after the Amp (or Amp + Cab) block for studio finishing, bus glue, or post-amp leveling so Auto Makeup tracks the higher signal level accurately.</functional>
+      <interdependencies>Directly governs the calibration of Automode (Auto Makeup) and reduces the manual Level trim needed when relocating the Compressor between pre-amp and post-amp grid slots.</interdependencies>
+      <types>
+        <value ordinal="0" painted="INSTRUMENT">
+          <technical>Calibrates Auto Makeup gain compensation for nominal raw instrument/pickup signal levels (centered around humbucker output).</technical>
+          <functional>Select when placing the Compressor before the Amp block (front of chain) for pedal-style compression, clean sustain, or pre-amp transient shaping.</functional>
+        </value>
+        <value ordinal="1" painted="LINE">
+          <technical>Calibrates Auto Makeup gain compensation for hotter line-level signals typical of post-Amp and post-Cab placement.</technical>
+          <functional>Select when placing the Compressor after the Amp or Cab block as a studio finishing compressor (1176, LA-2A, Vari-Mu, VCA Bus) or mix-glue stage.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="20" symbol="COMP_HIGHCUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filter on the sidechain detector path that reduces sensitivity to high-frequency transients.</summary>
+      <technical>Logarithmic low-pass filter spanning 200 to 20000 Hz (default 20000 Hz) placed solely in the sidechain detector path. Lowering the cutoff attenuates high frequencies entering the envelope detector without rolling off treble from the audio output path.</technical>
+      <functional>Keep at 20000 Hz for standard full-bandwidth sensing. Drop High Cut down around 200 Hz for Cliff Chase's "clarity" trick: low notes compress more than high notes, acting like a touch-sensitive variable high-pass filter that clears low-end mud as you play harder while leaving treble strings lively. Moderate values (2000–5000 Hz) also keep sharp pick clicks or bright high-end spikes from over-triggering compression.</functional>
+      <interdependencies>Filters only the detector path, never output brightness directly. Operates independently alongside Low Cut and the parametric Sidechain Filter (Filter Type), and acts as the tonal inverse of Emphasis (which makes the detector more sensitive to highs). Unavailable on Compander.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="COMP_GAIN" label="Gain" type="cont" units="dB" min="-12" max="12">
+      <summary>Boosts or cuts the target band inside the sidechain parametric filter (-12 to +12 dB).</summary>
+      <technical>Linear band gain control spanning -12 to +12 dB (default 0 dB) for the sidechain detector's parametric filter stage. Active only when Filter Type is set to a gain-bearing shape (LOWSHELF, HIGHSHELF, PEAKING, TILT EQ, LOWSHELF 2, HIGHSHELF 2, or PEAKING 2), and applies solely to the detector sidechain rather than output EQ.</technical>
+      <functional>Raise into positive values (+4 to +12 dB) to make the compressor react harder to a specific problem band — such as 4–8 kHz with PEAKING for de-essing or taming sharp treble attack. Lower into negative values (-4 to -12 dB) to make the detector ignore a band — such as cutting lows with LOWSHELF to minimize bass pumping.</functional>
+      <interdependencies>Gated by Filter Type: has no effect when Filter Type is NULL, LOWPASS, BANDPASS, HIGHPASS, or NOTCH. Works with Frequency and Q to define the exact detector weighting curve. Unavailable on Compander.</interdependencies>
+    </parameter>
+    <parameter pid="22" symbol="COMP_FREQ" label="Frequency" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the center or corner frequency of the sidechain detector's parametric filter (100 to 10000 Hz).</summary>
+      <technical>Logarithmic frequency control spanning 100 to 10000 Hz (default 2000 Hz) that sets the center frequency (for Bandpass, Peaking, Notch, and Tilt EQ) or corner cutoff (for Lowpass, Highpass, and Shelving types) of the sidechain detector filter. Shapes only what the envelope detector hears, not the output audio.</technical>
+      <functional>Aim Frequency at the spectral band you want to emphasize or ignore in the detector: ~150–250 Hz with LOWPASS for the low-end clarity trick or HIGHPASS to stop bass pumping, 800–2500 Hz for midrange pick-attack control, or 4000–8000 Hz with PEAKING/BANDPASS for de-essing and taming harsh treble spikes.</functional>
+      <interdependencies>Inactive when Filter Type is NULL. Works directly with Q (bandwidth/resonance) and Gain (for shelf, peaking, and tilt shapes), and operates independently of the dedicated sidechain Low Cut and High Cut filters. Unavailable on Compander.</interdependencies>
+    </parameter>
+    <parameter pid="23" symbol="COMP_Q" label="Q" type="cont" min="0.1" max="10">
+      <summary>Adjusts the bandwidth or resonance sharpness of the sidechain parametric filter (0.1 to 10).</summary>
+      <technical>Logarithmic, unitless quality-factor control spanning 0.1 to 10 (default 0.707, maximally flat Butterworth alignment for LP/HP shapes) operating strictly in the sidechain detector path. Higher Q narrows the band on Peaking, Bandpass, and Notch filters or adds a resonant peak at the corner of Lowpass/Highpass filters; lower Q widens the affected band.</technical>
+      <functional>Leave near 0.707 for smooth, natural sidechain filtering. Raise to 3.0–8.0 with PEAKING or BANDPASS to zero in surgically on sibilance (de-essing) or a single resonant note without over-compressing adjacent frequencies. Lower to 0.3–0.6 for broad, gentle tonal weighting across the detector.</functional>
+      <interdependencies>Inactive when Filter Type is NULL. Interacts directly with Frequency and Gain; with PEAKING 2 (variable-Q), effective bandwidth also narrows automatically as Gain depth increases. Unavailable on Compander.</interdependencies>
+    </parameter>
+    <parameter pid="26" symbol="COMP_EQTYPE" label="Filter Type" type="enum">
+      <summary>Selects the sidechain detector's parametric filter topology from Fractal's 12-type filter set, or disables it (NULL).</summary>
+      <technical>Twelve-option filter selector placed in the sidechain detector path ahead of the envelope follower, drawing from Fractal's standard Filter block topologies: flat bypass (NULL), pass/cut shapes (LOWPASS, BANDPASS, HIGHPASS, NOTCH), active shelves and bell (LOWSHELF, HIGHSHELF, PEAKING), TILT EQ, and passive/variable-Q variants (LOWSHELF 2, HIGHSHELF 2, PEAKING 2). Filters strictly the detector control path, never the main audio signal directly.</technical>
+      <functional>Leave at NULL for full-range broadband detection. Use HIGHPASS or cut LOWSHELF to prevent bass energy from pumping the compressor; LOWPASS near 200 Hz for the low-note "clarity" variable-HPF trick; boosted PEAKING or BANDPASS at 4–8 kHz for de-essing or bright-attack control; NOTCH to ignore a single resonant wolf note; or TILT EQ for single-knob bright-vs-dark detector weighting.</functional>
+      <interdependencies>Master gate for Frequency, Q, and Gain (all three are bypassed at NULL; Gain applies only to shelf, peaking, and tilt shapes). Runs in series with the separate sidechain Low Cut and High Cut filters, and serves as a flexible alternative or complement to Emphasis for frequency-dependent compression. Unavailable on Compander.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NULL">
+          <technical>Bypasses the sidechain parametric filter completely for a flat detector response (default); Frequency, Q, and Gain are inactive.</technical>
+          <functional>Default choice for uncolored broadband compression or when shaping the detector solely via Low Cut, High Cut, or Emphasis.</functional>
+        </value>
+        <value ordinal="1" painted="LOWPASS">
+          <technical>Attenuates detector frequencies above Frequency with slope/resonance controlled by Q (Gain unused).</technical>
+          <functional>Focuses detector sensitivity on lows — set around 200 Hz for the "clarity"/variable-HPF trick where low notes compress harder than highs, or to isolate kick-drum weight on an external key.</functional>
+        </value>
+        <value ordinal="2" painted="BANDPASS">
+          <technical>Passes only a frequency band centered at Frequency with width set by Q, rejecting audio above and below from the detector (Gain unused).</technical>
+          <functional>Forces the compressor to trigger exclusively from one targeted frequency window — useful for strict narrow-band de-essing or isolating a specific rhythmic cue from an external sidechain feed.</functional>
+        </value>
+        <value ordinal="3" painted="HIGHPASS">
+          <technical>Attenuates detector frequencies below Frequency with knee/resonance shaped by Q (Gain unused).</technical>
+          <functional>Prevents bass fundamentals and heavy palm-mutes from pumping the entire signal — offering a sharper or resonant alternative to sidechain Low Cut.</functional>
+        </value>
+        <value ordinal="4" painted="LOWSHELF">
+          <technical>Active low-shelving filter boosting or cutting detector frequencies below Frequency by Gain (-12 to +12 dB) with transition slope shaped by Q.</technical>
+          <functional>Cut to reduce low-end pumping while still letting bass energy register mildly, or boost to increase low-end leveling sensitivity without blinding the detector to treble.</functional>
+        </value>
+        <value ordinal="5" painted="HIGHSHELF">
+          <technical>Active high-shelving filter boosting or cutting detector frequencies above Frequency by Gain (-12 to +12 dB) with transition slope shaped by Q.</technical>
+          <functional>Boost to make bright pick attacks and high strings compress harder (an adjustable ±12 dB alternative to Emphasis), or cut to leave bright upper harmonics lively while compressing lows and mids.</functional>
+        </value>
+        <value ordinal="6" painted="PEAKING">
+          <technical>Constant-Q bell filter boosting or cutting the detector at Frequency by Gain (-12 to +12 dB) with bandwidth set by Q.</technical>
+          <functional>Go-to shape for surgical de-essing or taming a harsh upper-mid/treble peak (positive Gain, moderate-to-high Q) while maintaining full-range leveling elsewhere, or cutting a band you want the detector to ignore.</functional>
+        </value>
+        <value ordinal="7" painted="NOTCH">
+          <technical>Deep band-reject filter removing a narrow slice around Frequency with width determined by Q (Gain unused).</technical>
+          <functional>Blinds the detector to a single resonant peak, room mode, or hum frequency so that isolated spike does not trigger false gain reduction across the whole tone.</functional>
+        </value>
+        <value ordinal="8" painted="TILT EQ">
+          <technical>Seesaw tonal-balance filter pivoting around Frequency according to Gain, simultaneously boosting highs and cutting lows (or vice versa) in the detector path.</technical>
+          <functional>Provides quick single-knob spectral weighting of the detector — tilt upward for treble-sensitive compression or downward for bass-weighted clarity leveling.</functional>
+        </value>
+        <value ordinal="9" painted="LOWSHELF 2">
+          <technical>Passive-style low-shelving filter variant acting on the detector below Frequency via Gain and Q, exhibiting a gentler, more gradual analog-style transition than active LOWSHELF.</technical>
+          <functional>Choose for smooth, natural low-end detector weighting when you want less abrupt bass attenuation or emphasis than the active shelf.</functional>
+        </value>
+        <value ordinal="10" painted="HIGHSHELF 2">
+          <technical>Passive-style high-shelving filter variant acting on the detector above Frequency via Gain and Q, producing a gentler musical roll-in than active HIGHSHELF.</technical>
+          <functional>Choose for broad, smooth treble-sensitivity shaping in the detector — ideal for subtle high-end softening without sharp corner transitions.</functional>
+        </value>
+        <value ordinal="11" painted="PEAKING 2">
+          <technical>Variable-Q (proportional-Q) bell filter at Frequency controlled by Gain and Q, automatically narrowing its bandwidth as boost or cut depth increases.</technical>
+          <functional>Delivers console-style sidechain weighting where mild boosts stay wide and musical while deeper boosts automatically tighten onto aggressive sibilance or spiky pick attack.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="27" symbol="COMP_THRESH2" label="Threshold 2" type="cont" units="dB" min="-60" max="20">
+      <summary>Secondary/alternate threshold parameter (-60 to +20 dB) used by hardware-modeled and alternate-curve compressor topologies.</summary>
+      <technical>Linear threshold parameter spanning -60 to +20 dB — matching the dB range of the primary Threshold control (COMP_THRESH, pid 0) — stored as a separate firmware parameter slot for sub-types whose modeled hardware architecture pairs threshold behavior with a Compression control (such as Optical and Vari-Mu Tube topologies) or dual-curve dynamics rather than the basic VCA/Analog threshold layout. As with primary Threshold, FM9/Axe-Fx III scaling differs from Axe-Fx II presets by roughly 20 dB.</technical>
+      <functional>Lower values pull quieter notes into compression for heavier sustain and continuous glue; higher values restrict action to louder peaks. On modeled circuits such as Vari-Mu Tube and Optical where threshold and Compression interact closely, dial by ear while watching the gain-reduction transfer graph to balance onset depth and swoopy curve shape.</functional>
+      <interdependencies>Interacts strongly with Compression on Vari-Mu Tube and Optical models (changing either shifts both the knee onset and effective squash) and with Level and Auto Makeup for final output loudness. Standard VCA, Analog, Dynamics Processor, and Citrus Juicer sub-types instead use primary Threshold (COMP_THRESH).</interdependencies>
+    </parameter>
+    <parameter pid="30" symbol="COMP_COMPANSION" label="Compansion" type="cont" min="1" max="10">
+      <summary>Sets the Compander sub-type's shared compression/expansion ratio (1 to 10).</summary>
+      <technical>Logarithmic, unitless ratio parameter spanning 1 to 10 (displayed as Ratio on the Compander's CompressorBasic4 tab, default 4.00). Controls the gain-reduction and subsequent expansion depth of the Compander algorithm — separate from the 1–20 Ratio parameter (COMP_RATIO) used by VCA and Analog compressors.</technical>
+      <functional>At 1.00 compansion is essentially inactive; around the default 4.00 it provides solid internal dynamic movement for transparent leveling (when Compmatch = 0) or musical transient shaping. Raising it toward 6–10 intensifies both dynamic flattening and the strength of attack softening or enhancement produced by Compmatch.</functional>
+      <interdependencies>Specific to the Compander sub-type (Type = Compander). Works directly with Time (shared compressor/expander time constant) and Compmatch (time-constant mismatch/Transients): because Compander has no separate Threshold, Attack, Release, or Sidechain controls, Compansion is the primary depth control governing how much envelope movement Compmatch can reshape.</interdependencies>
+    </parameter>
+    <parameter pid="32" symbol="COMP_COMPMATCH" label="Compmatch" type="cont" min="-10" max="10">
+      <summary>Shapes attack transients on the Compander sub-type by matching or mismatching compressor and expander time constants (-10 to +10).</summary>
+      <technical>Linear, unitless bipolar control spanning -10 to +10 (displayed as Transients on the Compander's CompressorBasic4 tab, default 0). Sets the time-constant match/mismatch between the Compander's compressor stage and its following expander stage relative to the shared Time constant. At 0 the compressor and expander time constants match and the circuit behaves transparently; deviating from 0 deliberately mismatches them to reshape leading-edge transients.</technical>
+      <functional>Keep at 0 for transparent companding. Turn negative (-3 to -10) to soften and smooth leading-edge attack — effective for taming hard pick attack or reducing vocal plosives. Turn positive (+3 to +10) to accentuate leading transients — adding crisp pick attack to guitar or percussive punch to bass and kick.</functional>
+      <interdependencies>Specific to the Compander sub-type (Type = Compander). Operates relative to the shared Time constant and scales in intensity with Compansion (Ratio). Pairing negative values with a modest Look-Ahead Time (0.5–1.5 ms) helps catch and soften sharp leading spikes cleanly.</interdependencies>
+    </parameter>
+    <parameter pid="33" symbol="COMP_EMPHFREQ" label="Emphfreq" type="cont" units="Hz" min="100" max="10000">
+      <summary>Sets the corner frequency of the sidechain pre/de-emphasis curve (100 to 10000 Hz).</summary>
+      <technical>Logarithmic corner-frequency control spanning 100 to 10000 Hz (default 2000 Hz; labeled Emphasis Frequency on the Sidechain tab). Determines the frequency above which the Emphasis stage boosts highs ahead of compression (with complementary de-emphasis afterward) so bright energy drives the detector more strongly without permanently altering output tonal balance.</technical>
+      <functional>Lower Emphfreq toward 400–1200 Hz to pull upper-midrange pick attack and chord bite into the emphasis boost for smoother full-register grab. Raise it toward 2000–6000 Hz to confine emphasis sensitivity to top-end brightness and sibilance — acting as a fast, one-knob de-esser or tuning the Optical Compressor's internal LA-2A Limiter Response range.</functional>
+      <interdependencies>Gated entirely by Emphasis: has no effect when Emphasis is 0. Complements or acts as a streamlined alternative to the parametric Sidechain Filter (Filter Type, Frequency, Q, Gain). Unavailable on Compander.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Cliff Chase "Clarity" Variable-HPF Trick (Anti-Mud Sidechain)</title>
+      <settings>Type = Analog Compressor
+Sidechain Source = BLOCK L+R
+High Cut = 200 Hz
+Low Cut = 20 Hz
+Filter Type = NULL
+Automode = ON
+Inputswitch = INSTRUMENT
+Mix = 100%
+Bypass Mode = THRU
+Threshold = -35.0 dB
+Ratio = 3.0</settings>
+      <why>Low-passing the detector around 200 Hz makes low notes compress harder than treble strings while leaving output tone unfiltered, creating a dynamic variable high-pass filter that clears low-end mud automatically the harder you dig in. (Alternatively set Filter Type = LOWPASS, Frequency = 200 Hz, Q = 0.707.)</why>
+    </protip>
+    <protip>
+      <title>Surgical De-Esser &amp; Treble Pick-Attack Tamer</title>
+      <settings>Type = Classic VCA Compressor
+Sidechain Source = BLOCK L+R
+Filter Type = PEAKING
+Frequency = 5500 Hz
+Q = 4.0
+Gain = 10.0 dB
+Low Cut = 120 Hz
+Emphfreq = 4000 Hz
+Emphasis = 3.0
+Auto = OFF
+Automode = OFF
+Mix = 100%
+Level = 0.0 dB
+Attack Time = 0.5 ms
+Release Time = 60 ms
+Ratio = 4.0</settings>
+      <why>A narrow +10 dB peaking boost at 5.5 kHz in the sidechain (reinforced by high-frequency Emphasis) forces the detector to clamp down specifically on sibilance or harsh treble pick transients without dulling the overall tone; keeping Auto and Automode OFF preserves crisp, predictable attenuation without boosting floor noise between hits.</why>
+    </protip>
+    <protip>
+      <title>Sidechain Ducking for Wet Delay/Reverb Lane or Synth Pumping</title>
+      <settings>Type = Classic VCA Compressor
+Sidechain Source = ROW 1
+Low Cut = 80 Hz
+High Cut = 20000 Hz
+Filter Type = NULL
+Auto = OFF
+Automode = OFF
+Mix = 100%
+Bypass Mode = MUTE OUT
+Level = 0.0 dB
+Threshold = -40.0 dB
+Ratio = 6.0
+Attack Time = 2.0 ms
+Release Time = 180 ms</settings>
+      <why>Placed on a parallel wet reverb or delay row (e.g., Row 2) and keyed from the dry guitar on Row 1 (or a tempo-synced Synth block row for 4-on-the-floor pumping), the compressor ducks wet trails cleanly while you play and lets them bloom between phrases. Turning Automode OFF prevents makeup gain from fighting the ducking, while Mix = 100% and Bypass Mode = MUTE OUT prevent dry doubling on a parallel row.</why>
+    </protip>
+    <protip>
+      <title>Hands-Off Transparent Leveling with Auto Att/Rel &amp; Anti-Pump Low Cut</title>
+      <settings>Type = Analog Compressor
+Auto = ON
+Automode = ON
+Inputswitch = INSTRUMENT
+Sidechain Source = BLOCK L+R
+Low Cut = 110 Hz
+High Cut = 20000 Hz
+Filter Type = NULL
+Mix = 100%
+Bypass Mode = THRU
+Level = 0.0 dB
+Threshold = -30.0 dB
+Ratio = 2.5
+Attack Time = 10.0 ms
+Release Time = 150 ms</settings>
+      <why>Auto Att/Rel adapts effective attack and release times dynamically to playing intensity so soft picking stays open while sudden strums are caught without pumping; Low Cut at 110 Hz stops low-string weight from modulating the whole chord, and setting Inputswitch to INSTRUMENT (or LINE if placed post-Amp) keeps Auto Makeup accurately level-matched.</why>
+    </protip>
+    <protip>
+      <title>Compander Pick-Attack Punch (or Plosive Softener)</title>
+      <settings>Type = Compander
+Compansion = 4.0
+Time = 10.0 ms
+Compmatch = 6.0
+Look-Ahead Time = 0.0 ms
+Mix = 100%
+Bypass Mode = THRU
+Level = 0.0 dB</settings>
+      <why>Positive Compmatch deliberately mismatches the Compander's compressor and expander time constants relative to the shared 10 ms Time constant, accentuating leading-edge transients for snappy guitar pick attack or punchy bass; flip Compmatch negative (around -6.0) with ~1.0 ms Look-Ahead Time to soften pick attack or vocal plosives instead.</why>
+    </protip>
+    <protip>
+      <title>Post-Amp Internal Parallel ("New York") Finishing Glue</title>
+      <settings>Type = JFET Studio Compressor
+Inputswitch = LINE
+Mix = 50%
+Low Cut = 120 Hz
+High Cut = 20000 Hz
+Filter Type = NULL
+Bypass Mode = THRU
+Level = 0.0 dB
+Look-Ahead Time = 0.0 ms
+Compression = 8.0
+Attack Time = 0.5 ms
+Release Time = 80 ms</settings>
+      <why>Blending heavy 1176-style JFET squash at 50% Mix with 0 ms Look-Ahead avoids comb filtering while layering dense, gritty sustain under natural post-amp pick transients; Inputswitch = LINE matches post-Amp/Cab headroom and Low Cut = 120 Hz keeps low-end cabinet punch intact.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Compressor_block" title="Fractal Audio Wiki — Compressor block (type descriptions, Cliff Chase quotes on Input Level, LA-2A, Fairchild, CA3080A/LM13700, Andy Wood, sidechain/emphasis/lookahead)"/>
+    <source url="https://www.fractalaudio.com" title="Fractal Audio Blocks Guide (June 2023) &amp; FM9 / Axe-Fx III Owner's Manuals — Detector, Sidechain, and 12-type Filter definitions"/>
+    <source url="https://forum.fractalaudio.com" title="forum.fractalaudio.com — FM9 FW 9.00/11.0 threads, Compressor Trick (#1830355 clarity), Compressor Side Chain question (fw 31.03), 4-to-the-floor ducking sidechain, Compressor Blocks knowledge pool"/>
+    <source url="https://www.suhr.com" title="Suhr — Woodshed Comp product page (feedforward-VCA design reference for Classic VCA Compressor)"/>
+  </sources>
+</blockdocs>

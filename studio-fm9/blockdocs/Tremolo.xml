@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Tremolo" family="TREMOLO"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Tremolo.md"/>
+  </meta>
+  <overview>The FM9 Tremolo block (Tremolo/Panner, grid label Trem; 2 independent instances, 4 channels each) is an inline stereo amplitude modulator and stereo auto-panner driven by a multi-waveform LFO. Its seven FW 13.00 topologies cover transparent studio/pedal VCA chopping (VCA Trem), psychoacoustic hyper-wide stereo auto-panning (Panner), nonlinear power-tube bias modulation (Bias Trem), Brownface dual-band out-of-phase frequency splitting (Harmonic Trem), two distinct LED/LDR optical pedal models (Optical Trem 1 and Optical Trem 2), and Blackface Fender neon-bulb amp tremolo (Neon Trem). Modern firmware additions—including an op-amp Astable multivibrator LFO with Beta waveshaping, input-triggered Startphase/Threshold re-syncing, selectable Harmonic Trem crossover frequency and filter slope, and dynamic input-sensitive Ducking—make it equally suited to authentic vintage amp throb, tempo-synced slicers, and expressive ambient swells. Place it after Reverb for classic vintage amp chopping where reflections pulse with the guitar, before Reverb for smoother modern washes, or ahead of the Amp block so overdrive cleans up and blooms with every cycle.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="VCA Trem">
+      <summary>Clean, linear Voltage-Controlled Amplifier tremolo (formerly named Tremolo) with zero tube or photocell coloration; ideal for transparent swells, surgical square-wave slicers, and full control over all 10 LFO waveforms, Duty/Beta, and stereo Phase.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Panner">
+      <summary>LFO-driven stereo auto-panner that sweeps left/right placement around an adjustable Center fulcrum, using Width (0 to 400 %) to move from subtle stereo sway to psychoacoustic wider-than-speaker spatial motion.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Bias Trem">
+      <summary>Models vintage power-tube grid-bias tremolo (Fender Tweed/Brown/Blackface Princeton, Vox AC-series), delivering warm, swampy, slightly compressed pulsing with subtle crossover hair at high depth and natural touch-sensitive feel anywhere on the grid.</summary>
+    </subtype>
+    <subtype ordinal="3" name="Harmonic Trem">
+      <summary>Models classic 1960–1963 Fender Brownface dual-band tremolo by splitting lows and highs at Xover (with 6, 12, or 24 dB/oct Order) and modulating them 180 degrees out of phase for a lush, phaser/Uni-Vibe-adjacent swirl that stays loud in a mix.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Optical Trem 1">
+      <summary>Models LED/LDR optical tremolo pedals where Depth scales LED brightness/intensity, producing a smooth, rounded, even-paced photocell pulse that softens organically at moderate depth settings.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Optical Trem 2">
+      <summary>Models LED/LDR optical tremolo pedals where Depth drives a mixer potentiometer over full-swing photocell attenuation, yielding a noticeably punchier, choppier, heavier analog throb than Optical Trem 1.</summary>
+    </subtype>
+    <subtype ordinal="6" name="Neon Trem">
+      <summary>Models mid-1960s Blackface/Fullerton Fender amp optical tremolo (neon bulb illuminating a CdS LDR "roach") with its LFO fixed to authentic neon strike-voltage and photocell dynamics for unmistakable vintage snap and liquid bounce.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Tremolo (TREMOLO)">
+    <parameter pid="0" symbol="TREMOLO_TYPE" label="Type" type="enum">
+      <summary>Selects the tremolo or auto-panner circuit/DSP topology from seven vintage and studio models.</summary>
+      <technical>Switches the core modulation algorithm across VCA Trem, Panner, Bias Trem, Harmonic Trem, Optical Trem 1, Optical Trem 2, and Neon Trem, changing amplitude transfer nonlinearity, stereo panning topology, optical/neon lag curves, or dual-band crossover routing.</technical>
+      <functional>Choose Type first when dialing the block because it establishes the fundamental envelope character—clean studio precision (VCA Trem), stereo motion (Panner), warm swampy compression (Bias Trem), chewy phaser-like swirl (Harmonic Trem), smooth or punchy pedal opto (Optical Trem 1/2), or iconic Blackface amp throb (Neon Trem).</functional>
+      <interdependencies>Determines which subtype-specific controls are active: Panner activates Width and Center (replacing Depth); Harmonic Trem activates Xover and Order; Neon Trem fixes internal LFO response to vintage neon-bulb behavior; Optical Trem 1 vs. 2 changes how Depth maps to LED intensity versus mixer-pot blending.</interdependencies>
+      <types>
+        <value ordinal="0" painted="VCA Trem">
+          <technical>Linear Voltage-Controlled Amplifier multiplier driven directly by the selected LFO waveform without modeled tube saturation, crossover splitting, or photocell rise/fall lag.</technical>
+          <functional>Best choice for clean, uncolored pulsing, razor-sharp tempo-synced square/saw slicers, random rhythmic modulation, and sculpted Astable or Trapezoid contours.</functional>
+        </value>
+        <value ordinal="1" painted="Panner">
+          <technical>Stereo balance/panning modulator sweeping audio dynamically around the Center fulcrum with excursion set by Width (0–400 %), engaging psychoacoustic spatial widening above 100 %.</technical>
+          <functional>Reach for it on stereo rigs and studio mixes to create lush left-to-right Rhodes-style sway or surreal hyper-wide ambient movement without dipping overall loudness.</functional>
+        </value>
+        <value ordinal="2" painted="Bias Trem">
+          <technical>Models nonlinear power-tube grid-bias modulation pushing the virtual output stage toward Class-B cutoff on troughs, adding soft compression, subtle crossover warmth at high depth, and organic dynamic response.</technical>
+          <functional>Choose for warm, swampy, vintage Princeton-style amp pulsing that sits naturally inside blues, roots, and clean/edge-of-breakup guitar tones instead of chopping harshly over them.</functional>
+        </value>
+        <value ordinal="3" painted="Harmonic Trem">
+          <technical>Splits the signal into complementary low-pass and high-pass bands at Xover with selectable Order (6, 12, or 24 dB/oct) and modulates both bands 180 degrees out of phase with subtle nonlinear tube coloration.</technical>
+          <functional>Choose for chewy, watery Brownface Fender / Flint-style swirl halfway between tremolo and Uni-Vibe/phaser that preserves perceived volume and cuts clearly through dense band mixes.</functional>
+        </value>
+        <value ordinal="4" painted="Optical Trem 1">
+          <technical>Models an LED-plus-LDR optical pedal tremolo in which Depth directly controls LED brightness/current, keeping the photocell in a gentler resistance curve at moderate depth values.</technical>
+          <functional>Choose for smooth, rounded, musical pedalboard optical tremolo with warm photocell inertia and refined, even pulsing across the entire Depth sweep.</functional>
+        </value>
+        <value ordinal="5" painted="Optical Trem 2">
+          <technical>Models an LED-plus-LDR optical pedal tremolo in which Depth acts as a mixer potentiometer over full-swing photocell attenuation, preserving the LDR's steep nonlinear transition knee across depth settings.</technical>
+          <functional>Choose when you want a bolder, punchier, choppier optical pedal throb than Optical Trem 1—ideal for surf, spaghetti-western twang, and rhythmic pulse with swagger.</functional>
+        </value>
+        <value ordinal="6" painted="Neon Trem">
+          <technical>Models classic Blackface/Fullerton Fender amp optical tremolo (gas-discharge neon bulb driving a CdS LDR optocoupler), capturing neon strike/extinction hysteresis and LDR decay with a fixed hardware-authentic LFO contour.</technical>
+          <functional>Choose for unmistakable 1960s Deluxe Reverb / Twin Reverb amp tremolo—asymmetrical percussive snap with deep liquid bounce—especially effective when placed after Spring Reverb.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="1" symbol="TREMOLO_LFOTYPE" label="LFO Type" type="enum">
+      <summary>Selects the modulation waveform shape generated by the block's internal Low-Frequency Oscillator.</summary>
+      <technical>Chooses among ten LFO waveshapes—SINE, TRIANGLE, SQUARE, SAW UP, SAW DOWN, RANDOM, LOG, EXP, TRAPEZOID, and ASTABLE—that drive amplitude, dual-band crossover swing, or stereo panning at Rate or Tempo.</technical>
+      <functional>Controls the fundamental rhythmic envelope and edge feel of every cycle, ranging from smooth sinusoidal breathing and organic analog multivibrator curves to sharp square-wave slicers, reverse swells, or stepped random patterns.</functional>
+      <interdependencies>Determines whether Duty (standard shapeable waveforms) or Beta (ASTABLE only) shapes waveform symmetry/curvature. Overridden/fixed internally by Neon Trem's authentic neon-bulb oscillator profile. Interacts with Startphase and Threshold when re-triggering on note attacks.</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Continuous smooth sinusoidal waveform with rounded peaks and troughs and no slope discontinuities.</technical>
+          <functional>Go-to organic shape for classic amp-style tremolo, lush Harmonic Trem swirl, and seamless stereo Panner movement without abrupt edges.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Linear ascending and descending ramps meeting at crisp peak and trough turnarounds, skewable via Duty.</technical>
+          <functional>Smooth yet slightly more rhythmically articulated than SINE; excellent for vintage pedal tremolo and even left-to-right panning.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Binary two-state wave switching abruptly between full amplitude and trough minimum, with pulse width controlled by Duty.</technical>
+          <functional>Choose for dramatic helicopter chops, staccato stutters, and tempo-synced rhythmic slicers that carve clean silent gaps between pulses.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp from trough to peak followed by an immediate vertical drop back to minimum.</technical>
+          <functional>Produces rhythmic reverse-tape-style volume swells that build smoothly and cut off crisply on the beat.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous rise to maximum level followed by a linear downward decay ramp into the trough.</technical>
+          <functional>Creates percussive, plucked, synth-like staccato pulses with sharp downbeat impact and decaying tails.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold stepped random generator outputting a new random modulation value once per LFO cycle.</technical>
+          <functional>Use for unpredictable, glitchy, experimental rhythmic modulation or ambient stereo panning—particularly musical when synced to 1/8 or 1/16 Tempo subdivisions.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic-curve waveform that rises rapidly toward peak and dwells longer near maximum loudness before dipping.</technical>
+          <functional>Sounds naturally weighted and full to the ear, maintaining strong guitar presence across most of the cycle with brief, musical troughs.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential-curve waveform that lingers near minimum amplitude and accelerates sharply up to peak before falling away.</technical>
+          <functional>Delivers tight, punchy, staccato amplitude spikes with airy quiet space between pulses—more dramatic than SINE without the harsh click of SQUARE.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Flat-topped and flat-bottomed waveform connected by sloped linear ramps, with plateau proportions adjusted by Duty.</technical>
+          <functional>Bridges TRIANGLE and SQUARE, giving bold, sustained rhythmic chops while smoothing the transition edges to eliminate abrupt digital clicking.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Modeled analog op-amp astable multivibrator relaxation oscillator whose exponential RC charge/discharge curvature is shaped by Beta rather than Duty.</technical>
+          <functional>Delivers authentic analog pedal oscillator character, morphing continuously via Beta from soft triangle-like swells at low settings to snappy, curved-edge rectangular chop at high settings.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="2" symbol="TREMOLO_RATE" label="Rate" type="cont" units="Hz" min="0.2" max="20">
+      <summary>Sets the free-running LFO oscillation speed from 0.2 to 20 Hz.</summary>
+      <technical>Logarithmic-taper frequency control for the internal LFO spanning 0.2 Hz (5-second cycle period) to 20 Hz (50 ms period), offering expanded resolution across the primary 1 to 8 Hz musical range.</technical>
+      <functional>Dial 0.2 to 1.5 Hz for slow hypnotic swells and wide stereo auto-panning; 2.5 to 6.5 Hz for classic vintage Blackface, Brownface, and Princeton amp tremolo; 7 to 12 Hz for urgent shimmer and surf chop; and 13 to 20 Hz for fast flutter or borderline ring-mod textures.</functional>
+      <interdependencies>Overridden and locked whenever Tempo is set to any subdivision other than NONE. Commonly attached to an Expression Pedal or modifier for real-time speed ramps.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="TREMOLO_DEPTH" label="Depth" type="cont" units="%" min="0" max="100">
+      <summary>Controls modulation intensity from 0 % (dry/static) to 100 % (full modulation excursion) on Tremolo types.</summary>
+      <technical>Linear percentage control (0 to 100 %) governing peak-to-trough modulation depth across all Tremolo subtypes: scales linear attenuation on VCA Trem, virtual bias swing on Bias Trem, opposite-band swing on Harmonic Trem, LED intensity on Optical Trem 1, photocell mixer ratio on Optical Trem 2, and neon-bulb optocoupler drive on Neon Trem.</technical>
+      <functional>Set 20 to 40 % for subtle breathing shimmer; 50 to 75 % for classic vintage amp pulse; and 85 to 100 % for dramatic surf/noir throb, total silence between square-wave chops, or maximum Brownface harmonic swirl.</functional>
+      <interdependencies>Dynamically reduced during loud playing when Ducking is above 0. High Depth lowers average perceived RMS loudness, so pair deep settings with +1.5 to +3.5 dB makeup on Level. Replaced by Width when Type is set to Panner.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="TREMOLO_DUTY" label="Duty" type="cont" units="%" min="1" max="99">
+      <summary>Adjusts LFO waveform symmetry or pulse width from 1 % to 99 % (50 % is symmetrical).</summary>
+      <technical>Linear duty-cycle control (1 to 99 %) governing the ratio of peak/rising duration to trough/falling duration on standard LFO waveforms—controlling pulse width on SQUARE and skewing ramp/plateau symmetry on TRIANGLE, TRAPEZOID, and curved waveforms.</technical>
+      <functional>Keep at 50 % for balanced, traditional pulsing. On SQUARE, lower values (20 to 35 %) yield tight staccato blips with wide silent gaps, while higher values (65 to 85 %) keep notes mostly audible with brief rhythmic drop-outs; on TRIANGLE or TRAPEZOID, off-center Duty produces asymmetric swells or lopsided grooves.</functional>
+      <interdependencies>Replaced by Beta whenever LFO Type is set to ASTABLE. Has no effect on RANDOM or on Neon Trem's fixed vintage hardware LFO profile.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="TREMOLO_TEMPO" label="Tempo" type="enum">
+      <summary>Locks LFO modulation speed to the preset/global BPM using 79 rhythmic note subdivisions, or NONE for manual Hz.</summary>
+      <technical>79-option rhythmic sync table spanning NONE (free-running manual Rate), standard/triplet/dotted musical divisions from 1/64 TRIP up to 4 whole notes (bars), tuplets (4/3, 5/4), and fine 64th-note fractional ratios (5/64 through 63/64) derived directly from internal, tapped, or MIDI clock BPM.</technical>
+      <functional>Leave on NONE for organic vintage amp tremolo that breathes freely against the groove. Select 1/8, 1/8 DOT, 1/16, or 1/4 TRIP for tight rhythmic slicers and synced stutters, or 1, 2, and 4 for expansive multi-bar stereo auto-panning sweeps.</functional>
+      <interdependencies>Any option other than NONE overrides and locks manual Rate. Combine with Threshold and Startphase so tempo-locked rhythmic chops align squarely with your downbeat pick attack rather than drifting out of phase.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="TREMOLO_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the master post-modulation output level in dB (-80 to +20 dB) for unity loudness matching.</summary>
+      <technical>Linear-in-dB output gain stage spanning -80 to +20 dB (default 0.0 dB), positioned downstream of amplitude modulation, crossover summing, and stereo panning.</technical>
+      <functional>Because amplitude tremolo attenuates troughs without boosting peaks, deep modulation reduces average perceived volume relative to bypassed tone; boost Level by +1.5 to +3.5 dB (more for deep SQUARE or Optical Trem 2 chop, less for shallow SINE or Harmonic Trem) to match bypassed loudness across scenes.</functional>
+      <interdependencies>Operates downstream of Depth, Width, and Ducking. Completely bypassed when Bypass Mode is THRU and completely silenced when Bypass Mode is MUTE.</interdependencies>
+    </parameter>
+    <parameter pid="8" symbol="TREMOLO_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the final left/right stereo output balance of the block from -100 (left) to +100 (right).</summary>
+      <technical>Unitless Mix-page stereo balance trim spanning -100 (full left) through 0 (center, default) to +100 (full right), attenuating the opposite output channel as you move off center downstream of the modulation stage.</technical>
+      <functional>Leave centered at 0 for standard stereo and mono rigs. Offset left or right only to correct an asymmetric stereo chain or to place two parallel Tremolo instances on opposite sides of the stereo stage.</functional>
+      <interdependencies>Distinct from Center (which sets the stereo modulation fulcrum inside Panner mode); Pan tilts final block output balance after modulation. Disengaged on bypass in THRU mode and silenced in MUTE mode.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="TREMOLO_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines whether bypassing the Tremolo passes dry audio straight through (THRU) or silences the block (MUTE).</summary>
+      <technical>Two-state bypass routing switch (THRU or MUTE). Because the Tremolo block has no wet/dry Mix control and produces no delay or reverb spillover tails, only true pass-through and full output muting are provided.</technical>
+      <functional>Use THRU for standard serial placement so bypassing cleanly restores unmodulated audio without a gain jump. Switch to MUTE when the block sits on a parallel row alongside a dry shunt so bypassing silences that branch instead of leaking a second dry signal (+6 dB boost).</functional>
+      <interdependencies>Governs whether Level and Pan are bypassed transparently (THRU) or muted to silence (MUTE) whenever the block is bypassed.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Routes input directly to output identically to a transparent grid shunt when bypassed, disengaging modulation, Level, and Pan.</technical>
+          <functional>Default choice for series signal paths (before or after Amp/Cab/Reverb); never use on a parallel row alongside a dry shunt.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both Left and Right block outputs completely whenever the block is bypassed.</technical>
+          <functional>Mandatory for parallel routing (parallel wet/dry or dual-tremolo rows) so bypassing turns off that lane cleanly without dry signal doubling.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="11" symbol="TREMOLO_PHASE" label="Phase" type="cont" units="deg" min="0" max="180">
+      <summary>Adjusts the stereo LFO phase offset between Left and Right channels from 0 to 180 degrees.</summary>
+      <technical>Linear phase-offset control spanning 0 to 180 deg (internally 0 to pi radians) separating the Left-channel and Right-channel LFO modulation cycles on Tremolo subtypes.</technical>
+      <functional>At 0 deg, both channels pulse together as a true mono-coherent tremolo. Turning up to 180 deg puts Left and Right completely out of phase (Left dips as Right peaks), transforming any Tremolo type—including Bias, Optical, Neon, and Harmonic Trem—into a stereo ping-pong panner with that circuit's tonal character; intermediate angles (45 to 120 deg) create rolling stereo motion.</functional>
+      <interdependencies>Requires stereo downstream blocks and stereo playback to be heard; collapsing a 180 deg stereo tremolo to mono cancels out opposing amplitude dips, flattening modulation depth. On Harmonic Trem, 180 deg pairs opposite-band crossover modulation with L/R stereo swapping for vast swirling width. Superseded by Width/Center when Type is Panner.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="TREMOLO_WIDTH" label="Width" type="cont" units="%" min="0" max="400">
+      <summary>Sets stereo panning sweep width (0 to 400 %) in Panner mode, with psychoacoustic hyper-widening above 100 %.</summary>
+      <technical>Linear stereo excursion control active in Panner mode: 0 % locks the signal statically at Center, 100 % sweeps fully between hard left and hard right, and values from 101 % to 400 % engage psychoacoustic phase/spatial processing to project perceived motion beyond the physical left and right speakers.</technical>
+      <functional>Use 40 to 80 % for tasteful stereo sway that feels comfortable on headphones; 100 % for full classic Rhodes/studio stereo auto-panning; and 125 to 400 % for dramatic, wrap-around ambient and psychedelic stereo expanses.</functional>
+      <interdependencies>Active only when Type is Panner, where it takes over modulation intensity from Depth. Sweeps symmetrically around Center. Check mono compatibility when pushing Width above 100 %, as psychoacoustic phase cues can thin or comb-filter when summed to mono.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="TREMOLO_CENTER" label="Center" type="cont" min="-100" max="100">
+      <summary>Shifts the apparent stereo center fulcrum (-100 left to +100 right) around which Panner mode sweeps.</summary>
+      <technical>Unitless stereo midpoint offset ("Pan Center") active in Panner mode, spanning -100 (hard left) through 0 (dead center, default) to +100 (hard right).</technical>
+      <functional>Leave at 0 for balanced stereo panning across both speakers. Offset negative or positive (for example -35 or +35 paired with moderate Width) to localize auto-panning motion on one side of a dense dual-guitar stereo mix.</functional>
+      <interdependencies>Active only when Type is Panner. Interacts directly with Width to define the left and right panning boundaries. Distinct from final output-stage Pan, which trims overall block L/R balance.</interdependencies>
+    </parameter>
+    <parameter pid="15" symbol="TREMOLO_STARTPHASE" label="Startphase" type="cont" units="deg" min="0" max="180">
+      <summary>Sets the exact LFO phase angle (0 to 180 deg) where Tremolo cycles begin on engagement or threshold re-trigger.</summary>
+      <technical>Linear phase-reset angle spanning 0 to 180 deg in the FW 13.00 catalog (internally 0 to pi radians; legacy 2023 Blocks Guide text cites 0 to 360 deg). Forces the Tremolo LFO to restart at this exact waveform position when switched from bypassed to active or whenever input level triggers Threshold.</technical>
+      <functional>Eliminates random entry points from a free-running LFO when stepping on a heavy tremolo or attacking a chord after a pause. Audition while strumming to align each entry cleanly on a full-volume downbeat peak or deliberately start in a trough for a rhythmic swell-in.</functional>
+      <interdependencies>Active on Tremolo types; triggered on block engagement and dynamically whenever incoming audio crosses above Threshold. Pairs especially well with SQUARE, SAW UP, SAW DOWN, and Tempo-synced rhythmic slicers.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="TREMOLO_ORDER" label="Order" type="enum">
+      <summary>Selects the crossover filter slope (6, 12, or 24 dB/oct) separating low and high bands in Harmonic Trem.</summary>
+      <technical>Three-state filter order selector active exclusively on Harmonic Trem, choosing 1st-order (6 dB/oct), 2nd-order (12 dB/oct), or 4th-order (24 dB/oct) complementary low-pass and high-pass slopes around Xover.</technical>
+      <functional>Controls how gently or sharply the bass and treble bands separate as they alternate out of phase—from subtle, vintage Brownface warmth with broad midrange overlap to bold, modern multiband harmonic swirl.</functional>
+      <interdependencies>Active only when Type is Harmonic Trem. Directly coupled with Xover: steeper slopes make the exact crossover frequency much more distinct and phaser-like.</interdependencies>
+      <types>
+        <value ordinal="0" painted="6 dB/oct">
+          <technical>Gentle 1st-order crossover slope matching the passive RC filter network of vintage 1960–1963 Fender Brownface amps, leaving broad frequency overlap across Xover.</technical>
+          <functional>Authentic vintage default for warm, natural, deeply musical Brownface harmonic tremolo that blends effortlessly into clean or driven tones.</functional>
+        </value>
+        <value ordinal="1" painted="12 dB/oct">
+          <technical>2nd-order steeper crossover slope narrowing the overlap zone around Xover for firmer low-band versus high-band separation.</technical>
+          <functional>Choose for a chewier, slightly more focused Uni-Vibe/phaser-like swirl that projects with clearer definition in a live band mix.</functional>
+        </value>
+        <value ordinal="2" painted="24 dB/oct">
+          <technical>Steep 4th-order crossover slope sharply isolating the low-pass and high-pass bands on either side of Xover.</technical>
+          <functional>Choose for dramatic, hyper-articulate modern multiband harmonic modulation with unmistakable alternating bass and treble motion.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="TREMOLO_XOVER" label="Xover" type="cont" units="Hz" min="200" max="2000">
+      <summary>Sets the crossover split frequency (200 to 2000 Hz) between opposing low and high bands in Harmonic Trem.</summary>
+      <technical>Logarithmic corner-frequency control active exclusively on Harmonic Trem, spanning 200 to 2000 Hz to partition incoming audio into complementary low-pass and high-pass paths modulated 180 degrees out of phase.</technical>
+      <functional>Set 250 to 450 Hz to isolate only bass fundamentals for subtle low-end throb; use 600 to 900 Hz (around 750 Hz) for the classic Brownface Fender / Flint sweet spot balancing midrange warmth and treble shimmer; push to 1100 to 2000 Hz to keep chord body steady while fluttering only upper sparkle and pick attack.</functional>
+      <interdependencies>Active only when Type is Harmonic Trem. Interacts directly with Order: steeper 12 or 24 dB/oct slopes make small Xover shifts dramatically more audible than 6 dB/oct.</interdependencies>
+    </parameter>
+    <parameter pid="18" symbol="TREMOLO_THRESH" label="Threshold" type="cont" units="dB" min="-60" max="20">
+      <summary>Sets the input signal level (-60 to +20 dB) that re-triggers the LFO to Startphase in sync with your playing.</summary>
+      <technical>Linear sidechain envelope trigger threshold ("Trigger Threshold") spanning -60 to +20 dB. At minimum (-60 dB / free-running OFF behavior), the LFO runs continuously independent of input; raised into the active signal range, any upward crossing resets the LFO phase to Startphase.</technical>
+      <functional>Locks rhythmic tremolos and choppy slicers to your hand phrasing so each freshly struck chord starts right on the downbeat rather than landing randomly mid-trough. Dial just above idle sustain or noise (often -40 to -25 dB pre-amp, or -30 to -10 dB post-amp/cab) so deliberate attacks re-sync cleanly without erratic re-triggering on decaying notes.</functional>
+      <interdependencies>Directly drives dynamic resets to Startphase. Optimal dB level depends strongly on grid placement (pre-Amp raw instrument level versus post-Amp/Cab level) and upstream compression. Pairs cleanly with Tempo sync for beat-locked and attack-aligned rhythmic chops.</interdependencies>
+    </parameter>
+    <parameter pid="20" symbol="TREMOLO_BETA" label="Beta" type="cont" units="%" min="0.1" max="99.9">
+      <summary>Shapes the curvature of the ASTABLE op-amp multivibrator LFO waveform from 0.1 % (triangle-like) to 99.9 % (square-like).</summary>
+      <technical>Linear waveshaping parameter ("Astable Beta", 0.1 to 99.9 %) active exclusively when LFO Type is ASTABLE. Models the comparator hysteresis feedback fraction (Beta = R1 / (R1 + R2)) of an analog op-amp astable relaxation oscillator, governing how far along the exponential RC charge/discharge curve the waveform travels before flipping.</technical>
+      <functional>Morphs analog stompbox oscillator feel continuously: low settings (5 to 25 %) yield smooth, triangle-like swells; mid settings (40 to 65 %) produce organic curved vintage-pedal throb; high settings (75 to 99 %) push into warped, punchy rectangular chop with slightly rounded analog edges.</functional>
+      <interdependencies>Active only when LFO Type is set to ASTABLE, where it replaces Duty as the waveform-contour control.</interdependencies>
+    </parameter>
+    <parameter pid="21" symbol="TREMOLO_DUCKING" label="Ducking" type="cont" min="0" max="10">
+      <summary>Dynamically reduces tremolo modulation depth when you play louder (0 = off, 10 = maximum dynamic ducking).</summary>
+      <technical>Unitless input-envelope ducker (0 to 10; added in Axe-Fx III FW 28.00 / FM9 FW 8.02+) that monitors incoming audio amplitude and proportionally scales down active tremolo depth during high-level pick attacks, smoothly restoring full Depth as notes sustain and decay.</technical>
+      <functional>Keeps fast runs, articulated rhythm strums, and hard lead phrasing punchy and clear while allowing held chords and soft passages to bloom into lush tremolo. Use 2.0 to 4.0 for organic vintage power-tube touch sensitivity, 5.0 to 7.5 for expressive dynamic lead clarity, and 8.5 to 10.0 for dramatic tail-blooming ambient beds.</functional>
+      <interdependencies>Inversely scales effective Depth based on input dynamics across Tremolo types, accentuating Bias Trem's natural self-ducking or adding touch-response to VCA, Optical, Neon, and Harmonic Trem. Heavy upstream compression reduces dynamic range into the block and diminishes Ducking contrast.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Authentic '65 Blackface Fender Amp Opto Tremolo (Post-Reverb)</title>
+      <settings>Placement = Post-Cab, AFTER Spring Reverb block
+Type = Neon Trem
+Rate = 4.60 Hz
+Tempo = NONE
+Depth = 68 %
+Phase = 0 deg
+Ducking = 0
+Level = +2.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Neon Trem captures the asymmetrical strike-voltage snap and CdS LDR decay of an original AB763 Fender optocoupler, while post-Reverb placement makes the spring reflections throb authentically with the guitar and +2.0 dB Level restores unity loudness.</why>
+    </protip>
+    <protip>
+      <title>'61 Brownface / Flint-Style Lush Harmonic Tremolo</title>
+      <settings>Type = Harmonic Trem
+LFO Type = SINE
+Rate = 3.80 Hz
+Tempo = NONE
+Depth = 78 %
+Duty = 50 %
+Xover = 750 Hz
+Order = 6 dB/oct
+Phase = 0 deg (or 180 deg for wide stereo L/R swirl)
+Ducking = 1.5
+Level = +1.0 dB
+Bypass Mode = THRU</settings>
+      <why>Modulating lows and highs 180 degrees out of phase around 750 Hz with a vintage 6 dB/oct slope delivers chewy, Uni-Vibe-adjacent Brownface shimmer that keeps average loudness steady and never vanishes in a live band mix (switch Order to 12 dB/oct for stronger swirl).</why>
+    </protip>
+    <protip>
+      <title>Swampy Princeton Reverb Bias Tremolo</title>
+      <settings>Type = Bias Trem
+LFO Type = TRIANGLE
+Rate = 4.20 Hz
+Tempo = NONE
+Depth = 65 %
+Duty = 50 %
+Phase = 0 deg
+Ducking = 3.5
+Level = +1.8 dB
+Bypass Mode = THRU</settings>
+      <why>Bias Trem imparts warm, slightly compressed power-tube softness at the troughs, while Ducking = 3.5 reinforces authentic tube self-ducking so hard attacks punch through cleanly before sustained chords sink into lush, swampy throb.</why>
+    </protip>
+    <protip>
+      <title>Tempo-Synced Square-Wave Rhythmic Stutter / Slicer</title>
+      <settings>Type = VCA Trem
+LFO Type = SQUARE
+Tempo = 1/16
+Depth = 100 %
+Duty = 42 %
+Phase = 0 deg
+Threshold = -28.0 dB
+Startphase = 0 deg
+Ducking = 0
+Level = +3.0 dB
+Bypass Mode = THRU</settings>
+      <why>Clean VCA Trem at 100 % Depth with a tightened 42 % SQUARE pulse width carves crisp 16th-note stutters, while Threshold + Startphase re-syncs the LFO to every fresh downbeat pick attack so chords never get clipped mid-cycle; place before Reverb for ambient wash or after Reverb for dead-silent chops.</why>
+    </protip>
+    <protip>
+      <title>Hyper-Wide Psychoacoustic Stereo Auto-Panner</title>
+      <settings>Placement = Stereo chain (stereo FRFR, studio, or headphones)
+Type = Panner
+LFO Type = SINE
+Tempo = 1/2
+Width = 160 %
+Center = 0
+Duty = 50 %
+Level = 0.0 dB
+Pan = 0
+Bypass Mode = THRU</settings>
+      <why>Pushing Width past 100 % activates Fractal's psychoacoustic spatial widening so slow half-note sinusoidal sweeps glide beyond the physical speaker edges without dipping perceived volume; dial Width back to 90–100 % if mono FOH fold-down is needed.</why>
+    </protip>
+    <protip>
+      <title>Dynamic Ducked Ambient Tremolo (Pre-Reverb)</title>
+      <settings>Placement = Post-Cab, BEFORE Stereo Reverb/Delay (avoid heavy upstream compression)
+Type = Optical Trem 1
+LFO Type = SINE
+Rate = 5.40 Hz
+Tempo = NONE
+Depth = 82 %
+Duty = 50 %
+Phase = 90 deg
+Ducking = 6.5
+Level = +1.5 dB
+Bypass Mode = THRU</settings>
+      <why>High Ducking (6.5) suppresses the deep 82 % optical modulation during articulated picking so melodies stay crystal clear, then blooms smoothly into rolling stereo Optical Trem 1 swells whose gaps are softened by downstream reverb trails.</why>
+    </protip>
+    <protip>
+      <title>Punchy Spaghetti-Western Analog Pedal Astable Throb</title>
+      <settings>Placement = Post-Cab, after bright Spring Reverb
+Type = Optical Trem 2
+LFO Type = ASTABLE
+Rate = 5.80 Hz
+Tempo = NONE
+Depth = 76 %
+Beta = 72.0 %
+Phase = 0 deg
+Ducking = 0
+Level = +2.5 dB
+Bypass Mode = THRU</settings>
+      <why>Pairing Optical Trem 2's mixer-pot photocell punch with the ASTABLE op-amp multivibrator LFO pushed to Beta = 72.0 % produces a bold, swaggering, curved-edge vintage stompbox pulse with far more bite than a sine wave and warmer edges than a digital square wave.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Tremolo/Panner_block" title="Fractal Audio Wiki — Tremolo/Panner block (types, LFO shapes, stereo phase, placement)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide — Tremolo/Panner chapter (Width psychoacoustic widening, Pan Center, Start Phase, Trigger Threshold, Duty, Astable Beta, Harmonic &amp; Bias Trem)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio FM9 Owner's Manual — Grid routing, stereo/mono imaging, Tempo sync, and Bypass modes"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki — FM9 Firmware Release Notes (FW 6.00 optical/neon rewrite, FW 8.02+ Tremolo Ducking)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_Axe-Fx_III" title="Fractal Audio Wiki — Axe-Fx III Firmware Release Notes (FW 12.00 Astable/Beta, FW 23.00 Optical Trem 1/2 &amp; Neon Trem, FW 28.00 Tremolo Ducking)"/>
+    <source url="https://robrobinette.com/How_Fender_Tremolo_Works.htm" title="Rob Robinette — How Fender Tremolo Works (Brownface 6G Harmonic, Blackface AB763 Neon/LDR Optical, and Princeton Bias-Vary circuits)"/>
+  </sources>
+</blockdocs>

@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Gate" family="GATE"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Gate.md"/>
+  </meta>
+  <overview>The Gate block (internally Gate/Expander, four independent instances with four channels each on the FM9) is a standalone downward-acting dynamics processor that attenuates hiss, hum, feedback, and high-gain amp noise whenever the input falls below Threshold, while also capable of sidechain keying, ducking, and automatic volume swells. Unlike the Input block's built-in noise gate—which is always a downward expander positioned first to tame raw guitar pickup noise—the standalone Gate can be placed anywhere on the grid (most famously after a high-gain Amp block) and provides both proportional Expander algorithms and true open/close Gate algorithms with Hold Time and Range. Its Classic types follow vintage analog downward-expander and hard-gate lineage (recreating ISP Decimator and Rocktron Guitar Silencer behavior when sidechained to Input 1), while Modern Expander and Modern Gate use Fractal's custom envelope-detector DSP for smoother, tighter ballistics. Reach for an Expander type when you want transparent fade-outs that preserve sustain and guitar volume-knob feel, or a Gate type for surgical staccato chug silence, forgiving live noise-floor reduction, and linear-in-dB auto-swells.</overview>
+  <tab name="Gate (GATE)">
+    <parameter pid="0" symbol="GATE_THRESH" label="Threshold" type="cont" units="dB" min="-100" max="0">
+      <summary>Sets the detector signal level below which the gate or downward expander begins reducing gain.</summary>
+      <technical>Compares the filtered sidechain detector signal against this level across -100 to 0 dB (default -40.0 dB). When the detector drops below Threshold, gain reduction starts immediately at the proportional Ratio on Expander types, or begins decaying toward Range after Hold Time expires on Gate types. At -100 dB ("Off"), the gate never triggers, effectively disabling gating and saving CPU; current-generation FM9 thresholds also sit roughly 20 dB higher (less negative) than legacy Axe-Fx II/AX8 values.</technical>
+      <functional>The single most important gating control: set it just above the idle noise floor so played notes open the gate cleanly while pauses close it. Typical guitar values sit roughly between -70 and -40 dB depending on pickups and gain, pushed higher (less negative) for single-coils and heavier distortion. Setting Threshold too high prematurely chops note sustain and decay, can dull high end or color midrange, and near 0 dB requires a heavy pick attack with little to no sustain; setting it too low leaves noise open.</functional>
+      <interdependencies>Trades off closely with Ratio (expanders) or Range (gates): higher Ratio or deeper Range lets you run a lower, more sensitive Threshold without chatter, while low Ratio requires placing Threshold closer to the noise floor. Shifted globally across presets by the Setup menu's Noisegate Offset, except when Threshold is set to -100 dB (Off). Also strongly affected by Sidechain Source (switching between post-amp Block L+R and clean Input 1 often shifts optimal Threshold by 10 dB or more), Low Cut / High Cut filtering, and Detector Type (Peak triggers hotter on transients than RMS at the same Threshold).</interdependencies>
+    </parameter>
+    <parameter pid="1" symbol="GATE_ATTACK" label="Attack Time" type="cont" units="ms" min="0.1" max="1000">
+      <summary>Controls how rapidly the gate opens once the detector signal rises above Threshold.</summary>
+      <technical>Sets the opening time constant of the envelope detector from 0.1 to 1000 ms (default 10.00 ms). Defined in Fractal's DSP as the time required for the detector output to reach 63% of its final value rather than literal full-open time; the gate is nearly fully open at roughly 3 to 4 times the Attack Time setting.</technical>
+      <functional>Governs pick-transient integrity versus softened fade-ins. Fast settings (0.1 to 2 ms) keep the gate open for the initial pick click, essential for tight, crisp rhythm playing; slower settings round off pick transients and make tight riffing feel late and rubbery. Very slow settings (hundreds of milliseconds, such as 400 ms) turn the block into an automatic volume-swell generator for violin-like fade-ins.</functional>
+      <interdependencies>Must be balanced against Release Time: setting both Attack Time and Release Time to minimum causes the detector to chatter and modulate the input. As a rule of thumb for gating, keep Release Time roughly 10 to 100 times Attack Time (and invert that—slow Attack, fast Release—for swells). On Modern Gate, the constant linear-in-dB opening law inherently slows initial onset, so perceived attack reflects both Attack Time and Type; on Expanders, Detector Type also alters transient response.</interdependencies>
+    </parameter>
+    <parameter pid="2" symbol="GATE_HOLD" label="Hold Time" type="cont" units="ms" min="1" max="1000">
+      <summary>Sets the minimum time a Gate type remains fully open after the detector falls below Threshold before Release begins.</summary>
+      <technical>Active on Classic Gate and Modern Gate only, spanning 1 to 1000 ms (default 100.00 ms); unused on Classic Expander and Modern Expander, whose reworked downward-expander algorithms omit Hold. When the detector drops below Threshold, the block maintains unity open gain for the Hold Time duration before ramping down toward Range at the Release Time rate.</technical>
+      <functional>Prevents rapid opening and closing ("chatter" or stutter) when a sustaining or decaying note hovers near Threshold. Short settings (1 to 10 ms) preserve tight, dry silent gaps between fast staccato metal or djent chugs, whereas longer settings (100 ms and up) bridge internal level dips on ringing chords and leads; setting Hold too long leaves amp hiss hanging open between staccato hits.</functional>
+      <interdependencies>Only operates when Type is Classic Gate or Modern Gate. Works directly in series with Release Time and Range to form the full closing envelope: Hold delays attenuation onset and Release governs the subsequent fade to Range, preventing choppy cutting when deep Range values are used.</interdependencies>
+    </parameter>
+    <parameter pid="3" symbol="GATE_RELEASE" label="Release Time" type="cont" units="ms" min="1" max="1000">
+      <summary>Controls how quickly gain is reduced once the signal drops below Threshold (and after Hold Time expires on Gate types).</summary>
+      <technical>Sets the closing time constant of the envelope detector from 1 to 1000 ms (default 100.00 ms). On Expander types it governs the transition into proportional below-threshold reduction; on Gate types it starts after Hold Time expires and ramps gain down to the Range floor. For comparison, dedicated analog gates like an ISP Decimator use a nominal release time around 330 ms.</technical>
+      <functional>Shapes the fade-out tail into silence. Roughly 100 to 200 ms is the near-universal starting range for guitar, allowing notes to decay naturally without abrupt clipping while keeping pauses quiet. Very fast releases (down toward 1 ms) yield tight staccato cutoffs for djent but risk audible chatter on decaying notes; slower releases smooth out singing leads. For automatic volume swells on Modern Gate, pair a fast Release with a slow Attack so the gate resets quickly between notes.</functional>
+      <interdependencies>Inversely paired with Attack Time: never minimize both Attack and Release together or the detector will chatter and modulate the signal; aim for Release around 10 to 100 times Attack for normal gating. On Classic Gate and Modern Gate, Release operates sequentially after Hold Time to complete the transition down to Range.</interdependencies>
+    </parameter>
+    <parameter pid="4" symbol="GATE_RATIO" label="Ratio" type="cont" min="1" max="20">
+      <summary>Sets the proportional downward-expansion slope applied below Threshold on Expander types.</summary>
+      <technical>Active on Classic Expander and Modern Expander only (unitless, 1 to 20, representing 1:1 through 20:1, default 2.00). Determines the dB of output reduction for every dB the detector falls below Threshold—for example, with Threshold at -30 dB and Ratio at 2, a -40 dB input is reduced by 20 dB to -60 dB. At 1, no gain reduction occurs (input equals output).</technical>
+      <functional>Controls how decisively below-threshold noise is pushed down. Low ratios (1.5 to 2) provide transparent, natural noise reduction that preserves sustain and playing feel—ideal when you raise Ratio just enough to silence idle hiss on blues or classic rock tones. High ratios (8 up to 20) approximate a hard noise gate for dead-quiet silences between tight modern metal and djent palm mutes.</functional>
+      <interdependencies>Active only on Classic Expander and Modern Expander (replaced by Range and Hold Time on Gate types). Trades off directly against Threshold: high ratios (8 to 20) allow a lower, more sensitive Threshold without chatter, while low ratios require Threshold closer to the noise floor. Interacts with Knee Type on Modern Expander (soft knees smooth the onset of high ratios) and Detector Type.</interdependencies>
+    </parameter>
+    <parameter pid="5" symbol="GATE_KEY" label="Sidechain Source" type="enum">
+      <summary>Selects which signal drives the gate's level detector independently of the audio passing through the block.</summary>
+      <technical>Routes a chosen internal or hardware tap to the detector ahead of the Low Cut and High Cut filters without mixing that source into the block's audio output. Options cover the block's own input (BLOCK L+R, BLOCK L, BLOCK R), the preceding grid column on any of the FM9's six rows (ROW 1 through ROW 6), and physical inputs (INPUT 1 through INPUT 3). Default is BLOCK L+R.</technical>
+      <functional>Unlocks external keying so one signal opens and closes the gate on another—most famously placing the Gate after a high-gain Amp block while keying from INPUT 1 (the clean guitar DI) to emulate an ISP Decimator / four-cable-method clamp. Row sources enable keying from an isolated processed chain or ducking/gating across parallel paths, while BLOCK L and BLOCK R avoid detector phase cancellation after stereo modulation or enhancer blocks.</functional>
+      <interdependencies>Switching Sidechain Source changes the level arriving at the detector and typically requires re-tuning Threshold (often by 10 dB or more between post-amp BLOCK L+R and clean INPUT 1). Low Cut and High Cut filter whichever source is selected here without coloring the through-audio. Row sidechain options listen to what arrives on that row from the previous column and exclude it from passed audio unless also shunted into the block.</interdependencies>
+      <types>
+        <value ordinal="0" painted="BLOCK L+R">
+          <technical>Feeds the detector with the summed left and right audio arriving directly at the Gate block's own input (default self-keyed operation).</technical>
+          <functional>Use for standard in-line gating where the block listens to the same audio stream it attenuates, whether placed before an amp or post-effects.</functional>
+        </value>
+        <value ordinal="1" painted="ROW 1">
+          <technical>Feeds the detector from the signal arriving on grid Row 1 from the column immediately preceding the Gate block, excluding that row from the block's passed audio.</technical>
+          <functional>Use to trigger gating from an isolated chain running along Row 1—such as a clean guitar split or custom EQ-shaped trigger path—while gating audio on another row.</functional>
+        </value>
+        <value ordinal="2" painted="ROW 2">
+          <technical>Feeds the detector from the signal arriving on grid Row 2 from the column immediately preceding the Gate block, excluding that row from the block's passed audio.</technical>
+          <functional>Use when keying the Gate block from a separate parallel or pre-distortion path routed down grid Row 2.</functional>
+        </value>
+        <value ordinal="3" painted="ROW 3">
+          <technical>Feeds the detector from the signal arriving on grid Row 3 from the column immediately preceding the Gate block, excluding that row from the block's passed audio.</technical>
+          <functional>Use to drive detection from an independent signal traveling along Row 3, enabling cross-row gating or specialized ducking setups.</functional>
+        </value>
+        <value ordinal="4" painted="ROW 4">
+          <technical>Feeds the detector from the signal arriving on grid Row 4 from the column immediately preceding the Gate block, excluding that row from the block's passed audio.</technical>
+          <functional>Use when placing an isolated trigger signal or alternate instrument chain on Row 4 to control a gate located on another row.</functional>
+        </value>
+        <value ordinal="5" painted="ROW 5">
+          <technical>Feeds the detector from the signal arriving on grid Row 5 from the column immediately preceding the Gate block, excluding that row from the block's passed audio.</technical>
+          <functional>Use to key the Gate block from an independent signal routed along Row 5 of the FM9's six-row grid without blending that audio into the gated path.</functional>
+        </value>
+        <value ordinal="6" painted="ROW 6">
+          <technical>Feeds the detector from the signal arriving on grid Row 6 from the column immediately preceding the Gate block, excluding that row from the block's passed audio.</technical>
+          <functional>Use when dedicating the bottom layout row (Row 6) to a clean trigger tap or auxiliary chain that opens and closes the gate elsewhere in the preset.</functional>
+        </value>
+        <value ordinal="7" painted="INPUT 1">
+          <technical>Feeds the detector directly from physical Input 1 (the dry instrument signal ahead of grid processing) while the block attenuates the audio at its actual grid position.</technical>
+          <functional>The signature high-gain technique: place the Gate after the Amp block and key it from INPUT 1 so the detector reads clean pickup dynamics instead of amp noise, allowing a far more sensitive Threshold and natural note decay (turning down output volume rather than amp input gain).</functional>
+        </value>
+        <value ordinal="8" painted="INPUT 2">
+          <technical>Feeds the detector directly from physical Input 2 ahead of grid processing, independent of the audio passing through the Gate block.</technical>
+          <functional>Choose when triggering the gate from a second instrument, piezo output, or external audio feed connected to FM9 Input 2 (such as dual-input magnetic/piezo rigs).</functional>
+        </value>
+        <value ordinal="9" painted="INPUT 3">
+          <technical>Feeds the detector directly from physical Input 3 ahead of grid processing, independent of the audio passing through the Gate block.</technical>
+          <functional>Choose when keying the gate from an auxiliary instrument, external pedal loop return, or dedicated trigger signal connected to FM9 Input 3.</functional>
+        </value>
+        <value ordinal="10" painted="BLOCK L">
+          <technical>Feeds the detector with only the left channel of the Gate block's own stereo input rather than summing left and right.</technical>
+          <functional>Select when the Gate sits after a stereo effect with phase-inverted or decorrelated sides (such as chorus, stereo delay, or an Enhancer), preventing L+R sum cancellation from causing erratic gating.</functional>
+        </value>
+        <value ordinal="11" painted="BLOCK R">
+          <technical>Feeds the detector with only the right channel of the Gate block's own stereo input rather than summing left and right.</technical>
+          <functional>Select after stereo effects with out-of-phase or asymmetric left/right channels when you want the right channel alone to drive detection cleanly without sum cancellation.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="6" symbol="GATE_LOWCUT" label="Low Cut" type="cont" units="Hz" min="10" max="1000">
+      <summary>High-pass filters the sidechain detector signal to ignore low-end hum and rumble without affecting audio tone.</summary>
+      <technical>An independent high-pass filter inserted solely in the detector sidechain path from 10 to 1000 Hz (default 10.00 Hz). Independent from High Cut since firmware 12.03 (replacing an earlier coupled bandpass filter); never filters or alters the frequency response of the audio passing through the block.</technical>
+      <functional>At 10 Hz the detector hears full bass content; raising Low Cut to 80–200 Hz strips out 50/60 Hz mains hum, stage rumble, and sub-bass palm-mute thump so the gate closes decisively after heavy chugs without thinning your actual guitar tone.</functional>
+      <interdependencies>Pairs with High Cut to window the detector's listening band on the chosen Sidechain Source. Removing low-frequency energy that would otherwise hold the detector open lets you dial a more sensitive Threshold without false triggering.</interdependencies>
+    </parameter>
+    <parameter pid="7" symbol="GATE_HICUT" label="High Cut" type="cont" units="Hz" min="200" max="20000">
+      <summary>Low-pass filters the sidechain detector signal to ignore hiss, fizz, and string squeak without dulling audio tone.</summary>
+      <technical>An independent low-pass filter inserted solely in the detector sidechain path from 200 to 20000 Hz (default 20000 Hz). Independent from Low Cut since firmware 12.03; affects only detection sensitivity and produces no audible EQ change on the passed audio.</technical>
+      <functional>At 20000 Hz full treble reaches the detector; lowering High Cut toward roughly 2500 Hz forces the detector to respond to guitar fundamentals rather than amp hiss, microphonic squeal, or fret scrape (also useful ahead of a Synth block). Cutting too low can slightly blunt transient response since pick attacks contain high-frequency spikes.</functional>
+      <interdependencies>Works alongside Low Cut to narrow the Sidechain Source into the guitar's midrange fundamentals. Rejecting hiss and squeal from the detector lets you run a lower Threshold or higher Ratio without false opens.</interdependencies>
+    </parameter>
+    <parameter pid="9" symbol="GATE_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the overall post-block output level of the Gate block.</summary>
+      <technical>Post-processing output gain trim/boost ranging from -80 to 20 dB (default 0.0 dB). Scales output signal independently of gating action and remains functional even when Threshold is turned all the way down to -100 dB (Off).</technical>
+      <functional>Acts as a general output level utility rather than a dynamics control: leave at 0.0 dB for unity gain, boost a few dB for a clean post-amp solo lift, or adjust to level-match different guitars (particularly convenient when shared across presets via a Global Block).</functional>
+      <interdependencies>Independent of Threshold, Ratio, and Range, so it alters preset gain staging whether the gate is open or closed. In mono or summed-to-mono rigs, perceived level also interacts with Balance. Disengaged when bypassed in THRU mode and silenced in MUTE mode.</interdependencies>
+    </parameter>
+    <parameter pid="10" symbol="GATE_PAN" label="Balance" type="cont" min="-100" max="100">
+      <summary>Adjusts the left-to-right stereo output balance of the Gate block.</summary>
+      <technical>Stereo balance control from -100 (full left) to 100 (full right), unitless, centered at 0.0. Operates as paired left/right channel attenuators rather than a mono panner: moving toward one side attenuates the opposite channel instead of repositioning a mono source.</technical>
+      <functional>Keep at 0 for unchanged stereo centering. Shift negative to emphasize the left channel or positive to emphasize the right channel when balancing stereo splits or dual-path presets.</functional>
+      <interdependencies>Output routing utility independent of gate detection. In mono rigs, moving Balance away from 0 reduces summed level and interacts with Level for overall preset loudness.</interdependencies>
+    </parameter>
+    <parameter pid="11" symbol="GATE_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Sets whether bypassing the Gate block passes the dry signal untouched or mutes the signal path completely.</summary>
+      <technical>Selects between THRU (ordinal 0, default) and MUTE (ordinal 1) when the block is bypassed. Attaching a modifier to Bypass Mode takes direct control of the block's engage/bypass switching.</technical>
+      <functional>For almost every series-inserted gate, leave on THRU so bypassing cleanly disables noise suppression with no level change. Choose MUTE if you want bypass to act as a kill-switch or when placing the Gate on a parallel row where passing dry signal on bypass would boost volume.</functional>
+      <interdependencies>In THRU mode, Level and Balance are bypassed along with gating; in MUTE mode, output is completely silenced regardless of Level. Assigning a modifier to Bypass Mode becomes the sole engage/bypass control for the block.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Completely disengages the Gate block when bypassed so it behaves identically to a layout shunt, passing dry audio unaltered while internal processing runs inaudibly.</technical>
+          <functional>The standard, recommended setting for series-routed gates: bypassing simply turns noise reduction off with no tonal or volume side effects.</functional>
+        </value>
+        <value ordinal="1" painted="MUTE">
+          <technical>Silences both wet and dry signal completely at the block output whenever the Gate block is bypassed.</technical>
+          <functional>Use for hard kill-switch muting or in uncommon parallel routings where THRU bypass would sum full-level dry audio into the main path and cause a volume jump.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="14" symbol="GATE_TYPE" label="Type" type="enum">
+      <summary>Selects the gate or downward-expander algorithm and determines which dynamics controls are active.</summary>
+      <technical>Chooses between two proportional downward-expander algorithms (Classic Expander, Modern Expander) controlled by Ratio and Detector Type, and two fixed-floor true gate algorithms (Classic Gate, Modern Gate) controlled by Range and Hold Time. Classic models emulate vintage analog detector ballistics; Modern models use Fractal's newer custom envelope-detector DSP.</technical>
+      <functional>Reach for Classic Expander or Modern Expander when you want smooth, natural-feeling fade-outs that preserve sustain and guitar volume-knob dynamics; reach for Classic Gate or Modern Gate when you want decisive open/closed clamping for staccato metal/djent silence, moderate live floor reduction, or automatic volume swells.</functional>
+      <interdependencies>Determines active parameter visibility and behavior: Classic Expander uses Ratio and Detector Type; Modern Expander adds Knee Type; Classic Gate and Modern Gate replace Ratio, Detector Type, and Knee Type with Range and Hold Time. Modern Gate's linear-in-dB opening slope also alters how Attack Time feels.</interdependencies>
+      <types>
+        <value ordinal="0" painted="Classic Expander">
+          <technical>Models classic analog downward-expander circuits (formerly "Downward Expander"), applying proportional below-threshold gain reduction set by Ratio with selectable Peak/RMS Detector Type and no Hold Time, Range, or Knee Type.</technical>
+          <functional>Produces less chatter and tighter gating than Classic Gate while smoothly fading quiet tails instead of chopping them—a natural-feeling default for players who dislike how hard gates stiffen feel or kill sustain.</functional>
+        </value>
+        <value ordinal="1" painted="Classic Gate">
+          <technical>Models a traditional open/close noise gate with non-adjustable 3 dB hysteresis: opens above Threshold, stays open for Hold Time once below Threshold, then decays at Release Time to the fixed Range floor. Uses Range and Hold Time (no Ratio, Detector Type, or Knee Type).</technical>
+          <functional>Offers the hardest, most aggressive gating—best suited to tight staccato metal chugs and djent where pauses between palm mutes must clamp down cleanly to silence.</functional>
+        </value>
+        <value ordinal="2" painted="Modern Gate">
+          <technical>True gate using Range and Hold Time (like Classic Gate) with Fractal's modern envelope detector and a constant linear-in-dB opening slope that naturally softens the initial opening; uses slightly more CPU than Classic types. Omits Ratio, Detector Type, and Knee Type.</technical>
+          <functional>Considered by Fractal to be the strongest overall gate algorithm: delivers tight clamping with a gentler, less abrupt "door," and excels at automatic volume swells when configured with slow Attack Time and fast Release Time.</functional>
+        </value>
+        <value ordinal="3" painted="Modern Expander">
+          <technical>Uses Fractal's novel envelope-detector DSP for improved ballistics over vintage analog expanders, combining proportional Ratio and Peak/RMS Detector Type with exclusive access to Knee Type while remaining comparatively CPU-efficient. Omits Hold Time and Range.</technical>
+          <functional>The cleanest, most controllable choice for removing a high-gain noise floor without choppy gating, keeping note sustain and volume-knob responsiveness intact while letting Knee Type tailor transition character.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="15" symbol="GATE_RANGE" label="Range" type="cont" units="dB" min="-80" max="0">
+      <summary>Sets the fixed gain-reduction floor applied when a Gate type is fully closed.</summary>
+      <technical>Active on Classic Gate and Modern Gate only, spanning -80 to 0 dB (default -60.0 dB; also called Attenuation in Fractal documentation). Defines the maximum fixed dB attenuation applied once the signal falls below Threshold and Hold Time expires; 0 dB yields no attenuation and -80 dB yields virtually complete silence.</technical>
+      <functional>Controls how silent the closed state becomes. Use deep settings (-60 to -80 dB) for dead-silent chug gaps in metal and djent; use moderate settings (-20 to -40 dB) in loud live venues to lower noise until it is "quiet enough" without unnatural slamming into total silence.</functional>
+      <interdependencies>Active only on Classic Gate and Modern Gate (replaced by Ratio on Expander types). Interacts closely with Hold Time and Release Time: deep Range paired with very short Hold and fast Release produces obvious chopping, so balance deep clamping with suitable Hold and Release values.</interdependencies>
+    </parameter>
+    <parameter pid="16" symbol="GATE_PEAKRMS" label="Detector Type" type="enum">
+      <summary>Selects whether Expander types measure instantaneous peaks or time-averaged RMS power in the level detector.</summary>
+      <technical>Active on Classic Expander and Modern Expander only (unused on Gate types). Switches the detector's level estimation between RMS (ordinal 0, root-mean-square time-averaged power) and PEAK (ordinal 1, instantaneous peak amplitude; default).</technical>
+      <functional>Use PEAK for fast, immediate response to pick transients on tight rhythm guitar and high-gain gating; use RMS for smoother, slower, less chattery downward expansion that tracks overall musical loudness rather than sharp spikes.</functional>
+      <interdependencies>Operates only on Classic Expander and Modern Expander. Effectively rescales Threshold sensitivity—PEAK triggers hotter and earlier on transients than RMS at the exact same Threshold setting—and combines with Attack Time and (on Modern Expander) Knee Type to shape overall ballistics.</interdependencies>
+      <types>
+        <value ordinal="0" painted="RMS">
+          <technical>Estimates sidechain level via time-averaged root-mean-square energy, smoothing out brief instantaneous transient spikes.</technical>
+          <functional>Delivers smoother, slower, less abrupt gain reduction with minimal chatter—well suited to natural, transparent noise control on clean, blues, and sustained lead playing.</functional>
+        </value>
+        <value ordinal="1" painted="PEAK">
+          <technical>Tracks instantaneous peak amplitude in the sidechain detector for immediate reaction to fast signal transients (default on Expander types).</technical>
+          <functional>Triggers earlier and more aggressively on pick attacks than RMS at the same Threshold, making it the go-to choice for tight guitar gating and punchy high-gain riffing.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="18" symbol="GATE_KNEE" label="Knee Type" type="enum">
+      <summary>Controls how abruptly or gradually downward expansion engages around Threshold on Modern Expander.</summary>
+      <technical>Active on Modern Expander only. Selects among five transition-region profiles around Threshold—HARD, MED-HARD, MEDIUM (default), MED-SOFT, and SOFT. A hard knee applies full Ratio immediately below Threshold, while softer knees ramp the effective ratio smoothly across a progressively wider window around Threshold.</technical>
+      <functional>Choose harder knees (HARD, MED-HARD) for tight, surgical clamping on high-gain rhythm playing; choose softer knees (MED-SOFT, SOFT) for seamless, transparent fade-outs that avoid audible "grab" as notes decay. MEDIUM balances control and naturalness as a versatile default.</functional>
+      <interdependencies>Only active when Type is Modern Expander. Interacts directly with Ratio—softer knees make high ratios feel less abrupt and choppy—and pairs with Detector Type (PEAK plus HARD yields the tightest snap; RMS plus SOFT yields the gentlest taper).</interdependencies>
+      <types>
+        <value ordinal="0" painted="HARD">
+          <technical>Produces an abrupt, constant-ratio corner directly at Threshold with no soft transition zone, engaging the full Ratio immediately once level falls below Threshold.</technical>
+          <functional>Gives Modern Expander its tightest, edgiest, most gate-like clamp—ideal for surgical high-gain metal rhythm where crisp silence onset takes priority over gradual fade.</functional>
+        </value>
+        <value ordinal="1" painted="MED-HARD">
+          <technical>Applies a narrow soft-knee transition around Threshold, slightly rounding the sharp onset before reaching the full Ratio.</technical>
+          <functional>Softens the edge of a pure hard knee just slightly while retaining firm, assertive clamping for tight high-gain riffing with a touch less audible grab.</functional>
+        </value>
+        <value ordinal="2" painted="MEDIUM">
+          <technical>Applies a balanced intermediate soft-knee transition curve around Threshold (Modern Expander default), easing expansion smoothly into the set Ratio.</technical>
+          <functional>All-around starting point balancing decisive noise suppression with transparent, natural note decay across both rhythm and lead playing.</functional>
+        </value>
+        <value ordinal="3" painted="MED-SOFT">
+          <technical>Widens the soft-knee transition region around Threshold so the effective expansion ratio increases more gradually as level drops.</technical>
+          <functional>A smoother alternative to Medium for dynamic crunch and expressive lead tones, protecting fading sustain and guitar volume-knob cleanups from noticeable clamping.</functional>
+        </value>
+        <value ordinal="4" painted="SOFT">
+          <technical>Applies the widest soft-knee transition window around Threshold, progressively ramping the effective expansion ratio across a broad level range rather than at a single point.</technical>
+          <functional>Produces the smoothest, most invisible noise reduction on Modern Expander—best for blues, classic rock, and touch-sensitive playing where zero perceptible gate grab is essential.</functional>
+        </value>
+      </types>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>ISP Decimator-Style Post-Amp Clamp</title>
+      <settings>Placement = After Amp block
+Type = Modern Expander
+Sidechain Source = INPUT 1
+Threshold = -50 dB (tune to clean pickup noise floor)
+Ratio = 20
+Low Cut = 80 Hz
+High Cut = 2500 Hz
+Attack Time = 1 ms
+Release Time = 100 ms
+Detector Type = PEAK
+Knee Type = HARD</settings>
+      <why>Keying a post-amp gate from the dry guitar signal (INPUT 1) lets the detector track clean pickup dynamics rather than amp hiss, allowing a more sensitive Threshold and natural post-amp volume decay instead of starving amp gain. Narrowing the sidechain band to 80–2500 Hz keeps hum and high-end fizz from falsely opening the gate.</why>
+    </protip>
+    <protip>
+      <title>Aggressive Djent / Modern Metal Dual-Stage Gate</title>
+      <settings>Placement = After Amp block (paired with Input block noise gate)
+Type = Classic Gate
+Threshold = -65 dB
+Range = -80 dB
+Attack Time = 1 ms
+Hold Time = 10 ms
+Release Time = 1 ms
+Sidechain Source = BLOCK L+R</settings>
+      <why>Full -80 dB clamping paired with a brief 10 ms Hold Time and 1 ms Attack/Release snaps pauses between staccato palm mutes dead silent while avoiding chatter on transient dips. Pairing a post-amp Classic Gate with the Input block gate tames both pickup noise and amp hiss (raise Release or lower Threshold slightly if sustain chokes).</why>
+    </protip>
+    <protip>
+      <title>Transparent Sustain-Preserving Expander</title>
+      <settings>Type = Modern Expander
+Threshold = -55 dB (set just above idle hiss)
+Ratio = 1.8
+Attack Time = 2 ms
+Release Time = 120 ms
+Detector Type = RMS
+Knee Type = SOFT</settings>
+      <why>Gentle downward expansion with RMS detection and a soft knee tames idle hiss during pauses without chopping decaying note tails or stiffening pick feel. Raise Ratio just until idle hiss disappears for blues, classic rock, and expressive lead presets.</why>
+    </protip>
+    <protip>
+      <title>Automatic Violin-Style Volume Swells</title>
+      <settings>Type = Modern Gate
+Threshold = -70 dB
+Range = -80 dB
+Attack Time = 400 ms
+Hold Time = 1 ms
+Release Time = 10 ms
+Sidechain Source = BLOCK L+R</settings>
+      <why>Because Modern Gate opens along a constant linear-in-dB slope, a slow 400 ms Attack Time blooms each note smoothly like a violin or Volume block Auto-Swell. A fast 10 ms Release resets the gate promptly between notes so every new attack swells cleanly from silence.</why>
+    </protip>
+    <protip>
+      <title>Forgiving Live-Stage Noise Floor Gate</title>
+      <settings>Type = Modern Gate
+Threshold = -50 dB (set just above stage noise floor)
+Range = -25 dB
+Attack Time = 1 ms
+Hold Time = 100 ms
+Release Time = 150 ms
+Bypass Mode = THRU</settings>
+      <why>In loud live venues, room and stage ambience already masks low-level residual hiss, so clamping by -25 dB instead of full -80 dB silence makes the rig quiet enough between songs while staying far more forgiving on quiet dynamics and sustained notes.</why>
+    </protip>
+    <protip>
+      <title>Fret-Noise &amp; Synth-Tracking Cleanup</title>
+      <settings>Placement = Before Synth or Pitch block
+Type = Classic Expander
+Sidechain Source = BLOCK L+R
+Threshold = -50 dB
+Ratio = 6
+Low Cut = 80 Hz
+High Cut = 2000 Hz
+Attack Time = 1 ms
+Release Time = 100 ms
+Detector Type = PEAK</settings>
+      <why>Lowering sidechain High Cut to 2000 Hz stops high-frequency finger squeaks and string scrapes from opening the gate between notes while still triggering reliably on note fundamentals, keeping downstream Synth or Pitch tracking clean.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Noise_gate" title="Fractal Audio Wiki — Noise gate (Gate/Expander block)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Input_block" title="Fractal Audio Wiki — Input block"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Volume%2FPanner_block" title="Fractal Audio Wiki — Volume/Panner block (Auto-Swell guidance)"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Firmware_release_notes_FM9" title="Fractal Audio Wiki — Firmware release notes FM9"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Blocks Guide"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="FM9 Owner's Manual"/>
+    <source url="https://forum.fractalaudio.com/threads/how-do-you-use-the-gate-expander-block.199887/" title="Fractal Forum — How do you use the Gate/Expander Block?"/>
+    <source url="https://forum.fractalaudio.com/threads/input-gate-or-gate-block.168659/" title="Fractal Forum — Input gate or gate block?"/>
+    <source url="https://forum.fractalaudio.com/threads/input-gate-and-gate-expander-block.77736/" title="Fractal Forum — Input Gate and Gate/Expander Block (Yek)"/>
+    <source url="https://forum.fractalaudio.com/threads/noise-gate-at-input-vs-sidechain-to-input.157924/" title="Fractal Forum — Noise gate at input vs sidechain to input"/>
+    <source url="https://forum.fractalaudio.com/threads/dual-input-mag-piezo-gate-question.31771/" title="Fractal Forum — Dual input Mag - Piezo gate question (Row sidechain)"/>
+    <source url="https://forum.fractalaudio.com/threads/need-inputs-on-my-noise-gate-settings-for-high-gain-presets.66057/" title="Fractal Forum — High-gain and djent noise gate settings"/>
+    <source url="https://www.soundonsound.com/techniques/production-techniques-using-gates-expanders" title="Sound On Sound — Production Techniques Using Gates &amp; Expanders"/>
+  </sources>
+</blockdocs>

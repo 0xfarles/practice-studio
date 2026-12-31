@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Phaser" family="PHASER"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="/Users/farles/git/javabot/javabot-fractal/docs/research-dossiers/Phaser.md"/>
+  </meta>
+  <overview>The FM9 Phaser block (2 instances, 4 channels each) exposes 18 sub-types spanning three distinct DSP architectures selected by Mode: Normal (Fractal's Ares-12 configurable 2-to-12-stage all-pass notch-sweeping engine with selectable Linear, Exponential, JFET, and Photocell VCR curves, VCR Shape/Exponent, Feedback Point, and wet-path Low/High Cut), Vibe (dedicated optical Shin-ei Uni-Vibe lamp-and-photocell modeling updated in FW 13.00 with Lamp Drive Res and FAS Vibe II for an organic, lumpy, breathing pulse), and Barberpole (a separate frequency-shifter Shepard-tone engine for endlessly rising or falling phasing). Choosing a sub-type loads hardware-matched defaults for MXR Phase 45/90/EVH, Shin-ei/Fulltone/Fractal Uni-Vibe variants, EHX Bad Stone, Mu-Tron Bi-Phase, Korg PHS-1, Morley Pro PFA, Maestro MP-1, and clean digital voicings. Reach for pre-amp mono placement (Phase = 0 deg) for classic chewy rock swirl and Hendrix/Trower vibe throb, or post-cab stereo placement (Phase = 90–180 deg) for lush, hi-fi multi-stage sweeps and psychedelic risers.</overview>
+  <subtypes>
+    <subtype ordinal="0" name="Digital Mono">
+      <summary>Clean, precise, non-modeled mono phaser configuration with no specific vintage pedal lineage — a neutral, hi-fi starting point for custom stage counts, LFO waveforms, and manual or stepped phasing.</summary>
+    </subtype>
+    <subtype ordinal="1" name="Digital Stereo">
+      <summary>Stereo counterpart to Digital Mono adding stereo LFO phase spread across left and right channels — delivers wide, clean, modern phasing best placed after the Amp and Cab blocks in stereo rigs.</summary>
+    </subtype>
+    <subtype ordinal="2" name="Script 45">
+      <summary>Based on the script-logo MXR Phase 45 — a gentle two-stage phaser creating one moving notch for subtle, watery, unobtrusive swirl on clean arpeggios and classic Gilmour-style light modulation.</summary>
+    </subtype>
+    <subtype ordinal="3" name="Script 90">
+      <summary>Based on Keith Barr's original 1974 script-logo MXR Phase 90 — a smooth, higher-headroom four-stage (two-notch) phaser without the later feedback resistor, delivering clear, classic 1970s swirl.</summary>
+    </subtype>
+    <subtype ordinal="4" name="Block 90">
+      <summary>Based on the later block-logo MXR Phase 90 — adds the internal R28 feedback path absent on Script units for a bolder, throatier four-stage swoosh with stronger midrange boost and light harmonic grit.</summary>
+    </subtype>
+    <subtype ordinal="5" name="Classic Vibe">
+      <summary>Based on the Shin-ei Uni-Vibe circuit (verified by Cliff Chase against a Fulltone Deja-Vibe) — four-stage photocell optical modulation producing the iconic lumpy, asymmetric Hendrix/Trower/Gilmour throb (~50% Mix for chorus/throb, 100% Mix for vibrato mode, best placed before the amp).</summary>
+    </subtype>
+    <subtype ordinal="6" name="Stereo 8-Stage">
+      <summary>Dense, dramatic eight-stage all-pass phaser with stereo LFO spread creating four deep moving notches — excels at lush slow post-cab sweeps and serves as a versatile community stand-in for EHX Small Stone (at 4 stages with wet High Cut) or Mu-Tron voicings (at 6 stages).</summary>
+    </subtype>
+    <subtype ordinal="7" name="Barber Pole">
+      <summary>Unique frequency-shifter Shepard-tone algorithm with its own dedicated parameter set (Sweep Direction, Filter Q, Tune) creating the illusion of an endlessly rising or falling phase sweep — best placed late in the chain for psychedelic risers, sci-fi textures, and tension builds.</summary>
+    </subtype>
+    <subtype ordinal="8" name="Stripe 90">
+      <summary>Based on the striped MXR EVH Phase 90 signature pedal — a four-stage "brown sound" phaser voiced for classic Eddie Van Halen pre-amp swirl and slow, chewy rock lead movement.</summary>
+    </subtype>
+    <subtype ordinal="9" name="Naughty Rock">
+      <summary>Based on the Electro-Harmonix Bad Stone — a thick, swirly, slightly hollow six-stage vintage phaser (three notches) modeling Rate, Manual Shift, and Feedback, also favored for closely matching a Russian Small Stone V2.</summary>
+    </subtype>
+    <subtype ordinal="10" name="FAS Vibe">
+      <summary>Fractal Audio's original custom house-voiced Uni-Vibe variant — not tied to a single vintage hardware box, offering an alternative optical-vibe sweep and tonal balance alongside Classic Vibe.</summary>
+    </subtype>
+    <subtype ordinal="11" name="Treadle Phaser">
+      <summary>Based on the chrome Morley Pro PFA treadle phaser (modeling Phase Travel, Center, and Harmonic Emphasis) — tailored for expressive, wah-like foot-swept manual phasing via an expression pedal.</summary>
+    </subtype>
+    <subtype ordinal="12" name="Virtuoso Phaser">
+      <summary>Based on the 1976–1978 Maestro MP-1 Phaser designed by Bob Moog (associated with Jimmy Page's "Nobody's Fault But Mine") — a thick, vocal, mid-forward six-stage vintage phaser modeling the original's Balls (depth) and Speed controls.</summary>
+    </subtype>
+    <subtype ordinal="13" name="Borg Phaser">
+      <summary>Based on the black-and-orange Korg PHS-1 phaser (modeling Speed and Intensity) — delivers a distinct, slightly more pronounced vintage Japanese phasing character outside the standard MXR school.</summary>
+    </subtype>
+    <subtype ordinal="14" name="Ultra-Super-Mega Phaser">
+      <summary>Big, lush, modern high-stage phaser voicing (associated with Boss Super Phaser / Fractal custom multi-stage territory) built for extreme, deep, and dramatic multi-notch sweeps.</summary>
+    </subtype>
+    <subtype ordinal="15" name="Mutated Twin-Phaser">
+      <summary>Based on the dual stereo Mu-Tron Bi-Phase — delivers rich twin-phaser notch textures; use 6 stages for a classic single Bi-Phase voice, or set Order to 12 with LFO Phase at 0 degrees for Frank Zappa's 12-stage mono "Black Napkins" tone.</summary>
+    </subtype>
+    <subtype ordinal="16" name="Modern Vibe">
+      <summary>Updated Uni-Vibe model pairing classic optical vibe voicing with a modern input buffer and smoother LFO response — offers a cleaner front end, less signal loading, and a more even sweep than vintage Classic Vibe.</summary>
+    </subtype>
+    <subtype ordinal="17" name="FAS Vibe II">
+      <summary>Next-generation Fractal Audio custom optical Uni-Vibe model introduced in later firmware — evolves FAS Vibe with enhanced lamp-and-photocell modeling for a deeper, richer, organically throbbing pulse while remaining fully tweakable through Bias, Photocell attack/release, and LFO controls.</summary>
+    </subtype>
+  </subtypes>
+  <tab name="Phaser (PHASER)">
+    <parameter pid="3" symbol="PHASER_LFOTYPE" label="LFO Type" type="enum">
+      <summary>Selects the modulation waveform shape generated by the phaser's internal Low-Frequency Oscillator.</summary>
+      <technical>Ten-option LFO waveform selector (SINE, TRIANGLE, SQUARE, SAW UP, SAW DOWN, RANDOM, LOG, EXP, TRAPEZOID, and ASTABLE) driving the control voltage fed into the virtual VCR or lamp-driver stage on non-Barber Pole architectures.</technical>
+      <functional>Determines the motion feel of the moving notches — from smooth, classic sinusoidal swirl and lopsided op-amp pedal pulse to rhythmic square chops, unidirectional saw ramps, and burbling random sample-and-hold steps.</functional>
+      <interdependencies>LFO Shape (formerly Astable Beta, 0.01–0.99) morphs every waveform except SQUARE and RANDOM. Stereo LFO Phase has no effect on RANDOM. Pair abrupt waveforms (SQUARE, SAW UP/DOWN, RANDOM) with LFO-domain High Cut (0.5–50 Hz) to round off sharp transitions and prevent clicks, or combine TRIANGLE/SAW with Quantize for stepped phasing. Reset phase on bypass is governed by Lforeset.</interdependencies>
+      <types>
+        <value ordinal="0" painted="SINE">
+          <technical>Smooth, continuous sinusoidal oscillation with rounded peaks and troughs and no slope discontinuities.</technical>
+          <functional>Canonical choice for smooth 1970s MXR Phase 45/90 sweeps, classic Uni-Vibe swells, and lush post-cab stereo phasing.</functional>
+        </value>
+        <value ordinal="1" painted="TRIANGLE">
+          <technical>Constant-slope linear rise and linear fall meeting at crisp turnaround points.</technical>
+          <functional>Produces an even, slightly more mechanical sweep than SINE; popular for clean studio sweeps, vintage vibe alternatives, and symmetrical Quantize staircases.</functional>
+        </value>
+        <value ordinal="2" painted="SQUARE">
+          <technical>Binary two-state waveform switching abruptly between minimum and maximum notch frequency; unaffected by LFO Shape.</technical>
+          <functional>Creates dramatic rhythmic on/off jumps between two fixed notch voicings; lower LFO-domain High Cut slightly if transitions click.</functional>
+        </value>
+        <value ordinal="3" painted="SAW UP">
+          <technical>Linear upward ramp from Min Frequency to Max Frequency followed by an instantaneous drop back to the bottom.</technical>
+          <functional>Produces repetitive rising swooshes that snap cleanly back to dark low-mid resonance on each cycle or tempo subdivision.</functional>
+        </value>
+        <value ordinal="4" painted="SAW DOWN">
+          <technical>Instantaneous jump to maximum frequency followed by a steady linear downward ramp into the low frequencies.</technical>
+          <functional>Delivers rhythmic falling jet/filter-dive sweeps with sharp attack and smooth downward decay; effective tempo-synced to 1/4 or 1/2 notes.</functional>
+        </value>
+        <value ordinal="5" painted="RANDOM">
+          <technical>Sample-and-hold stepped random generator outputting a new random modulation voltage once per LFO cycle; unaffected by LFO Shape and stereo LFO Phase.</technical>
+          <functional>Generates unpredictable, burbly, synth-like stepped notch jumps; sync with Tempo and soften step edges with LFO High Cut as needed.</functional>
+        </value>
+        <value ordinal="6" painted="LOG">
+          <technical>Logarithmic non-linear rise/fall curve that ascends rapidly and lingers longer near the upper frequency extreme.</technical>
+          <functional>Creates a bright, pulsating, doppler-like motion where notches dwell open in the highs before dipping briefly downward.</functional>
+        </value>
+        <value ordinal="7" painted="EXP">
+          <technical>Exponential non-linear curve that dwells longer in the lower frequency range before surging rapidly up to peak brightness.</technical>
+          <functional>Emphasizes chewy, throaty low-mid dwell with quick bright flashes, adding asymmetrical forward momentum without harsh edges.</functional>
+        </value>
+        <value ordinal="8" painted="TRAPEZOID">
+          <technical>Flat-topped and flat-bottomed waveform joined by sloped linear transitions, morphable via LFO Shape.</technical>
+          <functional>Bridges TRIANGLE and SQUARE — pauses noticeably at the bright and dark extremes while gliding cleanly between them without digital clicking.</functional>
+        </value>
+        <value ordinal="9" painted="ASTABLE">
+          <technical>Models the slightly asymmetric, exponential RC charge/discharge relaxation curve of an analog op-amp astable multivibrator oscillator as found in real vintage stompboxes.</technical>
+          <functional>Go-to choice for authentic hardware pedal feel (MXR Phase 90, Small Stone, and lumpy Uni-Vibe throb); combine with LFO Shape to dial from gentle rounded curves to lopsided vintage pulse.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="11" symbol="PHASER_MIX" label="Mix" type="cont" units="%" min="0" max="100">
+      <summary>Controls the wet/dry balance between the phase-shifted signal and dry signal from 0% (dry) to 100% (wet/vibrato).</summary>
+      <technical>Linear-taper wet/dry blend (0% to 100%, 0.1% step). Because all-pass filters have flat magnitude response on their own, spectral comb-filter notches only form when the phase-shifted wet path cancels against the dry path — reaching maximum 180-degree notch cancellation near 50% Mix, while 100% removes the dry signal leaving pure time-varying phase-shift pitch modulation.</technical>
+      <functional>Set near 50% for deepest classic phaser swirl and authentic Uni-Vibe "Chorus" throb (Cliff Chase notes real pedals rarely hit an exact 50/50 split and nudging Mix to 55–65% can yield richer hybrid phase/vibrato tones, especially with Feedback). Turn Mix to 100% on Classic/FAS/Modern Vibe for the original Uni-Vibe "Vibrato" switch mode (seasick pitch warble with zero comb-filtering). On a parallel wet branch, always set Mix to 100% and blend via Level.</functional>
+      <interdependencies>Coupled closely with Feedback (higher Feedback pairs musically with Mix slightly above 50% for vocal, hybrid vibrato/phase textures) and Level (deep 50% comb cancellation reduces perceived midrange loudness). On parallel rows, requires Mix = 100% alongside Bypass Mode = MUTE OUT.</interdependencies>
+    </parameter>
+    <parameter pid="12" symbol="PHASER_LEVEL" label="Level" type="cont" units="dB" min="-80" max="20">
+      <summary>Adjusts the block's post-effect output gain in dB (-80 to +20 dB) for unity loudness matching or parallel wet blending.</summary>
+      <technical>Linear-in-dB output trim stage (-80.0 dB to +20.0 dB in 0.1 dB increments, default 0.0 dB) placed downstream of the wet/dry mixer without altering internal all-pass headroom, VCR saturation, or lamp-driver behavior.</technical>
+      <functional>Because moving phase notches carve midrange energy out of the guitar signal, serial phasers often sound slightly quieter when engaged; add +1.5 to +2.5 dB on Level (as in classic EVH Phase 90 pre-amp recipes) to match bypassed loudness cleanly across scenes. On a 100%-wet parallel branch, Level serves as the primary wet-send blend fader.</functional>
+      <interdependencies>Interacts with Bypass Mode: Level is bypassed transparently in THRU mode, continues to scale the dry pass-through in MUTE FX OUT mode, and is silenced completely in MUTE OUT mode.</interdependencies>
+    </parameter>
+    <parameter pid="13" symbol="PHASER_PAN" label="Pan" type="cont" min="-100" max="100">
+      <summary>Sets the left/right stereo output balance of the Phaser block from -100 (left) to +100 (right).</summary>
+      <technical>Linear stereo balance control (-100 to +100, default 0 center) at the block output; moving toward -100 attenuates the right output channel and moving toward +100 attenuates the left output channel.</technical>
+      <functional>Keep centered at 0 for standard mono pre-amp or balanced stereo post-cab rigs. Offset left or right only to position one Phaser instance on a side of a dual-phaser/parallel stereo setup or to compensate for asymmetric downstream routing.</functional>
+      <interdependencies>Distinct from LFO Phase (which offsets Left vs. Right modulation cycles to create stereo swirl width). Stacks with downstream Balance controls and remains active on dry audio when Bypass Mode is MUTE FX OUT.</interdependencies>
+    </parameter>
+    <parameter pid="14" symbol="PHASER_BYPASSMODE" label="Bypass Mode" type="enum">
+      <summary>Determines how dry and wet audio are routed when the Phaser block is bypassed.</summary>
+      <technical>Three-state bypass selector (THRU, MUTE FX OUT, MUTE OUT). Because an all-pass phaser has no long delay or reverb decay tails, no tail-preserving Mute FX In option is needed.</technical>
+      <functional>Use THRU for standard serial placement before the Amp or after the Cab so bypassing restores unprocessed tone cleanly. Use MUTE FX OUT in series if you want the block's Level and Pan trim to remain active on the dry signal when bypassed. Always use MUTE OUT on a 100%-wet parallel row so bypassing never leaks a duplicate dry path.</functional>
+      <interdependencies>Interacts with Mix, Level, and Pan: MUTE FX OUT keeps Level and Pan active on dry pass-through, whereas THRU ignores them. Parallel routing requires Mix = 100% paired with Bypass Mode = MUTE OUT.</interdependencies>
+      <types>
+        <value ordinal="0" painted="THRU">
+          <technical>Passes input audio straight to the output unaltered when bypassed, completely disengaging modulation, Mix, Level, and Pan.</technical>
+          <functional>Default choice for serial signal chains before or after Amp/Cab. Never use on a parallel wet-only branch alongside a dry shunt (causes +6 dB dry doubling).</functional>
+        </value>
+        <value ordinal="1" painted="MUTE FX OUT">
+          <technical>Mutes the phase-shifted wet path immediately on bypass while passing dry audio through the block's Level and Pan stage.</technical>
+          <functional>Choose in serial chains when you rely on the block's Level or Pan trim to stay consistent between engaged and bypassed states.</functional>
+        </value>
+        <value ordinal="2" painted="MUTE OUT">
+          <technical>Silences both wet and dry outputs of the block completely whenever the block is bypassed.</technical>
+          <functional>Mandatory for parallel wet-only modulation lanes (with Mix = 100%) so bypassing turns the wet row cleanly off without adding extra dry volume.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="17" symbol="PHASER_MODE" label="Mode" type="enum">
+      <summary>Selects the core Phaser DSP architecture among Normal all-pass phasing, optical Vibe modeling, and Barberpole infinite phasing.</summary>
+      <technical>Top-level three-way topology selector (NORMAL, VIBE, BARBERPOLE) that configures the underlying signal-processing engine and determines which specialized parameter groups are active. Selecting any Phaser Type automatically sets the corresponding Mode, which can also be switched directly.</technical>
+      <functional>Choose NORMAL for classic multi-stage stompbox and studio all-pass phasers (MXR, Bad Stone, Mu-Tron, Maestro, Digital), VIBE for authentic incandescent-lamp/CdS-photocell Uni-Vibe throb, or BARBERPOLE for hypnotic unidirectional Shepard-tone risers and descents.</functional>
+      <interdependencies>Governs active parameter surfaces across the block: NORMAL exposes full Order (2–12), VCR Type, VCR Shape (Vcrk), Feedback Point, and Min/Max Frequency; VIBE activates optical lamp-driver controls such as Lampre (Lamp Drive Res), Bias (Lamp Bias), and LFO Mode (UNIVIBE vs. NORMAL); BARBERPOLE switches to the dedicated frequency-shifter parameter set (Sweep Direction, Filter Q, Tune) and fixes stage architecture. Distinct from LFO Mode (NORMAL/UNIVIBE), which controls rate-dependent LFO depth scaling.</interdependencies>
+      <types>
+        <value ordinal="0" painted="NORMAL">
+          <technical>Engages Fractal's configurable 2-to-12-stage all-pass filter cascade driven by selectable Linear, Exponential, JFET, or Photocell VCR models with settable Feedback Point and Min/Max Frequency bounds.</technical>
+          <functional>Standard engine for MXR Script/Block/Stripe 45/90, EHX Bad Stone, Mu-Tron Bi-Phase, Maestro MP-1, Morley Treadle, Korg PHS-1, Stereo 8-Stage, and clean Digital Mono/Stereo phasing.</functional>
+        </value>
+        <value ordinal="1" painted="VIBE">
+          <technical>Engages the dedicated Shin-ei Uni-Vibe optical circuit simulation modeling staggered asymmetric four-stage photocell all-pass filters driven by a physical incandescent lamp driver (refined in FW 13.00 / FAS Vibe II).</technical>
+          <functional>Go-to engine for authentic, lumpy, dreamy Hendrix/Trower/Gilmour optical throb (Classic Vibe, FAS Vibe, Modern Vibe, FAS Vibe II), exposing Lampre (Lamp Drive Res) and optical Bias/Stage tuning.</functional>
+        </value>
+        <value ordinal="2" painted="BARBERPOLE">
+          <technical>Engages the dedicated frequency-shifter Shepard-tone engine instead of a reciprocating all-pass LFO cascade, creating continuously cycling unidirectional spectral notches.</technical>
+          <functional>Reach for it at the end of a chain for psychedelic risers, sci-fi textures, and tension builds that seem to ascend (UP) or descend (DOWN) endlessly without turning around.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="22" symbol="PHASER_LFORESET" label="Lforeset" type="enum">
+      <summary>Controls whether bypassing the Phaser resets and holds the LFO to a fixed starting phase angle (OFF, 0, 90, 180, or 270 deg).</summary>
+      <technical>Five-option LFO Bypass Reset selector (OFF, 0 DEG, 90 DEG, 180 DEG, 270 DEG). When non-OFF, bypassing the block resets the internal LFO phase accumulator to the chosen degree point and holds it there until the block is re-engaged.</technical>
+      <functional>Leave on OFF for vintage pedal behavior where the LFO free-runs continuously in the background. Choose 0, 90, 180, or 270 DEG when footswitching or scene-switching into a solo or intro swell so the phaser sweep begins from the exact same notch position and direction every performance.</functional>
+      <interdependencies>Turns block bypass/engage (via footswitch, scene change, or modifier) into a deterministic LFO trigger. Works cleanly alongside Tempo sync to lock phase swells to song downbeats. Has no effect when Depth = 0 (manual/pedal-controlled phasing).</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Disables phase resetting on bypass; the LFO runs freely in the background regardless of block bypass state.</technical>
+          <functional>Default organic stompbox feel — engaging the block drops smoothly into wherever the sweep happens to be without restarting the cycle.</functional>
+        </value>
+        <value ordinal="1" painted="0 DEG">
+          <technical>Resets and holds the LFO at 0 degrees (midpoint crossing heading upward on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging launches a clean upward swell from the center of the notch range toward bright highs — ideal for predictable opening sweeps.</functional>
+        </value>
+        <value ordinal="2" painted="90 DEG">
+          <technical>Resets and holds the LFO at 90 degrees (top peak on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging starts right at peak brightness and immediately sweeps downward into the chewy midrange — a favored live setting for consistent downward swooshes.</functional>
+        </value>
+        <value ordinal="3" painted="180 DEG">
+          <technical>Resets and holds the LFO at 180 degrees (midpoint crossing heading downward on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging begins mid-band and immediately dives into warm low-mid resonance before climbing back up.</functional>
+        </value>
+        <value ordinal="4" painted="270 DEG">
+          <technical>Resets and holds the LFO at 270 degrees (bottom trough on a sine wave) whenever bypassed.</technical>
+          <functional>Engaging starts at the darkest low-frequency notch position and builds steadily upward across a full half-cycle — ideal for dramatic low-to-high solo entrances.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="25" symbol="PHASER_VCRK" label="Vcrk" type="cont" min="0.1" max="10">
+      <summary>Shapes the curvature exponent (VCR Shape, 0.1 to 10) of the Exponential Voltage-Controlled Resistor sweep response.</summary>
+      <technical>Logarithmic-taper unitless exponent parameter spanning 0.1 to 10 (default 1.0), displayed on-device as VCR Shape (formerly Exponent). Sets the power-law exponent k mapping LFO voltage to notch frequency when VCR Type is EXPONENTIAL: at 1.0 ("ideal"), notches track linearly in logarithmic frequency (musical pitch) space.</technical>
+      <functional>Leave at 1.0 for balanced, natural-sounding pitch-space motion. Raise above 1.0 (toward 10) so the notches linger longer in the bright upper frequencies before dropping rapidly downward; lower below 1.0 (toward 0.1) so the sweep dwells down in the warm lows and mids before surging quickly up top.</functional>
+      <interdependencies>In Normal mode, active only when VCR Type is set to EXPONENTIAL (no effect on LINEAR, JFET, or PHOTOCELL). Distinct from LFO Shape (0.01–0.99), which morphs the LFO waveform itself. In FW 13.00 Vibe mode, optical stage/lamp tuning (Stage Res, Lamp Bias, Lampre) governs sweep character instead of the Exponential VCR curve.</interdependencies>
+    </parameter>
+    <parameter pid="35" symbol="PHASER_LAMPRE" label="Lampre" type="cont" min="68" max="680">
+      <summary>Sets the lamp-driver emitter resistor (Lamp Drive Res, 68 to 680 Ohms) in FW 13.00 Vibe mode to control optical drive gain.</summary>
+      <technical>Linear-taper circuit-modeling parameter spanning 68 to 680 (representing emitter resistance R_E in Ohms, displayed as Lamp Drive Res in FW 13.00 / Axe-Fx III FW 33.02 Vibe mode). Models the emitter-degeneration resistor of the simulated Shin-ei Uni-Vibe incandescent lamp-driver transistor stage: voltage gain scales inversely with R_E, so lower resistance values drive more current swing into the virtual bulb.</technical>
+      <functional>Lower Lampre toward 68 to increase lamp-driver gain — pushing the incandescent bulb harder for a deeper, lumpier, more intense and psychedelic optical throb with pronounced brightness contrast. Raise Lampre toward 680 to decrease lamp-driver gain for a gentler, smoother, more restrained, dreamy swirl that stays subtle under clean chords or cranked fuzz.</functional>
+      <interdependencies>Active when Mode is set to VIBE (Classic Vibe, FAS Vibe, Modern Vibe, FAS Vibe II). Interacts directly with Bias (Lamp Bias — DC idle current of the lamp driver), Depth, Rate, and LFO Mode (in UNIVIBE LFO Mode, slow rates shrink LFO amplitude, so lowering Lampre can restore lush optical throb at slow speeds).</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>EVH "Brown Sound" Pre-Amp Phase 90 Swirl</title>
+      <settings>Type = Script 90
+Mode = NORMAL
+Order = 4
+LFO Type = SINE
+Rate = 0.25 Hz
+Depth = 9.0
+Feedback = 0%
+Min Frequency = 130 Hz
+Phase = 0 deg
+Mix = 50%
+Level = +2.0 dB
+Bypass Mode = THRU</settings>
+      <why>Four stages with a slow sine sweep and zero feedback deliver the authentic 1974 script MXR Phase 90 two-notch swoosh before a cranked Marshall-style amp, while Phase = 0 deg prevents mono cancellation and +2.0 dB Level offsets notch-induced volume dip. Switch Type to Stripe 90 or nudge Feedback to +12% for extra block-logo bite.</why>
+    </protip>
+    <protip>
+      <title>Authentic Hendrix/Trower Lumpy Uni-Vibe Throb (FW 13.00)</title>
+      <settings>Type = FAS Vibe II
+Mode = VIBE
+LFO Type = ASTABLE
+Rate = 1.80 Hz (or Expression Pedal 1.0–6.0 Hz)
+Depth = 8.5
+Bias = 0.25
+Lampre = 180
+Phase = 0 deg
+Mix = 50%
+Level = +1.5 dB
+Bypass Mode = THRU</settings>
+      <why>Placed before an overdriven amp, Mode = VIBE with ASTABLE LFO, off-center Bias, and lowered Lampre (higher lamp-driver gain) pushes the modeled incandescent bulb into the signature asymmetric, drippy photocell lump. Keep Mix near 50% for classic Uni-Vibe "Chorus" comb-filter throb.</why>
+    </protip>
+    <protip>
+      <title>Classic Uni-Vibe Vibrato Switch Mode</title>
+      <settings>Type = Classic Vibe
+Mode = VIBE
+LFO Type = ASTABLE
+Rate = 4.50 Hz
+Depth = 8.0
+Lampre = 220
+Phase = 0 deg
+Mix = 100%
+Level = 0.0 dB
+Bypass Mode = THRU</settings>
+      <why>Raising Mix to 100% removes the dry signal completely so no comb-filter notches form, leaving only the pure time-varying all-pass pitch warble — accurately replicating the original Shin-ei Uni-Vibe's "Vibrato" toggle switch.</why>
+    </protip>
+    <protip>
+      <title>Repeatable Live Downbeat Swell with LFO Bypass Reset</title>
+      <settings>Type = Block 90
+Mode = NORMAL
+LFO Type = SINE
+Tempo = 1/2
+Depth = 9.0
+Feedback = -45%
+Lforeset = 90 DEG
+Mix = 55%
+Level = +1.5 dB
+Bypass Mode = THRU</settings>
+      <why>Setting Lforeset to 90 DEG holds the LFO at peak brightness whenever bypassed, so stomping the phaser on for a solo or breakdown always launches the exact same dramatic downward swoosh locked to the song's Tempo, while 55% Mix enriches the resonant feedback sweep.</why>
+    </protip>
+    <protip>
+      <title>Parallel Post-Cab Stereo 8-Stage Wide Wash</title>
+      <settings>Type = Stereo 8-Stage
+Mode = NORMAL
+Order = 8
+LFO Type = SINE
+Rate = 0.18 Hz
+Depth = 10.0
+VCR Type = EXPONENTIAL
+Vcrk = 0.65
+Phase = 180 deg
+Mix = 100%
+Level = -6.0 dB
+Pan = 0
+Bypass Mode = MUTE OUT</settings>
+      <why>Placed on a parallel row after the Cab block, Mix = 100% and Bypass Mode = MUTE OUT eliminate dry doubling while Level dials subtle-to-lush wet blend. Phase = 180 deg yields vast stereo motion and Vcrk = 0.65 lets the four moving notches linger warmly in the midrange.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Phaser_block" title="Fractal Audio Wiki — Phaser block (Ares-12 overhaul, hardware lineages, VCR types, LFO Mode, Cliff Chase vibe and Mix notes)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems Blocks Guide (June 2023) — Phaser chapter pp.64–65 and LFO Waveforms &amp; Phase p.99"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Forum — Firmware release notes (FM9 FW 13.00 / Axe-Fx III FW 33.02 Vibe Lamp Drive Res, FAS Vibe II, VCR Shape) and EVH/Vibe/Small Stone threads"/>
+    <source url="https://www.electrosmash.com/mxr-phase90" title="ElectroSmash — MXR Phase 90 Circuit Analysis (Keith Barr 1974 script vs. block R28 24 kOhm feedback tap and notch frequencies)"/>
+  </sources>
+</blockdocs>

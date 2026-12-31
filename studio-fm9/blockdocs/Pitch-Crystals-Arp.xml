@@ -1,0 +1,504 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<blockdocs schemaVersion="2">
+  <meta>
+    <block type="Pitch" family="PITCH" split="crystals_arp"/>
+    <emitted tool="fm9_docs_tooling 2" date="2026-12-31" firmware="13.00"/>
+    <filled model="gemini-neon" date="2026-12-31" dossier="docs/fm9-dossiers/Pitch-Crystals-Arp.md"/>
+  </meta>
+  <overview>This split documents 36 FW 13.00 FM9 Pitch block controls spanning two flagship creative engines — Crystal Echoes and the 16-Step Arpeggiator — plus Dual Detune's dedicated 0–250 ms micro-delay pair (Time 1 and Time 2). Crystal Echoes descends from the 1988 Eventide H3000 Ultra-Harmonizer "Crystals" algorithm, slicing audio into grains (Splice 1/2 or tempo-synced Stempo 1/2), smoothing boundaries via Linear or Hann crossfades (Xfade, Xfadetype), playing slices Forward or Reverse (Direction), routing shift-inside-feedback regeneration across Dual, Both, or Ping-Pong paths (Fbtype), and smearing repeats into reverb-like pads via Diffusion and Diffusion Time. The 16-Step Arpeggiator transforms sustained notes or chords into tempo-locked melodic sequences (Numsteps 2–16, Numrepeats 1–31/Infinite, Arprun, Tempo, Step 1–16 mapping diatonic scale degrees or exact chromatic semitones) animated by procedural Amplitude and Stereo Pan shapes (Ampshape/Ampalpha, Panshape/Panalpha). Reach for Crystal Echoes for shimmering reverse ambient clouds and cascading octave/fifth spirals, Arpeggiator for synced synth-style grooves and note-triggered melodic flourishes, and Dual Detune Time 1/2 for wide '80s MicroPitch stereo doubling.</overview>
+  <tab name="Pitch — Crystal Echoes (Splice/Diffusion) &amp; 16-Step Arpeggiator">
+    <parameter pid="45" symbol="PITCH_XFADE" label="Xfade" type="cont" units="%" min="0" max="100">
+      <summary>Sets the crossfade overlap duration (0% to 100% of splice length) smoothing transitions between adjacent audio grains in Crystal Echoes.</summary>
+      <technical>Linear continuous control from 0% to 100% (step 0.1%) defining the percentage of each Crystal Echoes splice window (Splice 1/2 or Stempo 1/2) devoted to overlapping and crossfading neighboring granular slices after pitch shifting and optional reversal.</technical>
+      <functional>Primary de-clicking and grain-texture shaper. At 0%, slices butt abruptly for choppy, clicking glitch-grain percussion; 5–18% keeps crisp rhythmic edges while taming harsh pops; 25–55% is the classic Eventide H3000 shimmer sweet spot balancing silky splice transitions with sparkling definition; 65–100% smears grains into a liquid, harp-like wash even before Diffusion is added.</functional>
+      <interdependencies>Paired directly with PITCH_XFADETYPE (LINEAR vs. HANN curve shape). Physical crossfade duration in milliseconds scales proportionally with PITCH_SPLICE1/PITCH_SPLICE2 (or PITCH_STEMPO1/PITCH_STEMPO2), so short slices (&lt; 40 ms) need higher Xfade percentages to avoid clicks. Dial Xfade before pushing PITCH_DIFFMIX so boundary clicks are eliminated cleanly rather than merely smeared.</interdependencies>
+    </parameter>
+    <parameter pid="46" symbol="PITCH_XFADETYPE" label="Xfadetype" type="enum">
+      <summary>Selects the mathematical crossfade window curve (LINEAR or HANN) applied across Crystal Echoes granular splice boundaries.</summary>
+      <technical>Two-option windowing selector (LINEAR, HANN) governing the amplitude taper profile used across the splice crossfade zone sized by PITCH_XFADE inside the Crystal Echoes granular buffer.</technical>
+      <functional>Balances crisper, firmer vintage-digital grain articulation (LINEAR) against ultra-smooth, click-free raised-cosine blending (HANN) that eliminates boundary modulation artifacts on high-octave shimmers.</functional>
+      <interdependencies>Operates directly on the crossfade region set by PITCH_XFADE (minimal audible difference when PITCH_XFADE = 0%). Most noticeable at short splice times (&lt; 120 ms), high Xfade percentages, PITCH_DIRECTION = REVERSE, and upward octave shifts (+12/+24 semitones).</interdependencies>
+      <types>
+        <value ordinal="0" painted="LINEAR">
+          <technical>Constant-slope straight-line ramp fading outgoing and incoming grains linearly (w_out + w_in = 1), maintaining constant peak sum for coherent audio but introducing slope corners at ramp edges and a slight -3 dB RMS dip for uncorrelated reversed grains.</technical>
+          <functional>Delivers slightly crisper, firmer grain attacks and subtle '80s digital character; choose for rhythmic FORWARD crystal pulses, articulated harmonic delays, or intentional glitch textures where distinct grain edges are desired.</functional>
+        </value>
+        <value ordinal="1" painted="HANN">
+          <technical>Raised-cosine (Hanning) window function (0.5 * (1 - cos(2*pi*n/N))) tapering smoothly with zero derivative at both endpoints, strongly suppressing spectral sidelobes, clicks, and grain-rate amplitude ripple.</technical>
+          <functional>Default studio choice for silky, artifact-free Eventide H3000 REVERSE shimmer clouds, cascading octave spirals, and lush ambient pads requiring seamless violin-like grain transitions.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="47" symbol="PITCH_SPLICE1" label="Splice 1" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets Voice 1's manual granular slice length (1 to 2000 ms) in Crystal Echoes when Stempo 1 is set to NONE.</summary>
+      <technical>Linear granular buffer window-length control spanning 1 ms to 2000 ms (step 1 ms) determining the duration of each audio slice captured, optionally reversed, and pitch-shifted by Voice 1 in Crystal Echoes.</technical>
+      <functional>Controls Voice 1's grain character and reverse-swell phrasing: 1–40 ms produces tight metallic or ring-mod micro-grains; 50–160 ms gives nimble sparkling echoes tracking quick chord changes; 200–550 ms delivers classic Eventide H3000 reverse-shimmer blooms; 700–2000 ms captures full chords or phrases as expansive reverse-tape loops. Offset asymmetrically from Splice 2 (e.g., 280 ms vs. 350 ms) to avoid synchronized splice dips.</functional>
+      <interdependencies>Strictly overridden whenever PITCH_STEMPO1 is set to any subdivision other than NONE. Separate from Voice 1 echo spacing (PITCH_DELAY1, 0–2000 ms), though in PITCH_DIRECTION = REVERSE a longer Splice 1 adds inherent grain-fill latency equal to one slice length. Scales the absolute millisecond duration of PITCH_XFADE for Voice 1.</interdependencies>
+    </parameter>
+    <parameter pid="48" symbol="PITCH_SPLICE2" label="Splice 2" type="cont" units="ms" min="1" max="2000">
+      <summary>Sets Voice 2's manual granular slice length (1 to 2000 ms) in Crystal Echoes when Stempo 2 is set to NONE.</summary>
+      <technical>Linear granular buffer window-length control spanning 1 ms to 2000 ms (step 1 ms) determining the independent duration of each audio slice captured, optionally reversed, and pitch-shifted by Voice 2 in Crystal Echoes.</technical>
+      <functional>Mirrors Splice 1 independently for Voice 2. Offsetting Splice 2 by roughly 1.25x–1.5x relative to Splice 1 (e.g., 280 ms vs. 350–420 ms) staggers grain crossfades across stereo so one side always sustains strongly while the other transitions, creating continuous pad density; matching Splice 2 = Splice 1 tightens synchronized rhythmic crystal pulses.</functional>
+      <interdependencies>Strictly overridden whenever PITCH_STEMPO2 is set to any subdivision other than NONE. Independent from PITCH_SPLICE1, PITCH_DELAY2, and PITCH_DTEMPO2. Under PITCH_FBTYPE = PING-PONG or BOTH, asymmetric Splice 1/2 lengths generate evolving polyrhythmic reverse textures as repeats recycle through contrasting window sizes.</interdependencies>
+    </parameter>
+    <parameter pid="53" symbol="PITCH_STEMPO1" label="Stempo 1" type="enum">
+      <summary>Synchronizes Crystal Echoes Voice 1's splice length to FM9 global/preset Tempo across 78 subdivisions, or disables sync at NONE.</summary>
+      <technical>79-option tempo-subdivision enum (NONE plus 78 musical divisions from 1/64 TRIP through 63/64, covering straight, dotted, triplet, and fractional 64th values) deriving Voice 1's granular slice window from global/preset BPM (clamped to the 1–2000 ms buffer limit).</technical>
+      <functional>Leave at NONE for organic, non-metric ambient shimmer clouds tuned manually via Splice 1 (260–450 ms). Select musical subdivisions (1/16, 1/8, 1/8 DOT, 1/4, 1/4 TRIP) to lock reverse swells and choppy forward granular echoes dead-tight to song tempo, drum tracks, or MIDI clock.</functional>
+      <interdependencies>Master override for PITCH_SPLICE1: any setting other than NONE supersedes manual millisecond edits on Splice 1. Independent from PITCH_DTEMPO1 (which syncs Delay 1 repeat time rather than splice window size), letting you mix tempo-synced delays with contrasting rhythmic splice sizes.</interdependencies>
+    </parameter>
+    <parameter pid="54" symbol="PITCH_STEMPO2" label="Stempo 2" type="enum">
+      <summary>Synchronizes Crystal Echoes Voice 2's splice length to FM9 global/preset Tempo across 78 subdivisions, or disables sync at NONE.</summary>
+      <technical>79-option tempo-subdivision enum (NONE plus 78 musical divisions from 1/64 TRIP through 63/64) deriving Voice 2's granular slice window independently from global/preset BPM (clamped to the 1–2000 ms buffer limit).</technical>
+      <functional>Mirrors Stempo 1 independently for Voice 2. Pairing contrasting subdivisions — such as Stempo 1 = 1/8 (left) and Stempo 2 = 1/8 DOT or 1/4 TRIP (right) — creates hypnotic, BPM-locked stereo polyrhythmic crystal beds; leave at NONE to dial free-running millisecond offsets via Splice 2.</functional>
+      <interdependencies>Master override for PITCH_SPLICE2: any setting other than NONE supersedes manual millisecond edits on Splice 2. Independent from PITCH_STEMPO1 and PITCH_DTEMPO2.</interdependencies>
+    </parameter>
+    <parameter pid="55" symbol="PITCH_FBTYPE" label="Fbtype" type="enum">
+      <summary>Selects the stereo feedback-loop routing matrix (DUAL, BOTH, or PING-PONG) wrapping around the Crystal Echoes pitch shifters and delays.</summary>
+      <technical>Three-option feedback topology selector (DUAL, BOTH, PING-PONG) routing Voice 1 and Voice 2's processed outputs back into the dual Crystal Echoes shifter-and-delay loops (scaled by Feedback 1, Feedback 2, and Mfdbk). Because pitch shifting sits inside the feedback loop, each regeneration cycle shifts the pitch cumulatively by the receiving voice's Shift/Detune interval.</technical>
+      <functional>Controls both spatial echo movement and cascading pitch-staircase harmony: DUAL maintains two isolated parallel spirals, BOTH fuses both voices into a lush symphonic overtone cloud, and PING-PONG ricochets echoes left-right while alternating shift intervals on every bounce.</functional>
+      <interdependencies>Inert when PITCH_FEEDBACK1, PITCH_FEEDBACK2, and PITCH_MFDBK are 0%. Couples tightly with PITCH_SHIFT1/PITCH_SHIFT2 (use PITCH_LPFREQ High Cut at 3500–5500 Hz to prevent shrill ascending octave buildup), PITCH_PAN1/PITCH_PAN2 (hard L/R for maximum stereo separation), and PITCH_DIFFMIX. Distinct from PITCH_FDBKMODE (INDIVIDUAL/SUMMED) used by other pitch-delay types.</interdependencies>
+      <types>
+        <value ordinal="0" painted="DUAL">
+          <technical>Independent dual-mono feedback routing sending Voice 1 back strictly into Voice 1's shifter/delay loop (Feedback 1) and Voice 2 back strictly into Voice 2's loop (Feedback 2) with zero cross-channel mixing.</technical>
+          <functional>Cleanest stereo and harmonic separation; pick DUAL when Voice 1 and Voice 2 carry distinct roles (such as +12 octave shimmer left and -12 sub-octave or +7 fifth right) so each side's pitch cascade stays focused and un-muddied.</functional>
+        </value>
+        <value ordinal="1" painted="BOTH">
+          <technical>Cross-coupled summed feedback matrix mixing Voice 1 and Voice 2 together and injecting the combined signal into both shifter/delay loops simultaneously, doubling feedback density and generating compound interval combinations on every repeat.</technical>
+          <functional>Thickest, most orchestral Eventide-style shimmer wash — magical with +7 (fifth) and +12 (octave) shifts blooming into lush multi-octave chords. Pull Feedback 1/2 slightly lower (20–40%) than in DUAL to keep summed regeneration controlled.</functional>
+        </value>
+        <value ordinal="2" painted="PING-PONG">
+          <technical>Cross-fed alternating feedback matrix routing Voice 1's output exclusively into Voice 2's shifter/delay input and Voice 2's output exclusively into Voice 1's input so repeats alternate voices and channels on every pass.</technical>
+          <functional>Creates wide bouncing stereo crystal trails when Pan 1 = -100 and Pan 2 = +100. Also enables non-runaway octave bouncing: pairing Shift 1 = +12 with Shift 2 = -12 alternates high octave, unison, and sub-octave left-right without climbing endlessly out of range.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="56" symbol="PITCH_DIRECTION" label="Direction" type="enum">
+      <summary>Selects whether Crystal Echoes plays each captured audio splice chronologically FORWARD or time-reversed (REVERSE).</summary>
+      <technical>Two-option granular playback-direction switch (FORWARD, REVERSE) determining sample readout order inside each splice buffer (Splice 1/2) before pitch shifting, delay, and feedback regeneration.</technical>
+      <functional>Flips Crystal Echoes instantly between crisp, immediate forward granular echoes and the iconic Eventide H3000 backward-blooming ambient shimmer.</functional>
+      <interdependencies>Couples tightly with PITCH_SPLICE1/PITCH_SPLICE2 (longer slices in REVERSE yield longer backward swells and proportionally greater grain-fill latency), PITCH_XFADE/PITCH_XFADETYPE (vital in REVERSE to smooth abrupt reversed-transient endings), and PITCH_DIFFMIX.</interdependencies>
+      <types>
+        <value ordinal="0" painted="FORWARD">
+          <technical>Reads each captured splice chronologically from start to end before applying pitch shifting, crossfading, delay, and feedback.</technical>
+          <functional>Preserves natural pick attacks and zero backward-tape lag — choose for punchy harp-like ascending octave echoes, articulated tempo-synced crystal pulses, or clear rhythmic lead/clean shimmer.</functional>
+        </value>
+        <value ordinal="1" painted="REVERSE">
+          <technical>Reverses sample playback within every individual splice window while preserving overall macro chronology across consecutive windows, turning pick attacks into backward-crescendoing swells.</technical>
+          <functional>Signature Eventide H3000 "Crystals" sound (Brian Eno / Daniel Lanois / U2): erases sharp guitar pick clicks into haunting, floating crystalline halos when paired with 250–500 ms splices, 35–55% HANN Xfade, and +12 octave shift.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="73" symbol="PITCH_NUMSTEPS" label="Numsteps" type="numeric_enum" min="2" max="16">
+      <summary>Sets the active pattern length (2 to 16 steps) of the Pitch block's 16-Step Arpeggiator sequencer.</summary>
+      <technical>Discrete integer step-count selector (2 to 16) defining how many consecutive stages (PITCH_STEP1 through PITCH_STEP[Numsteps]) execute per Arpeggiator cycle before wrapping back to Step 1 or terminating.</technical>
+      <functional>Defines rhythmic meter and melodic length: use 2 for synth octave pulses (0, +12); 3 for waltz/triplet triads; 4 for textbook 1-beat 16th-note chord arpeggios; 5 or 7 for hypnotic odd-meter prog polymeters; 6 for 6/8 arches; 8 for classic one-bar synth-pop runs; and 12–16 for extended two-bar melodic themes.</functional>
+      <interdependencies>Master gate for PITCH_STEP1–PITCH_STEP16 (steps beyond Numsteps are skipped). Sets the exact cycle span evaluated by PITCH_AMPSHAPE/PITCH_AMPALPHA and PITCH_PANSHAPE/PITCH_PANALPHA, and multiplies with PITCH_TEMPO and PITCH_NUMREPEATS to determine total arpeggio duration.</interdependencies>
+    </parameter>
+    <parameter pid="74" symbol="PITCH_NUMREPEATS" label="Numrepeats" type="numeric_enum" min="1" max="31">
+      <summary>Sets how many times the Arpeggiator cycles through its step pattern upon triggering (1 to 31, with top value acting as Infinite looping).</summary>
+      <technical>Discrete integer cycle-count selector encoded 1 to 31 in the FW 13.00 hardware catalog governing how many full passes of Step 1..Numsteps execute per trigger. In FM9-Edit and the Fractal Audio Blocks Guide, the maximum setting (31) corresponds to INFINITE continuous looping until halted or re-triggered.</technical>
+      <functional>Separates disciplined one-shot flourishes from continuous synth arpeggio beds. Use 1 (paired with Threshold auto-trigger) so every picked note launches a single clean harp sweep and stops; use 2–4 for structured rhythmic fills; set to maximum (31 / Infinite) for endless looping synthwave patterns and sustained ambient animations.</functional>
+      <interdependencies>Multiplies PITCH_NUMSTEPS (total executed steps = Numsteps * Numrepeats). Resets to zero whenever PITCH_ARPRUN switches OFF or when input crosses PITCH_THRESH (when Threshold &gt; -100 dB).</interdependencies>
+    </parameter>
+    <parameter pid="75" symbol="PITCH_ARPRUN" label="Arprun" type="enum">
+      <summary>Starts, stops, and resets the Arpeggiator sequencer transport (OFF halts and resets to Step 1; ON arms or runs playback).</summary>
+      <technical>Two-option sequencer transport and reset control (OFF, ON) gating clock advancement and resetting the step pointer to Step 1 and repeat counter to zero on OFF. Fully assignable to FM9 modifiers (Control Switches, Footswitches, Envelope Follower, Expression Pedals).</technical>
+      <functional>Master play/stop/re-trigger control for the 16-step pitch sequencer: leave ON for continuous cycling or dynamic note-triggered runs (via Threshold), or attach a momentary footswitch to fire precision downbeat bursts that reset cleanly to Step 1 upon release.</functional>
+      <interdependencies>Works jointly with PITCH_THRESH (Threshold, -100..0 dB): with Arprun = ON and Threshold = -100 dB (OFF), the sequencer runs freely; raising Threshold (-55 to -35 dB) triggers and resets Step 1 dynamically from your picking attacks. Setting Arprun = OFF overrides Threshold and forcibly halts/resets playback.</interdependencies>
+      <types>
+        <value ordinal="0" painted="OFF">
+          <technical>Halts sequencer step clock advancement immediately and resets the step index to Step 1 and the repeat counter to zero.</technical>
+          <functional>Use to freeze/reset arpeggiation cleanly between sections, or as the resting state of a momentary footswitch/modifier so every trigger starts deterministically right on Step 1.</functional>
+        </value>
+        <value ordinal="1" painted="ON">
+          <technical>Arms and runs the Arpeggiator clock at the subdivision selected by PITCH_TEMPO (cycling continuously when Threshold is off, or executing Numrepeats cycles on every input attack above Threshold).</technical>
+          <functional>Standard active operating state for both nonstop synth arpeggiators (Numrepeats = 31 / Infinite) and dynamic picking-triggered melodic runs (Threshold active).</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="76" symbol="PITCH_TEMPO" label="Tempo" type="enum">
+      <summary>Locks the Arpeggiator step rate strictly to FM9 global/preset Tempo across 78 rhythmic subdivisions (1/64 TRIP through 63/64; no NONE mode).</summary>
+      <technical>78-option rhythmic subdivision enum (1/64 TRIP through 63/64, covering straight, dotted, triplet, and fractional 64th divisions, with no un-synced NONE option) deriving every Arpeggiator step duration directly from FM9 global/preset BPM or MIDI Clock.</technical>
+      <functional>Sets sequencer groove and speed: 1/32, 1/16 TRIP, and 1/16 produce bubbling '80s synth arpeggios and sparkling harp flourishes; 1/8 TRIP, 1/8, and 1/8 DOT drive grooving melodic riffs and dotted-eighth hooks; 1/4, 1/2, and 1/1 turn sustained chords into slow evolving harmonic progressions.</functional>
+      <interdependencies>Sole rate control for the Arpeggiator (no manual ms/Hz override exists). Multiplies PITCH_NUMSTEPS to determine cycle length and interacts closely with PITCH_GLIDE (keep Glide fast at 1–20 ms for crisp 1/16–1/32 steps, or lengthen to 40–150 ms at 1/8–1/4 tempos for smooth portamento slides).</interdependencies>
+    </parameter>
+    <parameter pid="77" symbol="PITCH_STEP1" label="Step 1" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 1 (always-active downbeat anchor).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 1 of every Arpeggiator cycle. Shifts intelligently by diatonic scale degrees relative to PITCH_KEY and PITCH_SCALE for musical scales, or by exact fixed chromatic semitones (-24 to +24, +/-2 octaves) when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Always-active downbeat anchor triggered immediately on Arprun = ON or Threshold note detection. Set to 0 (unison) to ground your played root note firmly on beat 1, or offset (-12, +7, +12) for instant octave jumps and inverted chord openings.</functional>
+      <interdependencies>Always active (PITCH_NUMSTEPS minimum is 2). Pitch mapping is governed by PITCH_KEY, PITCH_SCALE (diatonic degrees vs. CHROMATIC semitones), PITCH_CUSTOMSCALE1/2, PITCH_TEMPERAMENT, PITCH_QUANTIZE, and PITCH_GLIDE; weighted dynamically by PITCH_AMPSHAPE/AMPALPHA and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="78" symbol="PITCH_STEP2" label="Step 2" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 2 (always-active second step).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 2 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Always-active second beat completing minimal 2-step synth octave-toggle pulses (0, +12 or 0, -12) and setting the initial ascending or descending contour of longer patterns (typically +2 for diatonic 3rd, +3/+4 for chromatic minor/major 3rd).</functional>
+      <interdependencies>Always active (PITCH_NUMSTEPS minimum is 2). Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE (transition speed from Step 1 into Step 2), PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="79" symbol="PITCH_STEP3" label="Step 3" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 3 (active when Numsteps &gt;= 3).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 3 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Completes rolling 3-step waltz/triplet triads (0, +2, +4 diatonic or 0, +4, +7 chromatic) and supplies the core 5th harmonic pivot inside 4-step and 8-step arpeggio figures.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 3 (skipped when Numsteps = 2). Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="80" symbol="PITCH_STEP4" label="Step 4" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 4 (active when Numsteps &gt;= 4).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 4 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Completes textbook 4-step 16th-note 1-beat chord arpeggios — typically +7 (diatonic octave) or +12 (chromatic octave) for ascending sweeps, or +2/+3/+4 to create a classic root-3rd-5th-3rd bouncing loop.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 4. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="81" symbol="PITCH_STEP5" label="Step 5" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 5 (active when Numsteps &gt;= 5).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 5 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Closes asymmetric 5-step prog/polymetric grooves against 4/4 beats, or serves as the high upper-extension peak (+9 diatonic 9th / +14 chromatic 9th) at the apex of 8-step up-and-down arches.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 5. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="82" symbol="PITCH_STEP6" label="Step 6" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 6 (active when Numsteps &gt;= 6).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 6 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Completes 6-step compound 6/8 or sextuplet up-and-down triad sweeps (0, +2, +4, +7, +4, +2) and upper two-octave one-shot harp flourishes (+14 diatonic / +24 chromatic), or begins the descent in 8-step runs.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 6. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="83" symbol="PITCH_STEP7" label="Step 7" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 7 (active when Numsteps &gt;= 7).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 7 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Completes hypnotic 7-step odd-meter polymetric patterns or carries the descending harmonic bridge (typically the 5th) leading toward the turnaround in classic 8-step one-bar synth arpeggios.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 7. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="84" symbol="PITCH_STEP8" label="Step 8" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 8 (active when Numsteps &gt;= 8).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 8 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Completes standard 8-step one-bar synth-pop, neo-classical, and ambient arpeggio cycles — usually returning to the 3rd, 5th, or leading tone so infinite loops resolve smoothly into Step 1 without repeating the root twice.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 8. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="85" symbol="PITCH_STEP9" label="Step 9" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 9 (active when Numsteps &gt;= 9).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 9 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Launches the second half (bar-2 answer phrase) of extended 12–16-step sequences — great for transposing your opening motif up an octave (+7 diatonic / +12 chromatic), shifting to a sub-octave pedal (-7/-12), or introducing call-and-response variation.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 9. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="86" symbol="PITCH_STEP10" label="Step 10" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 10 (active when Numsteps &gt;= 10).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 10 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Develops the bar-2 melodic variation inside 10–16-step patterns, frequently voicing upper harmonic extensions (9th, 11th, or inverted 3rd) or echoing Step 2 an octave higher.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 10. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="87" symbol="PITCH_STEP11" label="Step 11" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 11 (active when Numsteps &gt;= 11).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 11 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Carries mid-phrase melodic movement in extended 11–16-step sequences, driving syncopated rhythmic motifs or sustained two-octave harp climbs.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 11. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="88" symbol="PITCH_STEP12" label="Step 12" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 12 (active when Numsteps &gt;= 12).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 12 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Closes 12-step compound-time (12/8 or triplet-sixteenth) full-bar sweeps and marks the three-quarter structural anchor point inside sprawling 16-step two-bar sequences.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 12. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="89" symbol="PITCH_STEP13" label="Step 13" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 13 (active when Numsteps &gt;= 13).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 13 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Opens the final quarter-bar turnaround of 16-step melodies — commonly placed at a dramatic high climax (+14 diatonic / +24 chromatic) or used to trigger a cascading descent back toward the root.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 13. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="90" symbol="PITCH_STEP14" label="Step 14" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 14 (active when Numsteps &gt;= 14).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 14 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Shapes the late-bar cadence across 14–16-step sequences, descending smoothly through chord tones or inserting syncopated octave accents before the bar closes.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 14. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="91" symbol="PITCH_STEP15" label="Step 15" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 15 (active when Numsteps &gt;= 15).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on Step 15 of the Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Builds final pre-turnaround melodic tension (such as the 7th, 5th, or passing 2nd) right before the closing step of a 15–16-step cycle.</functional>
+      <interdependencies>Gated by PITCH_NUMSTEPS &gt;= 15. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="92" symbol="PITCH_STEP16" label="Step 16" type="numeric_enum" min="-24" max="24">
+      <summary>Sets the pitch offset (-24 to +24 scale degrees or chromatic semitones) for Arpeggiator Step 16 (active only when Numsteps = 16).</summary>
+      <technical>Discrete integer interval offset (-24 to +24) executed on the final Step 16 of a full-length Arpeggiator cycle, mapping to diatonic scale degrees under musical PITCH_SCALE settings or exact fixed semitones when PITCH_SCALE = CHROMATIC.</technical>
+      <functional>Serves as the closing pickup note resolving smoothly back into Step 1 on infinite 16-step synth loops, or the final lingering tail pitch on one-shot melodic runs.</functional>
+      <interdependencies>Gated strictly by PITCH_NUMSTEPS = 16. Governed by PITCH_KEY, PITCH_SCALE, PITCH_GLIDE, PITCH_AMPSHAPE/AMPALPHA, and PITCH_PANSHAPE/PANALPHA.</interdependencies>
+    </parameter>
+    <parameter pid="93" symbol="PITCH_AMPSHAPE" label="Ampshape" type="enum">
+      <summary>Selects the procedural volume contour (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, or SINE) applied across Arpeggiator steps.</summary>
+      <technical>Six-option per-step amplitude-envelope generator (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, SINE) applying relative gain weights across active steps 1..Numsteps over each Arpeggiator cycle.</technical>
+      <functional>Adds expressive musical dynamics to stepped pitch sequences — keeping steps uniform like a vintage synth, crescendoing into dramatic swells, tapering off like plucked echoes, breathing in arches, or pulsing rhythmically.</functional>
+      <interdependencies>Paired directly with PITCH_AMPALPHA (at Ampalpha = 0%, all shapes flatten out; under CONSTANT, Ampalpha has no contour tilt). Evaluated across the exact active step count set by PITCH_NUMSTEPS and multiplies with PITCH_MIX and PITCH_LEVEL.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>Assigns equal, flat amplitude weight across every active step 1..Numsteps with no cycle-level volume modulation.</technical>
+          <functional>Default setting for punchy analog-synth step sequences, steady electronic basslines, and crisp melodic hooks where every step must speak at uniform volume.</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>Monotonically ramps step volume upward from softest at Step 1 to peak level at Step Numsteps with steepness shaped by Ampalpha.</technical>
+          <functional>Produces dramatic ascending crescendos and reverse-swell arpeggios that climax loudly on the final step — striking on one-shot triggered runs.</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>Monotonically attenuates step volume downward from loudest at Step 1 toward quietest at Step Numsteps with decay slope governed by Ampalpha.</technical>
+          <functional>Creates organic plucked-harp or echoing-delay falloff so beat 1 strikes firmly while trailing sequenced notes melt softly behind your dry tone.</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>Unimodal arch envelope ramping step volume up from quiet at Step 1 to peak loudness near the midpoint of Numsteps and tapering back down symmetrically toward the final step.</technical>
+          <functional>Pairs naturally with ascending-then-descending arpeggio arches (8–16 steps) and breathing ambient pads so volume swells into the high melodic apex and relaxes gracefully.</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>Inverted trough envelope starting loud at Step 1, dipping to minimum volume mid-cycle, and swelling loudly back up toward Step Numsteps.</technical>
+          <functional>Accents both the downbeat and the turnaround pickup while ghosting center steps for syncopated rhythmic phrasing and call-and-response dynamics.</functional>
+        </value>
+        <value ordinal="5" painted="SINE">
+          <technical>Cyclical sinusoidal amplitude modulation across steps 1..Numsteps producing smooth periodic crests and valleys scaled by Ampalpha.</technical>
+          <functional>Injects liquid, hypnotic tremolo-like phrasing across 8–16-step sequences so looping patterns breathe organically instead of sounding mechanically rigid.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="94" symbol="PITCH_AMPALPHA" label="Ampalpha" type="cont" units="%" min="0" max="100">
+      <summary>Scales the curve steepness, dynamic depth, or oscillation contrast (0% to 100%) of the Arpeggiator's Ampshape envelope.</summary>
+      <technical>Linear curve-shaping control from 0% to 100% (step 0.1%) governing the acceleration, contrast depth, or modulation intensity of the volume trajectory selected by PITCH_AMPSHAPE across steps 1..Numsteps (0% = flat/neutral; 100% = maximum contrast).</technical>
+      <functional>Tunes dynamic nuance from subtle humanization to dramatic rhythmic gating: 0% flattens dynamics completely; 30–60% yields natural plucked decay (DECREASING) or smooth breathing swells (UP / DOWN); 75–100% carves bold dynamic peaks while ghosting quiet steps near silence.</functional>
+      <interdependencies>Directly gated by PITCH_AMPSHAPE (inactive when Ampshape = CONSTANT; conversely, Ampalpha = 0% neutralizes every non-constant shape). Higher PITCH_NUMSTEPS (8–16) renders steep curves and SINE waves more smoothly than 2–4 steps.</interdependencies>
+    </parameter>
+    <parameter pid="95" symbol="PITCH_PANSHAPE" label="Panshape" type="enum">
+      <summary>Selects the procedural stereo panning trajectory (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, or SINE) across Arpeggiator steps.</summary>
+      <technical>Six-option per-step stereo spatial-trajectory generator (CONSTANT, INCREASING, DECREASING, UP / DOWN, DOWN / UP, SINE) computing left-to-right pan coordinates across active steps 1..Numsteps.</technical>
+      <functional>Transforms monophonic guitar notes into kinetic wide-screen stereo synth patterns — anchoring steps statically, sweeping them across the stereo horizon, tracing out-and-back arcs, or throwing adjacent steps into lively ping-pong bounce.</functional>
+      <interdependencies>Directly paired with PITCH_PANALPHA (static L–R pan position under CONSTANT; sweep width/acceleration/rate under moving shapes), evaluated across PITCH_NUMSTEPS, and positioned upstream of master block PITCH_PAN (Balance). Audible only in stereo monitoring/routing.</interdependencies>
+      <types>
+        <value ordinal="0" painted="CONSTANT">
+          <technical>Locks every active step 1..Numsteps to one fixed stereo pan position directly set by PITCH_PANALPHA (0% hard left, 50% center, 100% hard right).</technical>
+          <functional>Best for tight, centered mono-compatible synth bass pulses (Panalpha = 50%), or for parking a sequenced harmony layer cleanly off to one side of a stereo mix.</functional>
+        </value>
+        <value ordinal="1" painted="INCREASING">
+          <technical>Sweeps step stereo placement progressively from left toward right across steps 1..Numsteps with sweep depth/curvature scaled by Panalpha.</technical>
+          <functional>Classic "piano-keyboard" left-to-right panoramic glide that pairs naturally with ascending arpeggios and one-shot harp flourishes.</functional>
+        </value>
+        <value ordinal="2" painted="DECREASING">
+          <technical>Mirror trajectory of INCREASING, sweeping step stereo placement progressively from right toward left across steps 1..Numsteps.</technical>
+          <functional>Complements descending arpeggio runs or creates counter-sweeping stereo width opposite a left-to-right delay or second Pitch block.</functional>
+        </value>
+        <value ordinal="3" painted="UP / DOWN">
+          <technical>Triangular stereo arc sweeping steps left-to-right across the first half of Numsteps and returning smoothly right-to-left across the second half.</technical>
+          <functional>Matches ascending-then-descending pitch arches seamlessly so spatial motion opens wide on the climb and resolves cleanly back home on the descent.</functional>
+        </value>
+        <value ordinal="4" painted="DOWN / UP">
+          <technical>Inverted triangular stereo arc sweeping right-to-left through the midpoint of Numsteps and swinging back left-to-right by the final step.</technical>
+          <functional>Opposite-side out-and-back spatial arc to UP / DOWN; handy for contrasting scenes or layering dual counter-rotating Pitch arpeggiators.</functional>
+        </value>
+        <value ordinal="5" painted="SINE">
+          <technical>Cyclical sinusoidal panning oscillation across steps 1..Numsteps whose sweep depth and alternation rate scale with Panalpha; near Panalpha = 100%, consecutive steps flip sharply back and forth between hard left and hard right.</technical>
+          <functional>Premier setting for wide kinetic stereo arpeggios — use moderate Panalpha (30–55%) for hypnotic weaving on 8–16-step pads, or push Panalpha = 90–100% for crisp alternating left-right ping-pong triads.</functional>
+        </value>
+      </types>
+    </parameter>
+    <parameter pid="96" symbol="PITCH_PANALPHA" label="Panalpha" type="cont" units="%" min="0" max="100">
+      <summary>Sets static stereo pan under CONSTANT Panshape (50% center), or scales stereo sweep depth and oscillation speed (0% to 100%) for moving shapes.</summary>
+      <technical>Linear spatial scaling parameter from 0% to 100% (step 0.1%) switching behavior by PITCH_PANSHAPE: under CONSTANT, maps linearly to static pan (0% left, 50% center, 100% right); under all moving shapes, scales sweep intensity, curvature, and alternation frequency across 1..Numsteps.</technical>
+      <functional>On CONSTANT, keep at 50% for center focus or offset left/right for asymmetric staging. On moving shapes, 0% collapses panning to center, 35–65% provides musical stereo motion that holds together in a mix, and 85–100% unlocks sweeping wide-screen motion or hard alternating left-right ping-pong bounces (especially with Panshape = SINE).</functional>
+      <interdependencies>Function is strictly determined by PITCH_PANSHAPE (static pan vs. trajectory depth/rate). Interacts with PITCH_NUMSTEPS and sits upstream of output PITCH_PAN (Balance).</interdependencies>
+    </parameter>
+    <parameter pid="97" symbol="PITCH_TIME1" label="Time 1" type="cont" units="ms" min="0" max="250">
+      <summary>Sets Voice 1's fine-resolution manual delay time (0 to 250 ms) in the Dual Detune pitch type.</summary>
+      <technical>Linear short-range voice delay control from 0 ms to 250 ms (step 0.1 ms — 10x finer than PITCH_DELAY1..4's 1 ms step) dedicated to Voice 1 in Dual Detune (whereas Crystal Echoes, Quad Detune, and Dual Detune Delay use the 0–2000 ms PITCH_DELAY1..4 controls).</technical>
+      <functional>Essential for Eventide H3000 MicroPitch / '80s rack stereo widening and tight slapback detune. Keep at 7–15 ms (paired asymmetrically with 15–28 ms on Time 2, +/-6 to 9 cents detune, panned hard L/R) for huge, phase-safe Haas stereo doubling without audible echo slap; use 35–80 ms for lush vintage chorus doubling; use 90–250 ms for tight detuned slapback.</functional>
+      <interdependencies>Active specifically in Dual Detune (manual milliseconds only, no Tempo sync; not used by Crystal Echoes or Arpeggiator). Pairs asymmetrically with PITCH_TIME2 alongside PITCH_DETUNE1, PITCH_PAN1, and PITCH_LEVEL1 to prevent mono comb-filtering.</interdependencies>
+    </parameter>
+    <parameter pid="98" symbol="PITCH_TIME2" label="Time 2" type="cont" units="ms" min="0" max="250">
+      <summary>Sets Voice 2's fine-resolution manual delay time (0 to 250 ms) in the Dual Detune pitch type.</summary>
+      <technical>Linear short-range voice delay control from 0 ms to 250 ms (step 0.1 ms) dedicated to Voice 2 in Dual Detune, matching PITCH_TIME1's fine-resolution architecture for asymmetric stereo micro-pitch spacing.</technical>
+      <functional>Mirrors Time 1 independently for Voice 2. Offsetting Time 2 by 8–15 ms relative to Time 1 (e.g., 11.0 ms left vs. 22.0 ms right with opposing +/-8 cents detune) unlocks three-dimensional '80s studio doubling that stays solid even if summed to mono; try 115 ms vs. 145 ms for wide detuned stereo slapback.</functional>
+      <interdependencies>Active specifically in Dual Detune (manual ms only, no Tempo sync). Pairs asymmetrically or symmetrically with PITCH_TIME1 alongside PITCH_DETUNE2, PITCH_PAN2, and PITCH_LEVEL2.</interdependencies>
+    </parameter>
+    <parameter pid="109" symbol="PITCH_DIFFMIX" label="Diffusion" type="cont" units="%" min="0" max="100">
+      <summary>Blends all-pass reverb-like diffusion (0% to 100%) into Crystal Echoes to smear discrete granular repeats into a smooth ambient cloud.</summary>
+      <technical>Linear wet-mix control from 0% to 100% (step 0.1%) routing the Crystal Echoes wet signal through an internal all-pass diffusion network that disperses sharp pick and splice transients across time.</technical>
+      <functional>Master "crystal delay-to-shimmer pad" morph knob: 0% keeps individual reverse/forward crystal repeats crisp and rhythmic; 25–50% softens sharp splice glare while preserving sparkling rhythmic motion; 60–100% dissolves discrete echoes into a continuous, velvety cathedral shimmer wash capable of replacing a separate Reverb block.</functional>
+      <interdependencies>Master gate for PITCH_DIFFTIME (when Diffusion = 0%, Diffusion Time has zero audible effect). Compounds smoothly with PITCH_FEEDBACK1/PITCH_FEEDBACK2 and PITCH_FBTYPE (especially BOTH). Pair high Diffusion (&gt; 50%) with PITCH_LPFREQ High Cut (3500–5500 Hz) and PITCH_HPFREQ Low Cut (150–300 Hz) to keep shimmering pads warm and clear.</interdependencies>
+    </parameter>
+    <parameter pid="110" symbol="PITCH_DIFFTIME" label="Diffusion Time" type="cont" units="%" min="0" max="100">
+      <summary>Sets the internal delay-length scale (0% to 100%) of the Crystal Echoes diffuser, controlling transient smear width and cloud size.</summary>
+      <technical>Linear time-scaling control from 0% to 100% (step 0.1%) adjusting the internal all-pass delay lengths of the Crystal Echoes diffusion network to widen or tighten the temporal spread of diffused reflections.</technical>
+      <functional>Tunes spatial size of the diffused wash: 5–25% adds compact transient softening without blurring rhythmic timing; 35–65% creates lush, balanced ambient shimmer halos; 70–100% stretches reflections into cavernous, slow-blooming orchestral clouds on sustained chords.</functional>
+      <interdependencies>Strictly gated by PITCH_DIFFMIX (completely inaudible when Diffusion = 0%). Helps bridge gaps between long PITCH_SPLICE1/2 or PITCH_DELAY1/2 settings so widely spaced grains fuse into unbroken sustain.</interdependencies>
+    </parameter>
+  </tab>
+  <protips min="3">
+    <protip>
+      <title>Eventide H3000 Reverse Crystals Shimmer</title>
+      <settings>Type = Crystal Echoes
+Direction = REVERSE
+Shift 1 = +12
+Shift 2 = +12
+Detune 1 = +7
+Detune 2 = -7
+Splice 1 = 280 ms
+Splice 2 = 350 ms
+Stempo 1 = NONE
+Stempo 2 = NONE
+Xfade = 45%
+Xfadetype = HANN
+Delay 1 = 380 ms
+Delay 2 = 520 ms
+Fbtype = DUAL
+Feedback 1 = 35%
+Feedback 2 = 35%
+Diffusion = 55%
+Diffusion Time = 50%
+Pan 1 = -100
+Pan 2 = +100
+Low Cut Freq = 180 Hz
+High Cut Freq = 4800 Hz
+Mix = 32%
+Bypass Mode = MUTE FX IN</settings>
+      <why>Asymmetric un-synced reverse splices (280 ms vs. 350 ms) blended with 45% HANN crossfades eliminate grain-boundary clicks and rhythmic pulsing, while +/-7 cents detuning, DUAL feedback, 55% Diffusion, and a 4800 Hz High Cut recreate the silky Eventide H3000 octave-up shimmer halo.</why>
+    </protip>
+    <protip>
+      <title>Cascading Fifths &amp; Octaves Ambient Cloud (Parallel Wet-Only Pad)</title>
+      <settings>Type = Crystal Echoes
+Direction = REVERSE
+Shift 1 = +7
+Shift 2 = +12
+Detune 1 = +5
+Detune 2 = -5
+Splice 1 = 420 ms
+Splice 2 = 580 ms
+Stempo 1 = NONE
+Stempo 2 = NONE
+Xfade = 65%
+Xfadetype = HANN
+Delay 1 = 500 ms
+Delay 2 = 680 ms
+Fbtype = BOTH
+Feedback 1 = 28%
+Feedback 2 = 28%
+Diffusion = 80%
+Diffusion Time = 75%
+Pan 1 = -100
+Pan 2 = +100
+Low Cut Freq = 240 Hz
+High Cut Freq = 4000 Hz
+Mix = 100%
+Kill Dry = ON
+Level = -8.0 dB
+Bypass Mode = MUTE IN</settings>
+      <why>Routing +7 (fifth) and +12 (octave) through Fbtype = BOTH sums both voices back into both loops so tails blossom into symphonic multi-octave chords, while 80% Diffusion (75% Diffusion Time) dissolves reverse slices into a Reverb-free parallel pad with zero dry doubling.</why>
+    </protip>
+    <protip>
+      <title>Forward Glitch-Crystal Ping-Pong Cascade (Non-Runaway +/-Octave)</title>
+      <settings>Type = Crystal Echoes
+Direction = FORWARD
+Shift 1 = +12
+Shift 2 = -12
+Stempo 1 = 1/8
+Stempo 2 = 1/8 DOT
+Xfade = 15%
+Xfadetype = LINEAR
+Dtempo 1 = 1/8
+Dtempo 2 = 1/8 DOT
+Fbtype = PING-PONG
+Feedback 1 = 42%
+Feedback 2 = 42%
+Diffusion = 15%
+Diffusion Time = 20%
+Pan 1 = -100
+Pan 2 = +100
+Low Cut Freq = 140 Hz
+High Cut Freq = 6500 Hz
+Mix = 35%</settings>
+      <why>FORWARD playback with crisp 15% LINEAR crossfades and polyrhythmic 1/8 vs. 1/8 DOT tempo-synced splices delivers articulated rhythmic crystals, while PING-PONG feeds Voice 1 (+12) into Voice 2 (-12) so repeats bounce wide across stereo without spiraling endlessly into shrill highs.</why>
+    </protip>
+    <protip>
+      <title>Tempo-Synced 8-Step Diatonic Synth Arpeggio (A Minor Arch)</title>
+      <settings>Type = Arpeggiator
+Arprun = ON
+Tempo = 1/16
+Numsteps = 8
+Numrepeats = 31
+Key = A
+Scale = AEOLIAN MIN
+Step 1 = 0
+Step 2 = 2
+Step 3 = 4
+Step 4 = 7
+Step 5 = 9
+Step 6 = 7
+Step 7 = 4
+Step 8 = 2
+Ampshape = UP / DOWN
+Ampalpha = 45%
+Panshape = UP / DOWN
+Panalpha = 65%
+Glide = 8 ms
+Threshold = -100.0 dB
+Mix = 55%</settings>
+      <why>AEOLIAN MIN maps Steps 1–8 intelligently to diatonic scale degrees (root, 3rd, 5th, octave, 9th) that stay in key across every played note in A Minor, while paired UP / DOWN Amplitude and Pan shapes make volume and stereo width swell smoothly toward the high Step 5 apex.</why>
+    </protip>
+    <protip>
+      <title>Bouncing Ping-Pong Chromatic Triad Arpeggiator</title>
+      <settings>Type = Arpeggiator
+Arprun = ON
+Tempo = 1/8
+Numsteps = 4
+Numrepeats = 31
+Scale = CHROMATIC
+Step 1 = 0
+Step 2 = 4
+Step 3 = 7
+Step 4 = 12
+Ampshape = CONSTANT
+Ampalpha = 0%
+Panshape = SINE
+Panalpha = 100%
+Glide = 5 ms
+Mix = 65%</settings>
+      <why>Scale = CHROMATIC turns Steps 1–4 into exact fixed semitone intervals (0, +4, +7, +12 Major triad + octave) that track cleanly even on power chords, while CONSTANT amplitude and Panshape = SINE at Panalpha = 100% bounce alternating 1/8th-note steps hard left and right.</why>
+    </protip>
+    <protip>
+      <title>Rhythmic One-Shot Triggered Harp Flourish (Note-Threshold Auto-Run)</title>
+      <settings>Type = Arpeggiator
+Arprun = ON
+Threshold = -48.0 dB
+Tempo = 1/16
+Numsteps = 6
+Numrepeats = 1
+Key = C
+Scale = IONIAN MAJ
+Step 1 = 0
+Step 2 = 2
+Step 3 = 4
+Step 4 = 7
+Step 5 = 9
+Step 6 = 14
+Ampshape = DECREASING
+Ampalpha = 55%
+Panshape = INCREASING
+Panalpha = 70%
+Glide = 10 ms
+Mix = 42%</settings>
+      <why>Pairing Threshold = -48.0 dB with Numrepeats = 1 fires a single clean 6-step two-octave ascending harp sweep on every picked attack that glides left-to-right (Panshape = INCREASING) while tapering smoothly in volume (Ampshape = DECREASING) and stopping cleanly until the next note.</why>
+    </protip>
+    <protip>
+      <title>'80s H3000 MicroPitch Studio Doubler (Dual Detune Fine Time 1/2)</title>
+      <settings>Type = Dual Detune
+Detune 1 = +8
+Detune 2 = -8
+Time 1 = 11.0 ms
+Time 2 = 22.0 ms
+Pan 1 = -100
+Pan 2 = +100
+Level 1 = 100%
+Level 2 = 100%
+Low Cut Freq = 120 Hz
+High Cut Freq = 8500 Hz
+Mix = 35%
+Bypass Mode = MUTE FX IN</settings>
+      <why>Asymmetric fine micro-delays (11.0 ms left vs. 22.0 ms right) paired with opposing +/-8 cents detune create cavernous '80s Van Halen/Landau Haas stereo widening without audible slapback echo or hollow mono comb cancellation.</why>
+    </protip>
+  </protips>
+  <sources>
+    <source url="https://www.fractalaudio.com/downloads/manuals/fas-guides/Fractal-Audio-Blocks-Guide.pdf" title="Fractal Audio Systems — Fractal Audio Blocks Guide (Pitch Block: Crystal Echoes, Arpeggiator &amp; Dual Detune)"/>
+    <source url="https://www.fractalaudio.com/downloads/manuals/FM9/FM9-Owners-Manual.pdf" title="Fractal Audio Systems — FM9 Owner's Manual"/>
+    <source url="https://wiki.fractalaudio.com/wiki/index.php?title=Pitch_block" title="Fractal Audio Wiki — Pitch Block (Crystal Echoes, Arpeggiator &amp; Detune Reference)"/>
+    <source url="https://www.manualslib.com/manual/1370891/Fractal-Audio-Axe-Fx-Iii.html" title="Fractal Audio Axe-Fx III Owner's Manual — Pitch Block Parameter Reference"/>
+    <source url="https://forum.fractalaudio.com/" title="Fractal Audio Community Forum — Pitch Block, Crystal Echoes &amp; Arpeggiator Deep-Dives (Cliff Chase, Leon Todd, Cooper Carter, Simeon Harris)"/>
+    <source url="https://www.eventideaudio.com/plug-ins/crystals/" title="Eventide Audio — H3000 Ultra-Harmonizer Crystals Algorithm Lineage &amp; Reverse Pitch-Delay Reference"/>
+  </sources>
+</blockdocs>

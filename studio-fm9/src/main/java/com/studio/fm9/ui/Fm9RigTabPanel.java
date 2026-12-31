@@ -17,6 +17,7 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 
@@ -25,6 +26,7 @@ import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainAuditReport;
 import com.studio.fm9.ui.Fm9GridCanvas.ViewMode;
 
 /**
@@ -42,6 +44,8 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
 
     private final Fm9WorkbenchController controller;
     private final Fm9WorkbenchController.Listener controllerListener;
+    private final java.util.function.Consumer<Integer> syncListener =
+            bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmText(bpm));
 
     // Header widgets
     private final JLabel statusDot = new JLabel("●");
@@ -52,6 +56,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
     private final JToggleButton liveModeBtn = new JToggleButton("Live Grid");
     private final JToggleButton proposedModeBtn = new JToggleButton("Proposed");
     private final JToggleButton diffModeBtn = new JToggleButton("Diff Overlay");
+    private final JToggleButton gainBadgesBtn = new JToggleButton("Gain");
     private final JToggleButton syncBpmBtn = new JToggleButton("Sync BPM");
     private final JButton undoBtn = new JButton("Undo");
     private final JButton abBtn = new JButton("A/B");
@@ -59,6 +64,8 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
 
     private final Fm9GridCanvas gridCanvas;
     private final Fm9BlockInspectorPanel inspectorPanel;
+    private final Fm9GainLevelingPanel gainLevelingPanel;
+    private final JTabbedPane lowerLeftTabs = new JTabbedPane();
     private final Fm9ToneChatPanel chatPanel;
 
     private Fm9PlanProposal lastSeenProposal;
@@ -74,8 +81,16 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         this.chatPanel = new Fm9ToneChatPanel(controller);
         this.gridCanvas = new Fm9GridCanvas(controller, chatPanel::prefillPrompt);
         this.inspectorPanel = new Fm9BlockInspectorPanel(controller);
+        this.gainLevelingPanel = new Fm9GainLevelingPanel(controller);
 
-        JSplitPane lowerSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, inspectorPanel, chatPanel);
+        lowerLeftTabs.setFocusable(false);
+        lowerLeftTabs.setFont(lowerLeftTabs.getFont().deriveFont(Font.BOLD, 11f));
+        lowerLeftTabs.addTab("Block Inspector", inspectorPanel);
+        lowerLeftTabs.addTab("Gain & Leveling", gainLevelingPanel);
+        lowerLeftTabs.addChangeListener(e ->
+                gainLevelingPanel.setTabActive(lowerLeftTabs.getSelectedComponent() == gainLevelingPanel));
+
+        JSplitPane lowerSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, lowerLeftTabs, chatPanel);
         lowerSplit.setResizeWeight(0.56);
         lowerSplit.setContinuousLayout(true);
         lowerSplit.setBorder(BorderFactory.createEmptyBorder());
@@ -98,7 +113,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
             }
         };
         controller.addListener(controllerListener);
-        controller.tempoSync().addSyncListener(bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmText(bpm)));
+        controller.tempoSync().addSyncListener(syncListener);
 
         syncFromController();
     }
@@ -109,6 +124,14 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
 
     public Fm9BlockInspectorPanel inspectorPanel() {
         return inspectorPanel;
+    }
+
+    public Fm9GainLevelingPanel gainLevelingPanel() {
+        return gainLevelingPanel;
+    }
+
+    public void selectGainLevelingTab(boolean selected) {
+        lowerLeftTabs.setSelectedComponent(selected ? gainLevelingPanel : inspectorPanel);
     }
 
     public Fm9ToneChatPanel chatPanel() {
@@ -176,6 +199,13 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         proposedModeBtn.addActionListener(e -> gridCanvas.setViewMode(ViewMode.PROPOSED));
         diffModeBtn.addActionListener(e -> gridCanvas.setViewMode(ViewMode.DIFF_OVERLAY));
 
+        gainBadgesBtn.setFocusable(false);
+        gainBadgesBtn.setFont(gainBadgesBtn.getFont().deriveFont(Font.BOLD, 10.5f));
+        gainBadgesBtn.setMargin(new java.awt.Insets(2, 6, 2, 6));
+        gainBadgesBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        gainBadgesBtn.setToolTipText("Overlay per-block Level (dB) and gain-staging warning badges on the Live Grid");
+        gainBadgesBtn.addActionListener(e -> gridCanvas.setShowGainBadges(gainBadgesBtn.isSelected()));
+
         syncBpmBtn.setFocusable(false);
         syncBpmBtn.setSelected(controller.tempoSync().isEnabled());
         syncBpmBtn.addActionListener(e -> {
@@ -196,6 +226,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         refreshBtn.setPreferredSize(new Dimension(28, 24));
         refreshBtn.addActionListener(e -> controller.refreshNowAsync());
 
+        right.add(gainBadgesBtn);
         right.add(syncBpmBtn);
         right.add(undoBtn);
         right.add(abBtn);
@@ -224,12 +255,16 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
                 presetTitleLabel.setText("FM9 Unplugged");
             }
 
-            // CPU pill (shows proposed CPU when Diff/Proposed active and proposal exists)
+            // CPU pill (exact live hardware CPU via 0x01 0x37 in LIVE mode, estimated CPU for proposals)
             boolean hasProposal = prop != null && prop.ok();
-            double cpu = (hasProposal && prop.estimatedCpuPct() > 0.0 && gridCanvas.viewMode() != ViewMode.LIVE)
-                    ? prop.estimatedCpuPct()
-                    : controller.liveEstimatedCpuPct();
-            cpuPill.setText(String.format(Locale.ROOT, "CPU ~%.0f%%", cpu));
+            boolean showingProposalCpu = hasProposal && prop.estimatedCpuPct() > 0.0
+                    && gridCanvas.viewMode() != ViewMode.LIVE;
+            double cpu = showingProposalCpu ? prop.estimatedCpuPct() : controller.displayedLiveCpuPct();
+            boolean exactHw = !showingProposalCpu && state.connected() && controller.isHardwareCpuLive();
+            cpuPill.setText(String.format(Locale.ROOT, exactHw ? "CPU %.0f%%" : "CPU ~%.0f%%", cpu));
+            cpuPill.setToolTipText(exactHw
+                    ? String.format(Locale.ROOT, "Exact live FM9 hardware DSP load: %.1f%% (SysEx 0x01 0x37)", cpu)
+                    : "Estimated FM9 3-core DSP CPU load");
             if (cpu > controller.catalog().cpuCeilingPct()) {
                 stylePill(cpuPill, ThemeSupport.withAlpha(new Color(239, 68, 68), 42),
                         new Color(239, 68, 68), new Color(239, 68, 68));
@@ -240,6 +275,10 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
                 stylePill(cpuPill, ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, 34),
                         ThemeSupport.ACCENT_TEAL, ThemeSupport.withAlpha(ThemeSupport.ACCENT_TEAL, 140));
             }
+
+            Fm9GainAuditReport audit = controller.gainAuditReport();
+            int alerts = audit.alertCount();
+            lowerLeftTabs.setTitleAt(1, alerts > 0 ? ("Gain & Leveling (" + alerts + ")") : "Gain & Leveling");
 
             // Scene pills
             List<Fm9SceneInfo> scenes = state.scenes();
@@ -279,6 +318,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
 
             gridCanvas.onControllerStateChanged();
             inspectorPanel.refresh();
+            gainLevelingPanel.refresh();
             chatPanel.refresh();
         } finally {
             syncingUi = false;
@@ -311,5 +351,9 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
     @Override
     public void close() {
         controller.removeListener(controllerListener);
+        controller.tempoSync().removeSyncListener(syncListener);
+        inspectorPanel.close();
+        gainLevelingPanel.close();
+        chatPanel.close();
     }
 }
