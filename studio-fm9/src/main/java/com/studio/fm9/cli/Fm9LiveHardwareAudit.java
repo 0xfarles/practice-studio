@@ -15,11 +15,14 @@ import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9RigApi.DecodedParamValue;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
+import com.studio.fm9.Fm9RigApi.TopologyApplyResult;
 import com.studio.fm9.Fm9RigApi.WriteVerificationResult;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.sysex.Fm9SysexProtocol;
 
 /**
  * First-party CLI hardware verification tool for Fractal FM9 (FW 13.00) over macOS USB CoreMIDI.
@@ -42,11 +45,17 @@ public final class Fm9LiveHardwareAudit {
 
     public static void main(String[] args) {
         boolean verifyWrites = false;
+        boolean probeTopology = false;
+        boolean verifyTopology = false;
         boolean diag = false;
         String livePlanPrompt = "";
         for (int i = 0; i < args.length; i++) {
             if ("--verify-writes".equals(args[i])) {
                 verifyWrites = true;
+            } else if ("--probe-topology".equals(args[i])) {
+                probeTopology = true;
+            } else if ("--verify-topology".equals(args[i])) {
+                verifyTopology = true;
             } else if ("--diag".equals(args[i])) {
                 diag = true;
             } else if ("--plan".equals(args[i]) && i + 1 < args.length) {
@@ -113,6 +122,10 @@ public final class Fm9LiveHardwareAudit {
                 System.out.println("      " + String.join(" | ", sampleParams));
             }
 
+            System.out.println("\n=== LIVE FM9 6x14 ROUTING GRID ===");
+            Fm9GridModel gridModel = Fm9GridModel.fromSnapshot(snap, engine.catalog());
+            System.out.println(gridModel.renderAsciiGrid(snap, engine.catalog()));
+
             if (!snap.modifiers().isEmpty()) {
                 System.out.println("\nActive Modifier Bindings (" + snap.modifiers().size() + "):");
                 snap.modifiers().forEach(m -> System.out.printf(Locale.ROOT,
@@ -141,6 +154,133 @@ public final class Fm9LiveHardwareAudit {
 
             if (verifyWrites) {
                 runReversibleEditBufferRegression(engine, snap);
+            }
+            if (probeTopology) {
+                runRegisterATopologyProbe(engine, snap);
+            }
+            if (verifyTopology) {
+                runReversibleTopologyRegression(engine, snap);
+            }
+        }
+    }
+
+    private static void runRegisterATopologyProbe(NativeFm9ToneEngine engine, FullRigSnapshot before) {
+        System.out.println("\n=== REGISTER A LIVE FM9 FW 13.00 TOPOLOGY PROBE (NON-DESTRUCTIVE, AUTO-UNDO) ===");
+        System.out.println("NOTE: Ensure FM9-Edit.app and browser WebUSB tabs are CLOSED.");
+        engine.deviceClient().armPreApplyUndoSnapshot("Register A Topology Probe Backup");
+        try {
+            Fm9GridModel base = Fm9GridModel.fromSnapshot(before, engine.catalog());
+            // Probe 1: Verify row 0 (UI R1) and row 5 (UI R6) accept temporary shunt placement
+            int testCol = 1;
+            while (testCol < 12 && (!base.cellAt(0, testCol).isEmpty() || !base.cellAt(5, testCol).isEmpty())) {
+                testCol++;
+            }
+            if (testCol < 12) {
+                WriteVerificationResult r0 = engine.rigApi().placeShuntAt(0, testCol);
+                WriteVerificationResult r5 = engine.rigApi().placeShuntAt(5, testCol);
+                System.out.println("[Probe 1/4] 6-Row Bounds: wireRow=0 (R1) ok=" + r0.ok()
+                        + " | wireRow=5 (R6) ok=" + r5.ok());
+            } else {
+                System.out.println("[Probe 1/4] 6-Row Bounds: skipped (no empty test column in R1 & R6)");
+            }
+
+            // Probe 2: Shunt ID repeated 1024 vs distinct pool
+            int c2 = Math.min(12, testCol + 1);
+            int idxA = testCol * Fm9SysexProtocol.WIRE_GRID_ROWS + 0;
+            int idxB = c2 * Fm9SysexProtocol.WIRE_GRID_ROWS + 0;
+            var tx = engine.deviceClient().transport();
+            tx.transact(Fm9SysexProtocol.buildGridSelectCell(idxB), null, 800, 60);
+            List<byte[]> rep1024 = tx.transact(
+                    Fm9SysexProtocol.buildGridPlaceBlock(1024, idxB),
+                    f -> Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_PLACE,
+                    800, 60);
+            int flag1024 = (!rep1024.isEmpty() && rep1024.get(0).length >= 12) ? (rep1024.get(0)[10] & 0x7F) : -1;
+            System.out.println("[Probe 2/4] Shunt Pool: repeat 1024 at cell " + idxB
+                    + " (while 1024 active at " + idxA + ") -> ACK flag=0x"
+                    + Integer.toHexString(flag1024)
+                    + (flag1024 == 0 ? " (repeated 1024 OK)" : " (distinct pool required)"));
+
+            // Probe 3: Utility block (VOLPAN 4) placement + settle readback timing
+            int vol4Eid = engine.catalog().resolveEffectId("VOLPAN", 4).orElse(105);
+            boolean vol4Busy = before.blocks().stream().anyMatch(b -> b.effectId() == vol4Eid);
+            if (!vol4Busy && testCol < 12) {
+                long t0 = System.currentTimeMillis();
+                WriteVerificationResult vRes = engine.rigApi().placeBlockAt("VOLPAN", 4, 5, testCol);
+                long elapsed = System.currentTimeMillis() - t0;
+                System.out.println("[Probe 3/4] Off-grid VOLPAN 4 placement + verify: ok=" + vRes.ok()
+                        + " (" + elapsed + " ms)");
+            } else {
+                System.out.println("[Probe 3/4] Skipped (VOLPAN 4 already on grid)");
+            }
+
+            // Probe 4: Scene Revert detection (toggle Scene 2 bypass -> Scene 1 -> Scene 2)
+            int origScene = before.activeScene();
+            int probeScene = origScene == 2 ? 3 : 2;
+            engine.setScene(probeScene);
+            FullRigSnapshot scSnap = engine.rigApi().readFullRigSnapshot();
+            RigBlockSnapshot targetBlk = scSnap.blocks().stream()
+                    .filter(b -> !"INPUT".equals(b.family()) && !"OUTPUT".equals(b.family()))
+                    .findFirst().orElse(null);
+            if (targetBlk != null) {
+                boolean origByp = targetBlk.bypassed();
+                engine.rigApi().setBypass(targetBlk.family(), targetBlk.instance(), !origByp);
+                engine.setScene(origScene);
+                engine.setScene(probeScene);
+                FullRigSnapshot afterRoundTrip = engine.rigApi().readFullRigSnapshot();
+                boolean afterByp = afterRoundTrip.blocks().stream()
+                        .filter(b -> b.effectId() == targetBlk.effectId())
+                        .findFirst().map(RigBlockSnapshot::bypassed).orElse(origByp);
+                boolean persisted = (afterByp == !origByp);
+                engine.rigApi().setBypass(targetBlk.family(), targetBlk.instance(), origByp);
+                engine.setScene(origScene);
+                System.out.println("[Probe 4/4] Scene Revert: volatile bypass edit "
+                        + (persisted ? "PERSISTED (Scene Revert = OFF)" : "REVERTED (Scene Revert = ON)"));
+            }
+        } finally {
+            boolean restored = engine.undo();
+            System.out.println("Register A Probe cleanup Undo restored=" + restored);
+        }
+    }
+
+    private static void runReversibleTopologyRegression(NativeFm9ToneEngine engine, FullRigSnapshot before) {
+        System.out.println("\n=== LIVE FM9 REVERSIBLE PARALLEL TOPOLOGY BUILD + BIT-FOR-BIT UNDO ===");
+        Fm9GridModel base = Fm9GridModel.fromSnapshot(before, engine.catalog());
+        engine.deviceClient().armPreApplyUndoSnapshot("Live Topology Regression Backup");
+        try {
+            // Find an unused parallel row (prefer R2 = row 1, else R4 = row 3) across cols 5..12
+            int parRow = 1;
+            boolean rowFree = true;
+            for (int c = 5; c <= 12; c++) {
+                if (!base.cellAt(parRow, c).isEmpty()) {
+                    rowFree = false;
+                    break;
+                }
+            }
+            if (!rowFree) {
+                parRow = 3;
+            }
+            int vol4Eid = engine.catalog().resolveEffectId("VOLPAN", 4).orElse(105);
+            Fm9GridModel.Builder target = base.toBuilder();
+            target.setShunt(parRow, 6).connect(Fm9GridModel.SPINE_ROW, 5, parRow, 6);
+            target.setBlock(parRow, 7, vol4Eid, "Vol 4").connect(parRow, 6, parRow, 7);
+            for (int c = 8; c <= 12; c++) {
+                target.setShunt(parRow, c).connect(parRow, c - 1, parRow, c);
+            }
+            target.connect(parRow, 12, Fm9GridModel.SPINE_ROW, 13);
+
+            TopologyApplyResult res = engine.rigApi().applyTargetGrid(target.build());
+            System.out.println("Apply Parallel Branch: ok=" + res.ok() + " | " + res.summary());
+            if (!res.ok()) {
+                throw new IllegalStateException("Live parallel topology apply failed: " + res.summary());
+            }
+        } finally {
+            boolean undone = engine.undo();
+            FullRigSnapshot afterUndo = engine.rigApi().readFullRigSnapshot();
+            Fm9GridModel afterGrid = Fm9GridModel.fromSnapshot(afterUndo, engine.catalog());
+            boolean exactMatch = base.equals(afterGrid);
+            System.out.println("Structural Undo restored=" + undone + " | bitForBitGridMatch=" + exactMatch);
+            if (!undone || !exactMatch) {
+                throw new IllegalStateException("Live structural Undo did not match original grid!");
             }
         }
     }

@@ -166,6 +166,11 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         jamDeckTabItem.addActionListener(e -> selectTab(tabs, 3));
         viewMenu.add(jamDeckTabItem);
 
+        JMenuItem fm9RigTabItem = new JMenuItem("FM9 Rig");
+        fm9RigTabItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_5, menuMask));
+        fm9RigTabItem.addActionListener(e -> selectTab(tabs, 4));
+        viewMenu.add(fm9RigTabItem);
+
         viewMenu.addSeparator();
 
         this.fm9DrawerItem = new JCheckBoxMenuItem("FM9 Tone Control Drawer",

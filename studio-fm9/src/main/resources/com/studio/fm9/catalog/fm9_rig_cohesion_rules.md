@@ -19,3 +19,7 @@
 5. **Signal-Chain Placement & Modifier Safety:**
    - Place `COMP`, `WAH`, `FILTER` (envelope/auto-wah), `PITCH` (whammy/octave), and `DRIVE` **pre-amp**; place `CHORUS`, `PHASER`/`FLANGER` (lush stereo), `DELAY`, `MULTITAP`, `PLEX`, `REVERB`, and `ENHANCER` **post-cab** (or between Amp and Cab if mono vintage).
    - Respect parameters flagged `[MODIFIER-DRIVEN]` (e.g., Pedal 1 controlling Wah Control or Pitch Control) — do not overwrite live expression-pedal targets unless explicitly requested.
+
+6. **Parallel Routing & FM9 3-Core DSP Discipline (`6×14` Grid):**
+   - Whenever a wet effect (`DELAY`, `REVERB`, `MULTITAP`, `PLEX`, `PITCH`, `CHORUS`, `FLANGER`, `PHASER`, `ROTARY`) runs on a **parallel branch** alongside a dry path that rejoins downstream, set `*_MIX = 100%`, control wet blend using `*_LEVEL` (`-12` to `-6 dB`), and set `*_BYPASSMODE = "MUTE FX IN"` (for spillover time FX) or `"MUTE OUT"` (for modulation FX) — NEVER `"THRU"`, which doubles the dry signal by `+6 dB` and causes hollow comb filtering.
+   - Keep total estimated FM9 DSP load at or below `80%` (FM9 mutes audio around `80–82%`). Never place `ENHANCER` upstream of a mono-summing `AMP` block.

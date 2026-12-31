@@ -20,6 +20,7 @@ import com.javabot.workbench.settings.AppSettingsStore;
 import com.studio.app.profile.StudioProfileManager;
 import com.studio.events.StudioEventBus;
 import com.studio.events.StudioSettings;
+import com.studio.fm9.ui.Fm9RigTabPanel;
 import com.studio.harmonic.StudioHarmonicCoordinator;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
 import com.studio.roulette.PromptRoulettePanel;
@@ -42,6 +43,7 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
     private final PromptRoulettePanel roulettePanel;
     private final RealLoopsTabPanel realLoopsTab;
     private final JamDeckBridgeTab jamDeckTab;
+    private final Fm9RigTabPanel fm9RigTab;
     private final StudioHarmonicCoordinator coordinator;
     private final StudioMenuBar menuBar;
     private final Timer renderClock;
@@ -63,11 +65,33 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
             StudioEventBus bus,
             Runnable onShutdown
     ) {
+        this(title, performancePanel, roulettePanel, realLoopsTab, jamDeckTab, null,
+                coordinator, tempoConductor, profileManager, realLoopsRepo,
+                llmHandle, settingsStore, bus, onShutdown);
+    }
+
+    public StudioFrame(
+            String title,
+            PerformanceCockpitPanel performancePanel,
+            PromptRoulettePanel roulettePanel,
+            RealLoopsTabPanel realLoopsTab,
+            JamDeckBridgeTab jamDeckTab,
+            Fm9RigTabPanel fm9RigTab,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            StudioProfileManager profileManager,
+            RealLoopLibraryRepository realLoopsRepo,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            StudioEventBus bus,
+            Runnable onShutdown
+    ) {
         super(title);
         this.performancePanel = performancePanel;
         this.roulettePanel = roulettePanel;
         this.realLoopsTab = realLoopsTab;
         this.jamDeckTab = jamDeckTab;
+        this.fm9RigTab = fm9RigTab;
         this.coordinator = coordinator;
         this.onShutdown = onShutdown;
 
@@ -75,6 +99,9 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         tabs.addTab("Prompt Roulette", roulettePanel);
         tabs.addTab("Real Loops", realLoopsTab);
         tabs.addTab("Jam Deck", jamDeckTab);
+        if (fm9RigTab != null) {
+            tabs.addTab("FM9 Rig", fm9RigTab);
+        }
 
         // Stop in-tab Real Loops audition cleanly whenever user switches away from the Real Loops tab
         tabs.addChangeListener(e -> {
@@ -155,8 +182,18 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         return jamDeckTab;
     }
 
+    public Fm9RigTabPanel fm9RigTab() {
+        return fm9RigTab;
+    }
+
     public void selectPerformanceTab() {
         tabs.setSelectedIndex(0);
+    }
+
+    public void selectFm9RigTab() {
+        if (fm9RigTab != null) {
+            tabs.setSelectedComponent(fm9RigTab);
+        }
     }
 
     @Override
@@ -170,6 +207,9 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         performancePanel.close();
         roulettePanel.close();
         realLoopsTab.close();
+        if (fm9RigTab != null) {
+            fm9RigTab.close();
+        }
         if (onShutdown != null) {
             onShutdown.run();
         }

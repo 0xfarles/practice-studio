@@ -3,6 +3,7 @@ package com.studio.app.profile;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.mrt3.control.model.MrtConsoleSnapshot;
 import com.studio.events.ChordViewProfileSnapshot;
+import com.studio.events.Fm9RigProfileSnapshot;
 import com.studio.events.FretboardViewProfileSnapshot;
 import com.studio.harmonic.JamArrangementSpec;
 import com.studio.roulette.PromptRoulettePanel.RouletteFilterState;
@@ -30,7 +31,8 @@ public record StudioProfileSnapshot(
         HarmonicProfileState harmonic,
         MrtConsoleSnapshot mrtConsole,
         RouletteFilterState roulette,
-        FretboardViewProfileSnapshot fretboardView
+        FretboardViewProfileSnapshot fretboardView,
+        Fm9RigProfileSnapshot fm9Rig
 ) {
     public static final int CURRENT_SCHEMA_VERSION = 1;
 
@@ -71,7 +73,7 @@ public record StudioProfileSnapshot(
         fretboardView = fretboardView == null ? FretboardViewProfileSnapshot.defaults() : fretboardView;
     }
 
-    /** Backwards-compatible 8-arg constructor defaulting {@code fretboardView} to {@link FretboardViewProfileSnapshot#defaults()}. */
+    /** Backwards-compatible 8-arg constructor defaulting {@code fretboardView} and {@code fm9Rig}. */
     public StudioProfileSnapshot(
             int schemaVersion,
             String profileId,
@@ -83,7 +85,23 @@ public record StudioProfileSnapshot(
             RouletteFilterState roulette
     ) {
         this(schemaVersion, profileId, name, savedAtEpochMs, chordView, harmonic, mrtConsole, roulette,
-                FretboardViewProfileSnapshot.defaults());
+                FretboardViewProfileSnapshot.defaults(), null);
+    }
+
+    /** Backwards-compatible 9-arg constructor defaulting {@code fm9Rig} to {@code null}. */
+    public StudioProfileSnapshot(
+            int schemaVersion,
+            String profileId,
+            String name,
+            long savedAtEpochMs,
+            ChordViewProfileSnapshot chordView,
+            HarmonicProfileState harmonic,
+            MrtConsoleSnapshot mrtConsole,
+            RouletteFilterState roulette,
+            FretboardViewProfileSnapshot fretboardView
+    ) {
+        this(schemaVersion, profileId, name, savedAtEpochMs, chordView, harmonic, mrtConsole, roulette,
+                fretboardView, null);
     }
 
     public String shortSummary() {
@@ -102,6 +120,7 @@ public record StudioProfileSnapshot(
         String pinText = pins == 1 ? "1 pinned chord" : pins + " pinned chords";
         String model = (mrtConsole != null && !mrtConsole.modelName().isBlank())
                 ? " · " + mrtConsole.modelName() : "";
-        return eng + " · " + pinText + model;
+        String fm9 = (fm9Rig != null && !fm9Rig.isEmpty()) ? " · " + fm9Rig.shortTag() : "";
+        return eng + " · " + pinText + model + fm9;
     }
 }

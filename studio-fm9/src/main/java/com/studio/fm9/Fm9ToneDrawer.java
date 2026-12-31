@@ -10,20 +10,14 @@ import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -37,50 +31,30 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 import com.mrt3.control.ui.ThemeSupport;
-import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
-import com.studio.fm9.Fm9Models.ChatMessage;
-import com.studio.fm9.Fm9Models.Fm9Action;
-import com.studio.fm9.Fm9Models.Fm9ApplyReport;
-import com.studio.fm9.Fm9Models.Fm9ChatReply;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.ui.Fm9MiniChainBar;
+import com.studio.fm9.ui.Fm9ToneChatPanel;
+import com.studio.fm9.ui.Fm9WorkbenchController;
 
 /**
  * Right-docked FlatDarkLaf FM9 Tone Control &amp; Natural-Language Chat drawer
  * for {@code PerformanceCockpitPanel}.
  *
- * <ul>
- *   <li><b>Live Rig Header:</b> FM9 connection lamp, loaded preset title,
- *       1-click Scene {@code 1–8} bar (with hardware scene names in tooltips),
- *       automatic Track → FM9 {@code Sync BPM} toggle pill, {@code Undo}, and {@code A/B}.</li>
- *   <li><b>Chat &amp; Plan Review:</b> Talk tone ideas through ({@code Ask}) or generate
- *       a validated parameter plan ({@code Enter} / {@code Plan Tone}) automatically
- *       grounded in Practice Studio's active Track Key, Mode, and BPM.</li>
- *   <li><b>Human-in-Command Gate:</b> Proposed changes render in a dedicated review card
- *       and never touch the FM9 until {@code ✓ Confirm & Send} ({@code ⌘Enter}) is pressed.</li>
- * </ul>
+ * <p>Backed by the shared {@link Fm9WorkbenchController} so Scene switches,
+ * {@code Undo}/{@code A/B}, {@code Sync BPM}, live {@code 6 × 14} signal-chain mini-map,
+ * chat transcript, and pending Human-in-Command plan proposals stay 100% synchronized
+ * with the full-width {@code FM9 Rig} workbench tab ({@code ⌘5}).
  */
 public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
-    private final Fm9ToneService bridge;
-    private final Fm9TempoSyncConductor tempoSync;
-    private final Supplier<String> trackContextSupplier;
-    private final Consumer<Boolean> onPersistSyncBpm;
-    private final StudioEventBus bus;
-
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "studio-fm9-chat-worker");
-        t.setDaemon(true);
-        return t;
-    });
-    private final ScheduledExecutorService poller = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "studio-fm9-state-poller");
-        t.setDaemon(true);
-        return t;
-    });
+    private final Fm9WorkbenchController controller;
+    private final boolean ownsController;
+    private final Fm9WorkbenchController.Listener controllerListener;
+    private final Fm9MiniChainBar miniChainBar;
 
     // Header widgets
     private final JLabel statusDot = new JLabel("●");
@@ -105,12 +79,9 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     private final JButton askChatBtn = new JButton("Ask");
     private final JButton planToneBtn = new JButton("Plan Tone");
 
-    private final List<ChatMessage> chatHistory = new ArrayList<>();
-    private Fm9PlanProposal pendingProposal;
-    private boolean lastConnected;
-    private boolean busy;
-    private volatile boolean closed;
+    private boolean syncingUi = false;
 
+    /** Legacy standalone constructor (creates a private controller owned and closed by this drawer). */
     public Fm9ToneDrawer(
             Fm9ToneService bridge,
             Fm9TempoSyncConductor tempoSync,
@@ -118,12 +89,19 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             Consumer<Boolean> onPersistSyncBpm,
             StudioEventBus bus
     ) {
+        this(new Fm9WorkbenchController(bridge, tempoSync, trackContextSupplier, onPersistSyncBpm, bus), null, true);
+    }
+
+    /** Shared-controller constructor wired alongside {@code Fm9RigTabPanel} by {@code StudioApp}. */
+    public Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab) {
+        this(controller, onOpenGridTab, false);
+    }
+
+    private Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab, boolean ownsController) {
         super(new BorderLayout(0, 8));
-        this.bridge = Objects.requireNonNull(bridge, "bridge");
-        this.tempoSync = Objects.requireNonNull(tempoSync, "tempoSync");
-        this.trackContextSupplier = trackContextSupplier != null ? trackContextSupplier : () -> "";
-        this.onPersistSyncBpm = onPersistSyncBpm;
-        this.bus = bus;
+        this.controller = Objects.requireNonNull(controller, "controller");
+        this.ownsController = ownsController;
+        this.miniChainBar = new Fm9MiniChainBar(controller, onOpenGridTab);
 
         setBackground(ThemeSupport.BG_CARD);
         setBorder(ThemeSupport.cardBorder());
@@ -134,24 +112,37 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         add(buildCenterArea(), BorderLayout.CENTER);
         add(buildFooter(), BorderLayout.SOUTH);
 
-        syncBpmToggle.setSelected(tempoSync.isEnabled());
-        updateSyncBpmPillText(tempoSync.lastSyncedBpm());
-        tempoSync.addSyncListener(bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmPillText(bpm)));
+        this.controllerListener = c -> {
+            if (SwingUtilities.isEventDispatchThread()) {
+                syncFromController();
+            } else {
+                SwingUtilities.invokeLater(this::syncFromController);
+            }
+        };
+        controller.addListener(controllerListener);
+        controller.tempoSync().addSyncListener(bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmPillText(bpm)));
 
-        showWelcomeBanner();
+        syncFromController();
+    }
+
+    public Fm9WorkbenchController controller() {
+        return controller;
+    }
+
+    public Fm9MiniChainBar miniChainBar() {
+        return miniChainBar;
     }
 
     public void startPolling(long intervalMillis) {
-        long period = Math.max(1000L, intervalMillis);
-        poller.scheduleWithFixedDelay(this::pollStateInBackground, 200L, period, TimeUnit.MILLISECONDS);
+        controller.startPolling(intervalMillis);
     }
 
     public void refreshNowAsync() {
-        worker.execute(this::pollStateInBackground);
+        controller.refreshNowAsync();
     }
 
     public Fm9PlanProposal pendingProposal() {
-        return pendingProposal;
+        return controller.pendingProposal();
     }
 
     public String transcriptText() {
@@ -187,17 +178,15 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         syncBpmToggle.setToolTipText(
                 "Automatically sync FM9 hardware tempo (SysEx 0x14) to the active Real Loops or ChordPulse track BPM");
         syncBpmToggle.addActionListener(e -> {
-            boolean on = syncBpmToggle.isSelected();
-            tempoSync.setEnabled(on);
-            updateSyncBpmPillText(tempoSync.lastSyncedBpm());
-            if (onPersistSyncBpm != null) {
-                onPersistSyncBpm.accept(on);
+            if (!syncingUi) {
+                controller.setSyncBpmEnabled(syncBpmToggle.isSelected());
+                updateSyncBpmPillText(controller.tempoSync().lastSyncedBpm());
             }
         });
 
         refreshBtn.setFocusable(false);
         refreshBtn.setPreferredSize(new Dimension(28, 24));
-        refreshBtn.setToolTipText("Refresh live FM9 preset, scenes, and Undo status");
+        refreshBtn.setToolTipText("Refresh live FM9 6×14 grid, scenes, and Undo status");
         refreshBtn.addActionListener(e -> refreshNowAsync());
 
         rightControls.add(syncBpmToggle);
@@ -217,7 +206,12 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             b.setMargin(new java.awt.Insets(2, 2, 2, 2));
             b.setFont(b.getFont().deriveFont(Font.BOLD, 11f));
             b.setToolTipText("Switch FM9 to Scene " + sceneNum);
-            b.addActionListener(e -> selectSceneAsync(sceneNum));
+            b.addActionListener(e -> {
+                if (!syncingUi) {
+                    updateSceneButtons(sceneNum, controller.rigState().scenes());
+                    controller.selectSceneAsync(sceneNum);
+                }
+            });
             sceneBtns[i] = b;
             sceneGrid.add(b);
         }
@@ -230,12 +224,12 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
         undoBtn.setFocusable(false);
         undoBtn.setEnabled(false);
-        undoBtn.setToolTipText("Restore FM9 edit buffer to before the last applied tone plan");
-        undoBtn.addActionListener(e -> runUndoAsync());
+        undoBtn.setToolTipText("Restore FM9 6×14 edit buffer to before the last applied change");
+        undoBtn.addActionListener(e -> controller.undoAsync());
 
         abBtn.setFocusable(false);
         abBtn.setToolTipText("Compare current FM9 edit buffer against previous A/B snapshot");
-        abBtn.addActionListener(e -> runAbToggleAsync());
+        abBtn.addActionListener(e -> controller.toggleAbAsync());
 
         leftActions.add(undoBtn);
         leftActions.add(abBtn);
@@ -243,7 +237,12 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         wholeRigCheck.setOpaque(false);
         wholeRigCheck.setForeground(ThemeSupport.TEXT_MUTED);
         wholeRigCheck.setToolTipText(
-                "Unchecked: tweak the currently loaded FM9 preset. Checked: wire a complete multi-scene rig.");
+                "Unchecked: tweak the currently loaded FM9 preset. Checked: wire a complete 6×14 multi-row rig.");
+        wholeRigCheck.addActionListener(e -> {
+            if (!syncingUi) {
+                controller.setWholeRigMode(wholeRigCheck.isSelected());
+            }
+        });
 
         actionRow.add(leftActions, BorderLayout.WEST);
         actionRow.add(wholeRigCheck, BorderLayout.EAST);
@@ -251,6 +250,8 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         box.add(row1);
         box.add(sceneGrid);
         box.add(actionRow);
+        box.add(Box.createVerticalStrut(5));
+        box.add(miniChainBar);
         return box;
     }
 
@@ -286,7 +287,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         reviewScroll.setOpaque(false);
         reviewScroll.getViewport().setOpaque(false);
         reviewScroll.setBorder(BorderFactory.createEmptyBorder());
-        reviewScroll.setPreferredSize(new Dimension(330, 205));
+        reviewScroll.setPreferredSize(new Dimension(330, 195));
 
         JPanel reviewBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         reviewBtns.setOpaque(false);
@@ -296,7 +297,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         confirmSendBtn.addActionListener(e -> confirmPendingPlanAsync());
 
         discardPlanBtn.setToolTipText("Discard this plan without sending anything to the FM9");
-        discardPlanBtn.addActionListener(e -> clearPendingProposal("Plan discarded — nothing sent to FM9."));
+        discardPlanBtn.addActionListener(e -> controller.discardPendingPlan("Plan discarded — nothing sent to FM9."));
 
         reviewBtns.add(discardPlanBtn);
         reviewBtns.add(confirmSendBtn);
@@ -324,6 +325,11 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         includeTrackCtxCheck.setFont(includeTrackCtxCheck.getFont().deriveFont(11.5f));
         includeTrackCtxCheck.setToolTipText(
                 "Include active Practice Studio track Key, Mode, and BPM so delays & gain fit the jam");
+        includeTrackCtxCheck.addActionListener(e -> {
+            if (!syncingUi) {
+                controller.setIncludeTrackContext(includeTrackCtxCheck.isSelected());
+            }
+        });
 
         promptInput.setLineWrap(true);
         promptInput.setWrapStyleWord(true);
@@ -346,7 +352,8 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         getActionMap().put("confirm-or-plan", new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (pendingProposal != null && pendingProposal.ok()) {
+                Fm9PlanProposal prop = controller.pendingProposal();
+                if (prop != null && prop.ok()) {
                     confirmPendingPlanAsync();
                 } else {
                     submitPlanFromInput();
@@ -366,7 +373,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         askChatBtn.setToolTipText("Discuss tone ideas grounded in your live FM9 rig with zero hardware actions");
         askChatBtn.addActionListener(e -> submitChatFromInput());
         planToneBtn.setFont(planToneBtn.getFont().deriveFont(Font.BOLD));
-        planToneBtn.setToolTipText("Generate a concrete, validated FM9 parameter plan for review (Enter)");
+        planToneBtn.setToolTipText("Generate a concrete, validated FM9 parameter & layout plan for review (Enter)");
         planToneBtn.addActionListener(e -> submitPlanFromInput());
 
         rightBtns.add(askChatBtn);
@@ -379,7 +386,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     }
 
     public void submitPlanFromInput() {
-        if (busy) {
+        if (controller.isBusy()) {
             return;
         }
         String raw = NativeFm9ToneEngine.sanitizePrompt(promptInput.getText());
@@ -387,25 +394,11 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             return;
         }
         promptInput.setText("");
-        boolean wholeRig = wholeRigCheck.isSelected();
-        String effectivePrompt = augmentWithTrackContext(raw);
-        appendTranscript("You (Plan): " + raw);
-        setBusy(true, "Planning FM9 changes...");
-        worker.execute(() -> {
-            Fm9PlanProposal prop = bridge.plan(effectivePrompt, wholeRig);
-            SwingUtilities.invokeLater(() -> {
-                setBusy(false, null);
-                if (!prop.ok()) {
-                    appendTranscript("⚠ Plan error: " + prop.error());
-                    return;
-                }
-                showPendingProposal(prop);
-            });
-        });
+        controller.submitPlanAsync(raw);
     }
 
     public void submitChatFromInput() {
-        if (busy) {
+        if (controller.isBusy()) {
             return;
         }
         String raw = NativeFm9ToneEngine.sanitizePrompt(promptInput.getText());
@@ -413,210 +406,78 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             return;
         }
         promptInput.setText("");
-        String effective = augmentWithTrackContext(raw);
-        chatHistory.add(new ChatMessage("user", effective));
-        appendTranscript("You (Ask): " + raw);
-        List<ChatMessage> snapshot = List.copyOf(chatHistory);
-        setBusy(true, "Thinking...");
-        worker.execute(() -> {
-            Fm9ChatReply reply = bridge.chat(snapshot);
-            SwingUtilities.invokeLater(() -> {
-                setBusy(false, null);
-                if (!reply.ok()) {
-                    appendTranscript("⚠ Chat error: " + reply.error());
-                    return;
-                }
-                chatHistory.add(new ChatMessage("assistant", reply.reply()));
-                appendTranscript("Tone AI: " + reply.reply());
-                if (!reply.suggestedBuildPrompt().isBlank()) {
-                    promptInput.setText(reply.suggestedBuildPrompt());
-                }
-            });
-        });
+        controller.submitChatAsync(raw);
     }
 
     public void confirmPendingPlanAsync() {
-        Fm9PlanProposal prop = this.pendingProposal;
-        if (busy || prop == null || !prop.ok() || prop.hasBlockingErrors()) {
-            return;
-        }
-        setBusy(true, "Sending to FM9 & verifying readback...");
-        worker.execute(() -> {
-            Fm9ApplyReport report = bridge.applyPlan(prop);
-            Fm9RigState state = bridge.fetchState();
-            Fm9SnapshotStatus snaps = bridge.fetchSnapshots();
-            SwingUtilities.invokeLater(() -> {
-                setBusy(false, null);
-                this.pendingProposal = null;
+        controller.confirmPendingPlanAsync();
+    }
+
+    private void syncFromController() {
+        syncingUi = true;
+        try {
+            Fm9RigState state = controller.rigState();
+            Fm9SnapshotStatus snaps = controller.snapshotStatus();
+            Fm9PlanProposal prop = controller.pendingProposal();
+            boolean busy = controller.isBusy();
+
+            if (state.connected()) {
+                statusDot.setForeground(ThemeSupport.ACCENT_TEAL);
+                presetLabel.setText(state.displayPresetTitle());
+                String ampSubtype = state.values().getOrDefault("AMP_MODEL", "");
+                String tip = "Active Scene: " + state.activeScene() + " " + state.activeSceneName()
+                        + (ampSubtype.isBlank() ? "" : " · Amp: " + ampSubtype);
+                presetLabel.setToolTipText(tip);
+            } else {
+                statusDot.setForeground(ThemeSupport.ACCENT_AMBER);
+                presetLabel.setText("FM9 Unplugged");
+                presetLabel.setToolTipText(state.errorMessage().isBlank()
+                        ? "Connect Fractal FM9 via USB for live CoreMIDI SysEx control"
+                        : state.errorMessage());
+            }
+
+            updateSceneButtons(state.activeScene(), state.scenes());
+
+            syncBpmToggle.setSelected(controller.tempoSync().isEnabled());
+            updateSyncBpmPillText(controller.tempoSync().lastSyncedBpm());
+
+            undoBtn.setEnabled(state.connected() && snaps.undoAvailable() && !busy);
+            undoBtn.setToolTipText(snaps.undoAvailable() && !snaps.undoSummary().isBlank()
+                    ? "Undo: " + snaps.undoSummary()
+                    : "Restore FM9 6×14 edit buffer to before the last applied change");
+            abBtn.setEnabled(state.connected() && !busy);
+
+            wholeRigCheck.setSelected(controller.isWholeRigMode());
+            includeTrackCtxCheck.setSelected(controller.isIncludeTrackContext());
+
+            String txt = controller.transcriptText();
+            if (!txt.equals(transcript.getText())) {
+                transcript.setText(txt);
+                transcript.setCaretPosition(transcript.getDocument().getLength());
+            }
+
+            String suggested = controller.consumeSuggestedBuildPrompt();
+            if (!suggested.isBlank() && promptInput.getText().isBlank()) {
+                promptInput.setText(suggested);
+            }
+
+            if (prop != null && prop.ok()) {
+                reviewText.setText(Fm9ToneChatPanel.formatProposalReview(prop));
+                reviewText.setCaretPosition(0);
+                reviewCard.setVisible(true);
+            } else {
                 reviewCard.setVisible(false);
-                applyStateToUi(state, snaps);
-                StringBuilder sb = new StringBuilder();
-                sb.append(report.ok() ? "✓ " : "⚠ ").append(report.summary());
-                for (String line : report.details()) {
-                    sb.append("\n  ").append(line);
-                }
-                appendTranscript(sb.toString());
-                revalidate();
-                repaint();
-            });
-        });
-    }
-
-    private void selectSceneAsync(int scene1Based) {
-        updateSceneButtons(scene1Based, null);
-        worker.execute(() -> {
-            boolean ok = bridge.setScene(scene1Based);
-            Fm9RigState state = bridge.fetchState();
-            Fm9SnapshotStatus snaps = bridge.fetchSnapshots();
-            SwingUtilities.invokeLater(() -> {
-                applyStateToUi(state, snaps);
-                if (ok) {
-                    appendTranscript("→ Switched to Scene " + scene1Based
-                            + (state.activeSceneName().isBlank() ? "" : " (" + state.activeSceneName() + ")"));
-                }
-            });
-        });
-    }
-
-    private void runUndoAsync() {
-        if (busy) {
-            return;
-        }
-        setBusy(true, "Restoring Undo snapshot...");
-        worker.execute(() -> {
-            boolean ok = bridge.undo();
-            Fm9RigState state = bridge.fetchState();
-            Fm9SnapshotStatus snaps = bridge.fetchSnapshots();
-            SwingUtilities.invokeLater(() -> {
-                setBusy(false, null);
-                applyStateToUi(state, snaps);
-                appendTranscript(ok ? "↺ Restored previous FM9 edit-buffer snapshot." : "⚠ Undo refused or unavailable.");
-            });
-        });
-    }
-
-    private void runAbToggleAsync() {
-        if (busy) {
-            return;
-        }
-        setBusy(true, "Swapping A/B...");
-        worker.execute(() -> {
-            boolean ok = bridge.toggleAb();
-            Fm9RigState state = bridge.fetchState();
-            Fm9SnapshotStatus snaps = bridge.fetchSnapshots();
-            SwingUtilities.invokeLater(() -> {
-                setBusy(false, null);
-                applyStateToUi(state, snaps);
-                appendTranscript(ok ? "⇄ Swapped A/B edit-buffer state." : "⚠ A/B swap unavailable.");
-            });
-        });
-    }
-
-    private String augmentWithTrackContext(String userPrompt) {
-        if (!includeTrackCtxCheck.isSelected()) {
-            return userPrompt;
-        }
-        String ctx = NativeFm9ToneEngine.sanitizePrompt(trackContextSupplier.get());
-        if (ctx.isBlank()) {
-            return userPrompt;
-        }
-        return userPrompt + " (Active backing track context: " + ctx + ")";
-    }
-
-    private void showPendingProposal(Fm9PlanProposal prop) {
-        this.pendingProposal = prop;
-        StringBuilder sb = new StringBuilder();
-        if (!prop.summary().isBlank()) {
-            sb.append(prop.summary()).append("\n\n");
-        }
-        int idx = 1;
-        for (Fm9Action a : prop.actions()) {
-            sb.append(idx++).append(". ").append(a.humanLine()).append("\n");
-            for (String err : a.validationErrors()) {
-                sb.append("   ✗ BLOCKED: ").append(err).append("\n");
             }
-            for (String warn : a.validationWarnings()) {
-                sb.append("   ⚠ ").append(warn).append("\n");
-            }
-        }
-        if (!prop.inherits().isEmpty()) {
-            sb.append("\nUnchanged on grid: ").append(String.join(", ", prop.inherits()));
-        }
-        reviewText.setText(sb.toString().stripTrailing());
-        reviewText.setCaretPosition(0);
-        confirmSendBtn.setEnabled(!prop.hasBlockingErrors());
-        reviewCard.setVisible(true);
-        appendTranscript("Proposed " + prop.actions().size()
-                + " FM9 change(s) — review below and click Confirm & Send (⌘Enter).");
-        revalidate();
-        repaint();
-    }
 
-    private void clearPendingProposal(String message) {
-        this.pendingProposal = null;
-        reviewCard.setVisible(false);
-        if (message != null && !message.isBlank()) {
-            appendTranscript(message);
-        }
-        revalidate();
-        repaint();
-    }
+            askChatBtn.setEnabled(!busy);
+            planToneBtn.setEnabled(!busy);
+            confirmSendBtn.setEnabled(!busy && prop != null && prop.ok() && !prop.hasBlockingErrors());
 
-    private void pollStateInBackground() {
-        if (closed) {
-            return;
-        }
-        Fm9RigState state = bridge.fetchState();
-        Fm9SnapshotStatus snaps = state.connected()
-                ? bridge.fetchSnapshots()
-                : new Fm9SnapshotStatus(false, "", false, false);
-        SwingUtilities.invokeLater(() -> {
-            if (!closed) {
-                applyStateToUi(state, snaps);
-            }
-        });
-    }
-
-    private void applyStateToUi(Fm9RigState state, Fm9SnapshotStatus snaps) {
-        boolean wasConnected = this.lastConnected;
-        this.lastConnected = state.connected();
-        if (!wasConnected && state.connected()) {
-            tempoSync.onFm9Reconnected();
-        }
-
-        if (state.connected()) {
-            statusDot.setForeground(ThemeSupport.ACCENT_TEAL);
-            presetLabel.setText(state.displayPresetTitle());
-            String ampSubtype = state.values().getOrDefault("AMP_MODEL", "");
-            String tip = "Active Scene: " + state.activeScene() + " " + state.activeSceneName()
-                    + (ampSubtype.isBlank() ? "" : " · Amp: " + ampSubtype);
-            presetLabel.setToolTipText(tip);
-        } else {
-            statusDot.setForeground(ThemeSupport.ACCENT_AMBER);
-            presetLabel.setText("FM9 Unplugged");
-            presetLabel.setToolTipText(state.errorMessage().isBlank()
-                    ? "Connect Fractal FM9 via USB for live CoreMIDI SysEx control"
-                    : state.errorMessage());
-        }
-
-        updateSceneButtons(state.activeScene(), state.scenes());
-        undoBtn.setEnabled(state.connected() && snaps.undoAvailable() && !busy);
-        undoBtn.setToolTipText(snaps.undoAvailable() && !snaps.undoSummary().isBlank()
-                ? "Undo: " + snaps.undoSummary()
-                : "Restore FM9 edit buffer to before the last applied tone plan");
-        abBtn.setEnabled(state.connected() && !busy);
-
-        if (bus != null) {
-            Map<String, Map<String, String>> grouped = new LinkedHashMap<>();
-            grouped.put("summary", state.values());
-            bus.publish(new StudioEvent.RigStateUpdatedEvent(
-                    state.connected(),
-                    state.displayPresetTitle(),
-                    state.activeScene(),
-                    grouped,
-                    "",
-                    System.nanoTime()
-            ));
+            miniChainBar.refresh();
+            revalidate();
+            repaint();
+        } finally {
+            syncingUi = false;
         }
     }
 
@@ -648,48 +509,16 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         }
     }
 
-    private void setBusy(boolean b, String statusNote) {
-        this.busy = b;
-        askChatBtn.setEnabled(!b);
-        planToneBtn.setEnabled(!b);
-        confirmSendBtn.setEnabled(!b && pendingProposal != null && !pendingProposal.hasBlockingErrors());
-        if (statusNote != null && !statusNote.isBlank()) {
-            appendTranscript("… " + statusNote);
-        }
-    }
-
-    private void showWelcomeBanner() {
-        StringBuilder sb = new StringBuilder(
-                "FM9 Tone Control (Pure-Java FW 13.00 USB-MIDI)\n"
-                        + "• Subtype-aware continuous + enum + type planning across all 38 blocks.\n"
-                        + "• Sync BPM keeps FM9 delays/tremolos locked to your active track.\n"
-                        + "• Nothing touches the FM9 until you click Confirm & Send (⌘Enter)."
-        );
-        if (!bridge.isLlmAvailable()) {
-            sb.append("\n\n⚙ AI Planner not configured: open Studio -> AI Provider, API Key & Model... (⌘,) "
-                    + "to enable Ask & Plan Tone. Live rig reads, Scene 1–8, Undo/A/B, and Sync BPM work immediately.");
-        }
-        transcript.setText(sb.toString());
-    }
-
-    private void appendTranscript(String block) {
-        if (transcript.getText().isBlank()) {
-            transcript.setText(block);
-        } else {
-            transcript.append("\n\n" + block);
-        }
-        transcript.setCaretPosition(transcript.getDocument().getLength());
-    }
-
     /** Test helper waiting for pending background requests. */
     public void awaitWorkerIdleForTest() throws Exception {
-        worker.submit(() -> { }).get(3, TimeUnit.SECONDS);
+        controller.awaitWorkerIdleForTest();
     }
 
     @Override
     public void close() {
-        closed = true;
-        poller.shutdownNow();
-        worker.shutdownNow();
+        controller.removeListener(controllerListener);
+        if (ownsController) {
+            controller.close();
+        }
     }
 }

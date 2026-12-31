@@ -7,12 +7,26 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.BlockRef;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.ExtraInputSpec;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.ExtraOutputSpec;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.LaneSpec;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.ParallelBranchSpec;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.StageSpec;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.TopologySpec;
 
 /**
- * Jackson parser &amp; canonical serializer for structured FM9 tone plans
- * ({@code set_param}, {@code set_enum}, {@code set_type}, {@code set_cab},
- * {@code set_bypass}, {@code set_channel}, {@code set_scene}, {@code set_tempo},
- * {@code add_block}) plus optional Tier-2 {@code inspect_requests}.
+ * Jackson parser &amp; canonical serializer for structured FM9 tone &amp; topology plans:
+ * <ul>
+ *   <li>Parameter/state ops: {@code set_param}, {@code set_enum}, {@code set_type}, {@code set_cab},
+ *       {@code set_bypass}, {@code set_channel}, {@code set_scene}, {@code set_tempo}</li>
+ *   <li>Surgical topology ops: {@code insert_block} (alias {@code add_block}), {@code remove_block},
+ *       {@code move_block}, {@code add_parallel_branch}</li>
+ *   <li>Declarative full-grid layout: {@code set_topology} (supports both coordinate-free
+ *       {@code stages/lanes} and {@code main_chain/parallel_branches}, plus {@code extra_outputs}
+ *       and {@code extra_inputs})</li>
+ *   <li>Optional Tier-2 {@code inspect_requests}</li>
+ * </ul>
  */
 public final class Fm9PlanCodec {
 
@@ -41,7 +55,12 @@ public final class Fm9PlanCodec {
             Integer slot,
             String position,
             String reason,
-            String rawJson
+            String rawJson,
+            String afterBlock,
+            String beforeBlock,
+            Boolean bridgeWithShunt,
+            ParallelBranchSpec parallelBranch,
+            TopologySpec topologySpec
     ) {
         public RawActionItem {
             kind = kind == null ? "" : kind.strip().toLowerCase(Locale.ROOT);
@@ -54,6 +73,29 @@ public final class Fm9PlanCodec {
             position = position == null ? "" : position.strip();
             reason = reason == null ? "" : reason.strip();
             rawJson = rawJson == null ? "{}" : rawJson;
+            afterBlock = afterBlock == null ? "" : afterBlock.strip();
+            beforeBlock = beforeBlock == null ? "" : beforeBlock.strip();
+        }
+
+        /** Backwards-compatible 14-arg constructor for non-topology action items. */
+        public RawActionItem(
+                String kind,
+                String block,
+                int instance,
+                String param,
+                Double value,
+                String option,
+                String typeName,
+                Boolean bypassed,
+                String channel,
+                Integer bank,
+                Integer slot,
+                String position,
+                String reason,
+                String rawJson
+        ) {
+            this(kind, block, instance, param, value, option, typeName, bypassed,
+                    channel, bank, slot, position, reason, rawJson, "", "", null, null, null);
         }
     }
 
@@ -99,70 +141,237 @@ public final class Fm9PlanCodec {
         }
 
         JsonNode actionsNode = root.get("actions");
-        if (actionsNode == null || !actionsNode.isArray()) {
+        JsonNode topTopologyNode = root.get("topology");
+        if ((actionsNode == null || !actionsNode.isArray()) && (topTopologyNode == null || !topTopologyNode.isObject())) {
             throw new IllegalArgumentException("Missing required 'actions' JSON array");
         }
 
-        List<RawActionItem> items = new ArrayList<>(actionsNode.size());
-        for (JsonNode an : actionsNode) {
-            if (!an.isObject()) {
-                throw new IllegalArgumentException("Every item in 'actions' must be a JSON object");
-            }
-            String kind = an.path("kind").asText("").strip().toLowerCase(Locale.ROOT);
-            String block = an.path("block").asText("");
-            int inst = an.has("instance") && an.get("instance").isNumber()
-                    ? an.get("instance").asInt(1)
-                    : 1;
-            String param = firstNonBlank(an, "param", "parameter", "pid");
-
-            Double numVal = null;
-            for (String vk : List.of("value", "bpm", "scene", "ordinal")) {
-                JsonNode vn = an.get(vk);
-                if (vn != null && vn.isNumber()) {
-                    numVal = vn.asDouble();
-                    break;
+        List<RawActionItem> items = new ArrayList<>();
+        boolean hasSetTopologyAction = false;
+        if (actionsNode != null && actionsNode.isArray()) {
+            for (JsonNode an : actionsNode) {
+                if (!an.isObject()) {
+                    throw new IllegalArgumentException("Every item in 'actions' must be a JSON object");
                 }
-            }
-
-            String option = firstNonBlank(an, "option", "enum_option", "optionLabel");
-            if (option.isBlank() && "set_enum".equals(kind) && an.has("value") && an.get("value").isTextual()) {
-                option = an.get("value").asText("");
-            }
-
-            String typeName = firstNonBlank(an, "type_name", "typeName", "subtype", "model");
-            if (typeName.isBlank() && "set_type".equals(kind) && an.has("value") && an.get("value").isTextual()) {
-                typeName = an.get("value").asText("");
-            }
-
-            Boolean bypassed = an.has("bypassed") && an.get("bypassed").isBoolean()
-                    ? an.get("bypassed").asBoolean()
-                    : null;
-
-            String channel = firstNonBlank(an, "channel");
-            if (channel.isBlank() && "set_channel".equals(kind) && an.has("value")) {
-                JsonNode vn = an.get("value");
-                if (vn.isTextual()) {
-                    channel = vn.asText("");
-                } else if (vn.isNumber()) {
-                    int ci = vn.asInt(-1);
-                    if (ci >= 0 && ci <= 3) {
-                        channel = String.valueOf((char) ('A' + ci));
-                    }
+                RawActionItem parsed = parseActionObject(an);
+                if ("set_topology".equals(parsed.kind())) {
+                    hasSetTopologyAction = true;
                 }
+                items.add(parsed);
             }
-
-            Integer bank = an.has("bank") && an.get("bank").isNumber() ? an.get("bank").asInt() : null;
-            Integer slot = an.has("slot") && an.get("slot").isNumber() ? an.get("slot").asInt() : null;
-            String position = firstNonBlank(an, "position", "placement");
-            String reason = firstNonBlank(an, "reason", "rationale", "why");
-
-            items.add(new RawActionItem(
-                    kind, block, inst, param, numVal, option, typeName, bypassed,
-                    channel, bank, slot, position, reason, MAPPER.writeValueAsString(an)
-            ));
         }
 
-        return new ParsedPlanSpec(summary, inspects, items, MAPPER.writeValueAsString(actionsNode));
+        // Support optional top-level "topology" object normalized as a leading set_topology action
+        if (topTopologyNode != null && topTopologyNode.isObject() && !hasSetTopologyAction) {
+            TopologySpec topSpec = parseTopologySpec(topTopologyNode);
+            RawActionItem synthetic = new RawActionItem(
+                    "set_topology", "", 1, "", null, "", "", null, "", null, null, "",
+                    firstNonBlank(topTopologyNode, "reason", "description"),
+                    MAPPER.writeValueAsString(topTopologyNode),
+                    "", "", null, null, topSpec
+            );
+            items.add(0, synthetic);
+        }
+
+        String rawActionsJson = actionsNode != null ? MAPPER.writeValueAsString(actionsNode) : MAPPER.writeValueAsString(root);
+        return new ParsedPlanSpec(summary, inspects, items, rawActionsJson);
+    }
+
+    private static RawActionItem parseActionObject(JsonNode an) throws Exception {
+        String kind = an.path("kind").asText("").strip().toLowerCase(Locale.ROOT);
+        String block = an.path("block").asText("");
+        int inst = an.has("instance") && an.get("instance").isNumber()
+                ? an.get("instance").asInt(1)
+                : 1;
+        String param = firstNonBlank(an, "param", "parameter", "pid");
+
+        Double numVal = null;
+        for (String vk : List.of("value", "bpm", "scene", "ordinal")) {
+            JsonNode vn = an.get(vk);
+            if (vn != null && vn.isNumber()) {
+                numVal = vn.asDouble();
+                break;
+            }
+        }
+
+        String option = firstNonBlank(an, "option", "enum_option", "optionLabel");
+        if (option.isBlank() && "set_enum".equals(kind) && an.has("value") && an.get("value").isTextual()) {
+            option = an.get("value").asText("");
+        }
+
+        String typeName = firstNonBlank(an, "type_name", "typeName", "subtype", "model");
+        if (typeName.isBlank() && "set_type".equals(kind) && an.has("value") && an.get("value").isTextual()) {
+            typeName = an.get("value").asText("");
+        }
+
+        Boolean bypassed = an.has("bypassed") && an.get("bypassed").isBoolean()
+                ? an.get("bypassed").asBoolean()
+                : null;
+
+        String channel = firstNonBlank(an, "channel");
+        if (channel.isBlank() && "set_channel".equals(kind) && an.has("value")) {
+            JsonNode vn = an.get("value");
+            if (vn.isTextual()) {
+                channel = vn.asText("");
+            } else if (vn.isNumber()) {
+                int ci = vn.asInt(-1);
+                if (ci >= 0 && ci <= 3) {
+                    channel = String.valueOf((char) ('A' + ci));
+                }
+            }
+        }
+
+        Integer bank = an.has("bank") && an.get("bank").isNumber() ? an.get("bank").asInt() : null;
+        Integer slot = an.has("slot") && an.get("slot").isNumber() ? an.get("slot").asInt() : null;
+        String position = firstNonBlank(an, "position", "placement");
+        String reason = firstNonBlank(an, "reason", "rationale", "why");
+        String afterBlock = firstNonBlank(an, "after", "after_block", "afterBlock");
+        String beforeBlock = firstNonBlank(an, "before", "before_block", "beforeBlock");
+        Boolean bridgeWithShunt = null;
+        if (an.has("bridge_with_shunt") && an.get("bridge_with_shunt").isBoolean()) {
+            bridgeWithShunt = an.get("bridge_with_shunt").asBoolean();
+        } else if (an.has("bridgeWithShunt") && an.get("bridgeWithShunt").isBoolean()) {
+            bridgeWithShunt = an.get("bridgeWithShunt").asBoolean();
+        }
+
+        ParallelBranchSpec parallelBranch = null;
+        if ("add_parallel_branch".equals(kind)) {
+            parallelBranch = parseParallelBranch(an);
+        }
+        TopologySpec topologySpec = null;
+        if ("set_topology".equals(kind)) {
+            JsonNode nested = an.has("topology") && an.get("topology").isObject() ? an.get("topology") : an;
+            topologySpec = parseTopologySpec(nested);
+        }
+
+        return new RawActionItem(
+                kind, block, inst, param, numVal, option, typeName, bypassed,
+                channel, bank, slot, position, reason, MAPPER.writeValueAsString(an),
+                afterBlock, beforeBlock, bridgeWithShunt, parallelBranch, topologySpec
+        );
+    }
+
+    private static ParallelBranchSpec parseParallelBranch(JsonNode node) {
+        String split = firstNonBlank(node, "split_from", "splitFrom", "split_after", "splitAfter", "after");
+        String merge = firstNonBlank(node, "merge_into", "mergeInto", "before");
+        List<BlockRef> blocks = parseBlockRefList(node.get("blocks"));
+        boolean wetOnly = !node.has("wet_only") || !node.get("wet_only").isBoolean()
+                ? (!node.has("wetOnly") || !node.get("wetOnly").isBoolean() || node.get("wetOnly").asBoolean(true))
+                : node.get("wet_only").asBoolean(true);
+        return new ParallelBranchSpec(BlockRef.parse(split), BlockRef.parse(merge), blocks, wetOnly);
+    }
+
+    private static TopologySpec parseTopologySpec(JsonNode node) {
+        List<StageSpec> stages = new ArrayList<>();
+
+        // Format A: coordinate-free stages/lanes layout topology
+        JsonNode stagesNode = node.get("stages");
+        if (stagesNode != null && stagesNode.isArray()) {
+            for (JsonNode stNode : stagesNode) {
+                if (!stNode.isObject()) {
+                    continue;
+                }
+                JsonNode lanesNode = stNode.get("lanes");
+                if (lanesNode == null || !lanesNode.isArray()) {
+                    continue;
+                }
+                List<LaneSpec> lanes = new ArrayList<>();
+                for (int i = 0; i < lanesNode.size(); i++) {
+                    JsonNode ln = lanesNode.get(i);
+                    if (ln.isArray()) {
+                        // Plain string array lane: lane 0 defaults to dry spine; parallel lanes i>0 default wetOnly if wet-capable
+                        boolean defaultWet = lanesNode.size() > 1 && i > 0;
+                        lanes.add(new LaneSpec(parseBlockRefList(ln), defaultWet));
+                    } else if (ln.isObject()) {
+                        List<BlockRef> blks = parseBlockRefList(ln.get("blocks"));
+                        boolean wet = ln.has("wet_only") && ln.get("wet_only").isBoolean()
+                                ? ln.get("wet_only").asBoolean()
+                                : (ln.has("wetOnly") && ln.get("wetOnly").isBoolean()
+                                        ? ln.get("wetOnly").asBoolean()
+                                        : (lanesNode.size() > 1 && i > 0));
+                        lanes.add(new LaneSpec(blks, wet));
+                    }
+                }
+                if (!lanes.isEmpty()) {
+                    stages.add(new StageSpec(lanes));
+                }
+            }
+        }
+
+        // Format B: main_chain array normalized into a single serial StageSpec
+        JsonNode mainChainNode = node.has("main_chain") ? node.get("main_chain") : node.get("mainChain");
+        if (stages.isEmpty() && mainChainNode != null && mainChainNode.isArray()) {
+            List<BlockRef> chainRefs = parseBlockRefList(mainChainNode);
+            if (!chainRefs.isEmpty()) {
+                stages.add(new StageSpec(List.of(new LaneSpec(chainRefs, false))));
+            }
+        }
+
+        List<ParallelBranchSpec> branches = new ArrayList<>();
+        JsonNode pbNode = node.has("parallel_branches") ? node.get("parallel_branches") : node.get("parallelBranches");
+        if (pbNode != null && pbNode.isArray()) {
+            for (JsonNode bn : pbNode) {
+                if (bn.isObject()) {
+                    branches.add(parseParallelBranch(bn));
+                }
+            }
+        }
+
+        List<ExtraOutputSpec> extraOutputs = new ArrayList<>();
+        JsonNode eoNode = node.has("extra_outputs") ? node.get("extra_outputs") : node.get("extraOutputs");
+        if (eoNode != null && eoNode.isArray()) {
+            for (JsonNode en : eoNode) {
+                if (en.isObject()) {
+                    String split = firstNonBlank(en, "split_from", "splitFrom", "split_after", "splitAfter", "after");
+                    String out = firstNonBlank(en, "output", "sink");
+                    extraOutputs.add(new ExtraOutputSpec(
+                            BlockRef.parse(split), BlockRef.parse(out), parseBlockRefList(en.get("blocks"))));
+                }
+            }
+        }
+
+        List<ExtraInputSpec> extraInputs = new ArrayList<>();
+        JsonNode eiNode = node.has("extra_inputs") ? node.get("extra_inputs") : node.get("extraInputs");
+        if (eiNode != null && eiNode.isArray()) {
+            for (JsonNode en : eiNode) {
+                if (en.isObject()) {
+                    String in = firstNonBlank(en, "input", "source");
+                    String merge = firstNonBlank(en, "merge_into", "mergeInto");
+                    String out = firstNonBlank(en, "output", "sink");
+                    extraInputs.add(new ExtraInputSpec(
+                            BlockRef.parse(in),
+                            parseBlockRefList(en.get("blocks")),
+                            merge.isBlank() ? null : BlockRef.parse(merge),
+                            out.isBlank() ? null : BlockRef.parse(out)
+                    ));
+                }
+            }
+        }
+
+        return new TopologySpec(stages, branches, extraOutputs, extraInputs);
+    }
+
+    private static List<BlockRef> parseBlockRefList(JsonNode arr) {
+        if (arr == null || !arr.isArray()) {
+            return List.of();
+        }
+        List<BlockRef> out = new ArrayList<>(arr.size());
+        for (JsonNode item : arr) {
+            if (item.isTextual()) {
+                String txt = item.asText("").strip();
+                if (!txt.isEmpty()) {
+                    out.add(BlockRef.parse(txt));
+                }
+            } else if (item.isObject()) {
+                String blk = firstNonBlank(item, "block", "family", "type");
+                int inst = item.has("instance") && item.get("instance").isNumber()
+                        ? item.get("instance").asInt(0) : 0;
+                if (!blk.isEmpty()) {
+                    out.add(new BlockRef(blk, inst));
+                }
+            }
+        }
+        return List.copyOf(out);
     }
 
     private static String firstNonBlank(JsonNode obj, String... keys) {

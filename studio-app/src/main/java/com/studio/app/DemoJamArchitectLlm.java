@@ -41,11 +41,15 @@ public final class DemoJamArchitectLlm implements LlmClient {
                 && request.system.contains("Fractal FM9 Tone");
         if (isFm9Prompt) {
             if (request.jsonOnly) {
-                return new ChatResponse(demoFm9PlanJson(), "end_turn", defaultModel(), 310, 210, null);
+                String userText = latestUserMessage(request);
+                boolean wantsTopology = isTopologyRequest(userText);
+                String json = wantsTopology ? demoFm9TopologyPlanJson() : demoFm9PlanJson();
+                return new ChatResponse(json, "end_turn", defaultModel(), 360, 290, null);
             }
             String fm9Reply = "On 017 AC-20 Deluxe (Morgan AC20 12AX7 Treble, CLASS_A_NO_NFB), Presence is inactive "
                     + "by circuit design — let's tighten Bass to 3.6, dial Class-A Hi Cut (DISTORT_PAHICUT) to 4.8 for "
-                    + "sweet EL84 chime, and engage MultiTap 1 Diffusor with a Triangle LFO and 1/8 Dot rhythmic bounce.";
+                    + "sweet EL84 chime, and move MultiTap 1 + Plex 1 onto a wet-only parallel Row 2 branch (100% Mix, "
+                    + "MUTE FX IN) splitting after Cab 1 into Output 1.";
             return new ChatResponse(fm9Reply, "end_turn", defaultModel(), 210, 110, null);
         }
         if (request != null && request.jsonOnly) {
@@ -201,6 +205,185 @@ public final class DemoJamArchitectLlm implements LlmClient {
                   ]
                 }
                 """;
+    }
+
+    /** Valid multi-row parallel 6×14 FM9 layout + wet-only parameter plan JSON for simulator &amp; diff screenshots. */
+    public static String demoFm9TopologyPlanJson() {
+        return """
+                {
+                  "summary": "Inserted pre-amp Script 90 Phaser, removed unused Chorus 1, moved MultiTap 1 + Plex 1 onto a parallel 100%-wet Row 2 shimmer branch (Cab 1 -> Output 1), and tightened AC-20 Bass & Hi Cut.",
+                  "inspect_requests": [],
+                  "actions": [
+                    {
+                      "kind": "insert_block",
+                      "block": "PHASER",
+                      "instance": 1,
+                      "after": "COMP 1",
+                      "reason": "Place Script 90 Phaser into free pre-amp shunt before Drive 1"
+                    },
+                    {
+                      "kind": "remove_block",
+                      "block": "CHORUS",
+                      "instance": 1,
+                      "bridge_with_shunt": true,
+                      "reason": "Clear unused bypassed Chorus 1 and bridge spine cleanly"
+                    },
+                    {
+                      "kind": "add_parallel_branch",
+                      "split_after": "CAB 1",
+                      "merge_into": "OUTPUT 1",
+                      "blocks": ["MULTITAP 1", "PLEX 1"],
+                      "wet_only": true,
+                      "reason": "Move Quad Diffusor + Shimmer Verb onto a clean wet-only Row 2 parallel ambient branch"
+                    },
+                    {
+                      "kind": "set_type",
+                      "block": "PHASER",
+                      "instance": 1,
+                      "type_name": "Script 90",
+                      "reason": "Warm vintage 4-stage swirl pre-amp"
+                    },
+                    {
+                      "kind": "set_bypass",
+                      "block": "PHASER",
+                      "instance": 1,
+                      "bypassed": false,
+                      "reason": "Engage Phaser 1 pre-amp"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "AMP",
+                      "instance": 1,
+                      "param": "DISTORT_BASS",
+                      "value": 3.6,
+                      "reason": "Tighten low-end bloom alongside MRT3 bass/kick"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "AMP",
+                      "instance": 1,
+                      "param": "DISTORT_PAHICUT",
+                      "value": 4.8,
+                      "reason": "Smooth Class-A top-end glassiness (no NFB Presence loop)"
+                    },
+                    {
+                      "kind": "set_type",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "type_name": "Quad Diffusor",
+                      "reason": "Lush 4-tap diffused ambient wash on parallel Row 2"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "param": "MULTITAP_MIX",
+                      "value": 100.0,
+                      "reason": "100% wet on parallel branch to prevent comb filtering"
+                    },
+                    {
+                      "kind": "set_enum",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "param": "MULTITAP_BYPASSMODE",
+                      "option": "MUTE FX IN",
+                      "reason": "Preserve spillover tails without leaking dry signal on bypass"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "param": "MULTITAP_LEVEL",
+                      "value": -9.0,
+                      "reason": "Sit diffused wash gracefully behind dry AC-20 spine"
+                    },
+                    {
+                      "kind": "set_enum",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "param": "MULTITAP_TEMPO1",
+                      "option": "1/8 Dot",
+                      "reason": "Lock Tap 1 pocket to active track BPM"
+                    },
+                    {
+                      "kind": "set_bypass",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "bypassed": false,
+                      "reason": "Engage MultiTap 1 on parallel branch"
+                    },
+                    {
+                      "kind": "set_type",
+                      "block": "PLEX",
+                      "instance": 1,
+                      "type_name": "Shimmer Verb",
+                      "reason": "Octave shimmer bloom feeding Output 1 in parallel"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "PLEX",
+                      "instance": 1,
+                      "param": "PLEX_MIX",
+                      "value": 100.0,
+                      "reason": "100% wet on parallel branch"
+                    },
+                    {
+                      "kind": "set_enum",
+                      "block": "PLEX",
+                      "instance": 1,
+                      "param": "PLEX_BYPASSMODE",
+                      "option": "MUTE FX IN",
+                      "reason": "Tail spillover on bypass without doubling dry path"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "PLEX",
+                      "instance": 1,
+                      "param": "PLEX_LEVEL",
+                      "value": -8.0,
+                      "reason": "Balance shimmer bloom against dry AC-20 spine"
+                    },
+                    {
+                      "kind": "set_bypass",
+                      "block": "PLEX",
+                      "instance": 1,
+                      "bypassed": false,
+                      "reason": "Engage Plex 1 shimmer on parallel branch"
+                    }
+                  ]
+                }
+                """;
+    }
+
+    private static String latestUserMessage(ChatRequest request) {
+        if (request == null || request.messages == null || request.messages.isEmpty()) {
+            return "";
+        }
+        for (int i = request.messages.size() - 1; i >= 0; i--) {
+            var m = request.messages.get(i);
+            if (m != null && m.text != null && !m.text.isBlank()) {
+                return m.text;
+            }
+        }
+        return "";
+    }
+
+    private static boolean isTopologyRequest(String text) {
+        if (text == null || text.isBlank()) {
+            return false;
+        }
+        String lo = text.toLowerCase(java.util.Locale.ROOT);
+        return lo.contains("parallel")
+                || lo.contains("shimmer")
+                || lo.contains("layout")
+                || lo.contains("whole rig")
+                || lo.contains("build a ")
+                || lo.contains("dual-delay")
+                || lo.contains("insert ")
+                || lo.contains("remove ")
+                || lo.contains("move ")
+                || lo.contains("branch")
+                || lo.contains("row ");
     }
 
     private static String extractLadderName(String systemPrompt) {

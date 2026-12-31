@@ -4,7 +4,9 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+
+import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.sysex.Fm9SysexProtocol.RawGridCell;
 
 /**
  * Direct programmatic zero-LLM Java API for reading, mutating, snapshotting,
@@ -14,7 +16,7 @@ public interface Fm9RigApi extends AutoCloseable {
 
     int MIN_TEMPO_BPM = 30;
     int MAX_TEMPO_BPM = 250;
-    int FM9_GRID_ROWS = 4;
+    int FM9_GRID_ROWS = 6;
     int FM9_GRID_COLS = 14;
 
     record GridCell(
@@ -23,14 +25,24 @@ public interface Fm9RigApi extends AutoCloseable {
             int col,
             int effectId,
             boolean shunt,
-            String label
+            String label,
+            int inRowMask
     ) {
         public GridCell {
             label = label == null ? "" : label;
+            inRowMask = inRowMask & 0x3F;
+        }
+
+        public GridCell(int row, int wireRow, int col, int effectId, boolean shunt, String label) {
+            this(row, wireRow, col, effectId, shunt, label, 0);
         }
 
         public boolean isEmpty() {
             return effectId == 0 && !shunt;
+        }
+
+        public boolean hasIncomingFrom(int srcRow) {
+            return srcRow >= 0 && srcRow < FM9_GRID_ROWS && (inRowMask & (1 << srcRow)) != 0;
         }
     }
 
@@ -154,12 +166,57 @@ public interface Fm9RigApi extends AutoCloseable {
             boolean bypassed,
             int channelIndex,
             int channelsSupported,
-            int[] activeChannelWire16
+            int[] allChannelsWire16,
+            int channelStride
     ) {
         public RawBlockBuffer {
-            activeChannelWire16 = activeChannelWire16 == null
+            allChannelsWire16 = allChannelsWire16 == null
                     ? new int[0]
-                    : Arrays.copyOf(activeChannelWire16, activeChannelWire16.length);
+                    : Arrays.copyOf(allChannelsWire16, allChannelsWire16.length);
+            int chCount = Math.max(1, channelsSupported);
+            channelStride = channelStride > 0
+                    ? channelStride
+                    : (allChannelsWire16.length / chCount);
+        }
+
+        /** Backwards-compatible 5-arg constructor storing a single active-channel wire16 slice. */
+        public RawBlockBuffer(
+                int effectId,
+                boolean bypassed,
+                int channelIndex,
+                int channelsSupported,
+                int[] activeChannelWire16
+        ) {
+            this(effectId, bypassed, channelIndex, channelsSupported,
+                    packSingleChannel(activeChannelWire16, channelIndex, channelsSupported),
+                    activeChannelWire16 == null ? 0 : activeChannelWire16.length);
+        }
+
+        private static int[] packSingleChannel(int[] slice, int channelIndex, int channelsSupported) {
+            if (slice == null || slice.length == 0) {
+                return new int[0];
+            }
+            int chCount = Math.max(1, channelsSupported);
+            int ch = Math.clamp(channelIndex, 0, chCount - 1);
+            int[] all = new int[chCount * slice.length];
+            System.arraycopy(slice, 0, all, ch * slice.length, slice.length);
+            return all;
+        }
+
+        public int[] activeChannelWire16() {
+            return channelWire16(channelIndex);
+        }
+
+        public int[] channelWire16(int ch0To3) {
+            if (channelStride <= 0 || allChannelsWire16.length == 0) {
+                return new int[0];
+            }
+            int ch = Math.clamp(ch0To3, 0, Math.max(1, channelsSupported) - 1);
+            int start = ch * channelStride;
+            int end = Math.min(allChannelsWire16.length, start + channelStride);
+            return (start >= 0 && end > start)
+                    ? Arrays.copyOfRange(allChannelsWire16, start, end)
+                    : new int[0];
         }
     }
 
@@ -168,11 +225,37 @@ public interface Fm9RigApi extends AutoCloseable {
             int presetNumber,
             int activeScene,
             Map<Integer, RawBlockBuffer> blocksByEffectId,
+            List<RawGridCell> rawWireGrid,
             long capturedAtNanos
     ) {
         public RawEditBufferSnapshot {
             summary = summary == null ? "" : summary;
             blocksByEffectId = blocksByEffectId == null ? Map.of() : Map.copyOf(blocksByEffectId);
+            rawWireGrid = rawWireGrid == null ? List.of() : List.copyOf(rawWireGrid);
+        }
+
+        /** Backwards-compatible 5-arg constructor without raw grid cells. */
+        public RawEditBufferSnapshot(
+                String summary,
+                int presetNumber,
+                int activeScene,
+                Map<Integer, RawBlockBuffer> blocksByEffectId,
+                long capturedAtNanos
+        ) {
+            this(summary, presetNumber, activeScene, blocksByEffectId, List.of(), capturedAtNanos);
+        }
+    }
+
+    record TopologyApplyResult(
+            boolean ok,
+            int cellsWritten,
+            int cablesChanged,
+            String summary,
+            List<String> details
+    ) {
+        public TopologyApplyResult {
+            summary = summary == null ? "" : summary;
+            details = details == null ? List.of() : List.copyOf(details);
         }
     }
 
@@ -218,6 +301,16 @@ public interface Fm9RigApi extends AutoCloseable {
     boolean setTempo(int bpm);
 
     WriteVerificationResult addBlock(String block, int instance, String position);
+
+    TopologyApplyResult applyTargetGrid(Fm9GridModel targetGrid);
+
+    WriteVerificationResult placeBlockAt(String block, int instance, int row, int col);
+
+    WriteVerificationResult placeShuntAt(int row, int col);
+
+    WriteVerificationResult deleteCell(int row, int col, boolean bridgeWithShunt);
+
+    boolean setCable(int srcRow, int srcCol, int dstRow, int dstCol, boolean connect);
 
     RawEditBufferSnapshot captureSnapshot(String summary);
 

@@ -37,6 +37,8 @@ public final class CoreMidiFm9Transport implements Fm9MidiTransport {
     private static final Logger LOG = LoggerFactory.getLogger(CoreMidiFm9Transport.class);
     public static final long RECONNECT_SCAN_INTERVAL_MS = 2500L;
     public static final long DEFAULT_SETTLE_MS = 270L;
+    public static final long TOPOLOGY_CELL_PACE_MS = 45L;
+    public static final long TOPOLOGY_SETTLE_MS = 220L;
     public static final long MIN_INTER_FRAME_GAP_MS = 14L;
 
     private static final boolean IS_MAC = System.getProperty("os.name", "")
@@ -141,6 +143,16 @@ public final class CoreMidiFm9Transport implements Fm9MidiTransport {
     @Override
     public long postWriteSettleMillis() {
         return DEFAULT_SETTLE_MS;
+    }
+
+    @Override
+    public long topologyCellPaceMillis() {
+        return TOPOLOGY_CELL_PACE_MS;
+    }
+
+    @Override
+    public long postTopologySettleMillis() {
+        return TOPOLOGY_SETTLE_MS;
     }
 
     @Override

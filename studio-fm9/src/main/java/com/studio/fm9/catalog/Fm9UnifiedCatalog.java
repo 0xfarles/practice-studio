@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -32,8 +33,50 @@ public final class Fm9UnifiedCatalog {
 
     public static final String CATALOG_RESOURCE =
             "/com/studio/fm9/catalog/fm9_fw13_unified_catalog.json";
+    public static final String ROUTING_METADATA_RESOURCE =
+            "/com/studio/fm9/catalog/fm9_block_routing_metadata.json";
     public static final String COHESION_RULES_RESOURCE =
             "/com/studio/fm9/catalog/fm9_rig_cohesion_rules.md";
+
+    public enum BlockCategory {
+        IO,
+        DYNAMICS,
+        FILTER_EQ,
+        DRIVE_AMP,
+        CAB,
+        MODULATION,
+        TIME_AMBIENT,
+        UTILITY
+    }
+
+    public enum IoBehavior {
+        MONO_SUM,
+        STEREO_PRESERVING
+    }
+
+    public record BlockRoutingProfile(
+            String family,
+            BlockCategory category,
+            IoBehavior ioBehavior,
+            boolean parallelWetCapable,
+            String mixParam,
+            String levelParam,
+            String bypassModeParam,
+            String preferredParallelBypassMode,
+            String killDryParam,
+            double fm9CpuWeightPct
+    ) {
+        public BlockRoutingProfile {
+            family = family == null ? "" : family;
+            category = category == null ? BlockCategory.UTILITY : category;
+            ioBehavior = ioBehavior == null ? IoBehavior.STEREO_PRESERVING : ioBehavior;
+            mixParam = mixParam == null ? "" : mixParam;
+            levelParam = levelParam == null ? "" : levelParam;
+            bypassModeParam = bypassModeParam == null ? "" : bypassModeParam;
+            preferredParallelBypassMode = preferredParallelBypassMode == null ? "" : preferredParallelBypassMode;
+            killDryParam = killDryParam == null ? "" : killDryParam;
+        }
+    }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static volatile Fm9UnifiedCatalog defaultInstance;
@@ -431,6 +474,10 @@ public final class Fm9UnifiedCatalog {
     private final Map<Integer, BlockSpec> blocksByEffectId;
     private final Map<Integer, List<String>> factoryCabsByBank;
     private final String rigCohesionRules;
+    private final Map<String, BlockRoutingProfile> routingProfilesByFamily;
+    private final double cpuBaseOverheadPct;
+    private final double cpuWarningPct;
+    private final double cpuCeilingPct;
 
     private Fm9UnifiedCatalog(
             String firmwareVersion,
@@ -441,7 +488,11 @@ public final class Fm9UnifiedCatalog {
             List<Integer> modifierEffectIds,
             List<BlockSpec> blocks,
             Map<Integer, List<String>> factoryCabsByBank,
-            String rigCohesionRules
+            String rigCohesionRules,
+            Map<String, BlockRoutingProfile> routingProfilesByFamily,
+            double cpuBaseOverheadPct,
+            double cpuWarningPct,
+            double cpuCeilingPct
     ) {
         this.firmwareVersion = firmwareVersion;
         this.playableBlockCount = playableBlockCount;
@@ -452,6 +503,10 @@ public final class Fm9UnifiedCatalog {
         this.blocks = List.copyOf(blocks);
         this.factoryCabsByBank = Map.copyOf(factoryCabsByBank);
         this.rigCohesionRules = rigCohesionRules == null ? "" : rigCohesionRules;
+        this.routingProfilesByFamily = Map.copyOf(routingProfilesByFamily);
+        this.cpuBaseOverheadPct = cpuBaseOverheadPct;
+        this.cpuWarningPct = cpuWarningPct;
+        this.cpuCeilingPct = cpuCeilingPct;
 
         Map<String, BlockSpec> aliasMap = new HashMap<>();
         Map<Integer, BlockSpec> eidMap = new HashMap<>();
@@ -624,8 +679,54 @@ public final class Fm9UnifiedCatalog {
                     e -> cabBanks.put(Integer.parseInt(e.getKey()), List.copyOf(strList(e.getValue()))));
         }
 
+        Map<String, BlockRoutingProfile> routingMap = new LinkedHashMap<>();
+        double cpuBase = 14.0;
+        double cpuWarn = 72.0;
+        double cpuCeil = 80.0;
+        try (InputStream rmin = Fm9UnifiedCatalog.class.getResourceAsStream(ROUTING_METADATA_RESOURCE)) {
+            if (rmin != null) {
+                JsonNode rm = MAPPER.readTree(rmin);
+                cpuBase = rm.path("baseOverheadPct").asDouble(14.0);
+                cpuWarn = rm.path("warningCpuPct").asDouble(72.0);
+                cpuCeil = rm.path("ceilingCpuPct").asDouble(80.0);
+                JsonNode blksNode = rm.path("blocks");
+                if (blksNode.isObject()) {
+                    blksNode.fields().forEachRemaining(e -> {
+                        String fam = e.getKey().toUpperCase(Locale.ROOT);
+                        JsonNode v = e.getValue();
+                        BlockCategory cat = parseCategory(v.path("category").asText("UTILITY"));
+                        IoBehavior io = "MONO_SUM".equalsIgnoreCase(v.path("io").asText(""))
+                                ? IoBehavior.MONO_SUM
+                                : IoBehavior.STEREO_PRESERVING;
+                        routingMap.put(fam, new BlockRoutingProfile(
+                                fam,
+                                cat,
+                                io,
+                                v.path("parallelWet").asBoolean(false),
+                                v.path("mix").asText(""),
+                                v.path("level").asText(""),
+                                v.path("bypassMode").asText(""),
+                                v.path("parallelBypass").asText(""),
+                                v.path("killDry").asText(""),
+                                v.path("cpu").asDouble(2.0)
+                        ));
+                    });
+                }
+            }
+        } catch (IOException ignored) {
+        }
+
         return new Fm9UnifiedCatalog(
-                fw, blkCount, pidCount, shuntId, globalId, modIds, parsedBlocks, cabBanks, rulesText);
+                fw, blkCount, pidCount, shuntId, globalId, modIds, parsedBlocks, cabBanks, rulesText,
+                routingMap, cpuBase, cpuWarn, cpuCeil);
+    }
+
+    private static BlockCategory parseCategory(String s) {
+        try {
+            return BlockCategory.valueOf(s.strip().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return BlockCategory.UTILITY;
+        }
     }
 
     public String firmwareVersion() {
@@ -679,6 +780,49 @@ public final class Fm9UnifiedCatalog {
 
     public Optional<BlockSpec> blockByEffectId(int effectId) {
         return Optional.ofNullable(blocksByEffectId.get(effectId));
+    }
+
+    public Optional<BlockRoutingProfile> routingProfile(String blockOrAlias) {
+        return block(blockOrAlias).map(b -> routingProfilesByFamily.get(b.family()));
+    }
+
+    public Optional<BlockRoutingProfile> routingProfileByEffectId(int effectId) {
+        return blockByEffectId(effectId).map(b -> routingProfilesByFamily.get(b.family()));
+    }
+
+    public double cpuWarningPct() {
+        return cpuWarningPct;
+    }
+
+    public double cpuCeilingPct() {
+        return cpuCeilingPct;
+    }
+
+    /** Estimates approximate FM9 3-core DSP CPU load (%) for the given on-grid {@code effectId}s. */
+    public double estimateDspLoadPct(Collection<Integer> effectIds, Map<Integer, String> reverbQualities) {
+        if (effectIds == null || effectIds.isEmpty()) {
+            return cpuBaseOverheadPct;
+        }
+        double total = cpuBaseOverheadPct;
+        for (int eid : effectIds) {
+            Optional<BlockSpec> bOpt = blockByEffectId(eid);
+            if (bOpt.isEmpty()) {
+                continue;
+            }
+            BlockSpec b = bOpt.get();
+            BlockRoutingProfile rp = routingProfilesByFamily.get(b.family());
+            double weight = rp != null ? rp.fm9CpuWeightPct() : 2.0;
+            if ("REVERB".equals(b.family()) && reverbQualities != null) {
+                String q = reverbQualities.getOrDefault(eid, "").toUpperCase(Locale.ROOT);
+                if (q.contains("ULTRA")) {
+                    weight += 3.0;
+                } else if (q.contains("ECON")) {
+                    weight = Math.max(2.0, weight - 1.5);
+                }
+            }
+            total += weight;
+        }
+        return Math.round(total * 10.0) / 10.0;
     }
 
     public OptionalInt resolveEffectId(String blockOrAlias, int instance1Based) {

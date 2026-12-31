@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -144,6 +145,19 @@ public final class StudioProfileDialog {
         scroll.setPreferredSize(new Dimension(540, 260));
 
         JCheckBox switchModelCheck = new JCheckBox("Switch MRT3 model in Hello A2A if different", false);
+        JCheckBox applyFm9Check = new JCheckBox(
+                "Also apply saved FM9 volatile rig layout & tone (edit buffer only)", false);
+        StudioProfileSnapshot initialSel = list.getSelectedValue();
+        boolean initialHasFm9 = initialSel != null && initialSel.fm9Rig() != null && !initialSel.fm9Rig().isEmpty();
+        applyFm9Check.setEnabled(initialHasFm9);
+        applyFm9Check.setToolTipText(
+                "Restores the saved 6×14 FM9 grid & 4-channel block buffers purely into volatile RAM (Undo is armed first)");
+
+        JPanel optionsPanel = new JPanel();
+        optionsPanel.setLayout(new BoxLayout(optionsPanel, BoxLayout.Y_AXIS));
+        optionsPanel.add(switchModelCheck);
+        optionsPanel.add(applyFm9Check);
+
         JLabel emptyHint = new JLabel(profiles.isEmpty()
                 ? "No saved profiles yet — use Studio -> Save Profile (⌘S) to save your current jam & pinned chords."
                 : "Restores pinned chord voicings, harmonic track/arrangement, MRT3 console, and Prompt Roulette filters.");
@@ -152,7 +166,7 @@ public final class StudioProfileDialog {
         JPanel center = new JPanel(new BorderLayout(0, 6));
         center.add(emptyHint, BorderLayout.NORTH);
         center.add(scroll, BorderLayout.CENTER);
-        center.add(switchModelCheck, BorderLayout.SOUTH);
+        center.add(optionsPanel, BorderLayout.SOUTH);
 
         JButton loadBtn = new JButton("Load Profile");
         JButton deleteBtn = new JButton("Delete");
@@ -161,15 +175,22 @@ public final class StudioProfileDialog {
         deleteBtn.setEnabled(!profiles.isEmpty());
 
         list.addListSelectionListener(e -> {
-            boolean hasSel = list.getSelectedValue() != null;
+            StudioProfileSnapshot sel = list.getSelectedValue();
+            boolean hasSel = sel != null;
+            boolean hasFm9 = hasSel && sel.fm9Rig() != null && !sel.fm9Rig().isEmpty();
             loadBtn.setEnabled(hasSel);
             deleteBtn.setEnabled(hasSel);
+            applyFm9Check.setEnabled(hasFm9);
+            if (!hasFm9) {
+                applyFm9Check.setSelected(false);
+            }
         });
 
         loadBtn.addActionListener(e -> {
             StudioProfileSnapshot sel = list.getSelectedValue();
             if (sel != null) {
-                manager.loadProfileAsync(sel, switchModelCheck.isSelected(), null);
+                manager.loadProfileAsync(
+                        sel, switchModelCheck.isSelected(), applyFm9Check.isSelected(), null);
                 dialog.dispose();
             }
         });

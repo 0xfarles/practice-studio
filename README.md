@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/Audio-48%20kHz%20Stereo%20Dual--Bus-a78bfa?style=flat-square" alt="48 kHz Stereo Dual-Bus" />
   <img src="https://img.shields.io/badge/FM9-Pure--Java%20FW%2013.00%20SysEx-f59e0b?style=flat-square" alt="Fractal FM9 Pure-Java FW 13.00 SysEx" />
   <img src="https://img.shields.io/badge/Inference-Apple%20Silicon%20MLX%20(~30%20ms)-2dd4bf?style=flat-square" alt="Apple Silicon MLX" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-94a3b8?style=flat-square" alt="Apache-2.0 License" /></a>
   <a href="https://github.com/0xfarles/mrt3-goose"><img src="https://img.shields.io/badge/Engine-MRT3%20Jam%20Engine-38bdf8?style=flat-square&logo=github" alt="Companion repo MRT3 Jam Engine" /></a>
 </p>
 
@@ -102,21 +103,33 @@ Need a custom harmonic arc on the fly, or want to recall an entire rig setup in 
   - Active Harmonic Engine state (Real Loops track, section, BPM, BPM mode, stem mix, monitor gain/mute — or ChordPulse multi-section arrangement & Ghost Anchor)
   - `MrtConsoleSnapshot` (ladder, preset, roles, knobs, and both LFOs — **strictly preserving hardware `I/O Offset`**)
   - Prompt Roulette database & active filters (including `Near BPM` & Year)
+  - Optional **`Fm9RigProfileSnapshot`** (captured on named `⌘S` saves; restored into the FM9 volatile edit buffer only when the unchecked-by-default FM9 opt-in checkbox is enabled on `⌘O` Load, arming `Undo` beforehand)
 
 ---
 
-### 5. Pure-Java Fractal FM9 Tone Control & Live BPM Sync (`studio-fm9`)
+### 5. Pure-Java Fractal FM9 `6×14` Routing Grid, LLM Layout Synthesis & Live BPM Sync (`studio-fm9`)
 
-Dial in subtype-verified Fractal Audio **FM9 (Firmware 13.00)** tones and keep hardware delay/tremolo subdivisions locked to your active jam — 100% in-process Java 25 over macOS `CoreMIDI.framework` (Project Panama FFM) with zero external sidecar processes.
+Inspect, edit, and synthesize complete multi-row Fractal Audio **FM9 (Firmware 13.00)** rigs and keep hardware delay/tremolo subdivisions locked to your active jam — 100% in-process Java 25 over macOS `CoreMIDI.framework` (Project Panama FFM) with zero external sidecar processes.
 
 <p align="center">
-  <img src="docs/images/cockpit_fm9_tone.png" alt="Performance Cockpit showing live E Dorian Dynamic Fretboard alongside the right-docked Fractal FM9 Tone Control drawer with synced 106 BPM pill, Scene 1-8 bar, and subtype-verified AC-20 + MultiTap Diffusor plan review" width="100%" />
+  <img src="docs/images/fm9_rig_grid_diff.png" alt="FM9 Rig top-level tab (⌘5) showing the 2x HiDPI 6x14 Routing Grid in Diff Overlay mode with +NEW Phaser 1, -DEL Chorus 1, parallel wet-only Row 2 MultiTap + Plex Shimmer branch, Block Inspector with proposed Bass delta, and Human-in-Command Review Card" width="100%" />
+</p>
+<p align="center">
+  <em><strong>FM9 Rig Tab (<code>⌘5</code>) in Diff Overlay mode:</strong> explicit dashed provenance frame, <code>+NEW</code> pre-amp <code>Phaser 1</code>, <code>-DEL</code> ghosted <code>Chorus 1</code>, amber <code>⇄</code> move arcs routing <code>MultiTap 1</code> + <code>Plex 1</code> onto a 100%-wet parallel Row 2 shimmer branch (emerald dashed Bezier split/merge cables) while leaving serial spine <code>Delay 1</code>/<code>Reverb 1</code> untouched, live-vs-proposed Block Inspector, and Review Card.</em>
 </p>
 
-- **FW 13.00 Subtype-Conditioned Catalog (`38` Blocks, `1,535` Named `pid`s):** Compiled offline into a `< 50 ms` classpath catalog uniting FW 13.00 parameter taper laws, wire-order enum option tables, factory Amp/Drive/Cab/DynaCab rosters, Amp circuit topologies (`CLASS_A_NO_NFB`, `MESA_MARK_PRE_TMB_GEQ`, `FENDER_PASSIVE_TMB`, `VINTAGE_NON_MV`, `MODERN_HIGH_GAIN_MV`), and `894` `<functional>` / `<interdependencies>` circuit notes.
-- **Continuous, Enum, Subtype & Cab Planning + Auto-Repair:** Unlocks `set_param`, `set_enum` (LFO waveforms, `1/8 DOT` tempo subdivisions, toggles — including the `ordinal == 0` `0x52 0.0f` hardware write law), `set_type` across every typed block, `set_cab`, `set_channel`, `set_bypass`, and `add_block`. `Fm9PlanValidator` + `RepairLoop` automatically rejects and repairs inactive subtype controls (e.g., steering away from `Presence` to active `Hi Cut` on a Class-A `AC-20`).
-- **Automatic Track → FM9 Tempo Sync (`♫ <BPM>` Pill):** Listens to `StudioEventBus` and transmits fire-and-forget `SysEx 0x14` (`[30..250]` BPM) whenever Real Loops tracks change, stretch on Beat 1, drift under `Type-II Wander`, or switch ChordPulse progressions — without ever overwriting your `Undo` snapshot.
-- **Volatile Edit-Buffer Safety & Lossless `wire16` `Undo` / `A/B`:** Every AI plan stops at the **`REVIEW PROPOSED FM9 CHANGES`** confirmation gate (`✓ Confirm & Send` / `⌘Enter`), batches writes per block with `0x1F` bulk-read verification, snapshots raw `wire16` buffers for 1-click bit-for-bit `Undo` & `A/B` comparison, and enforces `Fm9WireGuard` (structurally refusing `0x01 0x26` flash `STORE`, `0x19` user-cab reads, and `GLOBAL` writes).
+<p align="center">
+  <img src="docs/images/cockpit_fm9_tone.png" alt="Performance Cockpit showing the synced right-docked FM9 Tone Control drawer with compact multi-row Mini-Chain Bar, Grid jump button, synced 106 BPM pill, Scene 1-8 bar, and plan review" width="100%" />
+</p>
+
+- **Full 32-Bit `6 × 14` (`84`-Cell) SysEx Codec & Minimal Topology Diff Engine:** Decodes full 16-bit block IDs (`effectId >= 128`, e.g., `Plex 1 = 178`), `0x0400` shunt flags, and 6-bit incoming cable masks directly from `0x01 0x2E` (`Fm9SysexProtocol`), then executes minimal glitch-safe diffs (`disconnects -> clears -> places -> connects` via `0x01 0x32` / `0x01 0x35`) with a self-adapting `ShuntIdAllocator` (`1024..1151`) and full readback verification.
+- **Hybrid Declarative & Surgical Multi-Row LLM Layout Synthesis:** Accepts both coordinate-free full-rig layouts (`stages/lanes`, `main_chain` + `parallel_branches`, `extra_outputs` for Wet/Dry/Wet or stage taps, `extra_inputs` for `FBSEND -> FBRETURN` row-wraps) and surgical edits (`insert_block`, `remove_block`, `move_block`, `add_parallel_branch`). `Fm9GridLayoutSolver` automatically pads ragged parallel lanes with wired shunts and enforces clean left-to-right column discipline.
+- **Total-Collector Electrical, Parallel-Wet & 3-Core DSP Validation (`Fm9TopologyValidator`):**
+  - Verifies signal continuity (`INPUT` → every block → `OUTPUT`, including semantic `FBSEND k -> FBRETURN k` hops) with zero orphans or dead ends.
+  - Enforces **parallel wet-only hygiene** (`Mix = 100%`, `MUTE FX IN` / `MUTE OUT`, `-9 dB` Level) on off-spine wet branches — preventing `+6 dB` dry-doubling comb filtering while leaving serial main-spine blocks (`Delay 1`, `Reverb 1`) dry-safe.
+  - Blocks `ENHANCER` upstream of mono-summing `AMP`, warns on pre-amp stereo time FX, tracks multi-channel `A–D` subtype switches inside `Fm9PlanValidator`, and caps estimated 3-core FM9 DSP load at `<= 80%`.
+- **Interactive `FM9 Rig` Workbench (`⌘5`) + Synced `Performance` Mini-Chain Drawer (`⌘'`):** One shared `Fm9WorkbenchController` drives both Tab 5 (`Live Grid | Proposed | Diff Overlay` 2× HiDPI canvas, `Fm9BlockInspectorPanel` with subtype/channel/bypass/inline editor/blockdocs, and `Fm9ToneChatPanel`) and the compact `Fm9ToneDrawer` (`Fm9MiniChainBar` + `Grid ↗` / `Diff ↗` jump). Direct manual clicks apply immediately to volatile RAM (auto-arming `Undo` first); LLM plans stay gated behind **`✓ Confirm & Send` (`⌘Enter`)**.
+- **FW 13.00 Subtype-Conditioned Catalog (`38` Blocks, `1,535` Named `pid`s) & Automatic `♫ <BPM>` Sync:** Enforces active subtype parameter tables and circuit topologies (`CLASS_A_NO_NFB`, `MESA_MARK_PRE_TMB_GEQ`, etc.), syncs active Real Loops / ChordPulse BPM via `SysEx 0x14` without touching `Undo`, snapshots full `6 × 14` grids + all-4-channel (`A–D`) raw `wire16` buffers for lossless 1-click `Undo` / `A/B`, and enforces `Fm9WireGuard` (structurally refusing `0x01 0x26` flash `STORE`, `0x19` user-cab reads, and `GLOBAL` writes).
 
 ---
 
@@ -156,11 +169,11 @@ graph TD
 
 | Module / Transport | Responsibility |
 | --- | --- |
-| `studio-events` | Pure Java (zero Swing/AWT): canonical `ActiveChord`, sealed `StudioEvent` hierarchy, typed `StudioEventBus`, `StudioSessionGate`, `ChordViewProfileSnapshot`, `StudioSettings` |
+| `studio-events` | Pure Java (zero Swing/AWT): canonical `ActiveChord`, sealed `StudioEvent` hierarchy, typed `StudioEventBus`, `StudioSessionGate`, `ChordViewProfileSnapshot`, `FretboardViewProfileSnapshot`, `Fm9RigProfileSnapshot`, `StudioSettings` |
 | `studio-harmonic` | `StudioHarmonicCoordinator`, `WavSectionLooperEngine` (48 kHz Dual-Bus + `MonitorBusPumper` + joint 4-ch `LoopStretchManager`), `HarmonicBridgeService`, `JamDeckToCpsAdapter`, `AudiationController` |
 | `studio-roulette` | `PromptIndexRepository` (SQLite WAL + `Near BPM`), 48 kHz WAV auditioning with `Keys Boost`, `HttpMusicCoCaSidecar` client, `PromptRoulettePanel` |
-| `studio-fm9` | `Fm9UnifiedCatalog` (`38` FW 13.00 blocks), `Fm9SysexProtocol`, `CoreMidiFm9Transport` (Panama FFM) & `SimFm9MidiTransport`, `Fm9DeviceClient` (`Fm9RigApi`), `NativeFm9ToneEngine` (`Fm9ToneService`), `Fm9TempoSyncConductor`, `Fm9ToneDrawer` |
-| `studio-app` | `StudioFrame`, `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard`), `ChordVoicingService`, `FretboardViewService`, `StudioProfileManager`, `AiProgressionDrawer` |
+| `studio-fm9` | `Fm9UnifiedCatalog` (`38` FW 13.00 blocks + routing/DSP metadata), 32-bit `Fm9SysexProtocol`, `CoreMidiFm9Transport` (Panama FFM) & stateful `6×14` `SimFm9MidiTransport`, `Fm9GridModel`, `Fm9GridLayoutSolver`, `Fm9TopologyDiffEngine`, `Fm9TopologyValidator`, `Fm9DeviceClient`, `NativeFm9ToneEngine`, `Fm9TempoSyncConductor`, `Fm9WorkbenchController`, `Fm9GridCanvas`, `Fm9BlockInspectorPanel`, `Fm9RigTabPanel`, `Fm9ToneDrawer` |
+| `studio-app` | `StudioFrame` (5 tabs incl. `FM9 Rig`), `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard`), `ChordVoicingService`, `FretboardViewService`, `StudioProfileManager`, `AiProgressionDrawer` |
 | **USB CoreMIDI** | Direct in-process Java 25 Panama FFM `CoreMIDI.framework` SysEx link to **Fractal Audio FM9** (volatile edit buffer only) |
 | **Port `62422`** | Single-owner `MrtBridgeServer` connecting Practice Studio and **Hello A2A** |
 | **Port `8766`** | Managed Python MusicCoCa encoder & 768-d SLERP sidecar (`prompt_roulette.py serve`) |
@@ -182,8 +195,9 @@ graph TD
 | `[` / `]` | Queue previous / next section |
 | `Alt + G` | Toggle **Ghost Mute** (Real Loops monitor mute while A2A Send stays hot) or **Ghost Anchor** (ChordPulse) |
 | `⌘S` / `⌘O` | Save / Load full **Studio Profile Snapshot** |
-| `⌘1` – `⌘4` | Switch tabs (`Performance`, `Prompt Roulette`, `Real Loops`, `Jam Deck`) |
+| `⌘1` – `⌘5` | Switch tabs (`Performance`, `Prompt Roulette`, `Real Loops`, `Jam Deck`, `FM9 Rig`) |
 | `⌘'` | Toggle right-docked **FM9 Tone Control** drawer (`Enter`: Plan Tone, `⌘Enter`: Confirm & Send reviewed plan) |
+| `Space` (FM9 Grid) | Toggle Bypass / Engage on the selected block in the `FM9 Rig` `6×14` grid canvas (auto-arms `Undo`) |
 | `⌘\` | Toggle collapsible **AI Jam Architect** drawer (`⌘Enter` inside drawer builds sections) |
 | `⌘,` | Open AI & Studio settings |
 | `Esc` | Release hovered Options strip freeze or close per-chord voicing popup |
@@ -227,14 +241,23 @@ mvn clean test
 ./scripts/run-studio.sh
 ```
 
-> **Tip — Instant Visual Smoke Renders:** `StudioApp` ships with a built-in 2× HiDPI offscreen renderer (`--fake-all --realloop --screenshot out.png`, `--fretboard`, `--fm9-drawer`, `--drawer`, `--tab realloops`, `--tab roulette`) for headless UI verification without launching external audio gear.
+> **Tip — Instant Visual Smoke Renders:** `StudioApp` ships with a built-in 2× HiDPI offscreen renderer (`--fake-all --realloop --screenshot out.png`, `--fretboard`, `--fm9-drawer`, `--tab fm9rig`, `--tab fm9rig --fm9-diff`, `--drawer`, `--tab realloops`, `--tab roulette`) for headless UI verification without launching external audio gear.
 
 ---
 
 ## Roadmap Snapshot
 
-- **FM9 `4×14` Routing Grid View & LLM Topology Synthesis (`studio-fm9` Phase 2):** Interactive 2× HiDPI `4 × 14` node-and-cable routing canvas, ghosted visual topology diff overlays, declarative parallel/series LLM signal-chain layout generation, and full structural + 4-channel `Undo` / `A/B`.
+- **Multi-Scene FM9 Choreography & Live Hardware `--verify-topology` Sign-Off:** Multi-scene authoring across Scenes `1–8` (bypass + channel choreography with explicit `Scene Revert` awareness) and optional live USB `--probe-topology` / `--verify-topology` verification against physical FM9 hardware.
 - **Fishman TriplePlay Live Fretboard Tracking:** Overlay real-time played MIDI pitch markers onto the Dynamic Fretboard (`Tab B`) alongside active guide tones and `★ Money Notes`.
 - **MIDI Footswitch & Expression Pedal Control:** Bind floor controllers (e.g., Fractal FM9 / MIDI expression) directly to `ConductorTriggerTarget` (`queueSection`, `toggleGhostAnchor`, `Pre-Swell`, and continuous `TriggerEvent.energy` sweeps).
 - **Per-Section Audio Prompt Push:** Optional automatic feeding of 10-second guitar-free section accompaniment prompts into Hello A2A SLERP on Real Loops section transitions.
 - **AI Architect Thread History:** Persistent multi-turn jam-arc session history inside the collapsible `AI Jam Architect` drawer.
+
+---
+
+## License & Notices
+
+Source code in this repository is licensed under the [Apache License, Version 2.0](LICENSE) — see [NOTICE](NOTICE) for third-party attributions and trademark disclaimers.
+
+- **Non-Affiliation:** *Fractal Audio, FM9, Axe-Fx, DynaCab, and FM9-Edit are trademarks of Fractal Audio Systems.* Personal Guitar Practice Studio is an independent MIDI/SysEx interoperability project and is not affiliated with or endorsed by Fractal Audio Systems.
+- **Software Only:** No copyrighted audio recordings, demixed Real Loops stems, or Magenta RealTime 3 model weights are distributed in this repository.

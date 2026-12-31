@@ -21,6 +21,7 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.CabEntry;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
+import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.planner.Fm9PlanCodec.InspectRequest;
 
 /**
@@ -118,7 +119,11 @@ public final class Fm9ContextBuilder {
                     {"kind": "set_channel", "block": "AMP", "instance": 1, "channel": "D", "reason": "..."},
                     {"kind": "set_scene", "value": 1, "reason": "..."},
                     {"kind": "set_tempo", "value": 115, "reason": "..."},
-                    {"kind": "add_block", "block": "PHASER", "instance": 1, "position": "pre", "reason": "..."}
+                    {"kind": "insert_block", "block": "PHASER", "instance": 1, "after": "COMP 1", "position": "pre", "reason": "..."},
+                    {"kind": "remove_block", "block": "WAH", "instance": 1, "bridge_with_shunt": true, "reason": "..."},
+                    {"kind": "move_block", "block": "GEQ", "instance": 1, "after": "CAB 1", "reason": "..."},
+                    {"kind": "add_parallel_branch", "split_from": "CAB 1", "merge_into": "OUTPUT 1", "blocks": ["PLEX 1"], "wet_only": true, "reason": "..."},
+                    {"kind": "set_topology", "stages": [{"lanes": [["COMP", "DRIVE", "AMP", "CAB"]]}, {"lanes": [["DELAY", "REVERB"], {"blocks": ["PLEX"], "wet_only": true}]}], "extra_outputs": [], "extra_inputs": [], "reason": "..."}
                   ]
                 }
 
@@ -131,13 +136,17 @@ public final class Fm9ContextBuilder {
                    - Use "set_type" with "type_name" to switch a block's model/algorithm subtype.
                 3. ENGAGE BYPASSED BLOCKS: If you configure a currently BYPASSED block that should now be heard, include
                    {"kind": "set_bypass", "block": "...", "instance": 1, "bypassed": false, "reason": "Engage block"}.
-                4. OFF-GRID BLOCKS: If a block is not on the LIVE ROUTING GRID yet, emit {"kind": "add_block", "block": "...", "instance": 1, "position": "pre"|"post"} BEFORE setting its parameters.
+                4. TOPOLOGY & PARALLEL ROUTING LAWS (NEVER EMIT RAW ROW/COL COORDINATES OR CABLES!):
+                   - For scratch rigs or major re-architecting, emit "set_topology" FIRST using coordinate-free "stages"/"lanes" (1 lane = serial; 2..5 lanes = parallel fan-out & rejoin; the Java solver auto-places Input 1/Output 1, allocates instances, pads ragged parallel lanes with shunts, and routes all 6x14 cables!).
+                   - For targeted edits on the existing grid, use "insert_block", "remove_block" (default bridge_with_shunt=true), "move_block", or "add_parallel_branch".
+                   - PARALLEL WET-ONLY LAW: Whenever a time/ambient/mod block (DELAY, REVERB, MULTITAP, PLEX, PITCH, CHORUS, etc.) runs in parallel alongside a dry path that rejoins downstream, ALWAYS set Mix = 100.0%, control blend via Level (e.g. -10 to -6 dB), and set Bypass Mode = "MUTE FX IN" (or "MUTE OUT" for mod blocks) to avoid +6 dB dry doubling!
+                   - Keep total estimated FM9 DSP CPU load <= 80%.
                 5. INSPECT BOUNCE (RARELY NEEDED): If you need the full parameter schema of an off-grid block/subtype not already included below, you may return {"summary": "Inspecting schema", "inspect_requests": [{"block": "...", "subtype": "..."}], "actions": []}.
                 """);
         if (wholeRig) {
-            sb.append("6. WHOLE-RIG MODE ACTIVE: Shape a cohesive head-to-toe signal chain across pre-FX, Amp, Cab, and post-FX.\n\n");
+            sb.append("6. WHOLE-RIG / LAYOUT MODE ACTIVE: You may design a complete 6x14 signal-chain topology (series and/or parallel branches via set_topology) and dial in cohesive pre-FX, Amp, Cab, and post-FX.\n\n");
         } else {
-            sb.append("6. SURGICAL TWEAK MODE: Change only the controls needed to fulfill the user's request while preserving existing rig character.\n\n");
+            sb.append("6. SURGICAL TWEAK MODE: Change only the controls or targeted topology edits needed to fulfill the user's request while preserving untouched blocks.\n\n");
         }
 
         appendRigAndMusicalContext(sb, rig, userPrompt, extraInspections);
@@ -174,7 +183,14 @@ public final class Fm9ContextBuilder {
                 sb.append("Scenes: ").append(scLine).append('\n');
             }
             List<GridCell> freeShunts = rig.gridCells().stream().filter(GridCell::shunt).toList();
-            sb.append("Free Grid Shunt Slots Available for add_block: ").append(freeShunts.size()).append("\n\n");
+            Fm9GridModel liveGrid = Fm9GridModel.fromSnapshot(rig, catalog);
+            double cpuPct = catalog.estimateDspLoadPct(liveGrid.occupiedBlockEffectIds(), Map.of());
+            sb.append("Free Grid Shunt Slots: ").append(freeShunts.size())
+                    .append(String.format(Locale.ROOT, " | Estimated FM9 DSP Load: ~%.1f%% (Safe ceiling: <= %.0f%%)\n\n",
+                            cpuPct, catalog.cpuCeilingPct()));
+            sb.append("=== LIVE FM9 6x14 ROUTING GRID ===\n")
+                    .append(liveGrid.renderAsciiGrid(rig, catalog))
+                    .append("\n\n");
 
             sb.append("=== TIER 1: ON-GRID BLOCKS, ACTIVE SUBTYPES & LIVE VALUES ===\n");
             for (RigBlockSnapshot blk : rig.blocks()) {

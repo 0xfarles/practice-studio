@@ -1,6 +1,7 @@
 package com.studio.fm9;
 
 import java.util.List;
+import java.util.Optional;
 
 import com.studio.fm9.Fm9Models.ChatMessage;
 import com.studio.fm9.Fm9Models.Fm9ApplyReport;
@@ -8,6 +9,8 @@ import com.studio.fm9.Fm9Models.Fm9ChatReply;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 
 /**
  * Pure-Java conversational &amp; reviewed-plan service contract for Fractal FM9
@@ -20,6 +23,21 @@ public interface Fm9ToneService extends AutoCloseable {
 
     /** Queries current FM9 connectivity, loaded preset, active scene, and grid blocks. */
     Fm9RigState fetchState();
+
+    /** Returns the full decoded 6x14 grid + parameter snapshot when supported. */
+    default Optional<FullRigSnapshot> fetchFullSnapshot() {
+        return Optional.empty();
+    }
+
+    /** Optional direct hardware/simulator API for interactive grid &amp; inspector controls. */
+    default Optional<Fm9RigApi> directRigApi() {
+        return Optional.empty();
+    }
+
+    /** Catalog backing block metadata, categories, subtypes, and DSP estimates. */
+    default Fm9UnifiedCatalog catalog() {
+        return Fm9UnifiedCatalog.loadDefault();
+    }
 
     /** Returns true when an AI provider/API key is configured for chat &amp; natural-language planning. */
     default boolean isLlmAvailable() {

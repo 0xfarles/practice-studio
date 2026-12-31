@@ -1,0 +1,27 @@
+Personal Guitar Practice Studio (practice-studio)
+Copyright 2026 Dan Farley
+
+Licensed under the Apache License, Version 2.0 (the "License").
+
+-------------------------------------------------------------------------------
+Third-Party, Hardware Interoperability & Trademark Notices
+-------------------------------------------------------------------------------
+
+1. Hardware & Software Trademarks (Non-Affiliation)
+   Fractal Audio, Axe-Fx, FM9, FM3, DynaCab, and FM9-Edit are trademarks or
+   registered trademarks of Fractal Audio Systems. ChordPulse, Fishman
+   TriplePlay, and Rubber Band are trademarks of their respective owners.
+   Personal Guitar Practice Studio is an independent interoperability project
+   and is not affiliated with, endorsed by, or sponsored by Fractal Audio
+   Systems or any other third-party hardware or software vendor.
+
+2. Magenta RealTime 3 (Google DeepMind)
+   This application interoperates over localhost with Google DeepMind's
+   Magenta RealTime 3 (`Hello A2A` / `magenta-realtime`, Apache License 2.0;
+   model weights licensed separately under CC-BY-4.0 and the Magenta RealTime 3
+   Terms of Use).
+
+3. Scope — Software Only
+   This repository distributes desktop application source code and configuration
+   resources only. No copyrighted audio recordings, demixed stems, or model
+   weights are included in or distributed by this repository.

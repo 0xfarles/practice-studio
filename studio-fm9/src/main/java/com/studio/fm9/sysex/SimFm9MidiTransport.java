@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.sysex.Fm9SysexProtocol.CableCommand;
 import com.studio.fm9.sysex.Fm9SysexProtocol.RawGridCell;
 
 /**
@@ -64,9 +65,15 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
     private final Map<Integer, int[]> modifierSlots = new LinkedHashMap<>();
     private final RawGridCell[][] grid =
             new RawGridCell[Fm9SysexProtocol.WIRE_GRID_ROWS][Fm9SysexProtocol.WIRE_GRID_COLS];
+    private final int[][] shuntIdAtCell =
+            new int[Fm9SysexProtocol.WIRE_GRID_ROWS][Fm9SysexProtocol.WIRE_GRID_COLS];
     private final List<byte[]> transmittedFrames = new ArrayList<>();
 
     private volatile boolean connected = true;
+    private boolean requireDistinctShuntIds = false;
+    private boolean sceneRevertEnabled = false;
+    private final Map<Integer, Map<Integer, int[]>> savedSceneBlockStates = new LinkedHashMap<>();
+    private final Map<Integer, Map<Integer, int[]>> liveSceneBlockStates = new LinkedHashMap<>();
     private String firmwareMajorMinor = "13.00";
     private int presetNumber = 17;
     private String presetName = "AC-20 Deluxe";
@@ -111,6 +118,16 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
 
     public synchronized void clearTransmittedFrames() {
         transmittedFrames.clear();
+    }
+
+    /** When enabled, simulates Axe-Fx III / distinct-pool shunt ID behavior on {@code 0x01 0x32}. */
+    public synchronized void setRequireDistinctShuntIds(boolean requireDistinctShuntIds) {
+        this.requireDistinctShuntIds = requireDistinctShuntIds;
+    }
+
+    /** Simulates FM9's global {@code Scene Revert} setting when switching scenes via {@code 0x0C}. */
+    public synchronized void setSceneRevertEnabled(boolean sceneRevertEnabled) {
+        this.sceneRevertEnabled = sceneRevertEnabled;
     }
 
     /** Attaches a simulated modifier slot (e.g. {@code sourceOrd = 10} for {@code PEDAL 1}). */
@@ -174,7 +191,8 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
     private void initBlocksAndDefaults() {
         for (int r = 0; r < Fm9SysexProtocol.WIRE_GRID_ROWS; r++) {
             for (int c = 0; c < Fm9SysexProtocol.WIRE_GRID_COLS; c++) {
-                grid[r][c] = new RawGridCell(r, c, 0, false);
+                grid[r][c] = new RawGridCell(r, c, 0, false, 0);
+                shuntIdAtCell[r][c] = 0;
             }
         }
         for (int modEid : catalog.modifierEffectIds()) {
@@ -199,21 +217,37 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
             }
         }
 
-        // Wire realistic Preset 017 "AC-20 Deluxe" along wireRow = 2 (FM9 Row 2)
-        placeOnGrid(2, 0, 37, false, 0);   // Input 1
-        placeOnGrid(2, 1, 46, false, 0);   // Comp 1 (Ch A)
-        placeShunt(2, 2);                  // Free pre-amp shunt
-        placeOnGrid(2, 3, 118, true, 0);   // Drive 1 (bypassed, Ch A)
-        placeOnGrid(2, 4, 58, false, 3);   // Amp 1 (Ch D = AC-20 12AX7 Treble)
-        placeOnGrid(2, 5, 62, false, 1);   // Cab 1 (Ch B)
-        placeOnGrid(2, 6, 78, true, 0);    // Chorus 1 (bypassed)
-        placeOnGrid(2, 7, 74, true, 0);    // MultiTap 1 (bypassed)
-        placeOnGrid(2, 8, 178, true, 0);   // Plex 1 (effectId 178 >= 128!)
-        placeShunt(2, 9);                  // Free post-cab shunt
-        placeOnGrid(2, 10, 70, false, 0);  // Delay 1
-        placeOnGrid(2, 11, 66, false, 0);  // Reverb 1
-        placeShunt(2, 12);                 // Shunt
-        placeOnGrid(2, 13, 42, false, 0);  // Output 1
+        // Wire realistic Preset 017 "AC-20 Deluxe" along spine wireRow = 2 (FM9 Row 3)
+        // with explicit horizontal incoming-cable masks (bit 2 = 0x04 for cols 1..13)
+        int spineMask = 1 << 2;
+        placeOnGrid(2, 0, 37, false, 0, 0);          // Input 1 (source: inRowMask = 0)
+        placeOnGrid(2, 1, 46, false, 0, spineMask);  // Comp 1 (Ch A)
+        placeShunt(2, 2, spineMask, 1024);           // Free pre-amp shunt
+        placeOnGrid(2, 3, 118, true, 0, spineMask);  // Drive 1 (bypassed, Ch A)
+        placeOnGrid(2, 4, 58, false, 3, spineMask);  // Amp 1 (Ch D = AC-20 12AX7 Treble)
+        placeOnGrid(2, 5, 62, false, 1, spineMask);  // Cab 1 (Ch B)
+        placeOnGrid(2, 6, 78, true, 0, spineMask);   // Chorus 1 (bypassed)
+        placeOnGrid(2, 7, 74, true, 0, spineMask);   // MultiTap 1 (bypassed)
+        placeOnGrid(2, 8, 178, true, 0, spineMask);  // Plex 1 (effectId 178 >= 128!)
+        placeShunt(2, 9, spineMask, 1025);           // Free post-cab shunt
+        placeOnGrid(2, 10, 70, false, 0, spineMask); // Delay 1
+        placeOnGrid(2, 11, 66, false, 0, spineMask); // Reverb 1
+        placeShunt(2, 12, spineMask, 1026);          // Shunt
+        placeOnGrid(2, 13, 42, false, 0, spineMask); // Output 1
+
+        // Seed initial per-scene stored & live state snapshot across all 8 scenes
+        for (int sc = 0; sc < 8; sc++) {
+            Map<Integer, int[]> stored = new LinkedHashMap<>();
+            Map<Integer, int[]> live = new LinkedHashMap<>();
+            for (VirtualBlockState st : blocks.values()) {
+                if (st.onGrid) {
+                    stored.put(st.effectId, new int[] {st.bypassed ? 1 : 0, st.activeChannel});
+                    live.put(st.effectId, new int[] {st.bypassed ? 1 : 0, st.activeChannel});
+                }
+            }
+            savedSceneBlockStates.put(sc, stored);
+            liveSceneBlockStates.put(sc, live);
+        }
 
         // Seed specific musical values on Preset 017 AC-20 Deluxe
         setDisplayValue(46, 0, "COMP_TYPE", "Classic VCA Compressor");
@@ -254,18 +288,20 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
         setDisplayValue(178, 0, "PLEX_BASETYPE", "Shimmer Verb");
     }
 
-    private void placeOnGrid(int wireRow, int col, int effectId, boolean bypassed, int activeCh) {
+    private void placeOnGrid(int wireRow, int col, int effectId, boolean bypassed, int activeCh, int inRowMask) {
         VirtualBlockState st = blocks.get(effectId);
         if (st != null) {
             st.onGrid = true;
             st.bypassed = bypassed;
             st.activeChannel = Math.clamp(activeCh, 0, st.channelsSupported - 1);
         }
-        grid[wireRow][col] = new RawGridCell(wireRow, col, effectId, false);
+        grid[wireRow][col] = new RawGridCell(wireRow, col, effectId, false, inRowMask & 0x3F);
+        shuntIdAtCell[wireRow][col] = 0;
     }
 
-    private void placeShunt(int wireRow, int col) {
-        grid[wireRow][col] = new RawGridCell(wireRow, col, 0, true);
+    private void placeShunt(int wireRow, int col, int inRowMask, int shuntId) {
+        grid[wireRow][col] = new RawGridCell(wireRow, col, 0, true, inRowMask & 0x3F);
+        shuntIdAtCell[wireRow][col] = shuntId;
     }
 
     private void setDisplayValue(int effectId, int channel, String paramName, Object val) {
@@ -327,8 +363,26 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
 
             case Fm9SysexProtocol.FN_SCENE -> {
                 int dd = full[6] & 0x7F;
-                if (dd <= 7) {
+                if (dd <= 7 && dd != activeScene0Based) {
+                    // Save outgoing scene's live bypass/channel map
+                    Map<Integer, int[]> outLive = liveSceneBlockStates.computeIfAbsent(
+                            activeScene0Based, k -> new LinkedHashMap<>());
+                    for (VirtualBlockState st : blocks.values()) {
+                        if (st.onGrid) {
+                            outLive.put(st.effectId, new int[] {st.bypassed ? 1 : 0, st.activeChannel});
+                        }
+                    }
                     activeScene0Based = dd;
+                    Map<Integer, int[]> incoming = sceneRevertEnabled
+                            ? savedSceneBlockStates.getOrDefault(dd, Map.of())
+                            : liveSceneBlockStates.getOrDefault(dd, Map.of());
+                    for (Map.Entry<Integer, int[]> e : incoming.entrySet()) {
+                        VirtualBlockState st = blocks.get(e.getKey());
+                        if (st != null && st.onGrid) {
+                            st.bypassed = e.getValue()[0] != 0;
+                            st.activeChannel = Math.clamp(e.getValue()[1], 0, st.channelsSupported - 1);
+                        }
+                    }
                 }
                 yield List.of(Fm9SysexProtocol.frame(Fm9SysexProtocol.FN_SCENE, activeScene0Based));
             }
@@ -418,19 +472,38 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
                 int flag = 0x02;
                 if (row >= 0 && row < Fm9SysexProtocol.WIRE_GRID_ROWS
                         && col >= 0 && col < Fm9SysexProtocol.WIRE_GRID_COLS) {
-                    VirtualBlockState st = blocks.get(eid);
+                    RawGridCell prev = grid[row][col];
+                    int preservedMask = prev.inRowMask();
                     if (eid == 0) {
-                        RawGridCell prev = grid[row][col];
+                        // Delete cell (preserves coordinate-bound cables per TOPOLOGY.md)
                         if (prev.effectId() > 0 && blocks.containsKey(prev.effectId())) {
                             blocks.get(prev.effectId()).onGrid = false;
                         }
-                        grid[row][col] = new RawGridCell(row, col, 0, false);
+                        grid[row][col] = new RawGridCell(row, col, 0, false, preservedMask);
+                        shuntIdAtCell[row][col] = 0;
                         flag = 0x00;
-                    } else if (st != null && !st.onGrid) {
-                        st.onGrid = true;
-                        st.bypassed = false;
-                        grid[row][col] = new RawGridCell(row, col, eid, false);
-                        flag = 0x00;
+                    } else if (Fm9SysexProtocol.isShuntEffectId(eid)) {
+                        boolean alreadyUsed = requireDistinctShuntIds && isShuntIdActiveElsewhere(eid, row, col);
+                        if (!alreadyUsed) {
+                            if (prev.effectId() > 0 && blocks.containsKey(prev.effectId())) {
+                                blocks.get(prev.effectId()).onGrid = false;
+                            }
+                            grid[row][col] = new RawGridCell(row, col, 0, true, preservedMask);
+                            shuntIdAtCell[row][col] = eid;
+                            flag = 0x00;
+                        }
+                    } else {
+                        VirtualBlockState st = blocks.get(eid);
+                        if (st != null && !st.onGrid) {
+                            if (prev.effectId() > 0 && blocks.containsKey(prev.effectId())) {
+                                blocks.get(prev.effectId()).onGrid = false;
+                            }
+                            st.onGrid = true;
+                            st.bypassed = false;
+                            grid[row][col] = new RawGridCell(row, col, eid, false, preservedMask);
+                            shuntIdAtCell[row][col] = 0;
+                            flag = 0x00;
+                        }
                     }
                 }
                 int[] blk = Fm9SysexProtocol.pack14(eid);
@@ -439,8 +512,20 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
                         blk[0], blk[1], flag, 0x00, cellIdx & 0x7F));
             }
 
-            case Fm9SysexProtocol.SUB_GRID_CABLE ->
-                    List.of(Fm9SysexProtocol.frame(Fm9SysexProtocol.FN_MULTI, Fm9SysexProtocol.SUB_GRID_CABLE, 0x00));
+            case Fm9SysexProtocol.SUB_GRID_CABLE -> {
+                CableCommand cmd = Fm9SysexProtocol.parseGridCableCommand(full);
+                if (cmd.dstCol() == cmd.srcCol() + 1
+                        && cmd.srcWireRow() >= 0 && cmd.srcWireRow() < Fm9SysexProtocol.WIRE_GRID_ROWS
+                        && cmd.dstWireRow() >= 0 && cmd.dstWireRow() < Fm9SysexProtocol.WIRE_GRID_ROWS
+                        && cmd.dstCol() >= 1 && cmd.dstCol() < Fm9SysexProtocol.WIRE_GRID_COLS) {
+                    RawGridCell dst = grid[cmd.dstWireRow()][cmd.dstCol()];
+                    int bit = 1 << cmd.srcWireRow();
+                    int nextMask = cmd.connect() ? (dst.inRowMask() | bit) : (dst.inRowMask() & ~bit);
+                    grid[cmd.dstWireRow()][cmd.dstCol()] = new RawGridCell(
+                            dst.wireRow(), dst.col(), dst.effectId(), dst.shunt(), nextMask);
+                }
+                yield List.of(Fm9SysexProtocol.frame(Fm9SysexProtocol.FN_MULTI, Fm9SysexProtocol.SUB_GRID_CABLE, 0x00));
+            }
 
             case Fm9SysexProtocol.SUB_SET_DISCRETE -> {
                 int eid = Fm9SysexProtocol.unpack14(full[8], full[9]);
@@ -497,6 +582,20 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
 
             default -> List.of();
         };
+    }
+
+    private boolean isShuntIdActiveElsewhere(int shuntId, int targetRow, int targetCol) {
+        for (int r = 0; r < Fm9SysexProtocol.WIRE_GRID_ROWS; r++) {
+            for (int c = 0; c < Fm9SysexProtocol.WIRE_GRID_COLS; c++) {
+                if (r == targetRow && c == targetCol) {
+                    continue;
+                }
+                if (grid[r][c].shunt() && shuntIdAtCell[r][c] == shuntId) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

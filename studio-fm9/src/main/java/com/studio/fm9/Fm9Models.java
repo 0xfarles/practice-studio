@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.grid.Fm9TopologyDiffEngine.Fm9GridDiff;
+
 /**
  * Immutable domain models for Fractal FM9 state, natural-language planning,
  * verified USB-MIDI apply reports, and lossless volatile edit-buffer snapshots.
@@ -25,12 +28,18 @@ public final class Fm9Models {
             int instance,
             String label,
             boolean bypassed,
-            String channel
+            String channel,
+            int gridRow,
+            int gridCol
     ) {
         public Fm9BlockInfo {
             family = family == null ? "" : family;
             label = label == null ? family : label;
             channel = (channel == null || channel.isBlank()) ? "A" : channel;
+        }
+
+        public Fm9BlockInfo(int effectId, String family, int instance, String label, boolean bypassed, String channel) {
+            this(effectId, family, instance, label, bypassed, channel, -1, -1);
         }
     }
 
@@ -158,7 +167,15 @@ public final class Fm9Models {
                                 ? String.valueOf((char) ('A' + value.intValue())) : value));
                 case "set_scene" -> "Scene → " + (value == null ? "?" : value.intValue());
                 case "set_tempo" -> "Tempo → " + (value == null ? "?" : value.intValue()) + " BPM";
-                case "add_block" -> "Add " + blk + (position.isBlank() ? "" : " (" + position + ")");
+                case "add_block", "insert_block" -> "Insert " + blk
+                        + (!ref.isBlank() ? " (" + ref + ")" : (position.isBlank() ? "" : " (" + position + ")"));
+                case "remove_block" -> "Remove " + blk
+                        + (!ref.isBlank() ? " (" + ref + ")" : "");
+                case "move_block" -> "Move " + blk
+                        + (!ref.isBlank() ? " → " + ref : "");
+                case "add_parallel_branch" -> "Add parallel branch: " + (!ref.isBlank() ? ref : typeName);
+                case "set_topology" -> "Build 6×14 grid topology"
+                        + (!ref.isBlank() ? ": " + ref : "");
                 case "rename_preset" -> "Rename preset → \"" + typeName + "\"";
                 case "rename_scene" -> "Rename Scene " + (value == null ? "?" : value.intValue())
                         + " → \"" + typeName + "\"";
@@ -187,7 +204,10 @@ public final class Fm9Models {
             List<Fm9Action> actions,
             List<String> inherits,
             String rawActionsJson,
-            String error
+            String error,
+            Fm9GridModel targetGrid,
+            Fm9GridDiff gridDiff,
+            double estimatedCpuPct
     ) {
         public Fm9PlanProposal {
             summary = summary == null ? "" : summary;
@@ -198,8 +218,28 @@ public final class Fm9Models {
             error = error == null ? "" : error;
         }
 
+        /** Backwards-compatible 9-arg constructor without topology diff metadata. */
+        public Fm9PlanProposal(
+                boolean ok,
+                String summary,
+                String planDigest,
+                boolean wholeRig,
+                Integer expectedPreset,
+                List<Fm9Action> actions,
+                List<String> inherits,
+                String rawActionsJson,
+                String error
+        ) {
+            this(ok, summary, planDigest, wholeRig, expectedPreset, actions, inherits, rawActionsJson, error,
+                    null, null, 0.0);
+        }
+
         public boolean hasBlockingErrors() {
             return actions.stream().anyMatch(a -> !a.validationErrors().isEmpty());
+        }
+
+        public boolean hasTopologyChanges() {
+            return gridDiff != null && gridDiff.hasStructuralChanges();
         }
     }
 

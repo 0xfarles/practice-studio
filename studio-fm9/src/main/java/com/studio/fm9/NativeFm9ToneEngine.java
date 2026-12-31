@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,7 @@ import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
 import com.studio.fm9.Fm9RigApi.DecodedParamValue;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
+import com.studio.fm9.Fm9RigApi.TopologyApplyResult;
 import com.studio.fm9.Fm9RigApi.WriteVerificationResult;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
@@ -103,8 +105,19 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
     }
 
     /** Direct FW 13.00 catalog &amp; subtype inspection API ({@code ADR-5.2}). */
+    @Override
     public Fm9UnifiedCatalog catalog() {
         return catalog;
+    }
+
+    @Override
+    public Optional<Fm9RigApi> directRigApi() {
+        return Optional.of(deviceClient);
+    }
+
+    @Override
+    public Optional<FullRigSnapshot> fetchFullSnapshot() {
+        return Optional.of(deviceClient.readFullRigSnapshot());
     }
 
     @Override
@@ -133,7 +146,9 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     blk.instance(),
                     label,
                     blk.bypassed(),
-                    blk.channelLetter()
+                    blk.channelLetter(),
+                    blk.gridRow(),
+                    blk.gridCol()
             ));
 
             String keyPrefix = blk.instance() == 1 ? "" : (blk.family() + blk.instance() + ".");
@@ -277,7 +292,10 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     validated.actions(),
                     validated.inheritedBlocks(),
                     spec.rawActionsJson(),
-                    ""
+                    "",
+                    validated.targetGrid(),
+                    validated.gridDiff(),
+                    validated.estimatedCpuPct()
             );
         } catch (Exception e) {
             LOG.warn("FM9 plan generation failed: {}", e.getMessage());
@@ -323,11 +341,34 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         int failed = 0;
         List<String> details = new ArrayList<>();
 
+        // Execute atomic minimal 6x14 topology diff ONCE up-front if the plan mutates grid layout or cables
+        boolean appliedUnifiedTopology = false;
+        if (proposal.hasTopologyChanges() && proposal.targetGrid() != null) {
+            TopologyApplyResult topoRes = deviceClient.applyTargetGrid(proposal.targetGrid());
+            appliedUnifiedTopology = true;
+            if (topoRes.ok()) {
+                applied++;
+                details.add("✓ " + topoRes.summary());
+                for (String td : topoRes.details()) {
+                    details.add("    " + td);
+                }
+            } else {
+                failed++;
+                details.add("✗ " + topoRes.summary());
+                deviceClient.invalidateCache();
+                return new Fm9ApplyReport(false, applied, failed,
+                        "Topology update failed verification — aborted parameter writes.", details);
+            }
+        }
+
         int pendingBatchEffectId = -1;
         List<PendingWriteOp> pendingBatch = new ArrayList<>();
         List<Fm9Action> pendingBatchActions = new ArrayList<>();
 
         for (Fm9Action action : proposal.actions()) {
+            if (appliedUnifiedTopology && isTopologyActionKind(action.kind())) {
+                continue;
+            }
             PendingWriteBundle bundle = toPendingWriteOps(action);
             if (bundle != null) {
                 if (pendingBatchEffectId >= 0 && pendingBatchEffectId != bundle.effectId()) {
@@ -365,7 +406,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                                 : String.valueOf((char) ('A' + (action.value() == null ? 0 : action.value().intValue()))));
                 case "set_scene" -> deviceClient.setScene(action.value() == null ? 1 : action.value().intValue());
                 case "set_tempo" -> deviceClient.setTempo(action.value() == null ? 120 : action.value().intValue());
-                case "add_block" -> {
+                case "add_block", "insert_block" -> {
                     WriteVerificationResult r = deviceClient.addBlock(
                             action.block(), action.instance(), action.position());
                     if (r.ok()) {
@@ -380,7 +421,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                 default -> false;
             };
 
-            if (!"add_block".equals(action.kind())) {
+            if (!"add_block".equals(action.kind()) && !"insert_block".equals(action.kind())) {
                 if (ok) {
                     applied++;
                     details.add("✓ " + action.humanLine());
@@ -433,6 +474,14 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
     @Override
     public void close() {
         deviceClient.close();
+    }
+
+    private static boolean isTopologyActionKind(String kind) {
+        return switch (kind) {
+            case "set_topology", "insert_block", "add_block", "remove_block",
+                    "move_block", "add_parallel_branch" -> true;
+            default -> false;
+        };
     }
 
     /** Collapses multi-line or control-character prompts into clean single-line text. */

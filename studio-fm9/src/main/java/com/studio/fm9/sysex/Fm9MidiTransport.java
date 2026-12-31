@@ -23,6 +23,16 @@ public interface Fm9MidiTransport extends AutoCloseable {
     /** Post-write settle wait in milliseconds before {@code 0x1F} readback verification. */
     long postWriteSettleMillis();
 
+    /** Per-cell pacing delay in milliseconds during multi-cell {@code 0x01 0x32} delete/place bursts. */
+    default long topologyCellPaceMillis() {
+        return 0L;
+    }
+
+    /** Settle delay in milliseconds after completing {@code 0x01 0x32}/{@code 0x35} topology mutations. */
+    default long postTopologySettleMillis() {
+        return postWriteSettleMillis();
+    }
+
     /**
      * Guards via {@link Fm9WireGuard#assertSafe(byte[])} and transmits one SysEx frame
      * without waiting for a reply (used for fire-and-forget {@code 0x14} tempo or batched SET bursts).

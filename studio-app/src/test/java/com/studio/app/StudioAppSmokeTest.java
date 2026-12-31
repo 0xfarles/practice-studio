@@ -25,9 +25,14 @@ import com.javabot.cp.api.CpFader;
 import com.javabot.cp.api.FakeChordPulseApi;
 import com.javabot.workbench.settings.AppSettingsStore;
 import com.mrt3.control.api.FakeMrtApi;
+import com.studio.app.profile.StudioProfileSnapshot;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioSettings;
 import com.studio.fm9.FakeFm9ToneService;
+import com.studio.fm9.NativeFm9ToneEngine;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.grid.Fm9GridModel.GridCoord;
+import com.studio.fm9.sysex.SimFm9MidiTransport;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
 import com.studio.harmonic.realloops.RealLoopsBpmMode;
@@ -366,6 +371,81 @@ class StudioAppSmokeTest {
                 rt.performancePanel().close();
                 rt.roulettePanel().close();
                 rt.realLoopsTab().close();
+                rt.fm9RigTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
+    @Test
+    void studioFrameMountsFifthFm9RigTabAndProfileOptInRestoresVolatileRig() throws Exception {
+        StudioSettings settings = StudioSettings.defaults();
+        FakeChordPulseApi cpApi = new FakeChordPulseApi();
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        LlmClientHandle llmHandle = new LlmClientHandle(new DemoJamArchitectLlm());
+        NativeFm9ToneEngine fm9Engine = new NativeFm9ToneEngine(sim, catalog, llmHandle, null);
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                tempDir.resolve("empty_loops_fm9"), List.of(), tempDir.resolve("rl_favs_tab5.json"));
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                settings, cpApi, mrtApi, musicCoCa, fm9Engine, llmHandle, null, null,
+                ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_tab5.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets_tab5"),
+                realLoopsRepo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            // Hydrate live 6x14 grid through the shared Fm9WorkbenchController
+            rt.fm9Controller().refreshNowAsync();
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+
+            // Verify Tab 5 panel & Drawer share the exact same controller instance
+            SwingUtilities.invokeAndWait(() -> {
+                assertNotNull(rt.fm9RigTab());
+                assertEquals(rt.fm9Controller(), rt.performancePanel().fm9Drawer().controller());
+                assertEquals(new GridCoord(2, 4), rt.fm9Controller().liveGrid().findEffectId(58).orElseThrow());
+            });
+
+            // Save named Studio Profile -> captures Fm9RigProfileSnapshot
+            StudioProfileSnapshot saved = rt.profileManager().saveNamedProfile("AC20 Baseline");
+            assertNotNull(saved.fm9Rig(), "Named profile must capture live Fm9RigProfileSnapshot");
+            assertFalse(saved.fm9Rig().isEmpty());
+            assertTrue(saved.shortSummary().contains("FM9:"), "Summary must show FM9 preset tag: " + saved.shortSummary());
+
+            int phaser1Id = catalog.block("PHASER").orElseThrow().effectIdForInstance(1).orElseThrow();
+
+            // Mutate live FM9 grid manually (place Phaser 1 at R2:C5)
+            SwingUtilities.invokeAndWait(() -> rt.fm9Controller().placeBlockAtAsync("PHASER", 1, 1, 4));
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+            assertTrue(rt.fm9Controller().liveGrid().findEffectId(phaser1Id).isPresent());
+
+            // Default Load Profile (applyFm9Rig=false) leaves FM9 grid untouched (Decision D4!)
+            SwingUtilities.invokeAndWait(() -> rt.profileManager().loadProfile(saved, false));
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+            assertTrue(rt.fm9Controller().liveGrid().findEffectId(phaser1Id).isPresent(),
+                    "Default Load Profile must NOT touch FM9 hardware unless user opts in");
+
+            // Opt-in Load Profile (applyFm9Rig=true) restores saved volatile grid (Phaser 1 gone!)
+            SwingUtilities.invokeAndWait(() -> rt.profileManager().loadProfile(saved, false, true));
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+            assertTrue(rt.fm9Controller().liveGrid().findEffectId(phaser1Id).isEmpty(),
+                    "Opt-in Load Profile must restore saved FM9 volatile 6x14 layout");
+            assertTrue(rt.fm9Controller().snapshotStatus().undoAvailable(),
+                    "Opt-in FM9 profile restore must arm Undo before overwriting volatile buffer");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+                rt.fm9RigTab().close();
             });
             rt.shutdownAll().run();
         }

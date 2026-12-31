@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.studio.fm9.Fm9Models.ChatMessage;
 import com.studio.fm9.Fm9Models.Fm9Action;
@@ -13,6 +14,10 @@ import com.studio.fm9.Fm9Models.Fm9ChatReply;
 import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.sysex.Fm9DeviceClient;
+import com.studio.fm9.sysex.SimFm9MidiTransport;
 
 /**
  * Lightweight in-memory {@link Fm9ToneService} stub used for fast isolated UI/conductor unit tests.
@@ -26,6 +31,8 @@ public final class FakeFm9ToneService implements Fm9ToneService {
     private volatile String undoSummary = "";
     private volatile boolean onSlotA = true;
     private final List<Integer> tempoHistory = new ArrayList<>();
+    private final SimFm9MidiTransport simTransport = new SimFm9MidiTransport();
+    private final Fm9DeviceClient simClient = new Fm9DeviceClient(simTransport, Fm9UnifiedCatalog.loadDefault(), null);
     private final Map<String, String> values = new LinkedHashMap<>(Map.of(
             "AMP_MODEL", "AC-20 12AX7 Treble",
             "DISTORT_DRIVE", "6.0",
@@ -49,6 +56,19 @@ public final class FakeFm9ToneService implements Fm9ToneService {
 
     public void setConnected(boolean connected) {
         this.connected = connected;
+        this.simTransport.setConnected(connected);
+    }
+
+    @Override
+    public Optional<FullRigSnapshot> fetchFullSnapshot() {
+        return Optional.of(connected
+                ? simClient.readFullRigSnapshot()
+                : FullRigSnapshot.disconnected("SIMULATOR disconnected"));
+    }
+
+    @Override
+    public Optional<Fm9RigApi> directRigApi() {
+        return Optional.of(simClient);
     }
 
     public int currentTempoBpm() {
@@ -206,5 +226,6 @@ public final class FakeFm9ToneService implements Fm9ToneService {
 
     @Override
     public void close() {
+        simClient.close();
     }
 }

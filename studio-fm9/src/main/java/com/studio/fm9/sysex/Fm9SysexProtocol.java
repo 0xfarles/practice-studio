@@ -63,7 +63,25 @@ public final class Fm9SysexProtocol {
     public record BulkDumpResult(int effectId, int declaredWords, int[] words, boolean complete) {
     }
 
-    public record RawGridCell(int wireRow, int col, int effectId, boolean shunt) {
+    public record RawGridCell(int wireRow, int col, int effectId, boolean shunt, int inRowMask) {
+        public RawGridCell(int wireRow, int col, int effectId, boolean shunt) {
+            this(wireRow, col, effectId, shunt, 0);
+        }
+
+        public boolean hasIncomingFrom(int srcWireRow) {
+            return srcWireRow >= 0 && srcWireRow < WIRE_GRID_ROWS
+                    && (inRowMask & (1 << srcWireRow)) != 0;
+        }
+    }
+
+    public record CableCommand(int srcCol, int srcWireRow, int dstCol, int dstWireRow, boolean connect) {
+    }
+
+    public static final int SHUNT_EFFECT_ID_BASE = 1024;
+    public static final int SHUNT_EFFECT_ID_MAX = 1151;
+
+    public static boolean isShuntEffectId(int effectId) {
+        return effectId >= SHUNT_EFFECT_ID_BASE && effectId <= SHUNT_EFFECT_ID_MAX;
     }
 
     public record DisplayReadReply(float wireFloat, String text) {
@@ -510,9 +528,38 @@ public final class Fm9SysexProtocol {
         return new BulkDumpResult(effectId, declaredWords, arr, complete);
     }
 
+    /** Decodes an outgoing {@code 0x01 0x35} routing cable frame back into coordinates and connect/disconnect flag. */
+    public static CableCommand parseGridCableCommand(byte[] raw) {
+        byte[] full = fromTransport(raw);
+        if (!isFractalFm9(full) || subFunctionByte(full) != SUB_GRID_CABLE || full.length < 26) {
+            throw new IllegalArgumentException("Invalid 0x01 0x35 cable frame (len=" + full.length + ")");
+        }
+        int flag = full[12] & 0x7F;
+        boolean connect = flag == 0x01;
+        if (flag != 0x01 && flag != 0x02) {
+            throw new IllegalArgumentException("Invalid 0x01 0x35 cable flag: 0x" + Integer.toHexString(flag));
+        }
+        int c0 = full[21] & 0x7F;
+        int c1 = full[22] & 0x7F;
+        int c2 = full[23] & 0x7F;
+        int srcIdx = (c0 << 1) | ((c1 >>> 6) & 1);
+        int dstIdx = ((c1 & 0x3F) << 2) | ((c2 >>> 5) & 3);
+        int srcCol = srcIdx / WIRE_GRID_ROWS;
+        int srcWireRow = srcIdx % WIRE_GRID_ROWS;
+        int dstCol = dstIdx / WIRE_GRID_ROWS;
+        int dstWireRow = dstIdx % WIRE_GRID_ROWS;
+        return new CableCommand(srcCol, srcWireRow, dstCol, dstWireRow, connect);
+    }
+
     /**
-     * Parses the 755-byte {@code 0x01 0x2E} routing grid blob and resolves any 7-bit
-     * {@code effectId mod 128} aliases against {@code statusDump} ({@code ADR-3.2}).
+     * Parses the 755-byte {@code 0x01 0x2E} routing grid blob into exact 32-bit cell words
+     * across all 84 ({@code 6 × 14}) cells:
+     * <ul>
+     *   <li>{@code bits 16..31}: 16-bit {@code effectId} ({@code 0} when empty or shunt)</li>
+     *   <li>{@code bit 10 (0x0400)}: {@code SHUNT} flag when {@code hi16 == 0}</li>
+     *   <li>{@code bits 0..5 (0x003F)}: 6-bit incoming-cable bitmask from {@code col - 1}</li>
+     * </ul>
+     * Also retains {@code statusDump} mod-128 alias fallback for legacy 7-bit fixtures.
      */
     public static List<RawGridCell> parseGridRead(byte[] raw, List<StatusRow> statusDump) {
         byte[] full = fromTransport(raw);
@@ -525,7 +572,7 @@ public final class Fm9SysexProtocol {
         if (statusDump != null) {
             Map<Integer, List<Integer>> buckets = new HashMap<>();
             for (StatusRow sr : statusDump) {
-                if (sr.effectId() >= 37 && sr.effectId() < 200 || sr.effectId() >= 206) {
+                if ((sr.effectId() >= 37 && sr.effectId() < 200) || sr.effectId() >= 206) {
                     exactOnGrid.add(sr.effectId());
                     buckets.computeIfAbsent(sr.effectId() & 0x7F, k -> new ArrayList<>()).add(sr.effectId());
                 }
@@ -540,58 +587,71 @@ public final class Fm9SysexProtocol {
         List<RawGridCell> cells = new ArrayList<>(WIRE_GRID_ROWS * WIRE_GRID_COLS);
         for (int row = 0; row < WIRE_GRID_ROWS; row++) {
             for (int col = 0; col < WIRE_GRID_COLS; col++) {
-                int mod = (3 * (1 + row - col)) % 7;
-                int shift = mod < 0 ? mod + 7 : mod;
-                int byteIdx = (shift + 2580 + 192 * col + 32 * row) / 7;
-                int val21 = (full[byteIdx] & 0x7F)
-                        | ((full[byteIdx - 1] & 0x7F) << 7)
-                        | ((full[byteIdx - 2] & 0x7F) << 14);
-                int rawId = (val21 >>> shift) & 0x3FFF;
-                // Check low 14-bit marker alignment
-                int low14 = (full[byteIdx] & 0x7F) | ((full[byteIdx - 1] & 0x7F) << 7);
-                boolean unalignedWire = low14 != 0 && (low14 & ((1 << shift) - 1)) != 0 && (low14 >>> shift) == 0;
+                int baseBit = -2580 - 192 * col - 32 * row;
+                int w32 = 0;
+                for (int k = 0; k < 32; k++) {
+                    int streamBit = baseBit - 16 + k;
+                    int byteIdx = Math.floorDiv(-streamBit + 6, 7);
+                    int bitInByte = streamBit + 7 * byteIdx;
+                    int bitVal = (full[byteIdx] >>> bitInByte) & 1;
+                    w32 |= (bitVal << k);
+                }
 
-                boolean shunt = false;
+                int hi16 = (w32 >>> 16) & 0xFFFF;
+                int inRowMask = w32 & 0x3F;
+                boolean shunt = (hi16 == 0) && ((w32 & 0x0400) != 0);
                 int resolvedId = 0;
-                if (unalignedWire || rawId == 256 || rawId >= 1024 || (rawId >= 1 && rawId <= 36)) {
+
+                if (hi16 == 256 || isShuntEffectId(hi16)) {
                     shunt = true;
-                } else if (rawId >= 37) {
-                    if (exactOnGrid.contains(rawId)) {
-                        resolvedId = rawId;
-                    } else if (uniqueMod128.containsKey(rawId & 0x7F)) {
-                        resolvedId = uniqueMod128.get(rawId & 0x7F);
+                } else if (hi16 >= 37) {
+                    if (exactOnGrid.contains(hi16)) {
+                        resolvedId = hi16;
+                    } else if (uniqueMod128.containsKey(hi16 & 0x7F)) {
+                        resolvedId = uniqueMod128.get(hi16 & 0x7F);
                     } else {
-                        resolvedId = rawId;
+                        resolvedId = hi16;
                     }
                 }
-                cells.add(new RawGridCell(row, col, resolvedId, shunt));
+                cells.add(new RawGridCell(row, col, resolvedId, shunt, inRowMask));
             }
         }
         return List.copyOf(cells);
     }
 
-    /** Encodes a synthetic 755-byte {@code 0x01 0x2E} grid reply (used by {@link SimFm9MidiTransport}). */
+    /**
+     * Encodes a synthetic 755-byte {@code 0x01 0x2E} grid reply (exact inverse of
+     * {@link #parseGridRead(byte[], List)}) writing full 32-bit cell words including
+     * 16-bit {@code effectId}, shunt bit {@code 0x0400}, and 6-bit {@code inRowMask}.
+     */
     public static byte[] encodeSyntheticGridReply(List<RawGridCell> cells) {
         int[] payload = new int[GRID_REPLY_LENGTH - 7]; // 5 header + payload + 2 trailer = 755
         payload[0] = FN_MULTI;
         payload[1] = SUB_GRID_READ;
         payload[2] = 0x00;
 
-        // Place each cell's id at frame-absolute index O (where payload index = O - 5)
         for (RawGridCell c : cells) {
-            int rawId = c.shunt() ? 256 : c.effectId();
-            if (rawId <= 0) {
+            if (c.wireRow() < 0 || c.wireRow() >= WIRE_GRID_ROWS
+                    || c.col() < 0 || c.col() >= WIRE_GRID_COLS) {
                 continue;
             }
-            int mod = (3 * (1 + c.wireRow() - c.col())) % 7;
-            int shift = mod < 0 ? mod + 7 : mod;
-            int byteIdx = (shift + 2580 + 192 * c.col() + 32 * c.wireRow()) / 7;
-            int shifted = rawId << shift;
-            int pIdx = byteIdx - 5;
-            if (pIdx >= 2 && pIdx < payload.length) {
-                payload[pIdx] |= (shifted & 0x7F);
-                payload[pIdx - 1] |= ((shifted >>> 7) & 0x7F);
-                payload[pIdx - 2] |= ((shifted >>> 14) & 0x7F);
+            int hi16 = c.shunt() ? 0 : (c.effectId() & 0xFFFF);
+            int w32 = (hi16 << 16) | (c.shunt() ? 0x0400 : 0) | (c.inRowMask() & 0x3F);
+            if (w32 == 0) {
+                continue;
+            }
+            int baseBit = -2580 - 192 * c.col() - 32 * c.wireRow();
+            for (int k = 0; k < 32; k++) {
+                if (((w32 >>> k) & 1) == 0) {
+                    continue;
+                }
+                int streamBit = baseBit - 16 + k;
+                int byteIdx = Math.floorDiv(-streamBit + 6, 7);
+                int bitInByte = streamBit + 7 * byteIdx;
+                int pIdx = byteIdx - 5;
+                if (pIdx >= 3 && pIdx < payload.length) {
+                    payload[pIdx] |= (1 << bitInByte);
+                }
             }
         }
         return frame(payload);

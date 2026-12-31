@@ -28,6 +28,7 @@ import com.studio.app.fretboard.FretboardViewService;
 import com.studio.app.profile.StudioProfileSnapshot.HarmonicProfileState;
 import com.studio.events.ChordViewProfileSnapshot;
 import com.studio.events.DeliveryMode;
+import com.studio.events.Fm9RigProfileSnapshot;
 import com.studio.events.FretboardViewProfileSnapshot;
 import com.studio.events.JamSectionSummary;
 import com.studio.events.StudioEvent;
@@ -88,6 +89,8 @@ public final class StudioProfileManager implements AutoCloseable {
     private volatile String activeTrackScopeKey = SESSION_SCOPE_KEY;
     private volatile String lastPersistenceWarning = "";
     private volatile boolean pendingAutoSave;
+    private volatile Supplier<Fm9RigProfileSnapshot> fm9CaptureSupplier;
+    private volatile Consumer<Fm9RigProfileSnapshot> fm9ApplyConsumer;
     private boolean syncingScopeVoicings; // EDT-only guard for per-track pin swap inside onHarmonicEngineChanged
     private volatile boolean closed;
 
@@ -321,8 +324,22 @@ public final class StudioProfileManager implements AutoCloseable {
         profileListeners.remove(listener);
     }
 
-    /** Captures a complete immutable snapshot of the live Studio state. */
+    /** Optional FM9 volatile rig snapshot hooks (captured on named Save; restored only on opt-in Load checkbox). */
+    public void setFm9ProfileHooks(
+            Supplier<Fm9RigProfileSnapshot> captureSupplier,
+            Consumer<Fm9RigProfileSnapshot> applyConsumer
+    ) {
+        this.fm9CaptureSupplier = captureSupplier;
+        this.fm9ApplyConsumer = applyConsumer;
+    }
+
+    /** Captures a complete immutable snapshot of the live Studio state (including cached FM9 volatile rig if connected). */
     public StudioProfileSnapshot captureCurrent(String name) {
+        return captureCurrent(name, true);
+    }
+
+    /** Captures live Studio state; {@code includeFm9Rig=false} keeps frequent chord-pin autosaves lean &amp; MIDI-free. */
+    public StudioProfileSnapshot captureCurrent(String name, boolean includeFm9Rig) {
         String effectiveName = (name == null || name.isBlank()) ? activeProfileName : name.strip();
         String slug = StudioProfileStore.slugify(effectiveName);
 
@@ -364,6 +381,8 @@ public final class StudioProfileManager implements AutoCloseable {
         FretboardViewProfileSnapshot fretboardSnap = fretboardViewService != null
                 ? fretboardViewService.captureSnapshot()
                 : FretboardViewProfileSnapshot.defaults();
+        Supplier<Fm9RigProfileSnapshot> fm9Sup = includeFm9Rig ? this.fm9CaptureSupplier : null;
+        Fm9RigProfileSnapshot fm9Snap = fm9Sup != null ? fm9Sup.get() : null;
 
         return new StudioProfileSnapshot(
                 StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
@@ -374,7 +393,8 @@ public final class StudioProfileManager implements AutoCloseable {
                 harmonic,
                 mrtSnap,
                 rouletteState,
-                fretboardSnap
+                fretboardSnap,
+                fm9Snap
         );
     }
 
@@ -392,13 +412,27 @@ public final class StudioProfileManager implements AutoCloseable {
     }
 
     /**
-     * Loads a saved {@link StudioProfileSnapshot} asynchronously: resolves the Real Loops
-     * track from the cached list, decodes its 48 kHz WAV/FLAC stems on a background worker,
-     * and installs the full profile on the UI thread through {@link StudioSessionGate}.
+     * Loads a saved {@link StudioProfileSnapshot} asynchronously without applying any saved FM9 rig.
      */
     public CompletableFuture<String> loadProfileAsync(
             StudioProfileSnapshot snap,
             boolean switchMrtModel,
+            Consumer<String> onComplete
+    ) {
+        return loadProfileAsync(snap, switchMrtModel, false, onComplete);
+    }
+
+    /**
+     * Loads a saved {@link StudioProfileSnapshot} asynchronously: resolves the Real Loops
+     * track from the cached list, decodes its 48 kHz WAV/FLAC stems on a background worker,
+     * and installs the full profile on the UI thread through {@link StudioSessionGate}.
+     * When {@code applyFm9Rig} is {@code true} and the profile contains a saved FM9 snapshot,
+     * restores that layout &amp; tone purely into the FM9 volatile edit buffer (Decision D4).
+     */
+    public CompletableFuture<String> loadProfileAsync(
+            StudioProfileSnapshot snap,
+            boolean switchMrtModel,
+            boolean applyFm9Rig,
             Consumer<String> onComplete
     ) {
         CompletableFuture<String> future = new CompletableFuture<>();
@@ -423,7 +457,7 @@ public final class StudioProfileManager implements AutoCloseable {
                     && !h.realLoopTrackId().isBlank();
             RealLoopTrack matched = needsRealLoopDecode ? findRealLoopTrack(h.realLoopTrackId()) : null;
             if (!needsRealLoopDecode || matched == null) {
-                String result = installRestoredProfileOnEdt(snap, switchMrtModel, matched, null, null);
+                String result = installRestoredProfileOnEdt(snap, switchMrtModel, applyFm9Rig, matched, null, null);
                 future.complete(result);
                 if (onComplete != null) {
                     onComplete.accept(result);
@@ -451,7 +485,7 @@ public final class StudioProfileManager implements AutoCloseable {
                         return;
                     }
                     String result = installRestoredProfileOnEdt(
-                            snap, switchMrtModel, matched, finalDecoded, finalError);
+                            snap, switchMrtModel, applyFm9Rig, matched, finalDecoded, finalError);
                     future.complete(result);
                     if (onComplete != null) {
                         onComplete.accept(result);
@@ -463,18 +497,17 @@ public final class StudioProfileManager implements AutoCloseable {
     }
 
     /**
-     * Loads a saved {@link StudioProfileSnapshot} on the UI thread in deterministic order:
-     * <ol>
-     *   <li>Chord View pins &amp; per-chord overrides FIRST (so every chord loads already pinned!)</li>
-     *   <li>Harmonic Engine (Real Loops track or ChordPulse arrangement — paused cleanly)</li>
-     *   <li>MRT3 Live Console (optional model switch; never touches {@code I/O Offset})</li>
-     *   <li>Prompt Roulette DB &amp; filters</li>
-     * </ol>
-     *
-     * <p>Interactive UI callers should prefer {@link #loadProfileAsync} so 48 kHz WAV decoding
-     * runs off-EDT.
+     * Loads a saved {@link StudioProfileSnapshot} on the UI thread (without touching FM9 hardware).
      */
     public String loadProfile(StudioProfileSnapshot snap, boolean switchMrtModel) {
+        return loadProfile(snap, switchMrtModel, false);
+    }
+
+    /**
+     * Loads a saved {@link StudioProfileSnapshot} on the UI thread in deterministic order,
+     * optionally restoring a saved FM9 volatile edit-buffer snapshot when {@code applyFm9Rig} is true.
+     */
+    public String loadProfile(StudioProfileSnapshot snap, boolean switchMrtModel, boolean applyFm9Rig) {
         if (snap == null) {
             return "No profile selected.";
         }
@@ -495,12 +528,13 @@ public final class StudioProfileManager implements AutoCloseable {
                 }
             }
         }
-        return installRestoredProfileOnEdt(snap, switchMrtModel, matched, decoded, decodeError);
+        return installRestoredProfileOnEdt(snap, switchMrtModel, applyFm9Rig, matched, decoded, decodeError);
     }
 
     private String installRestoredProfileOnEdt(
             StudioProfileSnapshot snap,
             boolean switchMrtModel,
+            boolean applyFm9Rig,
             RealLoopTrack matchedRealLoop,
             List<LoadedSectionAudio> preDecodedSections,
             IOException decodeError
@@ -607,6 +641,12 @@ public final class StudioProfileManager implements AutoCloseable {
                 } else {
                     SwingUtilities.invokeLater(applyRoulette);
                 }
+            }
+
+            // 5. Opt-in FM9 volatile edit-buffer restore (Decision D4 — unchecked by default!)
+            Consumer<Fm9RigProfileSnapshot> fm9Apply = this.fm9ApplyConsumer;
+            if (applyFm9Rig && snap.fm9Rig() != null && !snap.fm9Rig().isEmpty() && fm9Apply != null) {
+                fm9Apply.accept(snap.fm9Rig());
             }
 
             this.activeProfileId = snap.profileId();
@@ -726,7 +766,7 @@ public final class StudioProfileManager implements AutoCloseable {
 
     private void saveLastProfileFileQuietly() {
         try {
-            store.saveLastSession(captureCurrent(activeProfileName));
+            store.saveLastSession(captureCurrent(activeProfileName, false));
             clearPersistenceWarningIfSet();
         } catch (IOException e) {
             LOG.warn("Could not persist last-profile.json: {}", e.getMessage(), e);
