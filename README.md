@@ -109,6 +109,8 @@ Need a custom harmonic arc on the fly, or want to recall an entire rig setup in 
 
 ### 5. Pure-Java Fractal FM9 `6×14` Routing Grid, LLM Layout Synthesis & Live BPM Sync (`studio-fm9`)
 
+> **Dedicated FM9 Guide → [`studio-fm9/README.md`](studio-fm9/README.md)** — Full tour of Live Key &amp; Chord Sync (7 hardware DSP engines), 37 Zero-LLM FX Profiles &amp; 4 Performance Role Banks, `Shunt / ← Back` CPU parking, and Live Gain Staging &amp; Scene Leveling.
+
 Inspect, edit, and synthesize complete multi-row Fractal Audio **FM9 (Firmware 13.00)** rigs and keep hardware delay/tremolo subdivisions locked to your active jam — 100% in-process Java 25 over macOS `CoreMIDI.framework` (Project Panama FFM) with zero external sidecar processes.
 
 <p align="center">
@@ -119,7 +121,7 @@ Inspect, edit, and synthesize complete multi-row Fractal Audio **FM9 (Firmware 1
 </p>
 
 <p align="center">
-  <img src="docs/images/cockpit_fm9_tone.png" alt="Performance Cockpit showing the synced right-docked FM9 Tone Control drawer with compact multi-row Mini-Chain Bar, Grid jump button, synced 106 BPM pill, Scene 1-8 bar, and plan review" width="100%" />
+  <img src="docs/images/cockpit_fm9_tone.png" alt="Performance Cockpit showing the synced right-docked FM9 Tone Control drawer with compact multi-row Mini-Chain Bar, 30 px Performance Sync FX Strip ([♪ E Dor] [1:Harm] [2:Shim] [3:Arp] [4:Reso]), Grid jump button, synced 106 BPM pill, Scene 1-8 bar, and plan review" width="100%" />
 </p>
 
 - **Full 32-Bit `6 × 14` (`84`-Cell) SysEx Codec & Minimal Topology Diff Engine:** Decodes full 16-bit block IDs (`effectId >= 128`, e.g., `Plex 1 = 178`), `0x0400` shunt flags, and 6-bit incoming cable masks directly from `0x01 0x2E` (`Fm9SysexProtocol`), then executes minimal glitch-safe diffs (`disconnects -> clears -> places -> connects` via `0x01 0x32` / `0x01 0x35`) choosing shunt IDs from `1024..1151` at apply time (moving to the next ID when the unit refuses one) with full readback verification. A rig read is all-or-nothing: a missed reply is retried and then reported as unreadable, never treated as an empty grid, and a topology update that fails verification puts the grid back as it was.
