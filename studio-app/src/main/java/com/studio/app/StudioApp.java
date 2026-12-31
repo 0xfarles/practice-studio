@@ -46,6 +46,13 @@ import com.studio.events.ActiveChord;
 import com.studio.events.StudioEventBus;
 import com.studio.events.StudioSessionGate;
 import com.studio.events.StudioSettings;
+import com.studio.fm9.FakeFm9ToneService;
+import com.studio.fm9.Fm9TempoSyncConductor;
+import com.studio.fm9.Fm9ToneDrawer;
+import com.studio.fm9.Fm9ToneService;
+import com.studio.fm9.NativeFm9ToneEngine;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.sysex.SimFm9MidiTransport;
 import com.studio.harmonic.AudiationController;
 import com.studio.harmonic.HarmonicBridgeService;
 import com.studio.harmonic.JamArrangementCodec;
@@ -95,8 +102,10 @@ public final class StudioApp {
         boolean fakeAll = flags.contains("--fake-all");
         boolean fakeCp = fakeAll || flags.contains("--fake-cp");
         boolean fakeMrt = fakeAll || flags.contains("--fake-mrt");
+        boolean fakeFm9 = fakeAll || flags.contains("--fake-fm9");
         boolean noBridge = flags.contains("--no-bridge");
         boolean openDrawer = flags.contains("--drawer");
+        boolean openFm9Drawer = flags.contains("--fm9-drawer");
         boolean showcaseRealLoop = flags.contains("--realloop");
         boolean showcaseFretboard = flags.contains("--fretboard");
         String dbOverride = flagValue(flags, "--db");
@@ -160,7 +169,7 @@ public final class StudioApp {
         Path javabotRoot = Path.of(System.getProperty("user.home"), ".javabot");
         AppSettingsStore settingsStore = AppSettingsStore.at(javabotRoot);
         LlmClient initialLlm;
-        if (fakeAll) {
+        if (fakeAll || screenshotPath != null) {
             initialLlm = new DemoJamArchitectLlm();
         } else {
             LlmClient loaded = null;
@@ -190,16 +199,24 @@ public final class StudioApp {
                 realLoopsPrimary, List.of(elevatedPocFallback), realLoopsFavs);
 
         boolean fakeAudio = fakeAll || screenshotPath != null;
+        Fm9ToneService fm9Service = (fakeFm9 || screenshotPath != null)
+                ? new NativeFm9ToneEngine(
+                        new SimFm9MidiTransport(),
+                        Fm9UnifiedCatalog.loadDefault(),
+                        llmHandle,
+                        null
+                )
+                : NativeFm9ToneEngine.createLiveCoreMidi(llmHandle, null);
 
         MrtBridgeServer finalBridge = bridge;
         String finalBridgeNote = bridgeNote;
 
         if (screenshotPath != null) {
             renderScreenshot(
-                    settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, null,
+                    settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle, settingsStore, null,
                     corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
-                    finalBridgeNote, fakeMrt, fakeAudio, tabArg, openDrawer, showcaseRealLoop,
-                    showcaseFretboard, Path.of(screenshotPath));
+                    finalBridgeNote, fakeMrt, fakeAudio, tabArg, openDrawer, openFm9Drawer,
+                    showcaseRealLoop, showcaseFretboard, Path.of(screenshotPath));
             if (finalBridge != null) {
                 finalBridge.close();
             }
@@ -209,7 +226,7 @@ public final class StudioApp {
         SwingUtilities.invokeLater(() -> {
             ThemeSupport.installStandaloneTheme();
             StudioRuntime runtime = assembleCockpit(
-                    settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, jamEventStore,
+                    settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle, settingsStore, jamEventStore,
                     corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
                     finalBridgeNote, fakeMrt, fakeAudio, finalBridge);
             String title = fakeAll
@@ -236,6 +253,7 @@ public final class StudioApp {
             MrtDriver mrtDriver,
             GlideEngine glideEngine,
             MrtLadderConductor ladderConductor,
+            Fm9TempoSyncConductor fm9TempoSync,
             LlmClientHandle llmHandle,
             AppSettingsStore settingsStore,
             MrtConsolePanel mrtConsole,
@@ -258,6 +276,9 @@ public final class StudioApp {
         public void startBackgroundPolling() {
             coordinator.startChordPulsePolling(1000L);
             mrtDriver.startPolling(350L);
+            if (performancePanel.fm9Drawer() != null) {
+                performancePanel.fm9Drawer().startPolling(2500L);
+            }
         }
     }
 
@@ -266,6 +287,34 @@ public final class StudioApp {
             ChordPulseApi cpApi,
             MrtApi mrtApi,
             MusicCoCaBridge musicCoCa,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            ProgressionCorpus corpus,
+            FavoritesStore favorites,
+            Path dbPath,
+            List<Path> candidateDbs,
+            Path presetsDir,
+            RealLoopLibraryRepository realLoopsRepo,
+            String bridgeNote,
+            boolean demoLadders,
+            boolean fakeAudioMode,
+            MrtBridgeServer ownedBridge
+    ) {
+        return assembleCockpit(
+                settings, cpApi, mrtApi, musicCoCa, new FakeFm9ToneService(),
+                llmHandle, settingsStore, jamEventStore, corpus, favorites,
+                dbPath, candidateDbs, presetsDir, realLoopsRepo, bridgeNote,
+                demoLadders, fakeAudioMode, ownedBridge
+        );
+    }
+
+    public static StudioRuntime assembleCockpit(
+            StudioSettings settings,
+            ChordPulseApi cpApi,
+            MrtApi mrtApi,
+            MusicCoCaBridge musicCoCa,
+            Fm9ToneService fm9Service,
             LlmClientHandle llmHandle,
             AppSettingsStore settingsStore,
             EventStore jamEventStore,
@@ -369,9 +418,24 @@ public final class StudioApp {
         ChordVoicingService voicingService = new ChordVoicingService();
         FretboardViewService fretboardViewService = new FretboardViewService();
 
+        Fm9ToneService effectiveFm9 = fm9Service != null ? fm9Service : new FakeFm9ToneService();
+        Fm9TempoSyncConductor fm9TempoSync = new Fm9TempoSyncConductor(
+                effectiveFm9,
+                bus,
+                coordinator::isRealLoopsActive,
+                settings.fm9SyncBpmEnabled()
+        );
+        Fm9ToneDrawer fm9Drawer = new Fm9ToneDrawer(
+                effectiveFm9,
+                fm9TempoSync,
+                () -> formatFm9TrackContext(coordinator),
+                fakeAudioMode ? null : StudioApp::persistFm9SyncBpmSettings,
+                bus
+        );
+
         PerformanceCockpitPanel perfPanel = new PerformanceCockpitPanel(
                 coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService, fretboardViewService,
-                persistAudioSettings, effectiveHandle, settingsStore, jamEventStore, bus);
+                persistAudioSettings, effectiveHandle, settingsStore, jamEventStore, fm9Drawer, bus);
 
         PromptIndexRepository repo = new PromptIndexRepository(dbPath);
         PromptRoulettePanel roulettePanel = new PromptRoulettePanel(
@@ -431,6 +495,8 @@ public final class StudioApp {
             glideEngine.close();
             mrtDriver.close();
             coordinator.close();
+            fm9TempoSync.close();
+            effectiveFm9.close();
             musicCoCa.close();
             if (jamEventStore != null) {
                 try {
@@ -448,8 +514,39 @@ public final class StudioApp {
         return new StudioRuntime(
                 bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor,
                 voicingService, fretboardViewService, profileManager,
-                realLoopsRepo, mrtDriver, glideEngine, ladderConductor, effectiveHandle, settingsStore,
+                realLoopsRepo, mrtDriver, glideEngine, ladderConductor, fm9TempoSync, effectiveHandle, settingsStore,
                 mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, switchToPerf, shutdownAll);
+    }
+
+    static String formatFm9TrackContext(StudioHarmonicCoordinator coordinator) {
+        if (coordinator == null) {
+            return "";
+        }
+        double bpm = coordinator.isRealLoopsActive()
+                ? coordinator.realLoopsActiveBpm()
+                : coordinator.currentBpm();
+        String title = coordinator.arrangementTitle();
+        var sections = coordinator.arrangementSummaries();
+        StringBuilder sb = new StringBuilder();
+        if (title != null && !title.isBlank()) {
+            sb.append("Track \"").append(title.strip()).append("\", ");
+        }
+        if (bpm > 0.0) {
+            sb.append("Tempo ").append(Math.round(bpm)).append(" BPM");
+        }
+        if (sections != null && !sections.isEmpty()) {
+            var sec = sections.get(0);
+            if (!sec.keyLabel().isBlank()) {
+                sb.append(", Key ").append(sec.keyLabel());
+                if (!sec.modeLabel().isBlank()) {
+                    sb.append(' ').append(sec.modeLabel());
+                }
+            }
+            if (!sec.chordSummary().isBlank()) {
+                sb.append(", Chords ").append(sec.chordSummary());
+            }
+        }
+        return sb.toString().strip();
     }
 
     private static void persistRealLoopsAudioSettings(StudioHarmonicCoordinator coordinator) {
@@ -484,7 +581,8 @@ public final class StudioApp {
                 coordinator.realLooper().isMonitorMuted(),
                 cur.realLoopsWanderCorridorPct(),
                 cur.rouletteNearBpmEnabled(),
-                cur.rouletteNearBpmTolerance()
+                cur.rouletteNearBpmTolerance(),
+                cur.fm9SyncBpmEnabled()
         );
         try {
             updated.save(file);
@@ -501,11 +599,21 @@ public final class StudioApp {
         }
     }
 
+    private static void persistFm9SyncBpmSettings(boolean enabled) {
+        Path file = StudioSettings.defaultSettingsFile();
+        StudioSettings updated = StudioSettings.loadOrDefault(file).withFm9SyncBpm(enabled);
+        try {
+            updated.save(file);
+        } catch (IOException ignored) {
+        }
+    }
+
     private static void renderScreenshot(
             StudioSettings settings,
             ChordPulseApi cpApi,
             MrtApi mrtApi,
             MusicCoCaBridge musicCoCa,
+            Fm9ToneService fm9Service,
             LlmClientHandle llmHandle,
             AppSettingsStore settingsStore,
             EventStore jamEventStore,
@@ -520,6 +628,7 @@ public final class StudioApp {
             boolean fakeAudioMode,
             String tabArg,
             boolean openDrawer,
+            boolean openFm9Drawer,
             boolean showcaseRealLoop,
             boolean showcaseFretboard,
             Path outputPath
@@ -533,7 +642,7 @@ public final class StudioApp {
             try {
                 ThemeSupport.installStandaloneTheme();
                 StudioRuntime rt = assembleCockpit(
-                        settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, jamEventStore,
+                        settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle, settingsStore, jamEventStore,
                         corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
                         bridgeNote, demoLadders, fakeAudioMode, null);
                 rtHolder[0] = rt;
@@ -589,6 +698,12 @@ public final class StudioApp {
                             }
                         }
                     }
+                    if (openFm9Drawer && rt.performancePanel().fm9Drawer() != null) {
+                        rt.performancePanel().setFm9DrawerVisible(true);
+                        rt.performancePanel().fm9Drawer().promptInput().setText(
+                                "Tighten low end for groove and lock dotted-eighth delay");
+                        rt.performancePanel().fm9Drawer().submitPlanFromInput();
+                    }
                 } else if (!"realloops".equalsIgnoreCase(tabArg)) {
                     JamArrangementSpec spec = JamArrangementCodec.parse(DemoJamArchitectLlm.demoArrangementJson());
                     JamArrangementCodec.CompiledArrangement arr = JamArrangementCodec.compile(
@@ -596,7 +711,12 @@ public final class StudioApp {
                     rt.coordinator().setGhostAnchorEnabled(true);
                     rt.coordinator().loadArrangement(arr.title(), arr.sections(), true);
 
-                    if (openDrawer) {
+                    if (openFm9Drawer && rt.performancePanel().fm9Drawer() != null) {
+                        rt.performancePanel().setFm9DrawerVisible(true);
+                        rt.performancePanel().fm9Drawer().promptInput().setText(
+                                "Tighten low end for groove and lock dotted-eighth delay");
+                        rt.performancePanel().fm9Drawer().submitPlanFromInput();
+                    } else if (openDrawer) {
                         rt.performancePanel().setAiDrawerVisible(true);
                         rt.performancePanel().aiDrawer().seedDemoTranscript(
                                 "Design a 4-section E Dorian -> Bb Major Type-II jam paired with our active ladder",
@@ -619,6 +739,9 @@ public final class StudioApp {
 
         // Phase B: settle off-EDT and queue Section 2 so pulsing amber QUEUED pill shows
         StudioRuntime rt = rtHolder[0];
+        if (openFm9Drawer && rt.performancePanel().fm9Drawer() != null) {
+            rt.performancePanel().fm9Drawer().awaitWorkerIdleForTest();
+        }
         rt.coordinator().awaitChordPulseIdle();
         rt.mrtDriver().awaitIdle();
         Thread.sleep(450L);

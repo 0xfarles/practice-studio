@@ -45,6 +45,7 @@ import com.studio.events.ActiveChord;
 import com.studio.events.DeliveryMode;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
+import com.studio.fm9.Fm9ToneDrawer;
 import com.studio.harmonic.StudioHarmonicCoordinator;
 import com.studio.harmonic.realloops.MonitorBusPumper;
 import com.studio.harmonic.realloops.PaddedWrapStretcher;
@@ -59,6 +60,8 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
     private static final String CARD_CHORDPULSE = "CP";
     private static final String CARD_REAL_LOOPER = "REAL";
+    private static final String EAST_CARD_AI = "AI";
+    private static final String EAST_CARD_FM9 = "FM9";
 
     private final StudioHarmonicCoordinator coordinator;
     private final RealLoopsTempoConductor tempoConductor;
@@ -68,6 +71,9 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
     private final SectionStripPanel sectionStrip;
     private final HarmonicHeroPanel heroPanel = new HarmonicHeroPanel();
     private final AiProgressionDrawer aiDrawer;
+    private final Fm9ToneDrawer fm9Drawer;
+    private final CardLayout eastDrawerCards = new CardLayout();
+    private final JPanel eastDrawerHost = new JPanel(eastDrawerCards);
     private final LowerStageDeckPanel lowerStageDeck;
     private final ChordVoicingService voicingService;
     private final FretboardScaleTabPanel fretboardTab;
@@ -115,6 +121,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
     // Right global toggles
     private final JToggleButton audiationToggle = new JToggleButton("Audiation");
+    private final JToggleButton fm9DrawerToggle = new JToggleButton("FM9 Tone");
     private final JToggleButton aiDrawerToggle = new JToggleButton("AI Architect");
 
     private final List<AutoCloseable> subscriptions;
@@ -150,6 +157,24 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             EventStore jamEventStore,
             StudioEventBus bus
     ) {
+        this(coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService, fretboardViewService,
+                onPersistAudioSettings, llmHandle, settingsStore, jamEventStore, null, bus);
+    }
+
+    public PerformanceCockpitPanel(
+            StudioHarmonicCoordinator coordinator,
+            MrtConsolePanel mrtConsole,
+            MrtLadderConductor ladderConductor,
+            RealLoopsTempoConductor tempoConductor,
+            ChordVoicingService voicingService,
+            FretboardViewService fretboardViewService,
+            Runnable onPersistAudioSettings,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            Fm9ToneDrawer fm9Drawer,
+            StudioEventBus bus
+    ) {
         super(new BorderLayout(8, 8));
         this.coordinator = coordinator;
         this.tempoConductor = tempoConductor;
@@ -173,6 +198,14 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                 () -> ladderConductor != null ? ladderConductor.buildStudioContext(coordinator, tempoConductor) : ""
         );
         this.aiDrawer.setVisible(false);
+        this.fm9Drawer = fm9Drawer;
+        this.eastDrawerHost.setOpaque(false);
+        this.eastDrawerHost.add(this.aiDrawer, EAST_CARD_AI);
+        if (this.fm9Drawer != null) {
+            this.fm9Drawer.setVisible(false);
+            this.eastDrawerHost.add(this.fm9Drawer, EAST_CARD_FM9);
+        }
+        this.eastDrawerHost.setVisible(false);
 
         setBackground(ThemeSupport.BG_APP);
         setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
@@ -222,7 +255,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
         add(buildTransportBar(), BorderLayout.NORTH);
         add(stageSplit, BorderLayout.CENTER);
-        add(aiDrawer, BorderLayout.EAST);
+        add(eastDrawerHost, BorderLayout.EAST);
 
         wireControls();
         syncGhostAnchorUi(coordinator.isGhostAnchorEnabled());
@@ -322,9 +355,49 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         return aiDrawer;
     }
 
+    public Fm9ToneDrawer fm9Drawer() {
+        return fm9Drawer;
+    }
+
     public void setAiDrawerVisible(boolean visible) {
         aiDrawerToggle.setSelected(visible);
-        aiDrawer.setVisible(visible);
+        if (visible) {
+            fm9DrawerToggle.setSelected(false);
+            if (fm9Drawer != null) {
+                fm9Drawer.setVisible(false);
+            }
+            aiDrawer.setVisible(true);
+            eastDrawerCards.show(eastDrawerHost, EAST_CARD_AI);
+            eastDrawerHost.setVisible(true);
+        } else {
+            aiDrawer.setVisible(false);
+            if (fm9Drawer == null || !fm9DrawerToggle.isSelected()) {
+                eastDrawerHost.setVisible(false);
+            }
+        }
+        revalidate();
+        rebalanceStageSplit();
+        repaint();
+    }
+
+    public void setFm9DrawerVisible(boolean visible) {
+        if (fm9Drawer == null) {
+            return;
+        }
+        fm9DrawerToggle.setSelected(visible);
+        if (visible) {
+            aiDrawerToggle.setSelected(false);
+            aiDrawer.setVisible(false);
+            fm9Drawer.setVisible(true);
+            eastDrawerCards.show(eastDrawerHost, EAST_CARD_FM9);
+            eastDrawerHost.setVisible(true);
+            fm9Drawer.refreshNowAsync();
+        } else {
+            fm9Drawer.setVisible(false);
+            if (!aiDrawerToggle.isSelected()) {
+                eastDrawerHost.setVisible(false);
+            }
+        }
         revalidate();
         rebalanceStageSplit();
         repaint();
@@ -336,7 +409,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         if (splitW <= 0) {
             return;
         }
-        int desiredMrtW = aiDrawer.isVisible() ? 485 : Math.max(485, (int) Math.round(splitW * 0.38));
+        int desiredMrtW = eastDrawerHost.isVisible() ? 485 : Math.max(485, (int) Math.round(splitW * 0.38));
         int leftW = Math.max(460, splitW - desiredMrtW - stageSplit.getDividerSize());
         if (stageSplit.getDividerLocation() != leftW) {
             stageSplit.setDividerLocation(leftW);
@@ -415,13 +488,19 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         engineStrip.add(buildChordPulseCard(), CARD_CHORDPULSE);
         engineStrip.add(buildRealLoopsCard(), CARD_REAL_LOOPER);
 
-        // Right: Global Audiation + AI Architect
+        // Right: Global Audiation + FM9 Tone + AI Architect
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
         right.setOpaque(false);
         audiationToggle.setFocusable(false);
         audiationToggle.setToolTipText("Audiation Lock (4 bars visible / 4 bars hidden)");
+        fm9DrawerToggle.setFocusable(false);
+        fm9DrawerToggle.setToolTipText("Fractal FM9 Tone Chat & Automatic Track BPM Sync (⌘')");
         aiDrawerToggle.setFocusable(false);
+        aiDrawerToggle.setToolTipText("AI Jam Architect Progression Builder (⌘\\)");
         right.add(audiationToggle);
+        if (fm9Drawer != null) {
+            right.add(fm9DrawerToggle);
+        }
         right.add(aiDrawerToggle);
 
         topRow.add(left, BorderLayout.WEST);
@@ -775,11 +854,14 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             coordinator.pollPlayheadTick();
         });
 
-        aiDrawerToggle.addActionListener(e -> {
-            aiDrawer.setVisible(aiDrawerToggle.isSelected());
-            revalidate();
+        fm9DrawerToggle.addActionListener(e -> {
+            setFm9DrawerVisible(fm9DrawerToggle.isSelected());
             SwingUtilities.invokeLater(this::rebalanceStageSplit);
-            repaint();
+        });
+
+        aiDrawerToggle.addActionListener(e -> {
+            setAiDrawerVisible(aiDrawerToggle.isSelected());
+            SwingUtilities.invokeLater(this::rebalanceStageSplit);
         });
     }
 
@@ -1197,5 +1279,8 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         }
         lowerStageDeck.close();
         aiDrawer.close();
+        if (fm9Drawer != null) {
+            fm9Drawer.close();
+        }
     }
 }

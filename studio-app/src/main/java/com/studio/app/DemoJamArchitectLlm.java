@@ -36,6 +36,18 @@ public final class DemoJamArchitectLlm implements LlmClient {
 
     @Override
     public ChatResponse complete(ChatRequest request) {
+        boolean isFm9Prompt = request != null
+                && request.system != null
+                && request.system.contains("Fractal FM9 Tone");
+        if (isFm9Prompt) {
+            if (request.jsonOnly) {
+                return new ChatResponse(demoFm9PlanJson(), "end_turn", defaultModel(), 310, 210, null);
+            }
+            String fm9Reply = "On 017 AC-20 Deluxe (Morgan AC20 12AX7 Treble, CLASS_A_NO_NFB), Presence is inactive "
+                    + "by circuit design — let's tighten Bass to 3.6, dial Class-A Hi Cut (DISTORT_PAHICUT) to 4.8 for "
+                    + "sweet EL84 chime, and engage MultiTap 1 Diffusor with a Triangle LFO and 1/8 Dot rhythmic bounce.";
+            return new ChatResponse(fm9Reply, "end_turn", defaultModel(), 210, 110, null);
+        }
         if (request != null && request.jsonOnly) {
             return new ChatResponse(demoArrangementJson(), "end_turn", defaultModel(), 220, 310, null);
         }
@@ -127,6 +139,64 @@ public final class DemoJamArchitectLlm implements LlmClient {
                         {"symbol": "Em7", "beats": 8},
                         {"symbol": "D", "beats": 8}
                       ]
+                    }
+                  ]
+                }
+                """;
+    }
+
+    /** Valid subtype-aware FW 13.00 FM9 tone plan JSON for simulator &amp; HiDPI screenshots. */
+    public static String demoFm9PlanJson() {
+        return """
+                {
+                  "summary": "Tightened AC-20 low end, smoothed Class-A EL84 Hi Cut, and engaged MultiTap Diffusor (Triangle LFO + 1/8 Dot).",
+                  "inspect_requests": [],
+                  "actions": [
+                    {
+                      "kind": "set_param",
+                      "block": "AMP",
+                      "instance": 1,
+                      "param": "DISTORT_BASS",
+                      "value": 3.6,
+                      "reason": "Tighten low-end bloom alongside MRT3 bass/kick"
+                    },
+                    {
+                      "kind": "set_param",
+                      "block": "AMP",
+                      "instance": 1,
+                      "param": "DISTORT_PAHICUT",
+                      "value": 4.8,
+                      "reason": "Smooth Class-A top-end glassiness (no NFB Presence loop)"
+                    },
+                    {
+                      "kind": "set_type",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "type_name": "Diffusor",
+                      "reason": "Lush 4-tap diffused ambient wash"
+                    },
+                    {
+                      "kind": "set_enum",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "param": "MULTITAP_LFOTYPE1",
+                      "option": "Triangle",
+                      "reason": "Smooth linear chorusing drift"
+                    },
+                    {
+                      "kind": "set_enum",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "param": "MULTITAP_TEMPO1",
+                      "option": "1/8 Dot",
+                      "reason": "Lock Tap 1 pocket to active track BPM"
+                    },
+                    {
+                      "kind": "set_bypass",
+                      "block": "MULTITAP",
+                      "instance": 1,
+                      "bypassed": false,
+                      "reason": "Engage MultiTap 1 post-cab"
                     }
                   ]
                 }

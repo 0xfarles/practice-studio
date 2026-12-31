@@ -32,6 +32,10 @@
             <artifactId>studio-harmonic</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.studio</groupId>
+            <artifactId>studio-fm9</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.mrt3</groupId>
             <artifactId>mrt-core</artifactId>
         </dependency>

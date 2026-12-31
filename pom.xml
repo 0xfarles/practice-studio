@@ -16,12 +16,12 @@
         Fishman TriplePlay tracking, and multimodal AI coaching.
     </description>
 
-    <!-- Active Phase 1 reactor. studio-fretboard (Phase 2), studio-coach
-         (Phase 3), and studio-fm9 (Phase 4, deferred) join in order. -->
+    <!-- Active reactor including Phase 4 studio-fm9 (Pure-Java FM9 FW 13.00 engine & BPM sync). -->
     <modules>
         <module>studio-events</module>
         <module>studio-roulette</module>
         <module>studio-harmonic</module>
+        <module>studio-fm9</module>
         <module>studio-app</module>
     </modules>
 
@@ -54,6 +54,11 @@
             <dependency>
                 <groupId>com.studio</groupId>
                 <artifactId>studio-harmonic</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.studio</groupId>
+                <artifactId>studio-fm9</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

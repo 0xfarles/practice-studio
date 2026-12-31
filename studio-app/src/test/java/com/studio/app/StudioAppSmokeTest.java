@@ -27,6 +27,7 @@ import com.javabot.workbench.settings.AppSettingsStore;
 import com.mrt3.control.api.FakeMrtApi;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioSettings;
+import com.studio.fm9.FakeFm9ToneService;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
 import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
 import com.studio.harmonic.realloops.RealLoopsBpmMode;
@@ -262,6 +263,104 @@ class StudioAppSmokeTest {
 
             assertFalse(rt.glideEngine().snapshot().running(),
                     "Pressing Random (R) must call beginExternalPromptTakeover() and stop GlideEngine");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
+    @Test
+    void cockpitSyncsTrackAndStretchedBpmToFm9AndSwitchesEastDrawersCleanly() throws Exception {
+        Path loopsDir = tempDir.resolve("fm9_loops");
+        Path trackDir = loopsDir.resolve("fm9_track");
+        Files.createDirectories(trackDir);
+        writeStereo48kWav(trackDir.resolve("secA_g.wav"), 4096, 0.30f);
+        writeStereo48kWav(trackDir.resolve("secA_o.wav"), 4096, 0.20f);
+        Files.writeString(trackDir.resolve("track.json"), """
+                {
+                  "schemaVersion": 1,
+                  "id": "fm9_track",
+                  "title": "Arcadia Groove in E",
+                  "source": "Practice Studio",
+                  "key": "E",
+                  "mode": "Dorian",
+                  "bpm": 115.0,
+                  "beatsPerBar": 4,
+                  "tags": ["groove"],
+                  "defaultStemMix": "guitar_plus_keys",
+                  "sections": [
+                    {
+                      "id": "A", "name": "Groove", "bars": 8, "recommendedRung": "groove", "recommendedEnergy": 0.5,
+                      "stems": {"guitar": "secA_g.wav", "other": "secA_o.wav"},
+                      "chords": [{"bar": 0, "beat": 0, "beats": 16, "symbol": "Em7"}]
+                    }
+                  ]
+                }
+                """);
+
+        StudioSettings settings = StudioSettings.defaults();
+        FakeChordPulseApi cpApi = new FakeChordPulseApi();
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        FakeFm9ToneService fakeFm9 = new FakeFm9ToneService();
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                loopsDir, List.of(), tempDir.resolve("rl_favs_fm9.json"));
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                settings, cpApi, mrtApi, musicCoCa, fakeFm9,
+                new LlmClientHandle(new DemoJamArchitectLlm()), null, null,
+                ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_fm9.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets_fm9"),
+                realLoopsRepo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            // 1. Load 115 BPM Real Loop -> FM9 tempo syncs to 115 BPM automatically without clobbering Undo
+            List<RealLoopTrack> scanned = realLoopsRepo.scanTracks();
+            assertEquals(1, scanned.size());
+            rt.coordinator().loadRealLoopTrack(scanned.get(0), true);
+            rt.fm9TempoSync().awaitIdleForTest();
+            assertEquals(115, fakeFm9.currentTempoBpm());
+            assertFalse(fakeFm9.fetchSnapshots().undoAvailable(),
+                    "Automatic BPM sync must never arm or overwrite FM9 edit-buffer undo snapshot");
+
+            // 2. Stretch Real Loop to 122 BPM -> once Beat-1 audio swap publishes LoopTempoStateEvent, FM9 syncs to 122
+            rt.coordinator().setRealLoopsTargetBpm(122.0);
+            rt.realLooper().awaitStretchIdle();
+            long swapDeadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            while (rt.fm9TempoSync().latestDesiredBpm() != 122
+                    && System.nanoTime() < swapDeadline) {
+                Thread.sleep(15L);
+            }
+            assertEquals(122, rt.fm9TempoSync().latestDesiredBpm(),
+                    "Expected Beat-1 audio swap to publish LoopTempoStateEvent(122 BPM) to Fm9TempoSyncConductor");
+            rt.fm9TempoSync().awaitIdleForTest();
+            assertEquals(122, fakeFm9.currentTempoBpm());
+
+            // 3. FM9 Tone drawer & AI Architect drawer toggle mutually exclusively in BorderLayout.EAST
+            SwingUtilities.invokeAndWait(() -> {
+                assertNotNull(rt.performancePanel().fm9Drawer());
+                rt.performancePanel().setFm9DrawerVisible(true);
+                assertTrue(rt.performancePanel().fm9Drawer().isVisible());
+                assertFalse(rt.performancePanel().aiDrawer().isVisible());
+
+                rt.performancePanel().setAiDrawerVisible(true);
+                assertTrue(rt.performancePanel().aiDrawer().isVisible());
+                assertFalse(rt.performancePanel().fm9Drawer().isVisible());
+
+                rt.performancePanel().setFm9DrawerVisible(true);
+                assertTrue(rt.performancePanel().fm9Drawer().isVisible());
+            });
+            rt.performancePanel().fm9Drawer().awaitWorkerIdleForTest();
+
+            String ctx = StudioApp.formatFm9TrackContext(rt.coordinator());
+            assertTrue(ctx.contains("Tempo 122 BPM"), "Expected 122 BPM in FM9 context: " + ctx);
+            assertTrue(ctx.contains("Key E Dorian"), "Expected E Dorian in FM9 context: " + ctx);
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 rt.performancePanel().close();

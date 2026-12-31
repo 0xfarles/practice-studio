@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/Java-25%2B-f5b041?style=flat-square&logo=openjdk&logoColor=white" alt="Java 25+" />
   <img src="https://img.shields.io/badge/UI-FlatLaf%203.6%20Studio%20Dark-2dd4bf?style=flat-square" alt="FlatLaf 3.6 Studio Dark" />
   <img src="https://img.shields.io/badge/Audio-48%20kHz%20Stereo%20Dual--Bus-a78bfa?style=flat-square" alt="48 kHz Stereo Dual-Bus" />
+  <img src="https://img.shields.io/badge/FM9-Pure--Java%20FW%2013.00%20SysEx-f59e0b?style=flat-square" alt="Fractal FM9 Pure-Java FW 13.00 SysEx" />
   <img src="https://img.shields.io/badge/Inference-Apple%20Silicon%20MLX%20(~30%20ms)-2dd4bf?style=flat-square" alt="Apple Silicon MLX" />
   <a href="https://github.com/0xfarles/mrt3-goose"><img src="https://img.shields.io/badge/Engine-MRT3%20Jam%20Engine-38bdf8?style=flat-square&logo=github" alt="Companion repo MRT3 Jam Engine" /></a>
 </p>
@@ -54,9 +55,9 @@ Instead of MIDI cheese, **Real Loops** plays verified 48 kHz stereo `guitar` + `
 
 ---
 
-### 2. Live Chords Conveyor, Actual-7th Voicings & Diatonic Embellishments
+### 2. Live Chords Conveyor, Dynamic Fretboard & Diatonic Embellishments
 
-Built directly into the lower-left stage of the Performance Cockpit (visible in the hero screenshot above), the **Chords** tab tracks Real Loops, ChordPulse, and Jam Deck progressions at 60 Hz with zero EDT stutter:
+Built directly into the lower-left stage of the Performance Cockpit, the **Chords** and **Fretboard** tabs track Real Loops, ChordPulse, and Jam Deck progressions at 60 Hz with zero EDT stutter:
 
 | Voicing / Layer | What It Surfaces | Live Behavior |
 | --- | --- | --- |
@@ -69,6 +70,7 @@ Built directly into the lower-left stage of the Performance Cockpit (visible in 
 - **Right-to-Left Progression Conveyor:** Shows `NOW`, `NEXT` (with live beat countdown), `+2`, and `+3` — gliding smoothly on Beat 1 and auto voice-leading unpinned chords into your current neck pocket.
 - **1-Click `★ Pinning` & Hover-Freeze Strip:** Click any shape in the collapsible `Options` strip (which freezes on hover so a chord change never moves a box under your cursor) to `★ Pin` it to the conveyor with undo support, or right-click any card to open the non-modal **Per-Chord Config Popup** (hide awkward grips or validate custom fret entries like `x-x-x-4-5-4`).
 - **Audiation (`4+4`) Mode:** Alternates visible and blanked chord bars so you build ear-first anticipation.
+- **Live Chord-Synced Dynamic Fretboard (`Tab B`):** Renders real-time root, guide-tone (`3rd`/`7th`), active voicing rings, next-chord previews, and modal **`★ Money Note`** targets across the neck as chords advance.
 
 ---
 
@@ -103,42 +105,63 @@ Need a custom harmonic arc on the fly, or want to recall an entire rig setup in 
 
 ---
 
-## Architecture & 4-Module Design
+### 5. Pure-Java Fractal FM9 Tone Control & Live BPM Sync (`studio-fm9`)
 
-Every module enforces strict layering: pure-Java domain/event contracts at the base, headless harmonic & roulette engines in the middle, and the FlatDarkLaf cockpit on top — coordinated through an async `StudioSessionGate` so profile restores and mode switches stay glitch-free and off the Swing EDT.
+Dial in subtype-verified Fractal Audio **FM9 (Firmware 13.00)** tones and keep hardware delay/tremolo subdivisions locked to your active jam — 100% in-process Java 25 over macOS `CoreMIDI.framework` (Project Panama FFM) with zero external sidecar processes.
+
+<p align="center">
+  <img src="docs/images/cockpit_fm9_tone.png" alt="Performance Cockpit showing live E Dorian Dynamic Fretboard alongside the right-docked Fractal FM9 Tone Control drawer with synced 106 BPM pill, Scene 1-8 bar, and subtype-verified AC-20 + MultiTap Diffusor plan review" width="100%" />
+</p>
+
+- **FW 13.00 Subtype-Conditioned Catalog (`38` Blocks, `1,535` Named `pid`s):** Compiled offline into a `< 50 ms` classpath catalog uniting FW 13.00 parameter taper laws, wire-order enum option tables, factory Amp/Drive/Cab/DynaCab rosters, Amp circuit topologies (`CLASS_A_NO_NFB`, `MESA_MARK_PRE_TMB_GEQ`, `FENDER_PASSIVE_TMB`, `VINTAGE_NON_MV`, `MODERN_HIGH_GAIN_MV`), and `894` `<functional>` / `<interdependencies>` circuit notes.
+- **Continuous, Enum, Subtype & Cab Planning + Auto-Repair:** Unlocks `set_param`, `set_enum` (LFO waveforms, `1/8 DOT` tempo subdivisions, toggles — including the `ordinal == 0` `0x52 0.0f` hardware write law), `set_type` across every typed block, `set_cab`, `set_channel`, `set_bypass`, and `add_block`. `Fm9PlanValidator` + `RepairLoop` automatically rejects and repairs inactive subtype controls (e.g., steering away from `Presence` to active `Hi Cut` on a Class-A `AC-20`).
+- **Automatic Track → FM9 Tempo Sync (`♫ <BPM>` Pill):** Listens to `StudioEventBus` and transmits fire-and-forget `SysEx 0x14` (`[30..250]` BPM) whenever Real Loops tracks change, stretch on Beat 1, drift under `Type-II Wander`, or switch ChordPulse progressions — without ever overwriting your `Undo` snapshot.
+- **Volatile Edit-Buffer Safety & Lossless `wire16` `Undo` / `A/B`:** Every AI plan stops at the **`REVIEW PROPOSED FM9 CHANGES`** confirmation gate (`✓ Confirm & Send` / `⌘Enter`), batches writes per block with `0x1F` bulk-read verification, snapshots raw `wire16` buffers for 1-click bit-for-bit `Undo` & `A/B` comparison, and enforces `Fm9WireGuard` (structurally refusing `0x01 0x26` flash `STORE`, `0x19` user-cab reads, and `GLOBAL` writes).
+
+---
+
+## Architecture & 5-Module Design
+
+Every module enforces strict layering: pure-Java domain/event contracts at the base, headless harmonic, roulette, & FM9 SysEx engines in the middle, and the FlatDarkLaf cockpit on top — coordinated through an async `StudioSessionGate` so profile restores and mode switches stay glitch-free and off the Swing EDT.
 
 ```mermaid
 graph TD
     subgraph Studio["practice-studio Reactor"]
-        APP["studio-app\nFlatDarkLaf Cockpit, Chords Conveyor,\nAI Architect, Studio Profiles"]
+        APP["studio-app\nFlatDarkLaf Cockpit, Chords & Fretboard,\nAI Architect, Studio Profiles"]
         HARM["studio-harmonic\nReal Loops 48 kHz Dual-Bus, R3 Stretch,\nChordPulse Bridge, Audiation"]
         ROUL["studio-roulette\nSQLite WAL Pocket Bank, Near BPM,\nMusicCoCa Sidecar Client"]
+        FM9["studio-fm9\nPure-Java FW 13.00 SysEx & Panama CoreMIDI,\nSubtype Planner, Live BPM Sync"]
         EVT["studio-events\nPure Java (Zero Swing): ActiveChord,\nStudioEventBus, StudioSessionGate"]
     end
 
     subgraph Upstreams["Companion Libraries (~/.m2)"]
         MRT["com.mrt3:{mrt-core,mrt-ui}\nMrtBridgeServer, GlideEngine, MrtConsolePanel"]
         JAM["com.jamdeck:{jam-core,jam-ui}\nTriadSolver, ProgressionCorpus"]
-        JBOT["com.javabot:{javabot-cp,javabot-jamhunter}\nChordPulse HTTP, VoicingSolver, LLM Client"]
+        JBOT["com.javabot:{javabot-core,javabot-cp,javabot-jamhunter}\nLlmClientHandle & RepairLoop, ChordPulse HTTP, VoicingSolver"]
     end
 
     APP --> HARM
     APP --> ROUL
+    APP --> FM9
     APP --> EVT
     HARM --> EVT
     ROUL --> EVT
+    FM9 --> EVT
     APP --> MRT
     APP --> JAM
+    FM9 --> JBOT
     HARM --> JBOT
     APP --> JBOT
 ```
 
-| Module / Port | Responsibility |
+| Module / Transport | Responsibility |
 | --- | --- |
 | `studio-events` | Pure Java (zero Swing/AWT): canonical `ActiveChord`, sealed `StudioEvent` hierarchy, typed `StudioEventBus`, `StudioSessionGate`, `ChordViewProfileSnapshot`, `StudioSettings` |
 | `studio-harmonic` | `StudioHarmonicCoordinator`, `WavSectionLooperEngine` (48 kHz Dual-Bus + `MonitorBusPumper` + joint 4-ch `LoopStretchManager`), `HarmonicBridgeService`, `JamDeckToCpsAdapter`, `AudiationController` |
 | `studio-roulette` | `PromptIndexRepository` (SQLite WAL + `Near BPM`), 48 kHz WAV auditioning with `Keys Boost`, `HttpMusicCoCaSidecar` client, `PromptRoulettePanel` |
-| `studio-app` | `StudioFrame`, `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard` slot), `ChordVoicingService`, `StudioProfileManager`, `AiProgressionDrawer` |
+| `studio-fm9` | `Fm9UnifiedCatalog` (`38` FW 13.00 blocks), `Fm9SysexProtocol`, `CoreMidiFm9Transport` (Panama FFM) & `SimFm9MidiTransport`, `Fm9DeviceClient` (`Fm9RigApi`), `NativeFm9ToneEngine` (`Fm9ToneService`), `Fm9TempoSyncConductor`, `Fm9ToneDrawer` |
+| `studio-app` | `StudioFrame`, `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard`), `ChordVoicingService`, `FretboardViewService`, `StudioProfileManager`, `AiProgressionDrawer` |
+| **USB CoreMIDI** | Direct in-process Java 25 Panama FFM `CoreMIDI.framework` SysEx link to **Fractal Audio FM9** (volatile edit buffer only) |
 | **Port `62422`** | Single-owner `MrtBridgeServer` connecting Practice Studio and **Hello A2A** |
 | **Port `8766`** | Managed Python MusicCoCa encoder & 768-d SLERP sidecar (`prompt_roulette.py serve`) |
 | **Port `8765`** | Optional **ChordPulse** `cpapi.dll` HTTP bridge for synthetic multi-section arrangements |
@@ -160,6 +183,7 @@ graph TD
 | `Alt + G` | Toggle **Ghost Mute** (Real Loops monitor mute while A2A Send stays hot) or **Ghost Anchor** (ChordPulse) |
 | `⌘S` / `⌘O` | Save / Load full **Studio Profile Snapshot** |
 | `⌘1` – `⌘4` | Switch tabs (`Performance`, `Prompt Roulette`, `Real Loops`, `Jam Deck`) |
+| `⌘'` | Toggle right-docked **FM9 Tone Control** drawer (`Enter`: Plan Tone, `⌘Enter`: Confirm & Send reviewed plan) |
 | `⌘\` | Toggle collapsible **AI Jam Architect** drawer (`⌘Enter` inside drawer builds sections) |
 | `⌘,` | Open AI & Studio settings |
 | `Esc` | Release hovered Options strip freeze or close per-chord voicing popup |
@@ -203,13 +227,14 @@ mvn clean test
 ./scripts/run-studio.sh
 ```
 
-> **Tip — Instant Visual Smoke Renders:** `StudioApp` ships with a built-in 2× HiDPI offscreen renderer (`--fake-all --realloop --screenshot out.png`, `--tab realloops`, `--tab roulette`, `--drawer`) for headless UI verification without launching external audio gear.
+> **Tip — Instant Visual Smoke Renders:** `StudioApp` ships with a built-in 2× HiDPI offscreen renderer (`--fake-all --realloop --screenshot out.png`, `--fretboard`, `--fm9-drawer`, `--drawer`, `--tab realloops`, `--tab roulette`) for headless UI verification without launching external audio gear.
 
 ---
 
 ## Roadmap Snapshot
 
-- **Phase 2 — Minimalist Dynamic Fretboard (`studio-fretboard`):** Drop-in Phase 2 tab inside `LowerStageDeckPanel` featuring live guide-tone / money-note fretboard visualization + **Fishman TriplePlay** MIDI tracking and a floating neck viewport.
+- **FM9 `4×14` Routing Grid View & LLM Topology Synthesis (`studio-fm9` Phase 2):** Interactive 2× HiDPI `4 × 14` node-and-cable routing canvas, ghosted visual topology diff overlays, declarative parallel/series LLM signal-chain layout generation, and full structural + 4-channel `Undo` / `A/B`.
+- **Fishman TriplePlay Live Fretboard Tracking:** Overlay real-time played MIDI pitch markers onto the Dynamic Fretboard (`Tab B`) alongside active guide tones and `★ Money Notes`.
 - **MIDI Footswitch & Expression Pedal Control:** Bind floor controllers (e.g., Fractal FM9 / MIDI expression) directly to `ConductorTriggerTarget` (`queueSection`, `toggleGhostAnchor`, `Pre-Swell`, and continuous `TriggerEvent.energy` sweeps).
 - **Per-Section Audio Prompt Push:** Optional automatic feeding of 10-second guitar-free section accompaniment prompts into Hello A2A SLERP on Real Loops section transitions.
 - **AI Architect Thread History:** Persistent multi-turn jam-arc session history inside the collapsible `AI Jam Architect` drawer.

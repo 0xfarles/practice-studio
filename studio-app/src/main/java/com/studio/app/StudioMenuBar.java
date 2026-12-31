@@ -57,6 +57,7 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
     private final Runnable onRealLoopsRescan;
     private final JCheckBoxMenuItem ghostAnchorItem;
     private final JCheckBoxMenuItem preSwellItem;
+    private final JCheckBoxMenuItem fm9DrawerItem;
     private final JCheckBoxMenuItem aiDrawerItem;
     private final JButton profileBtn;
     private final JButton aiStatusBtn;
@@ -166,6 +167,33 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         viewMenu.add(jamDeckTabItem);
 
         viewMenu.addSeparator();
+
+        this.fm9DrawerItem = new JCheckBoxMenuItem("FM9 Tone Control Drawer",
+                performancePanel != null
+                        && performancePanel.fm9Drawer() != null
+                        && performancePanel.fm9Drawer().isVisible());
+        fm9DrawerItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_QUOTE, menuMask));
+        fm9DrawerItem.setEnabled(performancePanel != null && performancePanel.fm9Drawer() != null);
+        fm9DrawerItem.addActionListener(e -> {
+            if (performancePanel != null && performancePanel.fm9Drawer() != null) {
+                selectTab(tabs, 0);
+                performancePanel.setFm9DrawerVisible(fm9DrawerItem.isSelected());
+            }
+        });
+        if (performancePanel != null && performancePanel.fm9Drawer() != null) {
+            performancePanel.fm9Drawer().addComponentListener(new ComponentAdapter() {
+                @Override
+                public void componentShown(ComponentEvent e) {
+                    fm9DrawerItem.setSelected(true);
+                }
+
+                @Override
+                public void componentHidden(ComponentEvent e) {
+                    fm9DrawerItem.setSelected(false);
+                }
+            });
+        }
+        viewMenu.add(fm9DrawerItem);
 
         this.aiDrawerItem = new JCheckBoxMenuItem("AI Jam Architect Drawer",
                 performancePanel != null && performancePanel.aiDrawer().isVisible());

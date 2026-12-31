@@ -1,0 +1,348 @@
+{
+  "schemaVersion": 1,
+  "description": "First-party FW 13.00 Amp circuit topology rules and Plex algorithm profiles for studio-fm9.",
+  "universalAmpPids": [
+    "DISTORT_TYPE",
+    "DISTORT_DRIVE",
+    "DISTORT_BASS",
+    "DISTORT_MID",
+    "DISTORT_TREBLE",
+    "DISTORT_MASTER",
+    "DISTORT_LEVEL",
+    "DISTORT_PAN",
+    "DISTORT_BYPASSMODE",
+    "DISTORT_BYPASS",
+    "DISTORT_SCENEIGNORE",
+    "DISTORT_TRIM",
+    "DISTORT_BRIGHT",
+    "DISTORT_BRIGHTCAP",
+    "DISTORT_BOOST",
+    "DISTORT_BOOSTTYPE",
+    "DISTORT_BOOSTLVL",
+    "DISTORT_CUT",
+    "DISTORT_FAT",
+    "DISTORT_SATSWITCH",
+    "DISTORT_SATDRIVE",
+    "DISTORT_SUPPLYSAG",
+    "DISTORT_HPFREQ",
+    "DISTORT_HICUT",
+    "DISTORT_INEQTYPE",
+    "DISTORT_INEQFREQ",
+    "DISTORT_INEQGAIN",
+    "DISTORT_INEQQ",
+    "DISTORT_DEFINITION",
+    "DISTORT_INDYNAMICS",
+    "DISTORT_COMPRESSION",
+    "DISTORT_COMPTYPE",
+    "DISTORT_SPKRDRIVE",
+    "DISTORT_SPKRTHUMP",
+    "DISTORT_SPKRMODEL",
+    "DISTORT_EQONOFF",
+    "DISTORT_EQTYPE",
+    "DISTORT_EQPOSITION",
+    "DISTORT_EQ1",
+    "DISTORT_EQ2",
+    "DISTORT_EQ3",
+    "DISTORT_EQ4",
+    "DISTORT_EQ5",
+    "DISTORT_EQ6",
+    "DISTORT_EQ7",
+    "DISTORT_EQ8",
+    "DISTORT_NFBCOMP"
+  ],
+  "topologies": {
+    "CLASS_A_NO_NFB": {
+      "label": "Cathode-Biased Class-A (No Negative Feedback Loop)",
+      "circuitNotes": "Cathode-biased Class-A power section with zero global negative-feedback loop. Has NO active Presence or Depth circuit; high-frequency damping and chime are shaped via Hi Cut (DISTORT_PAHICUT, 0..10, higher = darker/smoother top end) and Preamp High Cut (DISTORT_HICUT, 200..20000 Hz). Master normally runs open (7.5-10.0) so EL84 power-tube compression, cathode sag, and harmonic chime bloom naturally with pick attack.",
+      "extraActivePids": [
+        "DISTORT_PAHICUT",
+        "DISTORT_HICUT"
+      ],
+      "inactivePids": [
+        "DISTORT_PRESENCE",
+        "DISTORT_DEPTH"
+      ],
+      "paramLabelOverrides": {
+        "DISTORT_PAHICUT": "Hi Cut",
+        "DISTORT_HICUT": "Preamp High Cut"
+      },
+      "repairHints": {
+        "DISTORT_PRESENCE": "has no negative-feedback Presence loop [CLASS_A_NO_NFB]. Use DISTORT_PAHICUT ('Hi Cut', 0.0..10.0; higher values roll off top-end fizz) or DISTORT_HICUT ('Preamp High Cut', 200.0..20000.0 Hz).",
+        "DISTORT_DEPTH": "has no negative-feedback Depth resonance loop [CLASS_A_NO_NFB]. Shape low-end weight with DISTORT_BASS, DISTORT_CUT, or CABINET_PROXIMITY1."
+      },
+      "matchPatterns": [
+        "AC-20",
+        "CLASS-A",
+        "MATCHBOX",
+        "MATCHLESS",
+        "WRECKER LIVERPOOL",
+        "WRECKER ROCKET",
+        "RUBY ROCKET",
+        "DIV/13 CJ",
+        "MORGAN",
+        "BADGER 18",
+        "BADGER 30",
+        "FOX ODS",
+        "DC-30",
+        "C-30",
+        "BOUTIQUE 1",
+        "BOUTIQUE 2",
+        "MR Z 38",
+        "MR Z MZ-8",
+        "MR Z HWY 66",
+        "SUPREMO",
+        "GIBTONE"
+      ]
+    },
+    "MESA_MARK_PRE_TMB_GEQ": {
+      "label": "Pre-Distortion Passive TMB + 5-Band Output Graphic EQ (Mesa Mark Series)",
+      "circuitNotes": "Cascaded lead circuit with Fender-style TMB tonestack BEFORE the high-gain overdrive stages plus an active 5-band Output Graphic EQ (80, 240, 750, 2200, 6600 Hz via DISTORT_EQ1..DISTORT_EQ5 with DISTORT_EQONOFF='ON'). Keep Bass very low (0.5-2.5) to prevent flubby intermodulation mud; push Treble (6.5-8.5) to feed harmonic saturation into Overdrive (DISTORT_DRIVE2), then sculpt low-end punch (+3 to +6 dB @ 80 Hz) and midrange clarity (-2 to -5 dB @ 750 Hz) on the 5-band Mark GEQ.",
+      "extraActivePids": [
+        "DISTORT_PRESENCE",
+        "DISTORT_DRIVE2",
+        "DISTORT_EQONOFF",
+        "DISTORT_EQTYPE",
+        "DISTORT_EQ1",
+        "DISTORT_EQ2",
+        "DISTORT_EQ3",
+        "DISTORT_EQ4",
+        "DISTORT_EQ5"
+      ],
+      "inactivePids": [
+        "DISTORT_PAHICUT"
+      ],
+      "paramLabelOverrides": {
+        "DISTORT_DRIVE2": "Overdrive",
+        "DISTORT_EQ1": "Mark GEQ 80 Hz",
+        "DISTORT_EQ2": "Mark GEQ 240 Hz",
+        "DISTORT_EQ3": "Mark GEQ 750 Hz",
+        "DISTORT_EQ4": "Mark GEQ 2200 Hz",
+        "DISTORT_EQ5": "Mark GEQ 6600 Hz"
+      },
+      "repairHints": {
+        "DISTORT_PAHICUT": "uses an active negative-feedback Presence loop [MESA_MARK_PRE_TMB_GEQ]. Use DISTORT_PRESENCE (0.0..10.0) or Mark GEQ 6600 Hz (DISTORT_EQ5, -12..+12 dB)."
+      },
+      "matchPatterns": [
+        "USA IIC+",
+        "USA MK",
+        "USA JP",
+        "USA CLEAN",
+        "USA RHYTHM",
+        "USA LEAD",
+        "USA PRE",
+        "HEARTBREAKER",
+        "CALI LEGGY"
+      ]
+    },
+    "FENDER_PASSIVE_TMB": {
+      "label": "Pre-Gain Passive Fender TMB Tonestack",
+      "circuitNotes": "Classic American pre-gain passive TMB tonestack with negative-feedback Presence (where equipped) and no Depth resonance knob. Treble dominates tonestack insertion loss (above 7.0, Bass and Mid become subtle); Bright Switch (DISTORT_BRIGHT) adds crisp sparkle at lower Input Drive settings (2.0-5.0) and tapers off as Drive rises. Tighten low-end bloom by keeping Bass around 2.5-4.0 or engaging DISTORT_CUT.",
+      "extraActivePids": [
+        "DISTORT_PRESENCE",
+        "DISTORT_TREMFREQ",
+        "DISTORT_TREMDEPTH"
+      ],
+      "inactivePids": [
+        "DISTORT_DEPTH",
+        "DISTORT_PAHICUT"
+      ],
+      "paramLabelOverrides": {},
+      "repairHints": {
+        "DISTORT_DEPTH": "lacks a power-amp Depth resonance circuit [FENDER_PASSIVE_TMB]. Adjust DISTORT_BASS (0.0..10.0) or CABINET_PROXIMITY1.",
+        "DISTORT_PAHICUT": "uses DISTORT_PRESENCE / DISTORT_TREBLE / DISTORT_HICUT rather than Class-A Hi Cut [FENDER_PASSIVE_TMB]."
+      },
+      "matchPatterns": [
+        "DELUXE VERB",
+        "DOUBLE VERB",
+        "VIBRATO VERB",
+        "VIBRATO LUX",
+        "VIBRO",
+        "PRINCETONE",
+        "PRINCETON",
+        "BASSGUY",
+        "BAND-COMMANDER",
+        "SUPER VERB",
+        "CONCERT",
+        "6G4 SUPER",
+        "6G12",
+        "DELUXE 6G3",
+        "JR BLUES",
+        "METRO BLUES",
+        "CARR",
+        "SHIVER CLEAN"
+      ]
+    },
+    "VINTAGE_NON_MV": {
+      "label": "Vintage Non-Master-Volume Push-Pull Power Section",
+      "circuitNotes": "Vintage non-master-volume circuit where overdrive comes from phase-inverter and power-tube saturation. Master (DISTORT_MASTER) defaults to 10.0 — lowering Master defeats authentic power-amp compression and crunch (always use DISTORT_LEVEL in dB for volume matching!). Jumped models expose both Input Drive (DISTORT_DRIVE, High Treble) and Normal Drive (DISTORT_DRIVE2). Presence operates in the NFB loop; no Depth knob on authentic vintage circuits.",
+      "extraActivePids": [
+        "DISTORT_PRESENCE",
+        "DISTORT_DRIVE2"
+      ],
+      "inactivePids": [
+        "DISTORT_DEPTH",
+        "DISTORT_PAHICUT"
+      ],
+      "paramLabelOverrides": {
+        "DISTORT_DRIVE2": "Normal / Overdrive"
+      },
+      "repairHints": {
+        "DISTORT_DEPTH": "is a vintage non-master-volume circuit without a Depth resonance knob [VINTAGE_NON_MV]. Adjust DISTORT_BASS or DISTORT_SPKRTHUMP.",
+        "DISTORT_PAHICUT": "uses negative-feedback DISTORT_PRESENCE (0.0..10.0) rather than Class-A Hi Cut [VINTAGE_NON_MV]."
+      },
+      "matchPatterns": [
+        "1959SLP",
+        "1987X",
+        "PLEXI",
+        "JTM 45",
+        "BRIT JM45",
+        "BRIT KT45",
+        "5F1 TWEED",
+        "5E3",
+        "5F8 TWEED",
+        "DELUXE TWEED",
+        "SUPERTWEED",
+        "HIPOWER",
+        "HIWATT",
+        "WRECKER EXPRESS",
+        "FAS EXPRESS",
+        "ODS-100 CLEAN"
+      ]
+    },
+    "BOUTIQUE_CLEAN_OD": {
+      "label": "Cascaded Boutique Clean/Overdrive (Dumble / Two-Rock / Fuchs)",
+      "circuitNotes": "Cascaded clean-into-overdrive topology with Input Drive (DISTORT_DRIVE) feeding an independent Overdrive ratio stage (DISTORT_DRIVE2), active Master volume, and Presence control. Smooth, vocal midrange sustain ideal for jam-band/Goose fusion leads; balance Input Drive (4.0-6.5) against Overdrive (4.0-7.0) and engage PAB/Boost or Fat for thicker single-note bloom.",
+      "extraActivePids": [
+        "DISTORT_PRESENCE",
+        "DISTORT_DEPTH",
+        "DISTORT_DRIVE2"
+      ],
+      "inactivePids": [
+        "DISTORT_PAHICUT"
+      ],
+      "paramLabelOverrides": {
+        "DISTORT_DRIVE2": "Overdrive"
+      },
+      "repairHints": {
+        "DISTORT_PAHICUT": "uses negative-feedback DISTORT_PRESENCE (0.0..10.0) or DISTORT_HICUT (200..20000 Hz) [BOUTIQUE_CLEAN_OD]."
+      },
+      "matchPatterns": [
+        "ODS-100",
+        "TWO STONE",
+        "CAROL-ANN",
+        "CA3+",
+        "HOOK",
+        "LONE STAR",
+        "TX STAR",
+        "COMET",
+        "TRAIN",
+        "BLUES OD",
+        "TUCANA",
+        "TRIPTIK"
+      ]
+    },
+    "MODERN_HIGH_GAIN_MV": {
+      "label": "Post-Distortion Tonestack Master-Volume Amp (Modern / Hot-Rod)",
+      "circuitNotes": "Master-volume circuit where distortion is generated primarily in cascaded preamp stages followed by a post-gain TMB tonestack and active NFB Presence + Depth power section. Keep Master moderate (2.5-4.5) so the power section stays tight and punchy rather than spongy; engage DISTORT_CUT or DISTORT_BOOST ('T808' / 'NEUTRAL') to tighten low-end chug, and adjust DISTORT_PRESENCE + DISTORT_DEPTH for cabinet projection.",
+      "extraActivePids": [
+        "DISTORT_PRESENCE",
+        "DISTORT_DEPTH"
+      ],
+      "inactivePids": [
+        "DISTORT_PAHICUT"
+      ],
+      "paramLabelOverrides": {},
+      "repairHints": {
+        "DISTORT_PAHICUT": "uses negative-feedback DISTORT_PRESENCE (0.0..10.0) rather than Class-A Hi Cut [MODERN_HIGH_GAIN_MV]."
+      },
+      "matchPatterns": [
+        "PVH 6160",
+        "5153",
+        "FRIEDMAN",
+        "RECTO",
+        "SOLO 100",
+        "SLO",
+        "DIEZEL",
+        "DAS METALL",
+        "HERBIE",
+        "VH4",
+        "ARCHON",
+        "BRIT 800",
+        "BRIT AFS",
+        "BRIT JVM",
+        "BRIT SILVER",
+        "EURO",
+        "BOGFISH",
+        "SHIVER",
+        "ENGL",
+        "ENERGYBALL",
+        "ANGLE SEVERE",
+        "FAS MODERN",
+        "FAS LEAD",
+        "FAS RHYTHM",
+        "FAS CRUNCH",
+        "FAS HOT ROD",
+        "FAS BROWN",
+        "FAS BROOTALZ",
+        "FAS SKULL",
+        "FAS STEALTH",
+        "FAS 6160",
+        "ATOMICA",
+        "CAMERON",
+        "SPAWN",
+        "REVV",
+        "JP",
+        "CORNCOB",
+        "CITRUS",
+        "ORANGE",
+        "ORNG"
+      ]
+    }
+  },
+  "defaultTopology": "MODERN_HIGH_GAIN_MV",
+  "lineageNotes": {
+    "AC-20 12AX7 Treble": "Morgan AC20 Deluxe (12AX7 preamp, Treble switch) — touch-sensitive EL84 chime & dynamic breakup",
+    "AC-20 12AX7 Bass": "Morgan AC20 Deluxe (12AX7 preamp, Bass switch) — fuller low-mid body than Treble mode",
+    "AC-20 EF86 Treble": "Morgan AC20 Deluxe (EF86 pentode preamp, Treble switch) — rich pentode bark & fast harmonic bloom",
+    "AC-20 EF86 Bass": "Morgan AC20 Deluxe (EF86 pentode preamp, Bass switch) — thick pentode growl",
+    "Class-A 15W TB": "Vox AC15 Top Boost — classic British EL84 jangle",
+    "Class-A 30W TB": "Vox AC30 Top Boost — iconic 4xEL84 chime & edge-of-breakup roar",
+    "Matchbox D-30": "Matchless DC-30 (12AX7 channel) — boutique Class-A chime with tight note separation",
+    "Wrecker Express": "Trainwreck Express — hyper-responsive guitar-volume cleanup from glassy clean to singing lead",
+    "Wrecker Liverpool": "Trainwreck Liverpool (4xEL84) — aggressive Class-A midrange chime",
+    "Wrecker Rocket": "Trainwreck Rocket — AC30 Top-Boost lineage with sweet harmonic bloom",
+    "Deluxe Verb Vibrato": "Fender '65 Deluxe Reverb (Vibrato channel) — American 6V6 scooped sparkle & club breakup",
+    "Double Verb Vibrato": "Fender '65 Twin Reverb (Vibrato channel) — high-headroom 4x6L6 clean authority",
+    "59 Bassguy Bright": "Fender '59 Bassman 4x10 (Bright channel) — warm tweed crunch & blues-rock punch",
+    "1959SLP Treble": "Marshall 1959 Super Lead Plexi 100W (High Treble) — classic British rock kerrang",
+    "USA MK IIC+": "Mesa/Boogie Mark IIC+ Lead — liquid vocal lead sustain with 5-band Output GEQ",
+    "USA MK IIC+ Bright": "Mesa/Boogie Mark IIC+ Lead (Pull Bright) — articulate tight fusion/prog lead",
+    "USA MK IV Lead": "Mesa/Boogie Mark IV Lead — dense, singing harmonic sustain with 5-band Mark GEQ",
+    "ODS-100 HRM": "Dumble Overdrive Special 100W (HRM post-OD tonestack) — expressive jam/fusion lead",
+    "Two Stone J35 1": "Two-Rock Jet 35 — modern boutique glassy clean & liquid pedal platform",
+    "Friedman BE V1": "Friedman BE-100 (Brown Eye) — tight, modded-Plexi rock crunch",
+    "PVH 6160 Block Lead": "Peavey 5150 Block Letter Lead — aggressive modern high-gain authority"
+  },
+  "plexProfiles": {
+    "Plex Delay": {
+      "summary": "8x8 diffuser delay matrix producing spacious multi-tap echoes without metallic ringing.",
+      "inactivePrefixes": ["PLEX_SHIFT", "PLEX_SHIMMER"]
+    },
+    "Plex Detune": {
+      "summary": "Diffused delay network with micro-pitch detuning per line for wide modulated chorusing trails.",
+      "inactivePrefixes": ["PLEX_SHIFT", "PLEX_SHIMMER"]
+    },
+    "Plex Shift": {
+      "summary": "Multi-line pitch-shifting delay matrix with independent semitone intervals (PLEX_SHIFT1..8) for crystalline arpeggiated washes.",
+      "inactivePrefixes": ["PLEX_DETUNE"]
+    },
+    "Plex Verb": {
+      "summary": "Lush reverb-diffuser hybrid combining long Decay Time, Diffusion, and Pre-Delay for massive ambient pads.",
+      "inactivePrefixes": ["PLEX_SHIFT", "PLEX_SHIMMER"]
+    },
+    "Shimmer Verb": {
+      "summary": "Octave/interval shimmer feedback verb using Shimmer Intensity and pitch-shifted regeneration inside the diffusion tank.",
+      "inactivePrefixes": []
+    }
+  }
+}
