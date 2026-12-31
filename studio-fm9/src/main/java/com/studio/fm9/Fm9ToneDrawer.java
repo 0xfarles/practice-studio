@@ -25,7 +25,9 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JToggleButton;
@@ -38,6 +40,12 @@ import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.fx.Fm9FxProfile;
+import com.studio.fm9.fx.Fm9FxProfile.BankSlotBinding;
+import com.studio.fm9.fx.Fm9FxProfile.Fm9FxPerformanceBank;
+import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankPreview;
+import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankTier;
+import com.studio.fm9.sync.Fm9MusicalSyncConductor.SyncStatusSnapshot;
 import com.studio.fm9.ui.Fm9MiniChainBar;
 import com.studio.fm9.ui.Fm9ProcessingStreamPanel;
 import com.studio.fm9.ui.Fm9StreamViewState;
@@ -57,10 +65,13 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
     private final Fm9WorkbenchController controller;
     private final boolean ownsController;
+    private final Runnable onOpenSyncFxTab;
     private final Fm9WorkbenchController.Listener controllerListener;
     private final Fm9WorkbenchController.StreamListener streamListener;
     private final java.util.function.Consumer<Integer> syncListener =
             bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmPillText(bpm));
+    private final java.util.function.Consumer<SyncStatusSnapshot> musicalSyncListener =
+            snap -> SwingUtilities.invokeLater(() -> updateSyncKeyStrip(snap));
     private final Fm9MiniChainBar miniChainBar;
 
     // Header widgets
@@ -72,6 +83,11 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     private final JButton undoBtn = new JButton("Undo");
     private final JButton abBtn = new JButton("A/B");
     private final JCheckBox wholeRigCheck = new JCheckBox("Whole Rig", false);
+
+    // Compact 30 px Performance Sync FX Strip directly below Fm9MiniChainBar
+    private final JToggleButton syncKeyToggle = new JToggleButton("Sync Key");
+    private final JToggleButton[] bankSlotBtns = new JToggleButton[4];
+    private final JButton bankOverflowBtn = new JButton("▾");
 
     // Center transcript / processing card + review card
     private final CardLayout centerCards = new CardLayout();
@@ -105,18 +121,29 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             Consumer<Boolean> onPersistSyncBpm,
             StudioEventBus bus
     ) {
-        this(new Fm9WorkbenchController(bridge, tempoSync, trackContextSupplier, onPersistSyncBpm, bus), null, true);
+        this(new Fm9WorkbenchController(bridge, tempoSync, trackContextSupplier, onPersistSyncBpm, bus), null, null, true);
     }
 
     /** Shared-controller constructor wired alongside {@code Fm9RigTabPanel} by {@code StudioApp}. */
     public Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab) {
-        this(controller, onOpenGridTab, false);
+        this(controller, onOpenGridTab, onOpenGridTab, false);
     }
 
-    private Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab, boolean ownsController) {
+    /** Shared-controller constructor with dedicated {@code Sync FX Profiles} tab jump hook. */
+    public Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab, Runnable onOpenSyncFxTab) {
+        this(controller, onOpenGridTab, onOpenSyncFxTab, false);
+    }
+
+    private Fm9ToneDrawer(
+            Fm9WorkbenchController controller,
+            Runnable onOpenGridTab,
+            Runnable onOpenSyncFxTab,
+            boolean ownsController
+    ) {
         super(new BorderLayout(0, 8));
         this.controller = Objects.requireNonNull(controller, "controller");
         this.ownsController = ownsController;
+        this.onOpenSyncFxTab = onOpenSyncFxTab != null ? onOpenSyncFxTab : onOpenGridTab;
         this.miniChainBar = new Fm9MiniChainBar(controller, onOpenGridTab);
         this.processingPanel = new Fm9ProcessingStreamPanel(controller, true, this::exitTraceView);
 
@@ -146,8 +173,17 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         controller.addListener(controllerListener);
         controller.addStreamListener(streamListener);
         controller.tempoSync().addSyncListener(syncListener);
+        controller.musicalSync().addSyncListener(musicalSyncListener);
 
         syncFromController();
+    }
+
+    public String syncKeyStripBadgeText() {
+        return syncKeyToggle.getText();
+    }
+
+    public JToggleButton bankSlotButton(int index0To3) {
+        return bankSlotBtns[Math.clamp(index0To3, 0, 3)];
     }
 
     public Fm9WorkbenchController controller() {
@@ -281,7 +317,103 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         box.add(actionRow);
         box.add(Box.createVerticalStrut(5));
         box.add(miniChainBar);
+        box.add(Box.createVerticalStrut(4));
+        box.add(buildSyncFxStrip());
         return box;
+    }
+
+    /** Compact 30 px Performance Sync FX Strip: {@code [♪ E Dor] [1:Harm] [2:Shim] [3:Arp] [4:Reso] [▾]}. */
+    private JPanel buildSyncFxStrip() {
+        JPanel strip = new JPanel(new BorderLayout(4, 0));
+        strip.setOpaque(true);
+        strip.setBackground(new Color(22, 28, 38));
+        strip.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(ThemeSupport.BORDER_SUBTLE, 1),
+                BorderFactory.createEmptyBorder(2, 4, 2, 4)));
+        strip.setPreferredSize(new Dimension(340, 30));
+        strip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+
+        syncKeyToggle.setFocusable(false);
+        syncKeyToggle.setFont(syncKeyToggle.getFont().deriveFont(Font.BOLD, 10f));
+        syncKeyToggle.setMargin(new Insets(1, 5, 1, 5));
+        syncKeyToggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        syncKeyToggle.setToolTipText("Toggle Live Musical Sync (PITCH Key/Scale, RESONATOR Chord/Hz, SYNTH Drone Hz)");
+        syncKeyToggle.addActionListener(e -> {
+            if (!syncingUi) {
+                controller.setSyncKeyEnabled(syncKeyToggle.isSelected());
+                updateSyncKeyStrip(controller.musicalSync().statusSnapshot());
+            }
+        });
+
+        JPanel slots = new JPanel(new GridLayout(1, 4, 3, 0));
+        slots.setOpaque(false);
+        Fm9FxPerformanceBank bank = controller.activeBank();
+        for (int i = 0; i < 4; i++) {
+            final int slotIdx = i;
+            String lbl = (bank != null && i < bank.slots().size())
+                    ? ((i + 1) + ":" + bank.slots().get(i).shortLabel())
+                    : String.valueOf(i + 1);
+            JToggleButton b = new JToggleButton(lbl);
+            b.setFocusable(false);
+            b.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10).deriveFont(9.5f));
+            b.setMargin(new Insets(1, 2, 1, 2));
+            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            b.setToolTipText("Instant Tier-0 switch (click active slot again to bypass cleanly with spillover)");
+            b.addActionListener(e -> {
+                if (!syncingUi) {
+                    controller.toggleBankSlotAsync(slotIdx);
+                }
+            });
+            bankSlotBtns[i] = b;
+            slots.add(b);
+        }
+
+        bankOverflowBtn.setFocusable(false);
+        bankOverflowBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        bankOverflowBtn.setMargin(new Insets(1, 4, 1, 4));
+        bankOverflowBtn.setPreferredSize(new Dimension(22, 22));
+        bankOverflowBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        bankOverflowBtn.setToolTipText("All Sync FX Profiles, Load Sync Bank, or open Tab 5 Sync FX Profiles");
+        bankOverflowBtn.addActionListener(e -> openSyncFxOverflowMenu());
+
+        strip.add(syncKeyToggle, BorderLayout.WEST);
+        strip.add(slots, BorderLayout.CENTER);
+        strip.add(bankOverflowBtn, BorderLayout.EAST);
+        return strip;
+    }
+
+    private void openSyncFxOverflowMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        boolean ready = controller.rigState().connected() && !controller.isBusy() && !controller.isPlanStaged();
+
+        BankPreview lite = controller.previewPerformanceBank(BankTier.LITE);
+        JMenuItem liteItem = new JMenuItem("Load " + (lite.feasible() ? lite.summary() : "Lite Bank (CPU limit)"));
+        liteItem.setEnabled(ready && lite.feasible());
+        liteItem.addActionListener(e -> controller.loadSyncPerformanceBankAsync(BankTier.LITE, false));
+        menu.add(liteItem);
+
+        BankPreview full = controller.previewPerformanceBank(BankTier.FULL);
+        JMenuItem fullItem = new JMenuItem("Load " + (full.feasible() ? full.summary() : "Full Bank (CPU limit)"));
+        fullItem.setEnabled(ready && full.feasible());
+        fullItem.addActionListener(e -> controller.loadSyncPerformanceBankAsync(BankTier.FULL, false));
+        menu.add(fullItem);
+
+        menu.addSeparator();
+        for (Fm9FxProfile p : controller.fxProfileStore().listAll()) {
+            String tier = controller.resolveProfileTier(p).badgeLabel();
+            JMenuItem mi = new JMenuItem(p.name() + "  [" + tier + "]");
+            mi.setEnabled(ready);
+            mi.addActionListener(e -> controller.activateFxProfileAsync(p, false));
+            menu.add(mi);
+        }
+
+        if (onOpenSyncFxTab != null) {
+            menu.addSeparator();
+            JMenuItem openTab = new JMenuItem("Open Sync FX Profiles Tab ↗");
+            openTab.addActionListener(e -> onOpenSyncFxTab.run());
+            menu.add(openTab);
+        }
+        menu.show(bankOverflowBtn, 0, bankOverflowBtn.getHeight());
     }
 
     private JComponent buildCenterArea() {
@@ -569,6 +701,22 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
             syncBpmToggle.setSelected(controller.tempoSync().isEnabled());
             updateSyncBpmPillText(controller.tempoSync().lastSyncedBpm());
+            syncKeyToggle.setSelected(controller.musicalSync().isEnabled());
+            updateSyncKeyStrip(controller.musicalSync().statusSnapshot());
+
+            boolean slotReady = state.connected() && !busy && !controller.isPlanStaged();
+            Fm9FxPerformanceBank bank = controller.activeBank();
+            for (int i = 0; i < 4; i++) {
+                boolean active = controller.isBankSlotActive(i);
+                bankSlotBtns[i].setSelected(active);
+                bankSlotBtns[i].setEnabled(slotReady);
+                bankSlotBtns[i].setForeground(active ? ThemeSupport.ACCENT_TEAL : ThemeSupport.TEXT_PRIMARY);
+                if (bank != null && i < bank.slots().size()) {
+                    BankSlotBinding sb = bank.slots().get(i);
+                    bankSlotBtns[i].setText((i + 1) + ":" + sb.shortLabel());
+                }
+            }
+            bankOverflowBtn.setEnabled(state.connected() && !busy);
 
             undoBtn.setEnabled(state.connected() && snaps.undoAvailable() && !busy);
             undoBtn.setToolTipText(snaps.undoAvailable() && !snaps.undoSummary().isBlank()
@@ -667,6 +815,19 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         }
     }
 
+    private void updateSyncKeyStrip(SyncStatusSnapshot snap) {
+        if (snap == null || !syncKeyToggle.isSelected()) {
+            syncKeyToggle.setText("Key Off");
+            syncKeyToggle.setForeground(ThemeSupport.TEXT_MUTED);
+        } else if (snap.activeKeyMode() != null || snap.activeChord() != null) {
+            syncKeyToggle.setText(snap.headerBadgeText());
+            syncKeyToggle.setForeground(ThemeSupport.ACCENT_TEAL);
+        } else {
+            syncKeyToggle.setText("Sync Key");
+            syncKeyToggle.setForeground(ThemeSupport.TEXT_PRIMARY);
+        }
+    }
+
     /** Test helper waiting for pending background requests. */
     public void awaitWorkerIdleForTest() throws Exception {
         controller.awaitWorkerIdleForTest();
@@ -677,6 +838,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         controller.removeListener(controllerListener);
         controller.removeStreamListener(streamListener);
         controller.tempoSync().removeSyncListener(syncListener);
+        controller.musicalSync().removeSyncListener(musicalSyncListener);
         processingPanel.close();
         if (ownsController) {
             controller.close();

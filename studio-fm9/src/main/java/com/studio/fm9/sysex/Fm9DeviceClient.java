@@ -626,6 +626,58 @@ public final class Fm9DeviceClient implements Fm9RigApi {
         }
     }
 
+    /**
+     * Fast fire-and-forget live musical-sync parameter burst ({@code 0x01 0x09 / 0x52}).
+     * Obeys the FM9 ordinal-0 ({@code 0x01 0x52 0.0f}) law and {@link Fm9WireGuard}, skips
+     * {@code 0x1F} settle latency, and preserves {@code Undo} and {@code A/B} snapshots 100%.
+     */
+    @Override
+    public boolean sendLiveParamsFast(int effectId, List<LiveParamWrite> writes) {
+        if (writes == null || writes.isEmpty()) {
+            return true;
+        }
+        Optional<BlockSpec> bOpt = catalog.blockByEffectId(effectId);
+        if (bOpt.isEmpty()) {
+            return false;
+        }
+        BlockSpec b = bOpt.get();
+        synchronized (lock) {
+            if (!transport.isConnected()) {
+                return false;
+            }
+            try {
+                int sent = 0;
+                for (LiveParamWrite w : writes) {
+                    if (w == null) {
+                        continue;
+                    }
+                    Optional<ParamSpec> pOpt = b.paramByPid(w.pid());
+                    if (pOpt.isEmpty()) {
+                        continue;
+                    }
+                    ParamSpec p = pOpt.get();
+                    if (w.discreteOrdinal() || Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
+                        int ord = w.discreteOrdinal()
+                                ? Math.max(0, w.ordinal())
+                                : Fm9TaperLaws.displayToWire16(p, w.displayValue());
+                        transport.send(Fm9SysexProtocol.buildDiscreteOrdinalSet(effectId, p.pid(), ord));
+                    } else {
+                        float norm = (float) Fm9TaperLaws.displayToNormalized(p, w.displayValue());
+                        transport.send(Fm9SysexProtocol.buildContinuousSet(effectId, p.pid(), norm));
+                    }
+                    sent++;
+                }
+                if (sent > 0) {
+                    cachedRigSnapshot = null;
+                }
+                return sent > 0;
+            } catch (Exception e) {
+                LOG.warn("Failed sending live sync burst to {} (eid={}): {}", b.family(), effectId, e.getMessage());
+                return false;
+            }
+        }
+    }
+
     @Override
     public WriteVerificationResult addBlock(String block, int instance, String position) {
         BlockSpec b = catalog.block(block)
@@ -677,6 +729,36 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 return new TopologyApplyResult(false, 0, 0, "FM9 disconnected.", List.of());
             }
             return applyRawGridDiffLocked(targetGrid.toRawWireCells());
+        }
+    }
+
+    /**
+     * Fast direct cell-clear ({@code 0x01 0x30} + {@code 0x01 0x32 eid=0}) used to immediately yank the
+     * FM9 out of {@code CPU LIMIT} if a newly added block pushes DSP over the hardware limit before
+     * running full snapshot rollback.
+     */
+    public void emergencyClearCells(List<GridCoord> cells) {
+        if (cells == null || cells.isEmpty()) {
+            return;
+        }
+        synchronized (lock) {
+            if (!transport.isConnected()) {
+                return;
+            }
+            long pace = Math.max(40L, transport.topologyCellPaceMillis());
+            for (GridCoord coord : cells) {
+                if (coord == null) {
+                    continue;
+                }
+                try {
+                    placeCellLocked(0, coord.cellIndex());
+                    sleepQuietly(pace);
+                } catch (RuntimeException ignored) {
+                    // Best-effort CPU relief before full snapshot restore
+                }
+            }
+            sleepQuietly(Math.max(200L, transport.postTopologySettleMillis()));
+            cachedRigSnapshot = null;
         }
     }
 
@@ -1449,6 +1531,86 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     // ------------------------------------------------------------------
     // Lossless Raw-wire16 Volatile Edit-Buffer Snapshots (Undo & A/B)
     // ------------------------------------------------------------------
+
+    /**
+     * Fast Tier-1 single-block delta write: optionally arms {@code Undo} from a fresh cached
+     * snapshot ONLY if not yet armed (preserving existing Undo across sequential auditions),
+     * bursts changed PIDs immediately (~14 ms/frame), and optionally verifies via single-block
+     * {@code 0x1F} readback with 1 straggler retry.
+     */
+    public List<WriteVerificationResult> applyBlockDeltaFast(
+            int effectId,
+            List<PendingWriteOp> deltaOps,
+            boolean armUndoIfUnarmed,
+            String undoSummary,
+            boolean verifyReadback
+    ) {
+        if (deltaOps == null || deltaOps.isEmpty()) {
+            return List.of();
+        }
+        BlockSpec b = catalog.blockByEffectId(effectId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown effectId: " + effectId));
+
+        synchronized (lock) {
+            if (!transport.isConnected()) {
+                return deltaOps.stream()
+                        .map(op -> new WriteVerificationResult(
+                                false, effectId, op.pid(), op.paramName(), op.expectedDescription(),
+                                "Disconnected", 0, 0, "FM9 disconnected"))
+                        .toList();
+            }
+            if (armUndoIfUnarmed && undoSnapshot == null) {
+                Optional<RawEditBufferSnapshot> armed = armPreApplyUndoIfUnarmed(undoSummary, cachedRigSnapshot);
+                if (armed.isEmpty()) {
+                    return deltaOps.stream()
+                            .map(op -> new WriteVerificationResult(
+                                    false, effectId, op.pid(), op.paramName(), op.expectedDescription(),
+                                    "Undo capture failed", 0, 0,
+                                    "Could not capture Undo point before delta write"))
+                            .toList();
+                }
+            }
+            if (!verifyReadback) {
+                for (PendingWriteOp op : deltaOps) {
+                    transmitWriteOpLocked(b, op);
+                }
+                cachedRigSnapshot = null;
+                return deltaOps.stream()
+                        .map(op -> new WriteVerificationResult(
+                                true, effectId, op.pid(), op.paramName(), op.expectedDescription(),
+                                op.expectedDescription(), op.targetOrdinal(), op.targetOrdinal(),
+                                "Sent " + op.paramName() + " = " + op.expectedDescription()))
+                        .toList();
+            }
+        }
+        return executeAndVerifyBlockBatch(effectId, deltaOps);
+    }
+
+    /**
+     * Arms {@code Undo} from {@code justRead} (or a fresh read) ONLY if {@code Undo} is not already
+     * armed; returns the held Undo snapshot (existing or newly armed), or empty if capture failed.
+     */
+    public Optional<RawEditBufferSnapshot> armPreApplyUndoIfUnarmed(String summary, FullRigSnapshot justRead) {
+        synchronized (lock) {
+            if (undoSnapshot != null) {
+                return Optional.of(undoSnapshot);
+            }
+            return armPreApplyUndoSnapshot(summary, justRead);
+        }
+    }
+
+    /**
+     * Builds a complete raw edit-buffer snapshot from {@code justRead} strictly for local rollback
+     * protection without mutating the armed {@code Undo} / {@code A/B} slots.
+     */
+    public Optional<RawEditBufferSnapshot> snapshotForLocalRollback(String summary, FullRigSnapshot justRead) {
+        synchronized (lock) {
+            boolean fresh = justRead != null && justRead.connected()
+                    && (System.nanoTime() - justRead.capturedAtNanos()) < SNAPSHOT_CACHE_TTL_NANOS;
+            RawEditBufferSnapshot snap = fresh ? toEditBufferSnapshot(justRead, summary) : captureSnapshot(summary);
+            return snap.isCompleteCapture() ? Optional.of(snap) : Optional.empty();
+        }
+    }
 
     /**
      * Arms the Undo &amp; Slot-A buffer from one fresh, complete rig read, immediately before a change.

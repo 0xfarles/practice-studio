@@ -95,6 +95,15 @@ public interface Fm9ToneService extends AutoCloseable {
     /** Transmits a human-confirmed plan to the FM9 volatile edit buffer with 0x1F readback verification. */
     Fm9ApplyReport applyPlan(Fm9PlanProposal proposal);
 
+    /**
+     * Transmits a deterministic plan while optionally preserving an already-armed {@code Undo} point
+     * (used by sequential zero-LLM FX auditions &amp; Performance Bank switches so one {@code Undo}
+     * restores the entire pre-audition rig).
+     */
+    default Fm9ApplyReport applyPlan(Fm9PlanProposal proposal, boolean preserveExistingUndo) {
+        return applyPlan(proposal);
+    }
+
     /** Fast 1-action tempo write (SysEx 0x14, 30..250 BPM) preserving Undo state. */
     boolean setTempo(int bpm);
 

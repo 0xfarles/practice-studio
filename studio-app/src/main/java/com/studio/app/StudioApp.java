@@ -52,6 +52,9 @@ import com.studio.fm9.Fm9ToneDrawer;
 import com.studio.fm9.Fm9ToneService;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.fx.Fm9FxProfileStore;
+import com.studio.fm9.sync.Fm9MusicalSyncConductor;
+import com.studio.fm9.sync.Fm9MusicalSyncConfig;
 import com.studio.fm9.sysex.SimFm9MidiTransport;
 import com.studio.fm9.ui.Fm9RigTabPanel;
 import com.studio.fm9.ui.Fm9WorkbenchController;
@@ -111,6 +114,7 @@ public final class StudioApp {
         boolean openDrawer = flags.contains("--drawer");
         boolean openFm9Drawer = flags.contains("--fm9-drawer");
         boolean fm9Diff = flags.contains("--fm9-diff");
+        boolean fm9SyncFx = flags.contains("--fm9-sync-fx");
         boolean showcaseRealLoop = flags.contains("--realloop");
         boolean showcaseFretboard = flags.contains("--fretboard");
         String dbOverride = flagValue(flags, "--db");
@@ -220,7 +224,7 @@ public final class StudioApp {
             renderScreenshot(
                     settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle, settingsStore, null,
                     corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
-                    finalBridgeNote, fakeMrt, fakeAudio, tabArg, openDrawer, openFm9Drawer, fm9Diff,
+                    finalBridgeNote, fakeMrt, fakeAudio, tabArg, openDrawer, openFm9Drawer, fm9Diff, fm9SyncFx,
                     showcaseRealLoop, showcaseFretboard, Path.of(screenshotPath));
             if (finalBridge != null) {
                 finalBridge.close();
@@ -259,6 +263,7 @@ public final class StudioApp {
             GlideEngine glideEngine,
             MrtLadderConductor ladderConductor,
             Fm9TempoSyncConductor fm9TempoSync,
+            Fm9MusicalSyncConductor fm9MusicalSync,
             Fm9WorkbenchController fm9Controller,
             LlmClientHandle llmHandle,
             AppSettingsStore settingsStore,
@@ -435,22 +440,39 @@ public final class StudioApp {
                 coordinator::isRealLoopsActive,
                 settings.fm9SyncBpmEnabled()
         );
+        Fm9MusicalSyncConductor fm9MusicalSync = new Fm9MusicalSyncConductor(
+                effectiveFm9,
+                bus,
+                coordinator::activeSectionSummary,
+                Fm9MusicalSyncConfig.fromSettings(settings)
+        );
+        Fm9FxProfileStore fm9FxProfileStore = fakeAudioMode
+                ? new Fm9FxProfileStore(Path.of(System.getProperty("java.io.tmpdir"),
+                        "practice-studio-sim-fm9-fx-profiles"))
+                : Fm9FxProfileStore.defaultStore();
         Fm9WorkbenchController fm9Controller = new Fm9WorkbenchController(
                 effectiveFm9,
                 fm9TempoSync,
+                fm9MusicalSync,
+                fm9FxProfileStore,
                 () -> formatFm9TrackContext(coordinator),
                 fakeAudioMode ? null : StudioApp::persistFm9SyncBpmSettings,
+                fakeAudioMode ? null : StudioApp::persistFm9MusicalSyncSettings,
                 bus
         );
         fm9Controller.configureHeadphonesMode(
                 settings.fm9HeadphonesMode(),
                 fakeAudioMode ? null : StudioApp::persistFm9HeadphonesSettings
         );
+        Fm9RigTabPanel fm9RigTab = new Fm9RigTabPanel(fm9Controller);
         Fm9ToneDrawer fm9Drawer = new Fm9ToneDrawer(
                 fm9Controller,
-                () -> switchToFm9Rig.get().run()
+                () -> switchToFm9Rig.get().run(),
+                () -> {
+                    switchToFm9Rig.get().run();
+                    fm9RigTab.selectSyncFxProfilesTab();
+                }
         );
-        Fm9RigTabPanel fm9RigTab = new Fm9RigTabPanel(fm9Controller);
 
         PerformanceCockpitPanel perfPanel = new PerformanceCockpitPanel(
                 coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService, fretboardViewService,
@@ -519,6 +541,7 @@ public final class StudioApp {
             coordinator.close();
             fm9RigTab.close();
             fm9Controller.close();
+            fm9MusicalSync.close();
             fm9TempoSync.close();
             effectiveFm9.close();
             musicCoCa.close();
@@ -538,7 +561,8 @@ public final class StudioApp {
         return new StudioRuntime(
                 bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor,
                 voicingService, fretboardViewService, profileManager,
-                realLoopsRepo, mrtDriver, glideEngine, ladderConductor, fm9TempoSync, fm9Controller,
+                realLoopsRepo, mrtDriver, glideEngine, ladderConductor,
+                fm9TempoSync, fm9MusicalSync, fm9Controller,
                 effectiveHandle, settingsStore,
                 mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, fm9RigTab,
                 switchToPerf, switchToFm9Rig, shutdownAll);
@@ -609,7 +633,14 @@ public final class StudioApp {
                 cur.rouletteNearBpmEnabled(),
                 cur.rouletteNearBpmTolerance(),
                 cur.fm9SyncBpmEnabled(),
-                cur.fm9HeadphonesMode()
+                cur.fm9HeadphonesMode(),
+                cur.fm9SyncKeyEnabled(),
+                cur.fm9PitchSyncMode(),
+                cur.fm9ResonatorSyncMode(),
+                cur.fm9SynthSyncMode(),
+                cur.fm9ResonatorRegister(),
+                cur.fm9SynthRegister(),
+                cur.fm9ResonatorSkipShortChords()
         );
         try {
             updated.save(file);
@@ -644,6 +675,26 @@ public final class StudioApp {
         }
     }
 
+    private static void persistFm9MusicalSyncSettings(Fm9MusicalSyncConfig cfg) {
+        if (cfg == null) {
+            return;
+        }
+        Path file = StudioSettings.defaultSettingsFile();
+        StudioSettings updated = StudioSettings.loadOrDefault(file).withFm9MusicalSync(
+                cfg.enabled(),
+                cfg.pitchMode().wireKey(),
+                cfg.resonatorMode().wireKey(),
+                cfg.synthMode().wireKey(),
+                cfg.resonatorRegister().wireKey(),
+                cfg.synthRegister().wireKey(),
+                cfg.resonatorSkipShortChords()
+        );
+        try {
+            updated.save(file);
+        } catch (IOException ignored) {
+        }
+    }
+
     private static void renderScreenshot(
             StudioSettings settings,
             ChordPulseApi cpApi,
@@ -666,6 +717,7 @@ public final class StudioApp {
             boolean openDrawer,
             boolean openFm9Drawer,
             boolean fm9Diff,
+            boolean fm9SyncFx,
             boolean showcaseRealLoop,
             boolean showcaseFretboard,
             Path outputPath
@@ -743,6 +795,13 @@ public final class StudioApp {
                     if (openFm9Drawer && rt.performancePanel().fm9Drawer() != null) {
                         rt.performancePanel().setFm9DrawerVisible(true);
                     }
+                } else if ("fm9rig".equalsIgnoreCase(tabArg) && fm9SyncFx) {
+                    JamArrangementSpec spec = JamArrangementCodec.parse(DemoJamArchitectLlm.demoArrangementJson());
+                    JamArrangementCodec.CompiledArrangement arr = JamArrangementCodec.compile(
+                            spec, rt.coordinator().currentStyleId(), rt.coordinator().styleCatalog());
+                    rt.coordinator().loadArrangement(arr.title(), arr.sections(), false);
+                    rt.fm9Controller().setSyncKeyEnabled(true);
+                    rt.fm9RigTab().selectSyncFxProfilesTab();
                 } else if (!"realloops".equalsIgnoreCase(tabArg) && !"fm9rig".equalsIgnoreCase(tabArg)) {
                     JamArrangementSpec spec = JamArrangementCodec.parse(DemoJamArchitectLlm.demoArrangementJson());
                     JamArrangementCodec.CompiledArrangement arr = JamArrangementCodec.compile(
@@ -751,6 +810,9 @@ public final class StudioApp {
                     rt.coordinator().loadArrangement(arr.title(), arr.sections(), true);
 
                     if (openFm9Drawer && rt.performancePanel().fm9Drawer() != null) {
+                        if (fm9SyncFx) {
+                            rt.fm9Controller().setSyncKeyEnabled(true);
+                        }
                         rt.performancePanel().setFm9DrawerVisible(true);
                     } else if (openDrawer) {
                         rt.performancePanel().setAiDrawerVisible(true);

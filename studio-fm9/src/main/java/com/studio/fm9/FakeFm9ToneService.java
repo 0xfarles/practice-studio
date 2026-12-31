@@ -155,6 +155,11 @@ public final class FakeFm9ToneService implements Fm9ToneService {
 
     @Override
     public synchronized Fm9ApplyReport applyPlan(Fm9PlanProposal proposal) {
+        return applyPlan(proposal, false);
+    }
+
+    @Override
+    public synchronized Fm9ApplyReport applyPlan(Fm9PlanProposal proposal, boolean preserveExistingUndo) {
         if (!connected) {
             return new Fm9ApplyReport(false, 0, proposal.actions().size(), "FM9 disconnected", List.of());
         }
@@ -167,8 +172,10 @@ public final class FakeFm9ToneService implements Fm9ToneService {
                 currentTempoBpm = Math.clamp((int) Math.round(a.value()), MIN_TEMPO_BPM, MAX_TEMPO_BPM);
             }
         }
-        undoAvailable = true;
-        undoSummary = proposal.actions().size() + " parameters on 017 AC-20 Deluxe";
+        if (!preserveExistingUndo || !undoAvailable) {
+            undoAvailable = true;
+            undoSummary = proposal.actions().size() + " parameters on 017 AC-20 Deluxe";
+        }
         return new Fm9ApplyReport(
                 true,
                 proposal.actions().size(),

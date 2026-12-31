@@ -204,6 +204,8 @@ public final class CoreMidiFm9Transport implements Fm9MidiTransport {
                 consecutiveTimeouts++;
                 if (consecutiveTimeouts >= 4) {
                     Fm9DiagnosticLog.warn("FM9-MIDI", "4 consecutive silent FM9 requests — resetting CoreMIDI endpoints");
+                    consecutiveTimeouts = 0;
+                    lastScanMillis = System.currentTimeMillis();
                     closePortsLocked();
                 }
             } else {

@@ -45,6 +45,9 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.TypeResolution;
+import com.studio.fm9.grid.Fm9GridModel.GridCoord;
+import com.studio.fm9.grid.Fm9TopologyDiffEngine.BlockDiff;
+import com.studio.fm9.grid.Fm9TopologyDiffEngine.DiffKind;
 import com.studio.fm9.planner.Fm9ContextBuilder;
 import com.studio.fm9.planner.Fm9PlanCodec;
 import com.studio.fm9.planner.Fm9PlanCodec.ParsedPlanSpec;
@@ -559,6 +562,11 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
 
     @Override
     public Fm9ApplyReport applyPlan(Fm9PlanProposal proposal) {
+        return applyPlan(proposal, false);
+    }
+
+    @Override
+    public Fm9ApplyReport applyPlan(Fm9PlanProposal proposal, boolean preserveExistingUndo) {
         if (proposal == null || !proposal.ok() || proposal.actions().isEmpty()) {
             return Fm9ApplyReport.refused(0, "No confirmed FM9 actions to apply.");
         }
@@ -596,11 +604,18 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
 
         // Arm lossless raw-wire16 Undo & Slot-A snapshot if plan mutates edit-buffer blocks. The Undo
         // point is taken from the same read the guards above just passed; without it nothing is sent.
+        // When preserveExistingUndo is true and Undo is already armed, keep the existing Undo point
+        // intact while holding a local rollback snapshot in case topology apply fails.
         boolean mutatesBlocks = proposal.actions().stream()
                 .anyMatch(a -> !("set_tempo".equals(a.kind()) || "set_scene".equals(a.kind())));
-        Optional<RawEditBufferSnapshot> undoPoint = mutatesBlocks
-                ? deviceClient.armPreApplyUndoSnapshot(proposal.summary(), preRig)
-                : Optional.empty();
+        Optional<RawEditBufferSnapshot> undoPoint;
+        if (!mutatesBlocks) {
+            undoPoint = Optional.empty();
+        } else if (preserveExistingUndo && deviceClient.snapshotStatus().undoAvailable()) {
+            undoPoint = deviceClient.snapshotForLocalRollback(proposal.summary(), preRig);
+        } else {
+            undoPoint = deviceClient.armPreApplyUndoSnapshot(proposal.summary(), preRig);
+        }
         if (mutatesBlocks && undoPoint.isEmpty()) {
             return Fm9ApplyReport.refused(
                     proposal.actions().size(),
@@ -731,6 +746,39 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         }
 
         deviceClient.invalidateCache();
+
+        // Post-apply hardware DSP CPU overload / SysEx-starvation auto-rollback guard:
+        // If this plan ADDED block(s) and either (a) post-topology parameter verification stalled
+        // completely (classic FM9 CPU LIMIT signature) or (b) live 0x01 0x37 hardware CPU >= 81.0%,
+        // immediately clear the added cell(s) and restore the pre-apply snapshot so audio & MIDI stay clean!
+        List<GridCoord> addedCoords = collectAddedBlockCoords(proposal);
+        if (appliedUnifiedTopology && !addedCoords.isEmpty() && undoPoint.isPresent()) {
+            boolean stalledAfterAdd = failed > 0 && applied <= 1;
+            Optional<Double> postHwCpu = deviceClient.readHardwareCpuPct();
+            boolean hwOverloaded = postHwCpu.isPresent() && postHwCpu.get() >= 81.0;
+            if (stalledAfterAdd || hwOverloaded) {
+                String cause = hwOverloaded
+                        ? String.format(java.util.Locale.ROOT,
+                                "FM9 live hardware CPU reached %.1f%% (CPU LIMIT danger zone >= 81%%)",
+                                postHwCpu.get())
+                        : "FM9 stopped answering 0x1F parameter reads immediately after adding block(s) (likely CPU LIMIT)";
+                Fm9DiagnosticLog.warn("FM9-APPLY", cause + " — rolling back added block(s) automatically");
+                deviceClient.emergencyClearCells(addedCoords);
+                boolean putBack = deviceClient.restoreSnapshot(undoPoint.get());
+                deviceClient.invalidateCache();
+                if (putBack) {
+                    details.add("↺ Auto-rolled back: " + cause);
+                    return new Fm9ApplyReport(false, 0, Math.max(1, failed),
+                            "⚠ " + cause + " — automatically rolled back to protect FM9 audio & MIDI. "
+                                    + "Free an unused block or switch to a lighter preset first.", details);
+                }
+                details.add("⚠ " + cause + " — automatic rollback could not confirm restore. "
+                        + "Switch presets on the FM9 or press Undo to clear the overloaded edit buffer.");
+                return new Fm9ApplyReport(false, 0, Math.max(1, failed),
+                        "⚠ " + cause + " — switch presets on your FM9 or press Undo to recover.", details);
+            }
+        }
+
         boolean allOk = failed == 0 && applied > 0;
         String summary = allOk
                 ? ("Verified " + applied + "/" + applied + " change(s) on FM9 edit buffer.")
@@ -741,6 +789,19 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
             Fm9DiagnosticLog.warn("FM9-APPLY", summary);
         }
         return new Fm9ApplyReport(allOk, applied, failed, summary, details);
+    }
+
+    private static List<GridCoord> collectAddedBlockCoords(Fm9PlanProposal proposal) {
+        if (proposal == null || proposal.gridDiff() == null || proposal.gridDiff().blocks() == null) {
+            return List.of();
+        }
+        List<GridCoord> out = new ArrayList<>();
+        for (BlockDiff bd : proposal.gridDiff().blocks()) {
+            if (bd.kind() == DiffKind.ADDED && bd.to() != null) {
+                out.add(bd.to());
+            }
+        }
+        return out;
     }
 
     private static void logRepairAttempts(String phase, RepairResult<ParsedPlanSpec> result) {

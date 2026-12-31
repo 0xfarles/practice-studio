@@ -682,6 +682,17 @@ public final class Fm9PlanValidator {
                         allBlockingErrors.add(message);
                     }
                 }
+                if (before != null && rig != null && rig.connected() && rig.hasHardwareCpu()) {
+                    double addedCpu = audit.estimatedCpuPct() - before.estimatedCpuPct();
+                    double projectedHw = rig.hardwareCpuPct() + addedCpu;
+                    if (addedCpu > 0.05 && projectedHw > catalog.cpuCeilingPct()
+                            && allBlockingErrors.stream().noneMatch(e -> e.contains("DSP load"))) {
+                        allBlockingErrors.add(String.format(Locale.ROOT,
+                                "Estimated FM9 DSP load %.1f%% (live %.1f%% + %.1f%% added) exceeds %.0f%% hardware ceiling. "
+                                        + "Remove an unused heavy block before adding new effects.",
+                                projectedHw, rig.hardwareCpuPct(), addedCpu, catalog.cpuCeilingPct()));
+                    }
+                }
                 planWarnings.addAll(audit.warnings());
             }
 

@@ -14,6 +14,7 @@ import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
@@ -43,6 +44,8 @@ import com.studio.app.fretboard.FretboardScaleTabPanel;
 import com.studio.app.fretboard.FretboardViewService;
 import com.studio.events.ActiveChord;
 import com.studio.events.DeliveryMode;
+import com.studio.events.FretboardViewProfileSnapshot;
+import com.studio.events.HarmonicSource;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
 import com.studio.fm9.Fm9ToneDrawer;
@@ -76,8 +79,12 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
     private final JPanel eastDrawerHost = new JPanel(eastDrawerCards);
     private final LowerStageDeckPanel lowerStageDeck;
     private final ChordVoicingService voicingService;
+    private final FretboardViewService fretboardViewService;
+    private final Runnable fretboardKeyListener;
     private final FretboardScaleTabPanel fretboardTab;
     private final JSplitPane stageSplit;
+    private volatile boolean syncingKeyContextFromBus;
+    private volatile String lastKeyOverridePair = "|";
 
     // Unified transport controls (Row 1)
     private final JLabel statusLamp = new JLabel("●");
@@ -187,6 +194,11 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         this.voicingService = effectiveVoicings;
         FretboardViewService effectiveFretboardView = fretboardViewService != null
                 ? fretboardViewService : new FretboardViewService();
+        this.fretboardViewService = effectiveFretboardView;
+        FretboardViewProfileSnapshot initFret = effectiveFretboardView.captureSnapshot();
+        this.lastKeyOverridePair = safeTrim(initFret.keyOverrideTonic()) + "|" + safeTrim(initFret.keyOverrideMode());
+        this.fretboardKeyListener = this::onFretboardViewChanged;
+        this.fretboardViewService.addChangeListener(this.fretboardKeyListener);
         this.lowerStageDeck = new LowerStageDeckPanel(new ChordVoicingsTabPanel(effectiveVoicings));
         this.fretboardTab = new FretboardScaleTabPanel(effectiveFretboardView, effectiveVoicings);
         this.lowerStageDeck.mountFretboardComponent(this.fretboardTab);
@@ -323,6 +335,8 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                                         ev.activeSection().keyLabel(), ev.activeSection().modeLabel(), null);
                             }
                         }),
+                bus.subscribe(StudioEvent.KeyContextChangedEvent.class, DeliveryMode.EDT_ORDERED,
+                        this::onKeyContextChanged),
                 bus.subscribe(StudioEvent.GhostAnchorChangedEvent.class, DeliveryMode.EDT_ORDERED,
                         ev -> syncGhostAnchorUi(ev.enabled())),
                 bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.EDT_ORDERED,
@@ -1268,9 +1282,90 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         }
     }
 
+    private void onFretboardViewChanged() {
+        if (syncingKeyContextFromBus) {
+            return;
+        }
+        FretboardViewProfileSnapshot snap = fretboardViewService.captureSnapshot();
+        String tonic = safeTrim(snap.keyOverrideTonic());
+        String mode = safeTrim(snap.keyOverrideMode());
+        String pair = tonic + "|" + mode;
+        if (pair.equals(lastKeyOverridePair)) {
+            return;
+        }
+        lastKeyOverridePair = pair;
+        boolean manual = !tonic.isBlank();
+        HarmonicSource src = coordinator.isRealLoopsActive()
+                ? HarmonicSource.REAL_STEM_LOOPER
+                : HarmonicSource.CHORDPULSE_LLM;
+        bus.publish(new StudioEvent.KeyContextChangedEvent(tonic, mode, src, manual, System.nanoTime()));
+    }
+
+    private void onKeyContextChanged(StudioEvent.KeyContextChangedEvent ev) {
+        if (ev == null) {
+            return;
+        }
+        if (ev.manualOverride() && !ev.keyLabel().isBlank()) {
+            String tonic = ev.keyLabel().strip();
+            String mode = normalizeModeForFretboard(ev.modeLabel());
+            String pair = tonic + "|" + mode;
+            if (pair.equals(lastKeyOverridePair)) {
+                return;
+            }
+            syncingKeyContextFromBus = true;
+            try {
+                lastKeyOverridePair = pair;
+                fretboardViewService.setKeyOverride(tonic, mode);
+            } finally {
+                syncingKeyContextFromBus = false;
+            }
+        } else if (!ev.manualOverride() && ev.keyLabel().isBlank()) {
+            if ("|".equals(lastKeyOverridePair)) {
+                return;
+            }
+            syncingKeyContextFromBus = true;
+            try {
+                lastKeyOverridePair = "|";
+                fretboardViewService.clearKeyOverride();
+            } finally {
+                syncingKeyContextFromBus = false;
+            }
+        }
+    }
+
+    static String normalizeModeForFretboard(String rawMode) {
+        if (rawMode == null || rawMode.isBlank()) {
+            return "Major";
+        }
+        String norm = rawMode.strip().toLowerCase(Locale.ROOT)
+                .replace('_', ' ')
+                .replace('-', ' ')
+                .replaceAll("\\s+", " ");
+        return switch (norm) {
+            case "ionian maj", "ionian", "major", "maj", "penta. maj", "penta maj" -> "Major";
+            case "aeolian min", "aeolian", "minor", "min", "natural minor",
+                    "harm. minor", "harm minor", "harmonic minor",
+                    "mel. minor", "mel minor", "melodic minor",
+                    "penta. min", "penta min", "locrian" -> "Natural Minor";
+            case "dorian" -> "Dorian";
+            case "mixolydian", "mixo", "dom. seven", "dom seven",
+                    "dim. whole", "dim whole", "whole tone", "diminished" -> "Mixolydian";
+            case "lydian" -> "Lydian";
+            case "phrygian" -> "Phrygian";
+            case "blues" -> "Blues";
+            case "blues rock" -> "Blues Rock";
+            default -> rawMode.strip();
+        };
+    }
+
+    private static String safeTrim(String s) {
+        return s == null ? "" : s.strip();
+    }
+
     @Override
     public void close() {
         KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(hotkeyDispatcher);
+        fretboardViewService.removeChangeListener(fretboardKeyListener);
         for (AutoCloseable sub : subscriptions) {
             try {
                 sub.close();

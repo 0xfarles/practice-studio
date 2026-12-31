@@ -362,6 +362,21 @@ public interface Fm9RigApi extends AutoCloseable {
         }
     }
 
+    record LiveParamWrite(
+            int pid,
+            boolean discreteOrdinal,
+            int ordinal,
+            double displayValue
+    ) {
+        public static LiveParamWrite discrete(int pid, int ordinal) {
+            return new LiveParamWrite(pid, true, ordinal, ordinal);
+        }
+
+        public static LiveParamWrite continuous(int pid, double displayValue) {
+            return new LiveParamWrite(pid, false, 0, displayValue);
+        }
+    }
+
     record WriteVerificationResult(
             boolean ok,
             int effectId,
@@ -419,6 +434,15 @@ public interface Fm9RigApi extends AutoCloseable {
     boolean setScene(int scene1To8);
 
     boolean setTempo(int bpm);
+
+    /**
+     * Low-latency fire-and-forget live parameter burst ({@code 0x01 0x09 / 0x52}) for real-time
+     * musical sync. Never clobbers {@code Undo} or {@code A/B} snapshots and never blocks on
+     * {@code 0x1F} bulk-read settle.
+     */
+    default boolean sendLiveParamsFast(int effectId, List<LiveParamWrite> writes) {
+        return false;
+    }
 
     WriteVerificationResult addBlock(String block, int instance, String position);
 

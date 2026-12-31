@@ -16,6 +16,7 @@ public sealed interface StudioEvent permits
         StudioEvent.ArrangementLoadedEvent,
         StudioEvent.SectionQueuedEvent,
         StudioEvent.SectionChangedEvent,
+        StudioEvent.KeyContextChangedEvent,
         StudioEvent.GhostAnchorChangedEvent,
         StudioEvent.HarmonicEngineChangedEvent,
         StudioEvent.StemMixChangedEvent,
@@ -124,6 +125,25 @@ public sealed interface StudioEvent permits
             boolean preSwellAlreadyFired,
             long timestampNanos
     ) implements StudioEvent {
+    }
+
+    /**
+     * Published on manual key/mode overrides (Fretboard tab or FM9 Sync bar) or tracks
+     * without section key metadata so Tab 5 Sync Key and Fretboard stay synchronized.
+     * Blank {@code keyLabel} clears any manual override and returns to track/section auto mode.
+     */
+    record KeyContextChangedEvent(
+            String keyLabel,
+            String modeLabel,
+            HarmonicSource source,
+            boolean manualOverride,
+            long timestampNanos
+    ) implements StudioEvent {
+        public KeyContextChangedEvent {
+            keyLabel = keyLabel == null ? "" : keyLabel.strip();
+            modeLabel = modeLabel == null ? "" : modeLabel.strip();
+            source = source == null ? HarmonicSource.CHORDPULSE_LLM : source;
+        }
     }
 
     /** Published whenever Ghost Anchor (Chords Only) mode toggles or its chords level changes. */

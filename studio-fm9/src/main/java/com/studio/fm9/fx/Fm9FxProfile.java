@@ -1,0 +1,278 @@
+package com.studio.fm9.fx;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+/**
+ * Pure JSON-serializable, zero-LLM Fractal FM9 (FW 13.00) programmable effect profile
+ * and Performance Bank contract.
+ *
+ * <p>Stored under {@code ~/.practice-studio/fm9-fx-profiles/<slug>.fx.json} (user profiles)
+ * alongside compiled read-only built-in factory profiles ({@link Fm9BuiltinFxProfiles}).
+ * Zero Swing/AWT or LLM dependencies.
+ */
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record Fm9FxProfile(
+        int schemaVersion,
+        String id,
+        String name,
+        String category,
+        String notes,
+        boolean builtIn,
+        String targetFamily,
+        int preferredInstance,
+        String subtype,
+        PlacementStrategy placement,
+        List<CompanionBlockSpec> companionBlocks,
+        Map<String, Double> staticParams,
+        Map<String, String> staticEnums,
+        DynamicSyncBinding syncBinding,
+        List<MacroKnobSpec> macros,
+        String preferredBankSlot,
+        long updatedAtEpochMs
+) {
+    public static final int CURRENT_SCHEMA_VERSION = 1;
+
+    public static final String CAT_HARMONY = "HARMONY";
+    public static final String CAT_SHIMMER = "SHIMMER";
+    public static final String CAT_ARP = "ARP";
+    public static final String CAT_RESONATOR = "RESONATOR";
+    public static final String CAT_SYNTH_PAD = "SYNTH_PAD";
+    public static final String CAT_HEADPHONE_MIX = "HEADPHONE_MIX";
+
+    public enum PlacementStrategy {
+        /** Insert inline after CAB 1 (e.g. Dual Diatonic, Enhancer). */
+        SERIAL_POST_CAB,
+        /** Parallel wet-only branch splitting after CAB 1 and merging upstream of REVERB/DELAY/OUTPUT 1. */
+        PARALLEL_POST_CAB,
+        /** Parallel pre-amp branch splitting after INPUT 1/COMP 1 (falls back to PARALLEL_POST_CAB if span exceeds FM9 shunt-free budget). */
+        PARALLEL_PRE_AMP,
+        /** Never modifies grid topology; configures existing on-grid block(s) in place (e.g. Headphone CAB macro). */
+        IN_PLACE_ONLY
+    }
+
+    public enum SyncCadence {
+        OFF,
+        /** Updates on track/section load and manual key overrides. */
+        SONG_KEY,
+        /** PITCH: holds Song Key across diatonic chords and shifts only on borrowed/outside chords (e.g. V7 -> HARM. MINOR). */
+        SMART_CHORDS,
+        /** Updates on ChordChangedEvent (respecting >= 2-beat guard on Resonator) with Song Key fallback. */
+        LIVE_CHORDS
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record DynamicSyncBinding(
+            SyncCadence defaultCadence,
+            boolean bindPitchKey,
+            boolean bindPitchScale,
+            boolean bindResonatorRootHz,
+            boolean compensateNegFeedback2x,
+            int rootRegisterOctave,
+            boolean bindResonatorChord,
+            SynthVoiceMode synthVoiceMode,
+            boolean bindTempoDivisionFromProfile
+    ) {
+        public enum SynthVoiceMode {
+            NONE,
+            ROOT_FIFTH_OCTAVE,
+            LIVE_CHORD_TRIAD,
+            LIVE_CHORD_SEVENTH
+        }
+
+        public static final DynamicSyncBinding NONE = new DynamicSyncBinding(
+                SyncCadence.OFF, false, false, false, false, 2, false, SynthVoiceMode.NONE, false);
+
+        public DynamicSyncBinding {
+            defaultCadence = defaultCadence == null ? SyncCadence.OFF : defaultCadence;
+            rootRegisterOctave = Math.clamp(rootRegisterOctave <= 0 ? 2 : rootRegisterOctave, 1, 5);
+            synthVoiceMode = synthVoiceMode == null ? SynthVoiceMode.NONE : synthVoiceMode;
+        }
+
+        public boolean hasAnyBinding() {
+            return bindPitchKey
+                    || bindPitchScale
+                    || bindResonatorRootHz
+                    || bindResonatorChord
+                    || synthVoiceMode != SynthVoiceMode.NONE;
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record CompanionBlockSpec(
+            String family,
+            int preferredInstance,
+            String subtype,
+            Map<String, Double> staticParams,
+            Map<String, String> staticEnums
+    ) {
+        public CompanionBlockSpec {
+            family = family == null ? "" : family.strip().toUpperCase(Locale.ROOT);
+            preferredInstance = Math.max(1, preferredInstance);
+            subtype = subtype == null ? "" : subtype.strip();
+            staticParams = staticParams == null ? Map.of() : unmodifiableCopy(staticParams);
+            staticEnums = staticEnums == null ? Map.of() : unmodifiableCopy(staticEnums);
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record MacroKnobSpec(
+            String label,
+            String paramName,
+            String controlKind,
+            Double minOverride,
+            Double maxOverride,
+            Double stepOverride,
+            List<String> curatedOptions
+    ) {
+        public static final String KIND_CONTINUOUS = "CONTINUOUS";
+        public static final String KIND_ENUM = "ENUM";
+        public static final String KIND_NUMERIC_ENUM = "NUMERIC_ENUM";
+
+        public MacroKnobSpec {
+            label = (label == null || label.isBlank()) ? (paramName == null ? "Param" : paramName) : label.strip();
+            paramName = Objects.requireNonNull(paramName, "paramName").strip().toUpperCase(Locale.ROOT);
+            controlKind = (controlKind == null || controlKind.isBlank())
+                    ? KIND_CONTINUOUS
+                    : controlKind.strip().toUpperCase(Locale.ROOT);
+            curatedOptions = curatedOptions == null ? List.of() : List.copyOf(curatedOptions);
+        }
+
+        public static MacroKnobSpec continuous(String label, String paramName, double min, double max, double step) {
+            return new MacroKnobSpec(label, paramName, KIND_CONTINUOUS, min, max, step, List.of());
+        }
+
+        public static MacroKnobSpec numericEnum(String label, String paramName, double min, double max, double step) {
+            return new MacroKnobSpec(label, paramName, KIND_NUMERIC_ENUM, min, max, step, List.of());
+        }
+
+        public static MacroKnobSpec enumKnob(String label, String paramName, List<String> curatedOptions) {
+            return new MacroKnobSpec(label, paramName, KIND_ENUM, null, null, null,
+                    curatedOptions == null ? List.of() : curatedOptions);
+        }
+
+        public static MacroKnobSpec enumKnob(String label, String paramName) {
+            return enumKnob(label, paramName, List.of());
+        }
+    }
+
+    /** One slot inside a 4-button Performance Sync FX Bank (bound to a profile & optional hardware channel). */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record BankSlotBinding(
+            int slotIndex,
+            String shortLabel,
+            String profileId,
+            String preferredChannel
+    ) {
+        public BankSlotBinding {
+            slotIndex = Math.clamp(slotIndex, 0, 3);
+            shortLabel = (shortLabel == null || shortLabel.isBlank()) ? ("Slot " + (slotIndex + 1)) : shortLabel.strip();
+            profileId = profileId == null ? "" : profileId.strip();
+            preferredChannel = normalizeChannel(preferredChannel);
+        }
+    }
+
+    /** Configurable 4-slot Performance Bank driving the 30 px Tab 1 drawer strip & Tier-0 switching. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Fm9FxPerformanceBank(
+            int schemaVersion,
+            String id,
+            String name,
+            List<BankSlotBinding> slots
+    ) {
+        public Fm9FxPerformanceBank {
+            schemaVersion = schemaVersion <= 0 ? CURRENT_SCHEMA_VERSION : schemaVersion;
+            id = (id == null || id.isBlank()) ? "default-bank" : id.strip();
+            name = (name == null || name.isBlank()) ? "Default Sync FX Bank" : name.strip();
+            slots = slots == null ? List.of() : List.copyOf(slots);
+        }
+    }
+
+    public Fm9FxProfile {
+        schemaVersion = schemaVersion <= 0 ? CURRENT_SCHEMA_VERSION : schemaVersion;
+        id = (id == null || id.isBlank()) ? "profile" : id.strip();
+        name = (name == null || name.isBlank()) ? id : name.strip();
+        category = (category == null || category.isBlank()) ? CAT_HARMONY : category.strip().toUpperCase(Locale.ROOT);
+        notes = notes == null ? "" : notes.strip();
+        targetFamily = (targetFamily == null || targetFamily.isBlank())
+                ? "PITCH"
+                : targetFamily.strip().toUpperCase(Locale.ROOT);
+        preferredInstance = Math.max(1, preferredInstance);
+        // FM9 hardware hosts 1 SYNTH instance (eid 130, 4 channels); always clamp SYNTH to instance 1.
+        if ("SYNTH".equals(targetFamily)) {
+            preferredInstance = 1;
+        }
+        subtype = subtype == null ? "" : subtype.strip();
+        placement = placement == null ? PlacementStrategy.SERIAL_POST_CAB : placement;
+        companionBlocks = companionBlocks == null ? List.of() : List.copyOf(companionBlocks);
+        staticParams = staticParams == null ? Map.of() : unmodifiableCopy(staticParams);
+        staticEnums = staticEnums == null ? Map.of() : unmodifiableCopy(staticEnums);
+        syncBinding = syncBinding == null ? DynamicSyncBinding.NONE : syncBinding;
+        macros = macros == null ? List.of() : List.copyOf(macros);
+        preferredBankSlot = normalizeChannel(preferredBankSlot);
+    }
+
+    public boolean isParallelPlacement() {
+        return placement == PlacementStrategy.PARALLEL_POST_CAB
+                || placement == PlacementStrategy.PARALLEL_PRE_AMP;
+    }
+
+    /** Returns an editable user clone with updated id/name and {@code builtIn = false}. */
+    public Fm9FxProfile asEditableClone(String newId, String newName) {
+        return new Fm9FxProfile(
+                CURRENT_SCHEMA_VERSION,
+                newId,
+                newName,
+                category,
+                notes,
+                false,
+                targetFamily,
+                preferredInstance,
+                subtype,
+                placement,
+                companionBlocks,
+                staticParams,
+                staticEnums,
+                syncBinding,
+                macros,
+                preferredBankSlot,
+                System.currentTimeMillis()
+        );
+    }
+
+    /** Returns a copy with one static continuous/numeric_enum or enum parameter updated. */
+    public Fm9FxProfile withUpdatedParam(String paramName, Double numericValue, String enumOption) {
+        String key = Objects.requireNonNull(paramName, "paramName").strip().toUpperCase(Locale.ROOT);
+        Map<String, Double> nextParams = new LinkedHashMap<>(staticParams);
+        Map<String, String> nextEnums = new LinkedHashMap<>(staticEnums);
+        if (enumOption != null && !enumOption.isBlank()) {
+            nextEnums.put(key, enumOption.strip());
+            nextParams.remove(key);
+        } else if (numericValue != null && Double.isFinite(numericValue)) {
+            nextParams.put(key, numericValue);
+            nextEnums.remove(key);
+        }
+        return new Fm9FxProfile(
+                CURRENT_SCHEMA_VERSION, id, name, category, notes, builtIn,
+                targetFamily, preferredInstance, subtype, placement, companionBlocks,
+                nextParams, nextEnums, syncBinding, macros, preferredBankSlot,
+                System.currentTimeMillis());
+    }
+
+    private static String normalizeChannel(String ch) {
+        if (ch == null || ch.isBlank()) {
+            return "";
+        }
+        char c = Character.toUpperCase(ch.strip().charAt(0));
+        return (c >= 'A' && c <= 'D') ? String.valueOf(c) : "";
+    }
+
+    private static <K, V> Map<K, V> unmodifiableCopy(Map<K, V> src) {
+        return java.util.Collections.unmodifiableMap(new LinkedHashMap<>(src));
+    }
+}

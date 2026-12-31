@@ -46,18 +46,35 @@ import com.studio.fm9.Fm9ToneService;
 import com.studio.fm9.Fm9ToneService.RigRead;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.fx.Fm9BuiltinFxProfiles;
+import com.studio.fm9.fx.Fm9FxProfile;
+import com.studio.fm9.fx.Fm9FxProfile.BankSlotBinding;
+import com.studio.fm9.fx.Fm9FxProfile.Fm9FxPerformanceBank;
+import com.studio.fm9.fx.Fm9FxProfile.MacroKnobSpec;
+import com.studio.fm9.fx.Fm9FxProfileCapture;
+import com.studio.fm9.fx.Fm9FxProfileRouter;
+import com.studio.fm9.fx.Fm9FxProfileRouter.ActivationResult;
+import com.studio.fm9.fx.Fm9FxProfileRouter.TierMatch;
+import com.studio.fm9.fx.Fm9FxProfileStore;
+import com.studio.fm9.fx.Fm9PerformanceBankBuilder;
+import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankLoadResult;
+import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankPreview;
+import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankTier;
 import com.studio.fm9.gain.Fm9AutoLevelCalculator.LevelRecommendation;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainAuditReport;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainFinding;
 import com.studio.fm9.gain.Fm9HeadphoneVoicer;
 import com.studio.fm9.gain.Fm9NoiseGateCalibrator.GateRecommendation;
+import com.studio.fm9.grid.Fm9GridLayoutSolver.BlockRef;
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.grid.Fm9GridModel.GridCoord;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine;
 import com.studio.fm9.grid.Fm9TopologyDiffEngine.Fm9GridDiff;
 import com.studio.fm9.planner.Fm9PlanCodec.RawActionItem;
 import com.studio.fm9.planner.Fm9PlanStreamParser;
+import com.studio.fm9.sync.Fm9MusicalSyncConductor;
+import com.studio.fm9.sync.Fm9MusicalSyncConfig;
 import com.studio.fm9.sysex.Fm9DeviceClient;
 import com.studio.fm9.sysex.Fm9SysexProtocol;
 import com.studio.fm9.sysex.Fm9SysexProtocol.RawGridCell;
@@ -96,8 +113,12 @@ public final class Fm9WorkbenchController implements AutoCloseable {
 
     private final Fm9ToneService bridge;
     private final Fm9TempoSyncConductor tempoSync;
+    private final Fm9MusicalSyncConductor musicalSync;
+    private final boolean ownsMusicalSync;
+    private final Fm9FxProfileStore fxProfileStore;
     private final Supplier<String> trackContextSupplier;
     private final Consumer<Boolean> onPersistSyncBpm;
+    private final Consumer<Fm9MusicalSyncConfig> onPersistMusicalSync;
     private Consumer<Boolean> onPersistHeadphonesMode;
     private final StudioEventBus bus;
 
@@ -105,6 +126,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private static final int MAX_RAW_STREAM_CHARS = 65_536;
     private static final long STREAM_COALESCE_MILLIS = 50L;
     private static final long TELEMETRY_POLL_MILLIS = 80L;
+    private static final long MACRO_DEBOUNCE_MILLIS = 80L;
     private static final long CLOSE_GRACE_MILLIS = 4000L;
     private static final Fm9SnapshotStatus NO_SNAPSHOTS = new Fm9SnapshotStatus(false, "", false, false);
 
@@ -150,7 +172,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private int seenAmpChannelsPresetNumber = -1;
     private final Map<Integer, Integer> seenAmp1ChannelByScene = new LinkedHashMap<>();
 
-    private Fm9PlanProposal pendingProposal;
+    private volatile Fm9PlanProposal pendingProposal;
     /** Frozen stream/reasoning trace for the currently staged LLM plan (null when none or cleared). */
     private Fm9StreamViewState stagedPlanTrace;
     /** Why the staged plan no longer matches the live rig ({@code ""} while it does). */
@@ -166,10 +188,13 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private boolean wholeRigMode = false;
     private boolean headphonesMode = false;
     private boolean lastConnected = false;
-    private boolean busy = false;
+    private volatile boolean busy = false;
     private String busyMessage = "";
     private boolean pollingStarted = false;
     private volatile boolean closed = false;
+    private Fm9FxPerformanceBank activeBank;
+    private String activeFxProfileId = Fm9BuiltinFxProfiles.ID_TWIN_DIATONIC;
+    private final Map<String, ScheduledFuture<?>> pendingMacroWrites = new LinkedHashMap<>();
 
     public Fm9WorkbenchController(
             Fm9ToneService bridge,
@@ -178,22 +203,45 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             Consumer<Boolean> onPersistSyncBpm,
             StudioEventBus bus
     ) {
+        this(bridge, tempoSync, null, null, trackContextSupplier, onPersistSyncBpm, null, bus);
+    }
+
+    public Fm9WorkbenchController(
+            Fm9ToneService bridge,
+            Fm9TempoSyncConductor tempoSync,
+            Fm9MusicalSyncConductor musicalSync,
+            Fm9FxProfileStore fxProfileStore,
+            Supplier<String> trackContextSupplier,
+            Consumer<Boolean> onPersistSyncBpm,
+            Consumer<Fm9MusicalSyncConfig> onPersistMusicalSync,
+            StudioEventBus bus
+    ) {
         this.bridge = Objects.requireNonNull(bridge, "bridge");
         this.tempoSync = Objects.requireNonNull(tempoSync, "tempoSync");
+        this.ownsMusicalSync = musicalSync == null;
+        this.musicalSync = musicalSync != null
+                ? musicalSync
+                : new Fm9MusicalSyncConductor(
+                        bridge, bus, () -> null, Fm9MusicalSyncConfig.defaults().withEnabled(false), 0L);
+        this.fxProfileStore = fxProfileStore != null ? fxProfileStore : Fm9FxProfileStore.defaultStore();
+        this.activeBank = this.fxProfileStore.loadActiveBank();
         this.trackContextSupplier = trackContextSupplier != null ? trackContextSupplier : () -> "";
         this.onPersistSyncBpm = onPersistSyncBpm;
+        this.onPersistMusicalSync = onPersistMusicalSync;
         this.bus = bus;
+
+        this.musicalSync.setPausedSupplier(() -> this.busy || this.pendingProposal != null);
 
         StringBuilder welcome = new StringBuilder(
                 "FM9 Tone & 6×14 Grid Workbench (Pure-Java FW 13.00 USB-MIDI)\n"
                         + "• Subtype-aware continuous + enum + type + parallel layout synthesis across all 38 blocks.\n"
-                        + "• Sync BPM keeps FM9 delays/tremolos locked to your active track.\n"
+                        + "• Sync BPM & Sync Key keep FM9 delays, harmonies, resonators & drone pads locked live.\n"
                         + "• LLM plans never touch the FM9 until you click ✓ Confirm & Send (⌘Enter)."
         );
         if (!bridge.isLlmAvailable()) {
             welcome.append("\n\n⚙ AI Planner not configured: open Studio -> AI Provider, API Key & Model... (⌘,) "
-                    + "to enable Ask & Plan Tone. Live 6×14 grid reads, direct clicks, Scene 1–8, Undo/A/B, and "
-                    + "Sync BPM work immediately.");
+                    + "to enable Ask & Plan Tone. Live 6×14 grid reads, direct clicks, Scene 1–8, Undo/A/B, "
+                    + "Sync BPM, Sync Key, and Zero-LLM Sync FX Profiles work immediately.");
         }
         transcriptEntries.add(welcome.toString());
     }
@@ -204,6 +252,271 @@ public final class Fm9WorkbenchController implements AutoCloseable {
 
     public Fm9TempoSyncConductor tempoSync() {
         return tempoSync;
+    }
+
+    public Fm9MusicalSyncConductor musicalSync() {
+        return musicalSync;
+    }
+
+    public Fm9FxProfileStore fxProfileStore() {
+        return fxProfileStore;
+    }
+
+    public Fm9FxPerformanceBank activeBank() {
+        return activeBank;
+    }
+
+    public String activeFxProfileId() {
+        return activeFxProfileId;
+    }
+
+    public void setActiveFxProfileId(String profileId) {
+        if (profileId != null && !profileId.isBlank() && !profileId.equals(this.activeFxProfileId)) {
+            this.activeFxProfileId = profileId;
+            notifyListeners();
+        }
+    }
+
+    public void setSyncKeyEnabled(boolean enabled) {
+        setMusicalSyncConfig(musicalSync.config().withEnabled(enabled));
+    }
+
+    public void setMusicalSyncConfig(Fm9MusicalSyncConfig next) {
+        if (next == null) {
+            return;
+        }
+        musicalSync.setConfig(next);
+        if (onPersistMusicalSync != null) {
+            onPersistMusicalSync.accept(next);
+        }
+        notifyListeners();
+    }
+
+    public TierMatch resolveProfileTier(Fm9FxProfile profile) {
+        return Fm9FxProfileRouter.resolveTier(profile, fullSnapshot, catalog());
+    }
+
+    public BankPreview previewPerformanceBank(BankTier tier) {
+        return Fm9PerformanceBankBuilder.preview(tier, fullSnapshot, catalog());
+    }
+
+    /** True when the Performance Bank slot's target block + channel is currently live and engaged on the grid. */
+    public boolean isBankSlotActive(int slotIndex) {
+        if (fullSnapshot == null || !fullSnapshot.connected() || activeBank == null) {
+            return false;
+        }
+        if (slotIndex < 0 || slotIndex >= activeBank.slots().size()) {
+            return false;
+        }
+        BankSlotBinding slot = activeBank.slots().get(slotIndex);
+        Optional<Fm9FxProfile> profOpt = fxProfileStore.findById(slot.profileId());
+        if (profOpt.isEmpty()) {
+            return false;
+        }
+        Fm9FxProfile prof = profOpt.get();
+        Optional<RigBlockSnapshot> blkOpt = Fm9FxProfileRouter.findLiveBlock(
+                fullSnapshot, prof.targetFamily(), prof.preferredInstance());
+        if (blkOpt.isEmpty() || blkOpt.get().bypassed()) {
+            return false;
+        }
+        TierMatch tm = Fm9FxProfileRouter.resolveTier(prof, fullSnapshot, catalog());
+        return tm.tier() == Fm9FxProfileRouter.SwitchTier.TIER_0_INSTANT
+                && blkOpt.get().channelLetter().equals(tm.matchedChannel());
+    }
+
+    /**
+     * Activates a zero-LLM FX profile via Three-Tier Instant Switching (Tier 0 → Tier 1 → Tier 2),
+     * preserving existing Undo across sequential auditions (or stages in Diff Overlay when {@code stageOnly = true}).
+     */
+    public void activateFxProfileAsync(Fm9FxProfile profile, boolean stageOnly) {
+        activateFxProfileInternal(profile, List.of(), stageOnly);
+    }
+
+    /**
+     * Mid-jam 1-click bank slot toggle (Tab 1 30 px strip): clicking an already-active engaged slot
+     * bypasses it cleanly; clicking any other slot switches at Tier 0/1/2 with spillover bypass order.
+     */
+    public void toggleBankSlotAsync(int slotIndex) {
+        if (busy || closed || pendingProposal != null || !rigState.connected() || activeBank == null) {
+            return;
+        }
+        if (slotIndex < 0 || slotIndex >= activeBank.slots().size()) {
+            return;
+        }
+        BankSlotBinding slot = activeBank.slots().get(slotIndex);
+        Optional<Fm9FxProfile> profOpt = fxProfileStore.findById(slot.profileId());
+        if (profOpt.isEmpty()) {
+            return;
+        }
+        Fm9FxProfile prof = profOpt.get();
+        if (isBankSlotActive(slotIndex)) {
+            toggleBypassAsync(prof.targetFamily(), prof.preferredInstance(), true);
+            return;
+        }
+        List<BlockRef> bankRefs = collectBankBlockRefs();
+        activateFxProfileInternal(prof, bankRefs, false);
+    }
+
+    private void activateFxProfileInternal(
+            Fm9FxProfile profile,
+            List<BlockRef> bankBlocksToBypassAfterEngage,
+            boolean stageOnly
+    ) {
+        if (profile == null || busy || closed || !rigState.connected()) {
+            return;
+        }
+        if (pendingProposal != null && !stageOnly) {
+            appendTranscriptOnEdt("⚠ " + profile.name() + " skipped: " + manualEditBlockedReason());
+            return;
+        }
+        this.activeFxProfileId = profile.id();
+        FullRigSnapshot snapAtClick = this.fullSnapshot;
+        var keyMode = musicalSync.activeKeyMode();
+        var chord = musicalSync.activeChord();
+        var cfg = musicalSync.config();
+
+        String busyLabel = stageOnly
+                ? ("Staging " + profile.name() + "…")
+                : ("Switching → " + profile.name() + "…");
+
+        runTask(worker, busyLabel, !stageOnly, "FX Profile " + profile.name(),
+                () -> Fm9FxProfileRouter.activateProfile(
+                        profile, bridge, snapAtClick, catalog(),
+                        keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true),
+                (res, bundle) -> {
+                    if (stageOnly && res.stagedProposal() != null && res.stagedProposal().ok()) {
+                        this.pendingProposal = res.stagedProposal();
+                        this.stagedPlanTrace = null;
+                        this.pendingStaleReason = "";
+                        appendTranscriptOnEdt("Staged FX Profile \"" + profile.name()
+                                + "\" — review Diff Overlay and click ✓ Confirm & Send (⌘Enter).");
+                    } else {
+                        StringBuilder sb = new StringBuilder(res.summary());
+                        for (String d : res.details()) {
+                            sb.append("\n  ").append(d);
+                        }
+                        appendTranscriptOnEdt(sb.toString());
+                    }
+                });
+    }
+
+    /** Stages a Lite (+11% CPU) or Full (+16.5% CPU) Sync FX Performance Bank onto the active preset. */
+    public void loadSyncPerformanceBankAsync(BankTier tier, boolean stageOnly) {
+        if (tier == null || busy || closed || !rigState.connected()) {
+            return;
+        }
+        if (pendingProposal != null && !stageOnly) {
+            appendTranscriptOnEdt("⚠ Load Sync Bank skipped: " + manualEditBlockedReason());
+            return;
+        }
+        FullRigSnapshot snapAtClick = this.fullSnapshot;
+        var keyMode = musicalSync.activeKeyMode();
+        var chord = musicalSync.activeChord();
+        var cfg = musicalSync.config();
+
+        runTask(worker, "Staging " + (tier == BankTier.FULL ? "Full" : "Lite") + " Sync FX Bank…",
+                !stageOnly, "Load Sync FX Bank",
+                () -> Fm9PerformanceBankBuilder.loadBank(
+                        tier, bridge, snapAtClick, catalog(), keyMode, chord, cfg, stageOnly),
+                (res, bundle) -> {
+                    if (stageOnly && res.stagedProposal() != null && res.stagedProposal().ok()) {
+                        this.pendingProposal = res.stagedProposal();
+                        this.stagedPlanTrace = null;
+                        this.pendingStaleReason = "";
+                        appendTranscriptOnEdt(res.summary() + " Click ✓ Confirm & Send (⌘Enter) to apply.");
+                    } else {
+                        StringBuilder sb = new StringBuilder(res.summary());
+                        for (String d : res.details()) {
+                            sb.append("\n  ").append(d);
+                        }
+                        appendTranscriptOnEdt(sb.toString());
+                    }
+                });
+    }
+
+    /** Zero-LLM "+ Save Live Block": captures the selected hardware block as a reusable {@code .fx.json} profile. */
+    public Optional<Fm9FxProfile> captureSelectedBlockAsProfile(String customName, String notes) {
+        Optional<RigBlockSnapshot> selOpt = selectedLiveBlock();
+        if (selOpt.isEmpty()) {
+            appendTranscriptOnEdt("⚠ Select a live block on the 6×14 grid before saving a block profile.");
+            return Optional.empty();
+        }
+        Fm9FxProfile captured = Fm9FxProfileCapture.captureFromLiveBlock(
+                selOpt.get(), liveGrid, catalog(), customName, notes);
+        try {
+            Fm9FxProfile saved = fxProfileStore.saveUser(captured);
+            this.activeFxProfileId = saved.id();
+            appendTranscriptOnEdt("✓ Saved live block profile \"" + saved.name() + "\" ("
+                    + saved.targetFamily() + (saved.subtype().isBlank() ? "" : " · " + saved.subtype()) + ").");
+            return Optional.of(saved);
+        } catch (Exception e) {
+            appendTranscriptOnEdt("⚠ Could not save FX profile: " + describe(e));
+            return Optional.empty();
+        }
+    }
+
+    /** Debounced (~80 ms) live macro knob write preserving Undo (Decision D6) for zero-LLM sculpting. */
+    public void applyMacroEditDebounced(
+            String family,
+            int instance,
+            MacroKnobSpec macro,
+            Double numericValue,
+            String enumOption
+    ) {
+        if (closed || busy || pendingProposal != null || !rigState.connected() || macro == null) {
+            return;
+        }
+        String key = family + ":" + instance + ":" + macro.paramName();
+        synchronized (pendingMacroWrites) {
+            ScheduledFuture<?> prev = pendingMacroWrites.remove(key);
+            if (prev != null) {
+                prev.cancel(false);
+            }
+            try {
+                ScheduledFuture<?> task = poller.schedule(() -> {
+                    synchronized (pendingMacroWrites) {
+                        pendingMacroWrites.remove(key);
+                    }
+                    worker.execute(() -> {
+                        if (closed || pendingProposal != null) {
+                            return;
+                        }
+                        Optional<Fm9RigApi> apiOpt = bridge.directRigApi();
+                        if (apiOpt.isEmpty()) {
+                            return;
+                        }
+                        Fm9RigApi api = apiOpt.get();
+                        if (api instanceof Fm9DeviceClient client) {
+                            client.armPreApplyUndoIfUnarmed("Before macro tweak: " + macro.label(), fullSnapshot);
+                        }
+                        if (enumOption != null && !enumOption.isBlank()) {
+                            api.setEnum(family, instance, macro.paramName(), enumOption);
+                        } else if (numericValue != null && Double.isFinite(numericValue)) {
+                            api.setParam(family, instance, macro.paramName(), numericValue);
+                        }
+                        requestPoll();
+                    });
+                }, MACRO_DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS);
+                pendingMacroWrites.put(key, task);
+            } catch (RejectedExecutionException ignored) {
+            }
+        }
+    }
+
+    private List<BlockRef> collectBankBlockRefs() {
+        List<BlockRef> refs = new ArrayList<>();
+        if (activeBank == null) {
+            return refs;
+        }
+        for (BankSlotBinding slot : activeBank.slots()) {
+            fxProfileStore.findById(slot.profileId()).ifPresent(p -> {
+                BlockRef ref = new BlockRef(p.targetFamily(), p.preferredInstance());
+                if (!refs.contains(ref)) {
+                    refs.add(ref);
+                }
+            });
+        }
+        return refs;
     }
 
     public Fm9UnifiedCatalog catalog() {
@@ -852,6 +1165,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                         this.pendingProposal = null;
                         this.stagedPlanTrace = null;
                         this.pendingStaleReason = "";
+                        musicalSync.onPauseReleased();
                     }
                     StringBuilder sb = new StringBuilder();
                     sb.append(report.ok() ? "✓ " : "⚠ ").append(report.summary());
@@ -866,6 +1180,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         this.pendingProposal = null;
         this.stagedPlanTrace = null;
         this.pendingStaleReason = "";
+        musicalSync.onPauseReleased();
         if (message != null && !message.isBlank()) {
             appendTranscriptOnEdt(message);
         } else {
@@ -1283,10 +1598,12 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         this.lastConnected = bundle.rigState().connected();
         if (!wasConnected && bundle.rigState().connected()) {
             tempoSync.onFm9Reconnected();
+            musicalSync.onFm9Reconnected();
         }
         this.rigState = bundle.rigState();
         this.fullSnapshot = bundle.fullSnapshot();
         this.snapshotStatus = bundle.snapshots();
+        musicalSync.onRigSnapshotUpdated(this.fullSnapshot);
         if (this.fullSnapshot != null && this.fullSnapshot.connected()) {
             this.liveGrid = Fm9GridModel.fromSnapshot(this.fullSnapshot, catalog());
             this.liveEstimatedCpuPct = catalog().estimateDspLoadPct(this.liveGrid.occupiedBlockEffectIds(), Map.of());
@@ -1488,6 +1805,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             }
         }
         this.busy = busyDepth > 0;
+        if (!this.busy && this.pendingProposal == null) {
+            musicalSync.onPauseReleased();
+        }
         notifyListeners();
     }
 
@@ -1798,6 +2118,15 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 telemetryTask.cancel(false);
                 telemetryTask = null;
             }
+        }
+        synchronized (pendingMacroWrites) {
+            for (ScheduledFuture<?> f : pendingMacroWrites.values()) {
+                f.cancel(false);
+            }
+            pendingMacroWrites.clear();
+        }
+        if (ownsMusicalSync) {
+            musicalSync.close();
         }
         poller.shutdownNow();
         llm.shutdownNow();

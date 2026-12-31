@@ -451,6 +451,72 @@ class StudioAppSmokeTest {
         }
     }
 
+    @Test
+    void fretboardAndFm9MusicalSyncStaySynchronizedViaKeyContextEventWithoutEchoLoops() throws Exception {
+        StudioSettings settings = StudioSettings.defaults();
+        FakeChordPulseApi cpApi = new FakeChordPulseApi();
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        FakeMusicCoCaBridge musicCoCa = new FakeMusicCoCaBridge();
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        LlmClientHandle llmHandle = new LlmClientHandle(new DemoJamArchitectLlm());
+        NativeFm9ToneEngine fm9Engine = new NativeFm9ToneEngine(sim, catalog, llmHandle, null);
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                tempDir.resolve("empty_loops_keysync"), List.of(), tempDir.resolve("rl_favs_keysync.json"));
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                settings, cpApi, mrtApi, musicCoCa, fm9Engine, llmHandle, null, null,
+                ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_keysync.json")),
+                tempDir.resolve("empty_keysync.sqlite"), List.of(), tempDir.resolve("presets_keysync"),
+                realLoopsRepo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            assertNotNull(rt.fm9MusicalSync());
+            assertEquals(rt.fm9MusicalSync(), rt.fm9Controller().musicalSync());
+
+            // 1. Fretboard manual override -> KeyContextChangedEvent -> FM9 Musical Sync Conductor
+            SwingUtilities.invokeAndWait(() -> rt.fretboardViewService().setKeyOverride("D", "Dorian"));
+            SwingUtilities.invokeAndWait(() -> { });
+            rt.fm9MusicalSync().awaitIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+
+            assertNotNull(rt.fm9MusicalSync().activeKeyMode());
+            assertEquals("D", rt.fm9MusicalSync().activeKeyMode().keyDisplay());
+            assertEquals("DORIAN", rt.fm9MusicalSync().activeKeyMode().pitchScaleOption());
+
+            // 2. FM9 manual override with FM9-specific mode ("HARM. MINOR") -> normalizes to Fretboard "Natural Minor"
+            //    WITHOUT echoing back and overwriting FM9's "HARM. MINOR"!
+            SwingUtilities.invokeAndWait(() ->
+                    rt.fm9MusicalSync().setManualOverride("E", "HARM. MINOR", null, true));
+            SwingUtilities.invokeAndWait(() -> { });
+            SwingUtilities.invokeAndWait(() -> { });
+            rt.fm9MusicalSync().awaitIdleForTest();
+
+            var fretSnap = rt.fretboardViewService().captureSnapshot();
+            assertEquals("E", fretSnap.keyOverrideTonic());
+            assertEquals("Natural Minor", fretSnap.keyOverrideMode());
+            assertEquals("HARM. MINOR", rt.fm9MusicalSync().activeKeyMode().pitchScaleOption(),
+                    "Echo guard must preserve FM9's exact HARM. MINOR mode without Fretboard overwriting it");
+
+            // 3. Clearing FM9 manual override clears Fretboard override too
+            SwingUtilities.invokeAndWait(() -> rt.fm9MusicalSync().clearManualOverride(true));
+            SwingUtilities.invokeAndWait(() -> { });
+            SwingUtilities.invokeAndWait(() -> { });
+
+            assertEquals("", rt.fretboardViewService().captureSnapshot().keyOverrideTonic());
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+                rt.fm9RigTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
     private static void writeStereo48kWav(Path file, int frames, float val) throws IOException {
         int dataBytes = frames * 4;
         ByteBuffer hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
