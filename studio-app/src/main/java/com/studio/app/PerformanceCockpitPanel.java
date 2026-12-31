@@ -39,6 +39,8 @@ import com.mrt3.control.ui.MrtConsolePanel;
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.chords.ChordVoicingService;
 import com.studio.app.chords.ChordVoicingsTabPanel;
+import com.studio.app.fretboard.FretboardScaleTabPanel;
+import com.studio.app.fretboard.FretboardViewService;
 import com.studio.events.ActiveChord;
 import com.studio.events.DeliveryMode;
 import com.studio.events.StudioEvent;
@@ -67,6 +69,8 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
     private final HarmonicHeroPanel heroPanel = new HarmonicHeroPanel();
     private final AiProgressionDrawer aiDrawer;
     private final LowerStageDeckPanel lowerStageDeck;
+    private final ChordVoicingService voicingService;
+    private final FretboardScaleTabPanel fretboardTab;
     private final JSplitPane stageSplit;
 
     // Unified transport controls (Row 1)
@@ -129,6 +133,23 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             EventStore jamEventStore,
             StudioEventBus bus
     ) {
+        this(coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService,
+                new FretboardViewService(), onPersistAudioSettings, llmHandle, settingsStore, jamEventStore, bus);
+    }
+
+    public PerformanceCockpitPanel(
+            StudioHarmonicCoordinator coordinator,
+            MrtConsolePanel mrtConsole,
+            MrtLadderConductor ladderConductor,
+            RealLoopsTempoConductor tempoConductor,
+            ChordVoicingService voicingService,
+            FretboardViewService fretboardViewService,
+            Runnable onPersistAudioSettings,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            StudioEventBus bus
+    ) {
         super(new BorderLayout(8, 8));
         this.coordinator = coordinator;
         this.tempoConductor = tempoConductor;
@@ -138,7 +159,12 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         this.sectionStrip = new SectionStripPanel(
                 coordinator, ladderConductor, coordinator.isPreSwellOnQueue());
         ChordVoicingService effectiveVoicings = voicingService != null ? voicingService : new ChordVoicingService();
+        this.voicingService = effectiveVoicings;
+        FretboardViewService effectiveFretboardView = fretboardViewService != null
+                ? fretboardViewService : new FretboardViewService();
         this.lowerStageDeck = new LowerStageDeckPanel(new ChordVoicingsTabPanel(effectiveVoicings));
+        this.fretboardTab = new FretboardScaleTabPanel(effectiveFretboardView, effectiveVoicings);
+        this.lowerStageDeck.mountFretboardComponent(this.fretboardTab);
         this.aiDrawer = new AiProgressionDrawer(
                 llmHandle,
                 settingsStore,
@@ -162,7 +188,9 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             if (rightClick) {
                 lowerStageDeck.chordsTab().openConfigPopupFor(form.get(idx), heroPanel);
             } else {
+                this.voicingService.updateActiveConveyor(form, idx);
                 lowerStageDeck.chordsTab().inspectChordAt(idx, form);
+                fretboardTab.inspectChordAt(idx, form);
             }
         });
 
@@ -215,17 +243,29 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                 bus.subscribe(StudioEvent.ChordChangedEvent.class, DeliveryMode.EDT_ORDERED,
                         ev -> {
                             List<ActiveChord> form = coordinator.activeChords();
+                            if (form != null && !form.isEmpty() && ev.chordIndex() >= 0) {
+                                this.voicingService.updateActiveConveyor(form, ev.chordIndex());
+                            } else if (ev.current() != null) {
+                                this.voicingService.updateActiveConveyor(List.of(ev.current()), 0);
+                            } else {
+                                this.voicingService.clearActiveConveyor();
+                            }
                             heroPanel.onChordChanged(ev, form);
                             lowerStageDeck.chordsTab().onChordChanged(ev, form);
+                            fretboardTab.onChordChanged(ev, form);
                         }),
                 bus.subscribe(StudioEvent.BeatTickEvent.class, DeliveryMode.EDT_COALESCED,
                         tick -> {
                             heroPanel.onBeatTick(tick);
                             sectionStrip.onBeatTick(tick);
                             lowerStageDeck.chordsTab().onBeatTick(tick);
+                            fretboardTab.onBeatTick(tick);
                         }),
                 bus.subscribe(StudioEvent.AudiationVisibilityEvent.class, DeliveryMode.EDT_ORDERED,
-                        ev -> lowerStageDeck.chordsTab().onAudiationChanged(ev)),
+                        ev -> {
+                            lowerStageDeck.chordsTab().onAudiationChanged(ev);
+                            fretboardTab.onAudiationChanged(ev);
+                        }),
                 bus.subscribe(StudioEvent.TransportStateEvent.class, DeliveryMode.EDT_COALESCED,
                         this::onTransportState),
                 bus.subscribe(StudioEvent.ArrangementLoadedEvent.class, DeliveryMode.EDT_ORDERED,
@@ -235,6 +275,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                                 int idx = Math.max(0, Math.min(ev.activeSectionIndex(), ev.sections().size() - 1));
                                 var sec = ev.sections().get(idx);
                                 lowerStageDeck.chordsTab().onSectionContextChanged(sec.keyLabel(), sec.modeLabel(), null);
+                                fretboardTab.onSectionContextChanged(sec.keyLabel(), sec.modeLabel(), null);
                             }
                         }),
                 bus.subscribe(StudioEvent.SectionQueuedEvent.class, DeliveryMode.EDT_ORDERED,
@@ -244,6 +285,8 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                             sectionStrip.onSectionChanged(ev);
                             if (ev.activeSection() != null) {
                                 lowerStageDeck.chordsTab().onSectionContextChanged(
+                                        ev.activeSection().keyLabel(), ev.activeSection().modeLabel(), null);
+                                fretboardTab.onSectionContextChanged(
                                         ev.activeSection().keyLabel(), ev.activeSection().modeLabel(), null);
                             }
                         }),
@@ -330,6 +373,10 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
     public ChordVoicingsTabPanel chordsTab() {
         return lowerStageDeck.chordsTab();
+    }
+
+    public FretboardScaleTabPanel fretboardTab() {
+        return fretboardTab;
     }
 
     /** Phase 2 mount point for {@code DynamicFretboardCanvas}. */
@@ -759,6 +806,11 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                     coordinator.realLooper().isMonitorMuted(),
                     coordinator.realLooper().monitorStatusNote());
         }
+        List<ActiveChord> activeChords = coordinator.activeChords();
+        if (activeChords == null || activeChords.isEmpty()) {
+            this.voicingService.clearActiveConveyor();
+        }
+        fretboardTab.onHarmonicEngineChanged(activeChords, coordinator.activeSectionSummary());
         revalidate();
         repaint();
     }
@@ -1110,6 +1162,7 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         statusLabel.setToolTipText(ev.statusMessage().isBlank() ? null : ev.statusMessage());
 
         if (!coordinator.isRealLoopsActive()) {
+            fretboardTab.onTransportPlayingChanged(ev.reachable() && ev.playing());
             syncingControls = true;
             try {
                 if (ev.bpm() != null && ev.bpm() >= 20 && ev.bpm() <= 220) {

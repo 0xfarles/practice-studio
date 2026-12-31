@@ -38,6 +38,8 @@ import com.studio.events.ActiveChord;
 import com.studio.events.ChordQualityKind;
 import com.studio.events.ChordViewProfileSnapshot;
 import com.studio.events.ChordVoicingConfig;
+import com.studio.harmonic.HarmonicKeyContext;
+import com.studio.harmonic.fretboard.FretboardVoicingShape;
 
 /**
  * Deterministic guitar voicing service combining:
@@ -95,9 +97,28 @@ public final class ChordVoicingService implements AutoCloseable {
     public record CustomPinResult(boolean ok, String message, VoicingOption option) {
     }
 
+    /**
+     * Authoritative snapshot of the currently displayed {@code NOW} chord voicing on the
+     * {@code Chords} tab, shared directly with Tab B ({@code Fretboard}) so both tabs
+     * never drift or double-solve voicings.
+     */
+    public record ActiveVoicingState(
+            List<ActiveChord> formChords,
+            int activeIndex,
+            ChordIdentity activeIdentity,
+            VoicingOption activeVoicing
+    ) {
+        public static final ActiveVoicingState EMPTY = new ActiveVoicingState(List.of(), -1, null, null);
+
+        public ActiveVoicingState {
+            formChords = formChords == null ? List.of() : List.copyOf(formChords);
+        }
+    }
+
     private final Map<String, List<VoicingOption>> solveCache = new ConcurrentHashMap<>();
     private final Map<String, List<EmbellishmentHint>> embellishCache = new ConcurrentHashMap<>();
     private final List<Runnable> changeListeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> activeVoicingListeners = new CopyOnWriteArrayList<>();
     private final ExecutorService preSolver = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "studio-voicing-solver");
         t.setDaemon(true);
@@ -107,6 +128,8 @@ public final class ChordVoicingService implements AutoCloseable {
 
     private final AtomicReference<ChordViewProfileSnapshot> snapshot =
             new AtomicReference<>(ChordViewProfileSnapshot.defaults());
+    private final AtomicReference<ActiveVoicingState> activeVoicingRef =
+            new AtomicReference<>(ActiveVoicingState.EMPTY);
     private volatile HarmonicKeyContext activeKeyContext = HarmonicKeyContext.NONE;
     private volatile boolean closed;
 
@@ -127,6 +150,40 @@ public final class ChordVoicingService implements AutoCloseable {
 
     public void removeChangeListener(Runnable listener) {
         changeListeners.remove(listener);
+    }
+
+    public void addActiveVoicingListener(Runnable listener) {
+        if (listener != null) {
+            activeVoicingListeners.add(listener);
+        }
+    }
+
+    public void removeActiveVoicingListener(Runnable listener) {
+        activeVoicingListeners.remove(listener);
+    }
+
+    public ActiveVoicingState activeVoicingState() {
+        return activeVoicingRef.get();
+    }
+
+    /** Returns the currently active {@code NOW} voicing (honoring pins and auto voice-leading), or {@code null}. */
+    public VoicingOption activeVoicing() {
+        return activeVoicingRef.get().activeVoicing();
+    }
+
+    /** Projects a {@link VoicingOption} into the pure-Java {@link FretboardVoicingShape} for {@code studio-harmonic}. */
+    public static FretboardVoicingShape toFretboardShape(VoicingOption option) {
+        if (option == null) {
+            return null;
+        }
+        return new FretboardVoicingShape(
+                option.frets(),
+                option.fretSignature(),
+                option.lowFret(),
+                option.highFret(),
+                option.centerFret(),
+                option.openCount()
+        );
     }
 
     public ChordViewProfileSnapshot captureSnapshot() {
@@ -448,6 +505,35 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     // ----------------------------------------------- Live Conveyor & Options
+
+    /**
+     * Resolves the live conveyor sequence and atomically publishes the {@code NOW} slot as the
+     * authoritative {@link #activeVoicing()} for downstream consumers (e.g. Tab B Fretboard).
+     */
+    public List<ConveyorCard> updateActiveConveyor(List<ActiveChord> formChords, int activeIndex) {
+        List<ConveyorCard> cards = resolveConveyorSequence(formChords, activeIndex);
+        ActiveVoicingState next = cards.isEmpty()
+                ? ActiveVoicingState.EMPTY
+                : new ActiveVoicingState(
+                        formChords,
+                        cards.get(0).formIndex(),
+                        cards.get(0).identity(),
+                        cards.get(0).voicing());
+        ActiveVoicingState prev = activeVoicingRef.getAndSet(next);
+        if (!Objects.equals(prev.activeIdentity(), next.activeIdentity())
+                || !Objects.equals(prev.activeVoicing(), next.activeVoicing())) {
+            fireActiveVoicingChanged();
+        }
+        return cards;
+    }
+
+    /** Clears the authoritative active voicing when no progression is loaded. */
+    public void clearActiveConveyor() {
+        ActiveVoicingState prev = activeVoicingRef.getAndSet(ActiveVoicingState.EMPTY);
+        if (prev.activeIdentity() != null || prev.activeVoicing() != null) {
+            fireActiveVoicingChanged();
+        }
+    }
 
     /**
      * Resolves the top right-to-left conveyor sequence ({@code NOW} + upcoming chords).
@@ -1090,7 +1176,41 @@ public final class ChordVoicingService implements AutoCloseable {
     }
 
     private void fireChanged() {
+        // Re-resolve active voicing BEFORE notifying listeners using a CAS loop so a concurrent
+        // updateActiveConveyor can never be silently overwritten by a stale refresh snapshot.
+        boolean activeChanged = false;
+        while (true) {
+            ActiveVoicingState cur = activeVoicingRef.get();
+            if (cur.formChords().isEmpty() || cur.activeIndex() < 0) {
+                break;
+            }
+            List<ConveyorCard> refreshed = resolveConveyorSequence(cur.formChords(), cur.activeIndex());
+            ActiveVoicingState next = refreshed.isEmpty()
+                    ? ActiveVoicingState.EMPTY
+                    : new ActiveVoicingState(
+                            cur.formChords(),
+                            refreshed.get(0).formIndex(),
+                            refreshed.get(0).identity(),
+                            refreshed.get(0).voicing());
+            if (activeVoicingRef.compareAndSet(cur, next)) {
+                activeChanged = !Objects.equals(cur.activeIdentity(), next.activeIdentity())
+                        || !Objects.equals(cur.activeVoicing(), next.activeVoicing());
+                break;
+            }
+        }
         for (Runnable r : changeListeners) {
+            try {
+                r.run();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        if (activeChanged) {
+            fireActiveVoicingChanged();
+        }
+    }
+
+    private void fireActiveVoicingChanged() {
+        for (Runnable r : activeVoicingListeners) {
             try {
                 r.run();
             } catch (RuntimeException ignored) {

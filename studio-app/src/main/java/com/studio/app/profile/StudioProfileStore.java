@@ -64,7 +64,8 @@ public final class StudioProfileStore {
                 snapshot.chordView(),
                 snapshot.harmonic(),
                 snapshot.mrtConsole(),
-                snapshot.roulette()
+                snapshot.roulette(),
+                snapshot.fretboardView()
         );
         writeAtomic(profilesDir.resolve(slug + PROFILE_SUFFIX), normalized);
         return normalized;

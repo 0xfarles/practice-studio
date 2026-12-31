@@ -23,6 +23,7 @@ import com.studio.app.chords.ChordVoicingService.ChordIdentity;
 import com.studio.app.chords.EmbellishmentHint.Kind;
 import com.studio.events.ActiveChord;
 import com.studio.events.ChordQualityKind;
+import com.studio.harmonic.HarmonicKeyContext;
 import com.studio.harmonic.realloops.RealLoopChordParser;
 
 class VoicingEmbellishmentSolverTest {

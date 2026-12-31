@@ -46,6 +46,7 @@ import com.studio.events.ActiveChord;
 import com.studio.events.ChordViewProfileSnapshot;
 import com.studio.events.ChordVoicingConfig;
 import com.studio.events.StudioEvent;
+import com.studio.harmonic.HarmonicKeyContext;
 
 /**
  * Tab A ({@code Chords}) inside {@link com.studio.app.LowerStageDeckPanel}:
@@ -706,6 +707,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
     private void recomputeView(boolean formChanged, boolean forceStripUpdate) {
         boolean stripContentChanged = false;
         if (formChords.isEmpty() || activeChordIndex < 0) {
+            service.clearActiveConveyor();
             currentCards = List.of();
             currentOptions = List.of();
             currentNowIdentity = null;
@@ -719,7 +721,7 @@ public final class ChordVoicingsTabPanel extends JPanel implements AutoCloseable
             optionsHeaderLabel.setText("Load a Real Loop, ChordPulse arrangement, or Jam Deck vamp to view triad & shell voicings");
             stripContentChanged = true;
         } else {
-            currentCards = service.resolveConveyorSequence(formChords, activeChordIndex);
+            currentCards = service.updateActiveConveyor(formChords, activeChordIndex);
             ConveyorCard nowCard = currentCards.get(0);
             currentNowIdentity = nowCard.identity();
             configureNowBtn.setText("⚙ " + currentNowIdentity.displaySymbol());

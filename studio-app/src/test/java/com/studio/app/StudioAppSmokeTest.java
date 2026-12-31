@@ -149,8 +149,17 @@ class StudioAppSmokeTest {
                         "Real Loops Audio/Monitor sub-strip must show in Real Loops mode");
                 assertEquals(2, rt.performancePanel().lowerStageDeck().tabCount(),
                         "Lower stage deck must expose Chords + Fretboard tabs");
+                assertTrue(rt.performancePanel().lowerStageDeck().fretboardComponent()
+                                instanceof com.studio.app.fretboard.FretboardScaleTabPanel,
+                        "Tab 2 must mount FretboardScaleTabPanel");
                 assertFalse(rt.performancePanel().chordsTab().visibleConveyorCards().isEmpty(),
                         "Chords tab conveyor must populate live voicings for Real Loops");
+                assertEquals("Emaj7", rt.performancePanel().fretboardTab().currentModel().activeChord().symbol(),
+                        "Fretboard tab must track live Real Loops active chord");
+                assertNotNull(rt.performancePanel().fretboardTab().currentModel().activeVoicing(),
+                        "Fretboard tab must couple to active Chords-tab voicing");
+                assertTrue(rt.performancePanel().fretboardTab().keyContextPillText().contains("B Major"),
+                        "Fretboard tab must reflect B Ionian section key context");
                 assertEquals(2, rt.performancePanel().sectionStrip().pillCount());
                 assertEquals("Emaj7", rt.performancePanel().heroPanel().displayedSymbol());
             });
@@ -180,8 +189,12 @@ class StudioAppSmokeTest {
             assertFalse(rt.coordinator().isRealLoopsActive());
             assertFalse(rt.realLooper().isPlaying());
             assertTrue(cpApi.status().isPlaying());
-            SwingUtilities.invokeAndWait(() -> assertFalse(rt.performancePanel().isRealLoopsSubStripVisible(),
-                    "Real Loops sub-strip must collapse to 0 px in ChordPulse mode"));
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(rt.performancePanel().isRealLoopsSubStripVisible(),
+                        "Real Loops sub-strip must collapse to 0 px in ChordPulse mode");
+                assertNotNull(rt.performancePanel().fretboardTab().currentModel().activeChord(),
+                        "Fretboard tab must continue tracking ChordPulse chord changes");
+            });
 
             // 5. Verify StudioMenuBar reflects live LlmClientHandle swaps & Ghost Anchor
             AppSettingsStore settingsStore = AppSettingsStore.at(tempDir.resolve("javabot"));

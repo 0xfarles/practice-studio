@@ -42,9 +42,9 @@ public final class StudioChordBoxPainter {
     public static final Color EMBELLISH_SKY = new Color(0x38, 0xBD, 0xF8);
     public static final Color EMBELLISH_MONEY = new Color(0xF4, 0x72, 0xB6);
     public static final Color EMBELLISH_BLUES = new Color(0xFB, 0x92, 0x3C);
+    public static final Color FIFTH_INK = new Color(0xD8, 0xE2, 0xF0);
+    public static final Color DOT_TEXT_DARK = new Color(0x0B, 0x0F, 0x18);
 
-    private static final Color FIFTH_INK = new Color(0xD8, 0xE2, 0xF0);
-    private static final Color DOT_TEXT_DARK = new Color(0x0B, 0x0F, 0x18);
     private static final float[] BLUES_DASH = { 3.0f, 2.5f };
 
     private StudioChordBoxPainter() {

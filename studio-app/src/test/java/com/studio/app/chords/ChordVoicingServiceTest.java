@@ -132,4 +132,54 @@ class ChordVoicingServiceTest {
                     "clearPerChordConfigsPreservingGlobals() must preserve showEmbellishments == false");
         }
     }
+
+    @Test
+    void activeVoicingSeamUpdatesBeforeListenersFireOnPinUnpinAndModeChanges() {
+        try (ChordVoicingService svc = new ChordVoicingService()) {
+            ActiveChord emaj7 = RealLoopChordParser.parseChord("Emaj7", 3, 0, 0, 4);
+            ActiveChord gsm = RealLoopChordParser.parseChord("G#m", 3, 1, 0, 4);
+            List<ActiveChord> form = List.of(emaj7, gsm);
+            ChordIdentity emaj7Id = ChordVoicingService.resolveIdentity(emaj7);
+
+            List<String> observedInChangeListener = new java.util.ArrayList<>();
+            List<String> observedInActiveListener = new java.util.ArrayList<>();
+            svc.addChangeListener(() -> {
+                VoicingOption v = svc.activeVoicing();
+                observedInChangeListener.add(v == null ? "null" : v.fretSignature());
+            });
+            svc.addActiveVoicingListener(() -> {
+                VoicingOption v = svc.activeVoicing();
+                observedInActiveListener.add(v == null ? "null" : v.fretSignature());
+            });
+
+            List<ConveyorCard> cards = svc.updateActiveConveyor(form, 0);
+            VoicingOption initialNow = cards.get(0).voicing();
+            assertNotNull(initialNow);
+            assertEquals(initialNow, svc.activeVoicing());
+            assertEquals(List.of(initialNow.fretSignature()), observedInActiveListener);
+
+            // Pick a different voicing to pin; activeVoicing() MUST already reflect it when changeListeners fire!
+            VoicingOption alternate = svc.optionsForChord(emaj7Id, false).stream()
+                    .filter(o -> !o.fretSignature().equals(initialNow.fretSignature()))
+                    .findFirst()
+                    .orElseThrow();
+            observedInChangeListener.clear();
+            observedInActiveListener.clear();
+
+            svc.pinOption(emaj7Id, alternate);
+            assertEquals(alternate, svc.activeVoicing());
+            assertEquals(List.of(alternate.fretSignature()), observedInChangeListener,
+                    "activeVoicing() must be refreshed BEFORE changeListeners run");
+            assertEquals(List.of(alternate.fretSignature()), observedInActiveListener);
+
+            // Pure-Java shape projection carries identical fret signature & bounds
+            var shape = ChordVoicingService.toFretboardShape(svc.activeVoicing());
+            assertEquals(alternate.fretSignature(), shape.fretSignature());
+            assertEquals(alternate.lowFret(), shape.lowFret());
+            assertEquals(alternate.highFret(), shape.highFret());
+
+            svc.clearActiveConveyor();
+            assertEquals(null, svc.activeVoicing());
+        }
+    }
 }

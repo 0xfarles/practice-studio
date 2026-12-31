@@ -71,7 +71,7 @@ class StudioProfileManagerTest {
         rt.profileManager().close();
         StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_root"));
         StudioProfileManager mgr = new StudioProfileManager(
-                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
+                isolatedStore, rt.voicingService(), rt.fretboardViewService(), rt.coordinator(), rt.tempoConductor(),
                 realLoopsRepo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.ladderConductor(),
                 rt.roulettePanel(), rt.bus(), rt.sessionGate(), true);
 
@@ -92,21 +92,36 @@ class StudioProfileManagerTest {
             rt.voicingService().pinOption(amId, highAm);
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets());
 
-            // Configure Near BPM in Roulette before saving Profile
+            // Configure Near BPM in Roulette and custom Fretboard settings before saving Profile
             SwingUtilities.invokeAndWait(() -> rt.roulettePanel().setNearBpmFilter(true, 12));
+            rt.fretboardViewService().setFloorMode(com.studio.events.FretboardViewProfileSnapshot.FLOOR_HYBRID_BLUES);
+            rt.fretboardViewService().setFocusMode(com.studio.events.FretboardViewProfileSnapshot.FOCUS_BOX_2);
+            rt.fretboardViewService().setFretRange(0, 22);
+            rt.fretboardViewService().setNextChordMode(com.studio.events.FretboardViewProfileSnapshot.NEXT_ALL);
+            rt.fretboardViewService().setNextChordLeadBeats(4);
+            rt.fretboardViewService().setShowVoiceLeadArrows(false);
+            rt.fretboardViewService().setShowActiveVoicing(false);
+            rt.fretboardViewService().setShowMoneyNote(false);
+            rt.fretboardViewService().setLabelMode(com.studio.events.FretboardViewProfileSnapshot.LABELS_NOTES);
+            rt.fretboardViewService().setKeyOverride("E", "Dorian");
+            var savedFretboardExpected = rt.fretboardViewService().captureSnapshot();
 
             // 2. Save named Profile for Track A
             StudioProfileSnapshot savedA = mgr.saveNamedProfile("Track A High Triads");
             assertEquals(1, savedA.chordView().pinnedChordCount());
             assertEquals(highAm.fretSignature(), savedA.chordView().configFor(amId.canonicalKey()).pinnedFrets());
+            assertEquals(savedFretboardExpected, savedA.fretboardView());
             assertTrue(savedA.roulette().nearBpmEnabled());
             assertEquals(12, savedA.roulette().nearBpmTolerance());
 
-            // 3. Switch to Track B -> Track A's fret-12 Am pin MUST NOT bleed into Track B!
+            // 3. Switch to Track B -> Track A's fret-12 Am pin MUST NOT bleed into Track B,
+            //    manual key override CLEARS on track switch, and all other global fretboard preferences STAY intact!
             rt.coordinator().loadRealLoopTrack(trackB, false);
             flushEdt();
             assertFalse(rt.voicingService().configFor(amId).hasPin(),
                     "Loading Track B should clear Track A's per-track Am pin rather than leaking it");
+            assertEquals(savedFretboardExpected.withKeyOverride("", ""), rt.fretboardViewService().captureSnapshot(),
+                    "Global fretboard view preferences must survive track switches while manual key override clears");
 
             // Pin a different low-fret Am triad on Track B
             VoicingOption lowAm = rt.voicingService().optionsForChord(amId, false).stream()
@@ -122,8 +137,9 @@ class StudioProfileManagerTest {
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets(),
                     "Returning to Track A must restore Track A's auto-saved Am pin");
 
-            // 5. Clear pins & change Roulette filter, then Load Named Profile A on EDT
+            // 5. Clear pins, reset fretboard prefs & change Roulette filter, then Load Named Profile A on EDT
             rt.voicingService().clearAllPins();
+            rt.fretboardViewService().loadSnapshot(com.studio.events.FretboardViewProfileSnapshot.defaults());
             SwingUtilities.invokeAndWait(() -> rt.roulettePanel().setNearBpmFilter(false, 6));
             // Poll once so MrtConsolePanel knows FakeMrtApi is connected before restore
             rt.mrtDriver().submit(com.mrt3.control.api.MrtApi::status);
@@ -140,6 +156,8 @@ class StudioProfileManagerTest {
             flushEdt();
 
             assertEquals(highAm.fretSignature(), rt.voicingService().configFor(amId).pinnedFrets());
+            assertEquals(savedFretboardExpected, rt.fretboardViewService().captureSnapshot(),
+                    "Loading a Profile must restore every FretboardViewProfileSnapshot field cleanly");
             assertTrue(rt.roulettePanel().isNearBpmEnabled());
             assertEquals(12, rt.roulettePanel().nearBpmTolerance());
             assertEquals(pushesBeforeLoad, roulettePromptPushes.get(),
@@ -176,8 +194,9 @@ class StudioProfileManagerTest {
         rt.profileManager().close();
         StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_r5"));
         StudioProfileManager mgr = new StudioProfileManager(
-                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
-                repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+                isolatedStore, rt.voicingService(), rt.fretboardViewService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.ladderConductor(),
+                rt.roulettePanel(), rt.bus(), rt.sessionGate(), true);
         try {
             ActiveChord am = com.studio.harmonic.realloops.RealLoopChordParser.parseChord("Am", null, 0, 0, 4);
             var amId = ChordVoicingService.resolveIdentity(am);
@@ -217,8 +236,9 @@ class StudioProfileManagerTest {
         rt.profileManager().close();
         StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_r6"));
         StudioProfileManager mgr = new StudioProfileManager(
-                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
-                repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+                isolatedStore, rt.voicingService(), rt.fretboardViewService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.ladderConductor(),
+                rt.roulettePanel(), rt.bus(), rt.sessionGate(), true);
         try {
             rt.coordinator().loadRealLoopTrack(trackA, false);
             flushEdt();
@@ -266,8 +286,9 @@ class StudioProfileManagerTest {
         rt.profileManager().close();
         StudioProfileStore isolatedStore = new StudioProfileStore(tempDir.resolve("profiles_r7"));
         StudioProfileManager mgr = new StudioProfileManager(
-                isolatedStore, rt.voicingService(), rt.coordinator(), rt.tempoConductor(),
-                repo, rt.mrtConsole(), rt.roulettePanel(), rt.bus(), true);
+                isolatedStore, rt.voicingService(), rt.fretboardViewService(), rt.coordinator(), rt.tempoConductor(),
+                repo, rt.realLoopsTab()::cachedTracks, rt.mrtConsole(), rt.ladderConductor(),
+                rt.roulettePanel(), rt.bus(), rt.sessionGate(), true);
         try {
             ActiveChord am = com.studio.harmonic.realloops.RealLoopChordParser.parseChord("Am", null, 0, 0, 4);
             var amId = ChordVoicingService.resolveIdentity(am);
@@ -337,6 +358,14 @@ class StudioProfileManagerTest {
             // And scope must still be Track B (not claimed as ghost_track)
             assertEquals("realloop:track_b", mgr.activeTrackScopeKey(),
                     "R7: scope key must remain unchanged when profile track is missing");
+
+            // F11: toggling a fretboard setting after a missing-track profile load must NOT overwrite Track B's pin file!
+            rt.fretboardViewService().setShowMoneyNote(false);
+            mgr.saveLastSessionNow();
+            assertEquals(lowAm.fretSignature(),
+                    isolatedStore.loadTrackChordView("realloop:track_b").orElseThrow()
+                            .configFor(amId.canonicalKey()).pinnedFrets(),
+                    "F11: missing-track profile pins must never overwrite the previous track's pin file on fretboard toggle");
         } finally {
             closeRuntime(mgr, rt);
         }

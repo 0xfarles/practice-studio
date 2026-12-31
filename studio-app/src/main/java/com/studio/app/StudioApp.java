@@ -39,6 +39,7 @@ import com.mrt3.control.ui.MrtConsolePanel;
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.chords.ChordVoicingService;
 import com.studio.app.chords.VoicingOption;
+import com.studio.app.fretboard.FretboardViewService;
 import com.studio.app.profile.StudioProfileManager;
 import com.studio.app.profile.StudioProfileStore;
 import com.studio.events.ActiveChord;
@@ -97,6 +98,7 @@ public final class StudioApp {
         boolean noBridge = flags.contains("--no-bridge");
         boolean openDrawer = flags.contains("--drawer");
         boolean showcaseRealLoop = flags.contains("--realloop");
+        boolean showcaseFretboard = flags.contains("--fretboard");
         String dbOverride = flagValue(flags, "--db");
         String screenshotPath = flagValue(flags, "--screenshot");
         String tabArg = flagValue(flags, "--tab");
@@ -197,7 +199,7 @@ public final class StudioApp {
                     settings, cpApi, mrtApi, musicCoCa, llmHandle, settingsStore, null,
                     corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
                     finalBridgeNote, fakeMrt, fakeAudio, tabArg, openDrawer, showcaseRealLoop,
-                    Path.of(screenshotPath));
+                    showcaseFretboard, Path.of(screenshotPath));
             if (finalBridge != null) {
                 finalBridge.close();
             }
@@ -228,6 +230,7 @@ public final class StudioApp {
             WavSectionLooperEngine realLooper,
             RealLoopsTempoConductor tempoConductor,
             ChordVoicingService voicingService,
+            FretboardViewService fretboardViewService,
             StudioProfileManager profileManager,
             RealLoopLibraryRepository realLoopsRepo,
             MrtDriver mrtDriver,
@@ -364,9 +367,10 @@ public final class StudioApp {
                 : () -> persistRealLoopsAudioSettings(coordinator);
 
         ChordVoicingService voicingService = new ChordVoicingService();
+        FretboardViewService fretboardViewService = new FretboardViewService();
 
         PerformanceCockpitPanel perfPanel = new PerformanceCockpitPanel(
-                coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService,
+                coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService, fretboardViewService,
                 persistAudioSettings, effectiveHandle, settingsStore, jamEventStore, bus);
 
         PromptIndexRepository repo = new PromptIndexRepository(dbPath);
@@ -398,6 +402,7 @@ public final class StudioApp {
         StudioProfileManager profileManager = new StudioProfileManager(
                 new StudioProfileStore(profileRoot),
                 voicingService,
+                fretboardViewService,
                 coordinator,
                 tempoConductor,
                 realLoopsRepo,
@@ -441,7 +446,8 @@ public final class StudioApp {
         };
 
         return new StudioRuntime(
-                bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor, voicingService, profileManager,
+                bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor,
+                voicingService, fretboardViewService, profileManager,
                 realLoopsRepo, mrtDriver, glideEngine, ladderConductor, effectiveHandle, settingsStore,
                 mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, switchToPerf, shutdownAll);
     }
@@ -515,6 +521,7 @@ public final class StudioApp {
             String tabArg,
             boolean openDrawer,
             boolean showcaseRealLoop,
+            boolean showcaseFretboard,
             Path outputPath
     ) throws Exception {
         StudioRuntime[] rtHolder = new StudioRuntime[1];
@@ -553,6 +560,10 @@ public final class StudioApp {
                 root.add(menuBar, BorderLayout.NORTH);
                 root.add(tabs, BorderLayout.CENTER);
                 rootHolder[0] = root;
+
+                if (showcaseFretboard) {
+                    rt.performancePanel().lowerStageDeck().tabs().setSelectedIndex(1);
+                }
 
                 rt.mrtDriver().submit(MrtApi::status);
 

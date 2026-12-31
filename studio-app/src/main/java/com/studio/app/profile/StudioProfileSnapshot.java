@@ -3,6 +3,7 @@ package com.studio.app.profile;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.mrt3.control.model.MrtConsoleSnapshot;
 import com.studio.events.ChordViewProfileSnapshot;
+import com.studio.events.FretboardViewProfileSnapshot;
 import com.studio.harmonic.JamArrangementSpec;
 import com.studio.roulette.PromptRoulettePanel.RouletteFilterState;
 
@@ -28,7 +29,8 @@ public record StudioProfileSnapshot(
         ChordViewProfileSnapshot chordView,
         HarmonicProfileState harmonic,
         MrtConsoleSnapshot mrtConsole,
-        RouletteFilterState roulette
+        RouletteFilterState roulette,
+        FretboardViewProfileSnapshot fretboardView
 ) {
     public static final int CURRENT_SCHEMA_VERSION = 1;
 
@@ -66,6 +68,22 @@ public record StudioProfileSnapshot(
         profileId = profileId == null ? "" : profileId.strip();
         name = (name == null || name.isBlank()) ? "Session" : name.strip();
         chordView = chordView == null ? ChordViewProfileSnapshot.defaults() : chordView;
+        fretboardView = fretboardView == null ? FretboardViewProfileSnapshot.defaults() : fretboardView;
+    }
+
+    /** Backwards-compatible 8-arg constructor defaulting {@code fretboardView} to {@link FretboardViewProfileSnapshot#defaults()}. */
+    public StudioProfileSnapshot(
+            int schemaVersion,
+            String profileId,
+            String name,
+            long savedAtEpochMs,
+            ChordViewProfileSnapshot chordView,
+            HarmonicProfileState harmonic,
+            MrtConsoleSnapshot mrtConsole,
+            RouletteFilterState roulette
+    ) {
+        this(schemaVersion, profileId, name, savedAtEpochMs, chordView, harmonic, mrtConsole, roulette,
+                FretboardViewProfileSnapshot.defaults());
     }
 
     public String shortSummary() {

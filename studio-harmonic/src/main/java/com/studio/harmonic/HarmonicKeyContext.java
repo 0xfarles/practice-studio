@@ -1,4 +1,4 @@
-package com.studio.app.chords;
+package com.studio.harmonic;
 
 import java.util.Locale;
 
@@ -6,8 +6,9 @@ import com.jamdeck.core.model.MusicalMode;
 import com.jamdeck.core.model.PitchClass;
 
 /**
- * Active harmonic key, mode, and optional modal "money note" context for
- * diatonic embellishment filtering in {@link VoicingEmbellishmentSolver}.
+ * Canonical harmonic key, mode, and optional modal "money note" context shared by
+ * chord-box embellishment filtering ({@code Chords} tab) and live fretboard scale
+ * overlays ({@code Fretboard} tab).
  *
  * <p>Unlike {@link MusicalMode#fromCorpusKey(String)} (which defaults unknown labels to
  * Mixolydian), {@link #parse(String, String, Integer)} maps all standard mode aliases
@@ -33,6 +34,20 @@ public record HarmonicKeyContext(
         return tonic != null && mode != null;
     }
 
+    public boolean isMajorFamily() {
+        return mode == MusicalMode.MAJOR
+                || mode == MusicalMode.MIXOLYDIAN
+                || mode == MusicalMode.LYDIAN
+                || mode == MusicalMode.BLUES_ROCK;
+    }
+
+    public boolean isMinorFamily() {
+        return mode == MusicalMode.MINOR
+                || mode == MusicalMode.DORIAN
+                || mode == MusicalMode.PHRYGIAN
+                || mode == MusicalMode.BLUES;
+    }
+
     public boolean isBluesOrMixolydian() {
         return mode == MusicalMode.BLUES
                 || mode == MusicalMode.BLUES_ROCK
@@ -45,6 +60,13 @@ public record HarmonicKeyContext(
 
     public boolean isMoneyNote(int pitchClassSemitone) {
         return moneyNoteSemitone != null && moneyNoteSemitone == Math.floorMod(pitchClassSemitone, 12);
+    }
+
+    public String displayLabel() {
+        if (!hasKeyAndMode()) {
+            return "";
+        }
+        return tonic.keyDisplayName() + " " + mode.displayName();
     }
 
     public String cacheKey() {
@@ -87,7 +109,7 @@ public record HarmonicKeyContext(
         return new HarmonicKeyContext(tonic, mode, effectiveMoney);
     }
 
-    static PitchClass parsePitchClass(String token) {
+    public static PitchClass parsePitchClass(String token) {
         if (token == null || token.isBlank()) {
             return null;
         }
@@ -117,7 +139,7 @@ public record HarmonicKeyContext(
         return PitchClass.fromSemitone(base);
     }
 
-    static MusicalMode parseModeAlias(String rawMode) {
+    public static MusicalMode parseModeAlias(String rawMode) {
         if (rawMode == null || rawMode.isBlank()) {
             return null;
         }

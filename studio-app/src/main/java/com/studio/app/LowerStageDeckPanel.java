@@ -30,6 +30,7 @@ public final class LowerStageDeckPanel extends JPanel implements AutoCloseable {
     private final JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP);
     private final ChordVoicingsTabPanel chordsTab;
     private final JPanel fretboardSlot = new JPanel(new BorderLayout());
+    private Component mountedFretboard;
 
     public LowerStageDeckPanel(ChordVoicingsTabPanel chordsTab) {
         super(new BorderLayout());
@@ -61,12 +62,25 @@ public final class LowerStageDeckPanel extends JPanel implements AutoCloseable {
         return tabs.getTabCount();
     }
 
-    /** Phase 2 mount point for {@code DynamicFretboardCanvas}. */
+    /** Mounts Tab B ({@code FretboardScaleTabPanel} or {@code DynamicFretboardCanvas}). */
     public void mountFretboardComponent(Component comp) {
+        if (mountedFretboard instanceof AutoCloseable oldCloseable && oldCloseable != comp) {
+            try {
+                oldCloseable.close();
+            } catch (Exception ignored) {
+            }
+        }
+        this.mountedFretboard = comp;
         fretboardSlot.removeAll();
-        fretboardSlot.add(comp, BorderLayout.CENTER);
+        if (comp != null) {
+            fretboardSlot.add(comp, BorderLayout.CENTER);
+        }
         fretboardSlot.revalidate();
         fretboardSlot.repaint();
+    }
+
+    public Component fretboardComponent() {
+        return mountedFretboard;
     }
 
     /** Extensibility seam for future lower-left practice tabs. */
@@ -88,5 +102,11 @@ public final class LowerStageDeckPanel extends JPanel implements AutoCloseable {
     @Override
     public void close() {
         chordsTab.close();
+        if (mountedFretboard instanceof AutoCloseable c) {
+            try {
+                c.close();
+            } catch (Exception ignored) {
+            }
+        }
     }
 }

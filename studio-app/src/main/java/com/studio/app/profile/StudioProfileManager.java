@@ -24,9 +24,11 @@ import com.mrt3.control.ui.MrtConsolePanel;
 import com.studio.app.MrtLadderConductor;
 import com.studio.app.RealLoopsTempoConductor;
 import com.studio.app.chords.ChordVoicingService;
+import com.studio.app.fretboard.FretboardViewService;
 import com.studio.app.profile.StudioProfileSnapshot.HarmonicProfileState;
 import com.studio.events.ChordViewProfileSnapshot;
 import com.studio.events.DeliveryMode;
+import com.studio.events.FretboardViewProfileSnapshot;
 import com.studio.events.JamSectionSummary;
 import com.studio.events.StudioEvent;
 import com.studio.events.StudioEventBus;
@@ -55,6 +57,7 @@ public final class StudioProfileManager implements AutoCloseable {
 
     private final StudioProfileStore store;
     private final ChordVoicingService voicingService;
+    private final FretboardViewService fretboardViewService;
     private final StudioHarmonicCoordinator coordinator;
     private final RealLoopsTempoConductor tempoConductor;
     private final RealLoopLibraryRepository realLoopsRepo;
@@ -68,8 +71,10 @@ public final class StudioProfileManager implements AutoCloseable {
 
     private final List<Runnable> profileListeners = new CopyOnWriteArrayList<>();
     private final Runnable voicingChangeListener;
+    private final Runnable fretboardChangeListener;
     private final Runnable mrtChangeListener;
     private final AutoCloseable engineChangeSub;
+    private final AutoCloseable arrangementLoadedSub;
     private final Timer autoSaveTimer;
     private final ExecutorService decodeWorker = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "studio-profile-decode");
@@ -150,8 +155,28 @@ public final class StudioProfileManager implements AutoCloseable {
             StudioSessionGate sessionGate,
             boolean autoSaveEnabled
     ) {
+        this(store, voicingService, null, coordinator, tempoConductor, realLoopsRepo, cachedTracksSupplier,
+                mrtConsole, ladderConductor, roulettePanel, bus, sessionGate, autoSaveEnabled);
+    }
+
+    public StudioProfileManager(
+            StudioProfileStore store,
+            ChordVoicingService voicingService,
+            FretboardViewService fretboardViewService,
+            StudioHarmonicCoordinator coordinator,
+            RealLoopsTempoConductor tempoConductor,
+            RealLoopLibraryRepository realLoopsRepo,
+            Supplier<List<RealLoopTrack>> cachedTracksSupplier,
+            MrtConsolePanel mrtConsole,
+            MrtLadderConductor ladderConductor,
+            PromptRoulettePanel roulettePanel,
+            StudioEventBus bus,
+            StudioSessionGate sessionGate,
+            boolean autoSaveEnabled
+    ) {
         this.store = Objects.requireNonNull(store, "store");
         this.voicingService = Objects.requireNonNull(voicingService, "voicingService");
+        this.fretboardViewService = fretboardViewService;
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.tempoConductor = tempoConductor;
         this.realLoopsRepo = realLoopsRepo;
@@ -169,8 +194,12 @@ public final class StudioProfileManager implements AutoCloseable {
         this.autoSaveTimer.setRepeats(false);
 
         this.voicingChangeListener = this::scheduleAutoSave;
+        this.fretboardChangeListener = this::scheduleAutoSave;
         this.mrtChangeListener = this::scheduleAutoSave;
         this.voicingService.addChangeListener(voicingChangeListener);
+        if (this.fretboardViewService != null) {
+            this.fretboardViewService.addChangeListener(fretboardChangeListener);
+        }
         if (this.mrtConsole != null) {
             this.mrtConsole.addSettingsChangeListener(mrtChangeListener);
         }
@@ -178,6 +207,10 @@ public final class StudioProfileManager implements AutoCloseable {
         this.engineChangeSub = this.bus != null
                 ? this.bus.subscribe(StudioEvent.HarmonicEngineChangedEvent.class, DeliveryMode.EDT_ORDERED,
                         this::onHarmonicEngineChanged)
+                : null;
+        this.arrangementLoadedSub = this.bus != null
+                ? this.bus.subscribe(StudioEvent.ArrangementLoadedEvent.class, DeliveryMode.EDT_ORDERED,
+                        this::onArrangementLoaded)
                 : null;
     }
 
@@ -223,10 +256,24 @@ public final class StudioProfileManager implements AutoCloseable {
             } else {
                 voicingService.clearPerChordConfigsPreservingGlobals();
             }
+            // Clear manual fretboard key/mode override on track/engine switch so a forgotten override
+            // never paints the wrong key floor onto the newly loaded track (global preferences stay intact).
+            if (fretboardViewService != null && fretboardViewService.captureSnapshot().hasKeyOverride()) {
+                fretboardViewService.clearKeyOverride();
+            }
         } finally {
             syncingScopeVoicings = false;
         }
         fireProfileChanged();
+    }
+
+    private void onArrangementLoaded(StudioEvent.ArrangementLoadedEvent ev) {
+        if (closed || sessionGate.restoring() || ev == null) {
+            return;
+        }
+        if (fretboardViewService != null && fretboardViewService.captureSnapshot().hasKeyOverride()) {
+            fretboardViewService.clearKeyOverride();
+        }
     }
 
     private String deriveCurrentScopeKey() {
@@ -314,6 +361,9 @@ public final class StudioProfileManager implements AutoCloseable {
         MrtConsoleSnapshot mrtSnap = mrtConsole != null ? mrtConsole.captureSnapshot() : null;
         PromptRoulettePanel.RouletteFilterState rouletteState =
                 roulettePanel != null ? roulettePanel.captureFilterState() : null;
+        FretboardViewProfileSnapshot fretboardSnap = fretboardViewService != null
+                ? fretboardViewService.captureSnapshot()
+                : FretboardViewProfileSnapshot.defaults();
 
         return new StudioProfileSnapshot(
                 StudioProfileSnapshot.CURRENT_SCHEMA_VERSION,
@@ -323,7 +373,8 @@ public final class StudioProfileManager implements AutoCloseable {
                 chordSnap,
                 harmonic,
                 mrtSnap,
-                rouletteState
+                rouletteState,
+                fretboardSnap
         );
     }
 
@@ -456,9 +507,13 @@ public final class StudioProfileManager implements AutoCloseable {
     ) {
         StringBuilder notes = new StringBuilder();
         String loadedScopeKey = null;
+        ChordViewProfileSnapshot outgoingChordView = voicingService.captureSnapshot();
         try (StudioSessionGate.RestoreToken ignored = sessionGate.beginRestore()) {
-            // 1. Chord View & Pinned Triad/Shell/Sus Voicings FIRST!
+            // 1. Chord View & Fretboard View preferences FIRST!
             voicingService.loadSnapshot(snap.chordView());
+            if (fretboardViewService != null) {
+                fretboardViewService.loadSnapshot(snap.fretboardView());
+            }
 
             // 2. Harmonic Engine (paused cleanly so audio never blares unexpectedly)
             HarmonicProfileState h = snap.harmonic();
@@ -556,10 +611,20 @@ public final class StudioProfileManager implements AutoCloseable {
 
             this.activeProfileId = snap.profileId();
             this.activeProfileName = snap.name();
-            // R7: Set scope and write per-track pin file ("profile wins") ONLY when the track/arrangement load succeeded
+            // R7: Set scope and write per-track pin file ("profile wins") ONLY when the track/arrangement load succeeded.
+            // If a requested track/arrangement failed to load, keep the active scope on the still-loaded track AND
+            // restore that track's per-chord pins in memory (preserving the profile's global chordView prefs) so a
+            // subsequent autosave (e.g. from toggling a fretboard setting) never overwrites the old track's pin file.
+            boolean requestedHarmonicTarget = h != null
+                    && (("REAL_LOOPER".equalsIgnoreCase(h.activeEngine()) && !h.realLoopTrackId().isBlank())
+                            || (h.chordPulseArrangement() != null
+                                    && h.chordPulseArrangement().sections != null
+                                    && !h.chordPulseArrangement().sections.isEmpty()));
             if (loadedScopeKey != null) {
                 this.activeTrackScopeKey = loadedScopeKey;
                 saveTrackChordViewQuietly(loadedScopeKey, snap.chordView());
+            } else if (requestedHarmonicTarget) {
+                voicingService.loadSnapshot(snap.chordView().withPerChord(outgoingChordView.perChord()));
             }
             // R10: Persist last-profile.json immediately so a crash after profile load retains the association
             if (autoSaveEnabled && !closed) {
@@ -585,6 +650,9 @@ public final class StudioProfileManager implements AutoCloseable {
             // Even when starting fresh on harmonic engine, restore chord pins & view prefs cleanly
             try (StudioSessionGate.RestoreToken ignored = sessionGate.beginRestore()) {
                 voicingService.loadSnapshot(snap.chordView());
+                if (fretboardViewService != null) {
+                    fretboardViewService.loadSnapshot(snap.fretboardView());
+                }
                 this.activeProfileId = snap.profileId();
                 this.activeProfileName = snap.name();
             }
@@ -744,12 +812,21 @@ public final class StudioProfileManager implements AutoCloseable {
         autoSaveTimer.stop();
         decodeWorker.shutdownNow();
         voicingService.removeChangeListener(voicingChangeListener);
+        if (fretboardViewService != null) {
+            fretboardViewService.removeChangeListener(fretboardChangeListener);
+        }
         if (mrtConsole != null) {
             mrtConsole.removeSettingsChangeListener(mrtChangeListener);
         }
         if (engineChangeSub != null) {
             try {
                 engineChangeSub.close();
+            } catch (Exception ignored) {
+            }
+        }
+        if (arrangementLoadedSub != null) {
+            try {
+                arrangementLoadedSub.close();
             } catch (Exception ignored) {
             }
         }
