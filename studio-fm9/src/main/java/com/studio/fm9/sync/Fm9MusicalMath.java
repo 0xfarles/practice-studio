@@ -932,8 +932,14 @@ public final class Fm9MusicalMath {
     }
 
     /**
-     * Resolves 5 chord-tone frequencies ({@code PEQ_FREQ1..5}) for a narrow-Q polyphonic chord-harmonic
-     * sculptor ({@code Root, 3rd/sus, 5th, 7th/9th, Octave+1} in guitar upper-mid harmonic register).
+     * Resolves 5 live chord-sculpting frequencies ({@code PEQ_FREQ1..5}) voiced specifically to
+     * clear low-mid comping mud while spotlighting chord harmonics:
+     * <ul>
+     *   <li><b>Band 1 (Mud Carve):</b> chord root fundamental in low-mid zone ({@code E3..Eb4 = 165..311 Hz}),
+     *       paired with negative gain ({@code -3.5 dB}, {@code Q = 1.2}) to separate guitar from bass/keys.</li>
+     *   <li><b>Bands 2–5 (Upper-Harmonic Chime):</b> one octave higher ({@code E4..Eb6 = 330..1800 Hz}) on the
+     *       2nd harmonics of {@code Root (+8ve), 3rd/sus (+8ve), 5th (+8ve), 7th/9th/2×8ve} for glassy triad clarity.</li>
+     * </ul>
      */
     public static PeqHarmonicTarget resolvePeqHarmonicTarget(
             ParsedKeyMode songKey,
@@ -964,15 +970,15 @@ public final class Fm9MusicalMath {
                     fifthInterval(null, effective.pitchScaleOrdinal()), 12 };
             tag = effective.shortBadge();
         }
-        int baseMidi = midiNoteInRegister(rootSemi, Register.MID); // E3..Eb4 (164.8..311.1 Hz)
-        int fifthVoice = iv4[3] >= 12 ? (iv4[1] + 12) : 12;        // Avoid duplicate octave on triads
-        double f1 = Math.clamp(midiToHz(baseMidi + iv4[0]), PEQ_FREQ1_MIN_HZ, PEQ_FREQ1_MAX_HZ);
-        double f2 = Math.clamp(midiToHz(baseMidi + iv4[1]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
-        double f3 = Math.clamp(midiToHz(baseMidi + iv4[2]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
-        double f4 = Math.clamp(midiToHz(baseMidi + iv4[3]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
-        double f5 = Math.clamp(midiToHz(baseMidi + fifthVoice + (fifthVoice < 12 ? 12 : 0)),
-                PEQ_FREQ5_MIN_HZ, PEQ_FREQ5_MAX_HZ);
-        String lbl = String.format(Locale.ROOT, "%s PEQ (%.0f/%.0f/%.0f/%.0f/%.0f Hz)", tag, f1, f2, f3, f4, f5);
+        int mudMidi = midiNoteInRegister(rootSemi, Register.MID); // E3..Eb4 (164.8..311.1 Hz mud zone)
+        int upperBase = mudMidi + 12;                             // E4..Eb5 (329.6..622.3 Hz 2nd-harmonic chime zone)
+        double f1 = Math.clamp(midiToHz(mudMidi), PEQ_FREQ1_MIN_HZ, PEQ_FREQ1_MAX_HZ);
+        double f2 = Math.clamp(midiToHz(upperBase + iv4[0]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
+        double f3 = Math.clamp(midiToHz(upperBase + iv4[1]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
+        double f4 = Math.clamp(midiToHz(upperBase + iv4[2]), PEQ_FREQ234_MIN_HZ, PEQ_FREQ234_MAX_HZ);
+        double f5 = Math.clamp(midiToHz(upperBase + iv4[3]), PEQ_FREQ5_MIN_HZ, PEQ_FREQ5_MAX_HZ);
+        String lbl = String.format(Locale.ROOT, "%s Clarity PEQ (-%.0f / +%.0f,%.0f,%.0f,%.0f Hz)",
+                tag, f1, f2, f3, f4, f5);
         return new PeqHarmonicTarget(f1, f2, f3, f4, f5, useChord, lbl);
     }
 

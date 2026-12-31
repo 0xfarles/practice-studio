@@ -1925,20 +1925,20 @@ public final class Fm9BuiltinFxProfiles {
         );
     }
 
-    /** Wave 1 — Chord-Harmonic Resonant PEQ (5 narrow peaking bands tracking live chord tones, 2% CPU). */
+    /** Wave 1 — Chord Clarity & De-Mud PEQ (Band 1 live mud-carve + Bands 2–5 upper-harmonic chime, 2% CPU). */
     private static Fm9FxProfile buildPeqChordSculptor() {
         Map<String, Double> params = new LinkedHashMap<>();
-        params.put("PEQ_Q1", 4.5);
-        params.put("PEQ_Q2", 5.0);
-        params.put("PEQ_Q3", 5.0);
-        params.put("PEQ_Q4", 5.0);
+        params.put("PEQ_Q1", 1.2);
+        params.put("PEQ_Q2", 4.5);
+        params.put("PEQ_Q3", 4.5);
+        params.put("PEQ_Q4", 4.5);
         params.put("PEQ_Q5", 4.5);
-        params.put("PEQ_GAIN1", 5.5);
-        params.put("PEQ_GAIN2", 5.0);
-        params.put("PEQ_GAIN3", 5.0);
-        params.put("PEQ_GAIN4", 4.5);
-        params.put("PEQ_GAIN5", 4.0);
-        params.put("PEQ_LEVEL", -1.5);
+        params.put("PEQ_GAIN1", -3.5);
+        params.put("PEQ_GAIN2", 3.5);
+        params.put("PEQ_GAIN3", 4.2);
+        params.put("PEQ_GAIN4", 3.8);
+        params.put("PEQ_GAIN5", 3.5);
+        params.put("PEQ_LEVEL", 0.0);
 
         Map<String, String> enums = new LinkedHashMap<>();
         enums.put("PEQ_TYPE1", "Peaking");
@@ -1951,9 +1951,9 @@ public final class Fm9BuiltinFxProfiles {
         return new Fm9FxProfile(
                 Fm9FxProfile.CURRENT_SCHEMA_VERSION,
                 ID_PEQ_CHORD_SCULPTOR,
-                "Chord-Harmonic Resonant PEQ (2% CPU)",
+                "Chord Clarity & De-Mud PEQ (2% CPU)",
                 Fm9FxProfile.CAT_COMPING,
-                "Key-Synced PEQ — 5 narrow harmonic peaks boost Root/3rd/5th/7th/8ve organically out of your dry amp",
+                "Key-Synced PEQ — Band 1 scoops -3.5 dB of low-mid mud live while Bands 2–5 lift upper chord chime (330–1,800 Hz)",
                 true,
                 "PEQ",
                 1,
@@ -1964,11 +1964,11 @@ public final class Fm9BuiltinFxProfiles {
                 enums,
                 DynamicSyncBinding.aux(SyncCadence.LIVE_CHORDS, AuxSyncMode.PEQ_HARMONIC, false),
                 List.of(
-                        MacroKnobSpec.continuous("Root dB", "PEQ_GAIN1", 0.0, 12.0, 0.5),
-                        MacroKnobSpec.continuous("3rd dB", "PEQ_GAIN2", 0.0, 12.0, 0.5),
-                        MacroKnobSpec.continuous("5th dB", "PEQ_GAIN3", 0.0, 12.0, 0.5),
-                        MacroKnobSpec.continuous("Band 2 Q", "PEQ_Q2", 3.5, 10.0, 0.25),
-                        MacroKnobSpec.continuous("Level dB", "PEQ_LEVEL", -8.0, 4.0, 0.5)
+                        MacroKnobSpec.continuous("Mud Cut dB", "PEQ_GAIN1", -10.0, 6.0, 0.5),
+                        MacroKnobSpec.continuous("3rd Chime", "PEQ_GAIN3", 0.0, 10.0, 0.5),
+                        MacroKnobSpec.continuous("7th/8ve dB", "PEQ_GAIN5", 0.0, 10.0, 0.5),
+                        MacroKnobSpec.continuous("Focus Q", "PEQ_Q3", 3.5, 10.0, 0.25),
+                        MacroKnobSpec.continuous("Level dB", "PEQ_LEVEL", -8.0, 6.0, 0.5)
                 ),
                 "A",
                 0L

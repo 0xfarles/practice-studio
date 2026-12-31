@@ -324,12 +324,13 @@ class Fm9MusicalSyncConductorTest {
             // RINGMOD: E3 (164.8 Hz) / FINE(2.0) = 82.4 Hz coarse
             assertEquals(82.4, block(afterEsus2, "RINGMOD").params().get("RINGMOD_COARSE").numericValue(), 1.5);
 
-            // PEQ Harmonic Bank: E3 (164.8), F#3 (185.0), B3 (246.9), E4 (329.6)
+            // PEQ Clarity & De-Mud Bank: Band 1 mud carve E3 (164.8 Hz) + Bands 2..5 upper chime E4, F#4, B4, E5
             RigBlockSnapshot peq1 = block(afterEsus2, "PEQ");
-            assertEquals(164.8, peq1.params().get("PEQ_FREQ1").numericValue(), 2.5);
-            assertEquals(185.0, peq1.params().get("PEQ_FREQ2").numericValue(), 3.0);
-            assertEquals(246.9, peq1.params().get("PEQ_FREQ3").numericValue(), 3.5);
-            assertEquals(329.6, peq1.params().get("PEQ_FREQ4").numericValue(), 5.0);
+            assertEquals(164.8, peq1.params().get("PEQ_FREQ1").numericValue(), 2.5, "Band 1 mud carve = E3");
+            assertEquals(329.6, peq1.params().get("PEQ_FREQ2").numericValue(), 4.5, "Band 2 chime = E4");
+            assertEquals(370.0, peq1.params().get("PEQ_FREQ3").numericValue(), 5.0, "Band 3 chime = F#4");
+            assertEquals(493.9, peq1.params().get("PEQ_FREQ4").numericValue(), 6.5, "Band 4 chime = B4");
+            assertEquals(659.3, peq1.params().get("PEQ_FREQ5").numericValue(), 8.0, "Band 5 chime = E5");
 
             // Fire Amaj9 (R, 3, 7, 9 = A2, C#3, G#3, B3)!
             ActiveChord amaj9 = ActiveChord.of(9, "Amaj9", ChordQualityKind.MAJ9, "", null, null, 0, 0, 4.0);

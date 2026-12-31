@@ -555,15 +555,18 @@ class Fm9FxProfileRouterAndBankTest {
             assertEquals(SwitchTier.TIER_1_DELTA, r4.tierUsed());
             assertEquals("SSB UPPER", findBlock(engine.deviceClient().readFullRigSnapshot(), "RINGMOD").activeSubtype());
 
-            // 4. Chord-Harmonic Resonant PEQ (2% CPU)
+            // 4. Chord Clarity & De-Mud PEQ (2% CPU: Band 1 = -3.5 dB @ D4 mud, Bands 2-5 = upper harmonic chime!)
             Fm9FxProfile peqHarm = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_PEQ_CHORD_SCULPTOR).orElseThrow();
             ActivationResult r5 = Fm9FxProfileRouter.activateProfile(
                     peqHarm, engine, engine.deviceClient().readFullRigSnapshot(), catalog, dDor, dm9, cfg, List.of(), false, true);
             assertTrue(r5.ok(), r5.summary());
             RigBlockSnapshot peq = findBlock(engine.deviceClient().readFullRigSnapshot(), "PEQ");
             assertEquals("Peaking", peq.params().get("PEQ_TYPE1").optionLabel());
-            assertEquals(5.0, peq.params().get("PEQ_Q2").numericValue(), 0.2);
-            assertEquals(293.7, peq.params().get("PEQ_FREQ1").numericValue(), 4.0);
+            assertEquals(-3.5, peq.params().get("PEQ_GAIN1").numericValue(), 0.2, "Band 1 live mud carve");
+            assertEquals(4.5, peq.params().get("PEQ_Q2").numericValue(), 0.2);
+            assertEquals(293.7, peq.params().get("PEQ_FREQ1").numericValue(), 4.0, "Band 1 mud carve on D4");
+            assertEquals(587.3, peq.params().get("PEQ_FREQ2").numericValue(), 8.0, "Band 2 upper chime on D5");
+            assertEquals(698.5, peq.params().get("PEQ_FREQ3").numericValue(), 9.0, "Band 3 upper chime on F5");
         }
     }
 
