@@ -296,4 +296,51 @@ class Fm9BlockInspectorPanelTest {
             });
         }
     }
+
+    @Test
+    void inspectorShowsBlockOverviewProtipsAndLiveEnumOptionDocs() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            Fm9BlockInspectorPanel inspector = inspectorOn(wb);
+            wb.refresh();
+
+            // Selecting Amp 1 without picking a parameter row shows subtype circuit notes, block overview & Pro Tips
+            wb.onEdt(() -> {
+                wb.controller().setSelectedCoord(AMP_1_CELL);
+                String ampDocs = inspector.blockDocsText();
+                assertTrue(ampDocs.contains("Circuit Notes (AC-20 12AX7 Treble):"), ampDocs);
+                assertTrue(ampDocs.contains("Pro Tips:"), ampDocs);
+            });
+
+            // Selecting Delay 1 shows Delay overview + Pro Tips, then selecting an enum row appends Option "..." prose
+            wb.onEdt(() -> {
+                wb.controller().setSelectedCoord(DELAY_1_CELL);
+                String delayOverview = inspector.blockDocsText();
+                assertFalse(delayOverview.isBlank());
+                assertTrue(delayOverview.contains("Pro Tips:"), delayOverview);
+
+                assertTrue(inspector.selectParam("DELAY_BYPASSMODE"));
+                String enumDocs = inspector.blockDocsText();
+                assertTrue(enumDocs.contains("DELAY_BYPASSMODE"), enumDocs);
+                assertTrue(enumDocs.contains("Option \""), "Selected enum must show active option prose: " + enumDocs);
+
+                // Picking a different enum option in the combo updates the Option "..." note live
+                int count = inspector.editEnumCombo().getItemCount();
+                assertTrue(count >= 2);
+                String current = String.valueOf(inspector.editEnumCombo().getSelectedItem());
+                String nextOpt = null;
+                for (int i = 0; i < count; i++) {
+                    String candidate = inspector.editEnumCombo().getItemAt(i);
+                    if (!candidate.equalsIgnoreCase(current)) {
+                        nextOpt = candidate;
+                        break;
+                    }
+                }
+                assertNotNull(nextOpt);
+                inspector.editEnumCombo().setSelectedItem(nextOpt);
+                String updatedDocs = inspector.blockDocsText();
+                assertTrue(updatedDocs.contains("Option \"" + nextOpt + "\":"),
+                        "Expected live enum option doc for " + nextOpt + ", got: " + updatedDocs);
+            });
+        }
+    }
 }

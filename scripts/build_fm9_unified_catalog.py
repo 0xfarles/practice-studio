@@ -829,7 +829,6 @@ def _match_field_to_pid(
 
 def _extract_xml_param_doc(
     pel: ET.Element,
-    overview_txt: str,
 ) -> dict[str, Any] | None:
     """Extracts non-__FILL__ prose from an XML <parameter> element, or None if empty/unfilled."""
     summary = _compact_text(pel.findtext("summary"), 180)
@@ -850,19 +849,37 @@ def _extract_xml_param_doc(
     }
     if enum_docs:
         doc_obj["enumValues"] = enum_docs
-    if overview_txt:
-        doc_obj["overview"] = overview_txt
     return doc_obj
 
 
-def _extract_xml_protips(xroot: ET.Element) -> list[str]:
-    protips_list: list[str] = []
-    for pt in xroot.findall("./protips/protip")[:2]:
-        pt_title = (pt.findtext("title") or "").strip()
-        pt_why = _compact_text(pt.findtext("why"), 180)
-        if _is_real_doc_text(pt_title) and _is_real_doc_text(pt_why):
-            protips_list.append(f"{pt_title}: {pt_why}")
+def _extract_structured_protips(xroot: ET.Element, limit: int = 8) -> list[dict[str, str]]:
+    """Extracts structured {title, settings, why} recipes from an XML <protips> section."""
+    protips_list: list[dict[str, str]] = []
+    for pt in xroot.findall("./protips/protip")[:limit]:
+        pt_title = _compact_text(pt.findtext("title"), 100)
+        raw_settings = pt.findtext("settings") or ""
+        if _is_real_doc_text(raw_settings):
+            s_lines = [ln.strip() for ln in raw_settings.splitlines() if ln.strip()]
+            pt_settings = _compact_text("; ".join(s_lines), 260)
+        else:
+            pt_settings = ""
+        pt_why = _compact_text(pt.findtext("why"), 220)
+        if pt_title and pt_why:
+            protips_list.append({
+                "title": pt_title,
+                "settings": pt_settings,
+                "why": pt_why,
+            })
     return protips_list
+
+
+# Verified wire/inventory metadata bug fixes surfaced during FW 13.00 dossier research
+WIRE_METADATA_OVERRIDES: dict[str, dict[str, str]] = {
+    "MEGATAP_TIME": {"displayLabel": "Time"},
+    "MEGATAP_FEEDBACK": {"displayLabel": "Feedback"},
+    "MEGATAP_LEVEL": {"displayLabel": "Level"},
+    "INPUT_RATIO": {"unit": ""},
+}
 
 
 def _load_universal_docs(studio_xml_root: Path) -> dict[str, dict[str, Any]]:
@@ -876,8 +893,9 @@ def _load_universal_docs(studio_xml_root: Path) -> dict[str, dict[str, Any]]:
         suf = (pel.attrib.get("suffix") or "").strip().upper()
         if not suf:
             continue
-        doc_obj = _extract_xml_param_doc(pel, "")
+        doc_obj = _extract_xml_param_doc(pel)
         if doc_obj:
+            doc_obj["universalFallback"] = True
             out[suf] = doc_obj
     return out
 
@@ -1093,6 +1111,10 @@ def compile_unified_catalog(
         tab_to_pids: dict[str, set[int]] = {}
         block_specific_doc_pids: set[int] = set()
         studio_subtype_summaries: dict[str, str] = {}
+        jb_overview = ""
+        jb_protips: list[dict[str, str]] = []
+        studio_overview = ""
+        studio_protips: list[dict[str, str]] = []
 
         # Step 1: Parse javabot-fractal XMLs for EVERY block (including AMP & PLEX if present)
         # Skip unfilled __FILL__ slots cleanly so sentinels never leak into the catalog.
@@ -1102,8 +1124,10 @@ def compile_unified_catalog(
             jb_xmls.sort(key=lambda pair: (0 if pair[0] == "GEQ._10BandConstantQ" else 1, pair[0]))
 
         for tname, xroot in jb_xmls:
-            overview_txt = _compact_text(xroot.findtext("./overview"), 320)
-            protips_list = _extract_xml_protips(xroot)
+            overview_txt = _compact_text(xroot.findtext("./overview"), 420)
+            if len(overview_txt) > len(jb_overview):
+                jb_overview = overview_txt
+            jb_protips.extend(_extract_structured_protips(xroot, limit=4))
             geq_counter = [0]
             tab_had_real_doc = False
 
@@ -1126,7 +1150,7 @@ def compile_unified_catalog(
                 if pel.attrib.get("units") and not p_obj.get("unit"):
                     p_obj["unit"] = pel.attrib["units"]
 
-                doc_obj = _extract_xml_param_doc(pel, overview_txt)
+                doc_obj = _extract_xml_param_doc(pel)
                 if doc_obj is not None:
                     tab_had_real_doc = True
                     block_specific_doc_pids.add(pid_hit)
@@ -1136,8 +1160,6 @@ def compile_unified_catalog(
                         and len(doc_obj["functional"]) > len(p_obj["doc"].get("functional", ""))
                     ):
                         p_obj["doc"] = doc_obj
-                    if protips_list and "protips" not in p_obj:
-                        p_obj["protips"] = protips_list
             if tab_had_real_doc:
                 documented_tabs += 1
 
@@ -1149,8 +1171,10 @@ def compile_unified_catalog(
                 if tname in studio_xmls_seen:
                     continue
                 studio_xmls_seen.add(tname)
-                overview_txt = _compact_text(xroot.findtext("./overview"), 320)
-                protips_list = _extract_xml_protips(xroot)
+                overview_txt = _compact_text(xroot.findtext("./overview"), 420)
+                if overview_txt and (not studio_overview or len(overview_txt) > len(studio_overview)):
+                    studio_overview = overview_txt
+                studio_protips.extend(_extract_structured_protips(xroot, limit=6))
                 file_had_real = False
 
                 for sel in xroot.findall("./subtypes/subtype") + xroot.findall("./meta/subtypes/subtype"):
@@ -1173,15 +1197,25 @@ def compile_unified_catalog(
                         p_obj["displayLabel"] = clean_lbl
                     elif plabel and p_obj["displayLabel"] == humanize_symbol(p_obj["name"]):
                         p_obj["displayLabel"] = plabel
-                    doc_obj = _extract_xml_param_doc(pel, overview_txt)
+                    doc_obj = _extract_xml_param_doc(pel)
                     if doc_obj is not None:
                         file_had_real = True
                         block_specific_doc_pids.add(pid_hit)
                         p_obj["doc"] = doc_obj
-                        if protips_list:
-                            p_obj["protips"] = protips_list
                 if file_had_real:
                     studio_xml_count += 1
+
+        # Deduplicate structured block-level protips (studio-fm9 recipes first, then javabot)
+        block_overview = studio_overview or jb_overview
+        seen_pt_titles: set[str] = set()
+        block_protips: list[dict[str, str]] = []
+        for pt in studio_protips + jb_protips:
+            tkey = _norm_key(pt["title"])
+            if tkey and tkey not in seen_pt_titles:
+                seen_pt_titles.add(tkey)
+                block_protips.append(pt)
+                if len(block_protips) >= 8:
+                    break
 
         # Step 3: Universal right-column control doc fallback (only where no block-specific doc exists)
         universal_fallback_pids: set[int] = set()
@@ -1450,6 +1484,12 @@ def compile_unified_catalog(
             "undoc_tabs": undocumented_tabs,
         })
 
+        # Apply verified wire-metadata overrides (preventing wire/*.json label/unit collisions)
+        for p_obj in params_by_pid.values():
+            ov = WIRE_METADATA_OVERRIDES.get(p_obj["name"])
+            if ov:
+                p_obj.update(ov)
+
         aliases = sorted({family, macho_pref, inv_name.upper(), grid_label.upper(), *extra_aliases})
         blocks_out.append({
             "family": family,
@@ -1461,6 +1501,8 @@ def compile_unified_catalog(
             "effectIds": inst_effect_ids,
             "aliases": aliases,
             "summary": menu_summary,
+            "overview": block_overview,
+            "protips": block_protips,
             "primaryTypePid": primary_type_pid,
             "secondaryTypePid": secondary_type_pid,
             "subtypeAliases": SUBTYPE_SHORTHAND_ALIASES.get(family, {}),

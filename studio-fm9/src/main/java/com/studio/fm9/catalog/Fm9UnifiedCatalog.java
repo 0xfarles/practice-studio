@@ -81,12 +81,25 @@ public final class Fm9UnifiedCatalog {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static volatile Fm9UnifiedCatalog defaultInstance;
 
+    public record ProtipSpec(
+            String title,
+            String settings,
+            String why
+    ) {
+        public ProtipSpec {
+            title = title == null ? "" : title.strip();
+            settings = settings == null ? "" : settings.strip();
+            why = why == null ? "" : why.strip();
+        }
+    }
+
     public record ParamDoc(
             String summary,
             String functional,
             String interdependencies,
             String overview,
-            Map<String, String> enumValues
+            Map<String, String> enumValues,
+            boolean universalFallback
     ) {
         public ParamDoc {
             summary = summary == null ? "" : summary;
@@ -96,8 +109,42 @@ public final class Fm9UnifiedCatalog {
             enumValues = enumValues == null ? Map.of() : Map.copyOf(enumValues);
         }
 
+        public ParamDoc(
+                String summary,
+                String functional,
+                String interdependencies,
+                String overview,
+                Map<String, String> enumValues
+        ) {
+            this(summary, functional, interdependencies, overview, enumValues, false);
+        }
+
         public boolean hasProse() {
             return !summary.isBlank() || !functional.isBlank() || !interdependencies.isBlank();
+        }
+
+        public boolean isBlockSpecific() {
+            return hasProse() && !universalFallback;
+        }
+
+        /** Case- and whitespace-insensitive lookup for an enum option's functional/technical note. */
+        public String enumDocFor(String optionName) {
+            if (optionName == null || optionName.isBlank() || enumValues.isEmpty()) {
+                return "";
+            }
+            String trimmed = optionName.strip();
+            String direct = enumValues.get(trimmed);
+            if (direct != null) {
+                return direct;
+            }
+            String wantNorm = normalizeOptionToken(trimmed);
+            for (Map.Entry<String, String> e : enumValues.entrySet()) {
+                if (e.getKey().strip().equalsIgnoreCase(trimmed)
+                        || normalizeOptionToken(e.getKey()).equals(wantNorm)) {
+                    return e.getValue();
+                }
+            }
+            return "";
         }
     }
 
@@ -253,6 +300,8 @@ public final class Fm9UnifiedCatalog {
         private final List<Integer> effectIds;
         private final List<String> aliases;
         private final String summary;
+        private final String overview;
+        private final List<ProtipSpec> protips;
         private final Integer primaryTypePid;
         private final Integer secondaryTypePid;
         private final Map<String, String> subtypeAliases;
@@ -274,6 +323,8 @@ public final class Fm9UnifiedCatalog {
                 List<Integer> effectIds,
                 List<String> aliases,
                 String summary,
+                String overview,
+                List<ProtipSpec> protips,
                 Integer primaryTypePid,
                 Integer secondaryTypePid,
                 Map<String, String> subtypeAliases,
@@ -289,6 +340,8 @@ public final class Fm9UnifiedCatalog {
             this.effectIds = List.copyOf(effectIds);
             this.aliases = List.copyOf(aliases);
             this.summary = summary == null ? "" : summary;
+            this.overview = overview == null ? "" : overview;
+            this.protips = protips == null ? List.of() : List.copyOf(protips);
             this.primaryTypePid = primaryTypePid;
             this.secondaryTypePid = secondaryTypePid;
             this.subtypeAliases = Map.copyOf(subtypeAliases);
@@ -360,6 +413,14 @@ public final class Fm9UnifiedCatalog {
 
         public String summary() {
             return summary;
+        }
+
+        public String overview() {
+            return overview;
+        }
+
+        public List<ProtipSpec> protips() {
+            return protips;
         }
 
         public Integer primaryTypePid() {
@@ -628,7 +689,8 @@ public final class Fm9UnifiedCatalog {
                             dn.path("functional").asText(""),
                             dn.path("interdependencies").asText(""),
                             dn.path("overview").asText(""),
-                            ev
+                            ev,
+                            dn.path("universalFallback").asBoolean(false)
                     );
                 }
                 params.add(new ParamSpec(
@@ -654,6 +716,18 @@ public final class Fm9UnifiedCatalog {
                 ));
             }
 
+            List<ProtipSpec> blockProtips = new ArrayList<>();
+            for (JsonNode ptn : bn.path("protips")) {
+                if (ptn.isObject()) {
+                    String ptTitle = ptn.path("title").asText("");
+                    String ptSettings = ptn.path("settings").asText("");
+                    String ptWhy = ptn.path("why").asText("");
+                    if (!ptTitle.isBlank()) {
+                        blockProtips.add(new ProtipSpec(ptTitle, ptSettings, ptWhy));
+                    }
+                }
+            }
+
             parsedBlocks.add(new BlockSpec(
                     bn.path("family").asText(),
                     bn.path("machoPrefix").asText(),
@@ -664,6 +738,8 @@ public final class Fm9UnifiedCatalog {
                     eids,
                     aliases,
                     bn.path("summary").asText(""),
+                    bn.path("overview").asText(""),
+                    blockProtips,
                     primPid,
                     secPid,
                     subAliases,

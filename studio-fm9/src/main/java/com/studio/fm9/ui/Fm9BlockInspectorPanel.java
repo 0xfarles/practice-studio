@@ -43,6 +43,7 @@ import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog.ProtipSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
 import com.studio.fm9.gain.Fm9GainMeterMath;
 import com.studio.fm9.grid.Fm9GridModel.CellState;
@@ -357,6 +358,13 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         });
 
         applyEditBtn.addActionListener(e -> applySelectedParamEdit());
+
+        editEnumCombo.addActionListener(e -> {
+            if (!syncingUi && selectedParamRow != null) {
+                String selOpt = (String) editEnumCombo.getSelectedItem();
+                renderParamDocs(selectedParamRow, selOpt);
+            }
+        });
     }
 
     public int displayedRowCount() {
@@ -376,12 +384,20 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         return editParamLabel.getText();
     }
 
+    String blockDocsText() {
+        return blockDocsArea.getText();
+    }
+
     JTable paramTable() {
         return paramTable;
     }
 
     JSpinner editSpinner() {
         return editSpinner;
+    }
+
+    JComboBox<String> editEnumCombo() {
+        return editEnumCombo;
     }
 
     JButton applyEditButton() {
@@ -537,13 +553,37 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
             updateAmpDynamicsStrip(controller.liveTelemetry());
 
             if (selectedParamRow == null) {
+                StringBuilder summaryBuf = new StringBuilder();
                 String notes = subSpec.map(SubtypeSpec::circuitNotes).orElse("");
                 if (!notes.isBlank()) {
-                    setTextIfChanged(blockDocsArea, "Circuit Notes (" + subSpec.get().name() + "): " + notes);
-                } else if (!bs.summary().isBlank()) {
-                    setTextIfChanged(blockDocsArea, bs.summary());
-                } else {
+                    summaryBuf.append("Circuit Notes (").append(subSpec.get().name()).append("): ").append(notes);
+                }
+                String overview = !bs.overview().isBlank() ? bs.overview() : bs.summary();
+                if (!overview.isBlank()) {
+                    if (!summaryBuf.isEmpty()) {
+                        summaryBuf.append("\n\n");
+                    }
+                    summaryBuf.append(overview);
+                }
+                if (!bs.protips().isEmpty()) {
+                    StringBuilder tips = new StringBuilder();
+                    int lim = Math.min(bs.protips().size(), 3);
+                    for (int i = 0; i < lim; i++) {
+                        ProtipSpec pt = bs.protips().get(i);
+                        if (i > 0) {
+                            tips.append(" · ");
+                        }
+                        tips.append(pt.title());
+                    }
+                    if (!summaryBuf.isEmpty()) {
+                        summaryBuf.append('\n');
+                    }
+                    summaryBuf.append("Pro Tips: ").append(tips);
+                }
+                if (summaryBuf.isEmpty()) {
                     setTextIfChanged(blockDocsArea, rows.isEmpty() ? "No matching parameters." : "");
+                } else {
+                    setTextIfChanged(blockDocsArea, summaryBuf.toString());
                 }
             }
         } finally {
@@ -681,6 +721,14 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         }
         updateEditAvailability();
 
+        String currentOpt = p.isEnum() ? (String) editEnumCombo.getSelectedItem() : "";
+        renderParamDocs(row, currentOpt);
+        revalidate();
+        repaint();
+    }
+
+    private void renderParamDocs(ParamRow row, String activeEnumOption) {
+        ParamSpec p = row.spec();
         StringBuilder doc = new StringBuilder();
         doc.append(row.displayLabel()).append(" (").append(p.name()).append(")");
         if (!p.doc().functional().isBlank()) {
@@ -691,10 +739,13 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         if (!p.doc().interdependencies().isBlank()) {
             doc.append("\nInteract: ").append(p.doc().interdependencies());
         }
-        blockDocsArea.setText(doc.toString());
-        blockDocsArea.setCaretPosition(0);
-        revalidate();
-        repaint();
+        if (p.isEnum() && activeEnumOption != null && !activeEnumOption.isBlank()) {
+            String optDoc = p.doc().enumDocFor(activeEnumOption);
+            if (!optDoc.isBlank()) {
+                doc.append("\nOption \"").append(activeEnumOption.strip()).append("\": ").append(optDoc);
+            }
+        }
+        setTextIfChanged(blockDocsArea, doc.toString());
     }
 
     /**
@@ -711,8 +762,12 @@ public final class Fm9BlockInspectorPanel extends JPanel implements AutoCloseabl
         if (p.isEnum() && !p.options().isEmpty()) {
             boolean untouched = Objects.equals(editEnumCombo.getSelectedItem(), editSeedOption);
             if (untouched && !editEnumCombo.isPopupVisible()) {
+                String prev = editSeedOption;
                 selectOption(liveOptionOf(fresh));
                 editSeedOption = (String) editEnumCombo.getSelectedItem();
+                if (!Objects.equals(prev, editSeedOption)) {
+                    renderParamDocs(fresh, editSeedOption);
+                }
             }
         } else {
             double shown = ((Number) editSpinner.getValue()).doubleValue();

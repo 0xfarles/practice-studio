@@ -1,6 +1,7 @@
 package com.studio.fm9.planner;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -11,7 +12,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9RigApi.DecodedParamValue;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.GridCell;
@@ -20,18 +20,25 @@ import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.CabEntry;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog.ProtipSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
 import com.studio.fm9.grid.Fm9GridModel;
 import com.studio.fm9.planner.Fm9PlanCodec.InspectRequest;
 
 /**
- * Two-tier subtype-scoped prompt context builder for {@code NativeFm9ToneEngine} ({@code ADR-4}):
+ * Three-tier relevance-driven, subtype-scoped prompt context builder for {@code NativeFm9ToneEngine}:
  * <ul>
- *   <li><b>Tier 1:</b> Formats live on-grid blocks, active subtypes, live decoded continuous &amp;
- *       enum values, active parameter bounds/options, topology circuit rules, and condensed
- *       {@code blockdocs/fm9/*.xml} {@code <functional>} &amp; {@code <interdependencies>} prose.</li>
- *   <li><b>Tier 2:</b> Deterministically expands off-grid blocks, newly requested subtypes, and
- *       factory cab candidates mentioned in the user prompt (or requested via {@code inspect_requests}).</li>
+ *   <li><b>Tier A (Focused / Target Blocks):</b> Any on-grid or off-grid block matched by user prompt
+ *       keywords/subtypes, requested via {@code inspect_requests}, or core targets in Whole-Rig mode.
+ *       Uploads rich block {@code overview}, subtype rules, relevance-ranked active parameters (prompt
+ *       keywords and block-specific controls first) with {@code <functional>} &amp; {@code <interdependencies>},
+ *       compact {@code enumValues} option guides (for non-trivial 2..18-option enums), and top prompt-matched
+ *       proven {@code <protips>} recipes with concrete {@code Label = value} settings.</li>
+ *   <li><b>Tier B (Untouched On-Grid Background Blocks):</b> Compact rig-cohesion snapshot (grid position,
+ *       active subtype/circuit rule, capped key live values with short summaries — no overview, enum guides,
+ *       or protips) so gain-staging, mono-summing, and CPU load remain visible at minimal token cost.</li>
+ *   <li><b>Tier C (Unmentioned Off-Grid Blocks):</b> Zero upfront tokens; promoted cleanly into Tier A
+ *       via {@code inspect_requests} on Pass 2 when needed.</li>
  * </ul>
  */
 public final class Fm9ContextBuilder {
@@ -39,42 +46,81 @@ public final class Fm9ContextBuilder {
     private static final Pattern BPM_PATTERN =
             Pattern.compile("(\\d{2,3}(?:\\.\\d+)?)\\s*BPM", Pattern.CASE_INSENSITIVE);
 
+    private static final Set<String> STOP_WORDS = Set.of(
+            "the", "and", "for", "with", "that", "this", "from", "into", "onto", "over", "under",
+            "make", "more", "less", "add", "set", "use", "put", "give", "want", "like", "just",
+            "bit", "some", "very", "really", "tone", "sound", "rig", "preset", "patch", "block",
+            "guitar", "play", "playing", "please", "can", "you", "turn", "dial", "tweak", "change",
+            "build", "create", "design", "something", "around", "style", "feel", "nice", "good",
+            "great", "better", "new", "try", "keep", "still", "also", "then", "than", "when", "have"
+    );
+
+    private static final Set<String> DEEP_BLOCKS = Set.of(
+            "AMP", "MULTITAP", "PLEX", "PITCH", "CONTROLLERS", "DELAY", "REVERB", "CAB"
+    );
+
+    private static final int TIER_A_MAX_PARAMS_STANDARD = 30;
+    private static final int TIER_A_MAX_PARAMS_DEEP = 40;
+    private static final int TIER_A_PROSE_SLOTS = 18;
+    private static final int TIER_B_MAX_PARAMS_ENGAGED = 12;
+    private static final int TIER_B_MAX_PARAMS_BYPASSED = 6;
+    private static final int TIER_B_SUMMARY_SLOTS = 3;
+    private static final int MAX_ENUM_GUIDE_OPTIONS = 18;
+
     private static final Map<String, List<String>> KEYWORD_BLOCK_TRIGGERS = Map.ofEntries(
             Map.entry("AMP", List.of("amp", "ac-20", "ac20", "bassguy", "bassman", "deluxe", "double verb",
                     "twin", "princeton", "plexi", "1959", "jtm", "mark iic", "iic+", "mk iv", "recto",
-                    "friedman", "5153", "6160", "slo", "wrecker", "matchbox", "dumble", "ods", "two stone")),
-            Map.entry("CAB", List.of("cab", "ir ", "impulse", "speaker", "dynacab", "mic", "4x12", "2x12", "1x12")),
+                    "friedman", "5153", "6160", "slo", "wrecker", "matchbox", "dumble", "ods", "two stone",
+                    "sag", "spongy", "fizz", "headroom", "tube", "power amp", "negative feedback", "nfb",
+                    "tonestack", "variac", "hi cut", "speaker impedance", "thump", "breakup", "crunch",
+                    "high gain", "high-gain", "clean amp")),
+            Map.entry("CAB", List.of("cab", "ir ", "impulse", "speaker", "dynacab", "dyna-cab", "mic",
+                    "4x12", "2x12", "1x12", "proximity", "room", "ribbon", "condenser", "sm57")),
             Map.entry("DRIVE", List.of("drive", "fuzz", "overdrive", "distortion", "boost", "klon", "tube screamer",
-                    "t808", "ts9", "rat", "muff", "timmy", "bb pre", "blues od", "king of tone")),
+                    "t808", "ts9", "rat", "muff", "timmy", "bb pre", "blues od", "king of tone", "riot", "wicker")),
             Map.entry("DELAY", List.of("delay", "echo", "slapback", "ping-pong", "tape", "bbd", "2290", "mind guy",
-                    "dotted-eighth", "dotted eighth", "1/8 dot")),
+                    "dotted-eighth", "dotted eighth", "1/8 dot", "ducking delay", "reverse delay")),
             Map.entry("REVERB", List.of("reverb", "room", "hall", "plate", "spring", "chamber", "cloud", "cavern")),
             Map.entry("MULTITAP", List.of("multitap", "multi-tap", "multi-delay", "multdly", "diffusor", "diffuser",
-                    "quad-tap", "quad tap", "1210", "aurora", "band delay")),
+                    "quad-tap", "quad tap", "1210", "aurora", "band delay", "quad parallel", "quad tape")),
             Map.entry("PLEX", List.of("plex", "shimmer", "plex verb", "plex detune", "plex shift", "granular")),
             Map.entry("COMP", List.of("comp", "compressor", "compression", "sustainer", "dyna", "optical", "vca",
-                    "studio ff", "pedal comp", "orange squeezer", "citrus juicer", "squish")),
+                    "studio ff", "pedal comp", "orange squeezer", "citrus juicer", "squish", "sidechain", "compander")),
             Map.entry("CHORUS", List.of("chorus", "ce-2", "dimension", "tri-chorus")),
-            Map.entry("FLANGER", List.of("flanger", "flange", "jet", "through-zero")),
+            Map.entry("FLANGER", List.of("flanger", "flange", "jet", "through-zero", "thru-zero")),
             Map.entry("PHASER", List.of("phaser", "phase 90", "script 90", "script 45", "uni-vibe", "vibe")),
-            Map.entry("ROTARY", List.of("rotary", "leslie")),
-            Map.entry("WAH", List.of("wah", "clyde", "cry babe")),
-            Map.entry("FILTER", List.of("filter", "envelope filter", "auto-wah", "autowah", "mutron", "q-tron", "lowpass")),
-            Map.entry("PITCH", List.of("pitch", "whammy", "octave", "detune", "harmony", "arpeggiator", "crystals")),
-            Map.entry("TREMOLO", List.of("tremolo", "trem", "panner", "harmonic trem", "bias trem")),
+            Map.entry("ROTARY", List.of("rotary", "leslie", "vibrotone")),
+            Map.entry("WAH", List.of("wah", "clyde", "cry babe", "crybaby", "cocked wah", "paragon")),
+            Map.entry("FILTER", List.of("filter", "envelope filter", "auto-wah", "autowah", "mutron", "q-tron",
+                    "lowpass", "ladder filter")),
+            Map.entry("PITCH", List.of("pitch", "whammy", "octave", "detune", "harmony", "arpeggiator", "crystals",
+                    "virtual capo", "drop d", "drop-d", "down tune", "micro pitch", "micropitch")),
+            Map.entry("TREMOLO", List.of("tremolo", "trem", "panner", "harmonic trem", "bias trem",
+                    "opto trem", "neon trem", "auto-pan", "stutter")),
             Map.entry("GEQ", List.of("geq", "graphic eq")),
-            Map.entry("PEQ", List.of("peq", "parametric eq", "surgical eq")),
+            Map.entry("PEQ", List.of("peq", "parametric eq", "surgical eq", "notch")),
             Map.entry("ENHANCER", List.of("enhancer", "haas", "stereoizer", "stereo width")),
-            Map.entry("MEGATAP", List.of("megatap", "mega-tap")),
-            Map.entry("TENTAP", List.of("tentap", "ten-tap")),
+            Map.entry("MEGATAP", List.of("megatap", "mega-tap", "gated reverb")),
+            Map.entry("TENTAP", List.of("tentap", "ten-tap", "rhythm tap")),
             Map.entry("SYNTH", List.of("synth")),
             Map.entry("FORMANT", List.of("formant", "talkbox", "vowel")),
             Map.entry("RESONATOR", List.of("resonator")),
             Map.entry("RINGMOD", List.of("ringmod", "ring mod")),
-            Map.entry("MULTICOMP", List.of("multiband", "multicomp", "mbc")),
+            Map.entry("MULTICOMP", List.of("multiband", "multicomp", "mbc", "palm mute", "palm-mute",
+                    "chug", "de-fizz", "andy sneap")),
             Map.entry("GATE", List.of("gate", "noise gate", "expander")),
-            Map.entry("VOLPAN", List.of("volpan", "auto-swell", "volume block")),
-            Map.entry("NAMPLAYER", List.of("nam", "neural amp"))
+            Map.entry("VOLPAN", List.of("volpan", "auto-swell", "volume block", "volume pedal", "swell")),
+            Map.entry("INPUT", List.of("input gate", "impedance", "pickup load", "single coil hum")),
+            Map.entry("OUTPUT", List.of("scene level", "solo boost", "output block", "out 1", "out 2", "out 3")),
+            Map.entry("LOOPER", List.of("looper", "overdub", "half speed")),
+            Map.entry("MIXER", List.of("mixer", "phase align", "crossfade")),
+            Map.entry("MUX", List.of("multiplexer", "mux", "a/b switch")),
+            Map.entry("FBSEND", List.of("feedback send", "fb send", "feedback loop")),
+            Map.entry("FBRETURN", List.of("feedback return", "fb return", "feedback loop")),
+            Map.entry("CROSSOVER", List.of("crossover", "bi-amp", "split band")),
+            Map.entry("NAMPLAYER", List.of("nam", "neural amp", "tone3000", ".nam")),
+            Map.entry("CONTROLLERS", List.of("lfo controller", "adsr", "envelope follower", "pitch follower",
+                    "sequencer", "scene controller"))
     );
 
     private final Fm9UnifiedCatalog catalog;
@@ -84,7 +130,7 @@ public final class Fm9ContextBuilder {
     }
 
     public String buildChatSystemPrompt(FullRigSnapshot rig, String latestUserPrompt) {
-        StringBuilder sb = new StringBuilder(6144);
+        StringBuilder sb = new StringBuilder(8192);
         sb.append("""
                 You are the Fractal FM9 Tone Engineer (Firmware 13.00) inside Personal Guitar Practice Studio (v2).
                 You are in CONVERSATIONAL CHAT MODE — discuss tone, circuit interactions, gain-staging, and concrete
@@ -92,7 +138,7 @@ public final class Fm9ContextBuilder {
                 Never hallucinate parameters that are inactive on the loaded block subtype!
 
                 """);
-        appendRigAndMusicalContext(sb, rig, latestUserPrompt, List.of());
+        appendRigAndMusicalContext(sb, rig, latestUserPrompt, false, List.of());
         return sb.toString();
     }
 
@@ -102,7 +148,7 @@ public final class Fm9ContextBuilder {
             boolean wholeRig,
             List<InspectRequest> extraInspections
     ) {
-        StringBuilder sb = new StringBuilder(10240);
+        StringBuilder sb = new StringBuilder(12288);
         sb.append("""
                 You are the deterministic pure-Java Fractal FM9 Tone Planner (Firmware 13.00) inside Practice Studio (v2).
                 Output ONLY a single valid JSON object (no markdown fences, no prose outside JSON) matching this schema:
@@ -146,7 +192,7 @@ public final class Fm9ContextBuilder {
                    - LANE ROLES: in a parallel stage the FIRST lane carries the dry signal and every other lane is wet-only, unless a lane says otherwise with {"blocks": [...], "wet_only": true|false}. Keep exactly one lane dry. A lane with its own AMP or CAB (dual-amp rigs) is a separate voice: its effects keep their normal Mix.
                    - PARALLEL WET-ONLY LAW: Whenever a time/ambient/mod block (DELAY, REVERB, MULTITAP, PLEX, PITCH, CHORUS, etc.) runs in parallel alongside a dry path that rejoins downstream, ALWAYS set Mix = 100.0%, control blend via Level (e.g. -10 to -6 dB), and set Bypass Mode = "MUTE FX IN" (or "MUTE OUT" for mod blocks) to avoid +6 dB dry doubling! For a block THIS plan places on a wet-only lane, omitted Mix / Level / Bypass Mode are filled in for you; blocks the plan does not place are never rewritten, so set them yourself if the user asks for that.
                    - Keep total estimated FM9 DSP CPU load <= 80%.
-                5. INSPECT BOUNCE (RARELY NEEDED): If you need the full parameter schema of an off-grid block/subtype not already included below, you may return {"summary": "Inspecting schema", "inspect_requests": [{"block": "...", "subtype": "..."}], "actions": []}.
+                5. INSPECT BOUNCE (ON-DEMAND TIER-A PROMOTION): If you need full parameter documentation, enum guides, and recipes for an off-grid block, a different subtype, or a compact background block not expanded below, return {"summary": "Inspecting schema", "inspect_requests": [{"block": "...", "subtype": "..."}], "actions": []}.
                 """);
         if (wholeRig) {
             sb.append("6. WHOLE-RIG / LAYOUT MODE ACTIVE: You may design a complete 6x14 signal-chain topology (series and/or parallel branches via set_topology) and dial in cohesive pre-FX, Amp, Cab, and post-FX.\n\n");
@@ -154,7 +200,7 @@ public final class Fm9ContextBuilder {
             sb.append("6. SURGICAL TWEAK MODE: Change only the controls or targeted topology edits needed to fulfill the user's request while preserving untouched blocks.\n\n");
         }
 
-        appendRigAndMusicalContext(sb, rig, userPrompt, extraInspections);
+        appendRigAndMusicalContext(sb, rig, userPrompt, wholeRig, extraInspections);
         return sb.toString();
     }
 
@@ -162,9 +208,9 @@ public final class Fm9ContextBuilder {
             StringBuilder sb,
             FullRigSnapshot rig,
             String userPrompt,
+            boolean wholeRig,
             List<InspectRequest> extraInspections
     ) {
-        // Precompute musical subdivision timings from either prompt BPM or hardware tempo
         double effectiveBpm = extractBpmFromPrompt(userPrompt, rig != null ? rig.tempoBpm() : 120);
         double quarterMs = 60000.0 / effectiveBpm;
         double dottedEighthMs = 45000.0 / effectiveBpm;
@@ -173,7 +219,51 @@ public final class Fm9ContextBuilder {
                 "=== MUSICAL TIMING REFERENCE ===\nReference Tempo: %.0f BPM -> 1/4 = %.1f ms | 1/8 Dot = %.1f ms | 1/8 = %.1f ms\n\n",
                 effectiveBpm, quarterMs, dottedEighthMs, eighthMs));
 
+        String lowPrompt = userPrompt == null ? "" : userPrompt.toLowerCase(Locale.ROOT);
+        Set<String> promptTokens = extractPromptTokens(lowPrompt);
+        List<InspectRequest> inspects = extraInspections == null ? List.of() : extraInspections;
+
         Set<String> onGridFamilies = new LinkedHashSet<>();
+        if (rig != null && rig.connected()) {
+            for (RigBlockSnapshot blk : rig.blocks()) {
+                onGridFamilies.add(blk.family());
+            }
+        }
+
+        // Classify blocks into Tier A (Focused — full rich upload) vs Tier B (Untouched on-grid — compact)
+        Set<String> promptTriggeredBlocks = detectTriggeredBlocks(lowPrompt, inspects);
+        Set<String> focusedBlocks = new LinkedHashSet<>(promptTriggeredBlocks);
+        if (wholeRig) {
+            if (onGridFamilies.contains("AMP")) {
+                focusedBlocks.add("AMP");
+            }
+            if (onGridFamilies.contains("CAB")) {
+                focusedBlocks.add("CAB");
+            }
+            int added = 0;
+            for (String fam : onGridFamilies) {
+                if (added >= 1) {
+                    break;
+                }
+                if (!focusedBlocks.contains(fam)
+                        && !"INPUT".equals(fam) && !"OUTPUT".equals(fam) && !"GATE".equals(fam)) {
+                    focusedBlocks.add(fam);
+                    added++;
+                }
+            }
+        } else if (focusedBlocks.isEmpty()) {
+            // Vague surgical request (e.g. "make it warmer and smoother") -> focus core voice on-grid
+            if (onGridFamilies.contains("AMP")) {
+                focusedBlocks.add("AMP");
+            }
+            if (onGridFamilies.contains("CAB")) {
+                focusedBlocks.add("CAB");
+            }
+            if (focusedBlocks.isEmpty() && !onGridFamilies.isEmpty()) {
+                focusedBlocks.add(onGridFamilies.iterator().next());
+            }
+        }
+
         if (rig == null || !rig.connected()) {
             sb.append("=== LIVE FM9 HARDWARE STATE ===\nDisconnected / Offline.\n\n");
         } else {
@@ -197,15 +287,35 @@ public final class Fm9ContextBuilder {
                     .append(liveGrid.renderAsciiGrid(rig, catalog))
                     .append("\n\n");
 
-            sb.append("=== TIER 1: ON-GRID BLOCKS, ACTIVE SUBTYPES & LIVE VALUES ===\n");
+            List<RigBlockSnapshot> tierABlocks = new ArrayList<>();
+            List<RigBlockSnapshot> tierBBlocks = new ArrayList<>();
             for (RigBlockSnapshot blk : rig.blocks()) {
-                onGridFamilies.add(blk.family());
-                appendOnGridBlockSection(sb, blk);
+                if (focusedBlocks.contains(blk.family())) {
+                    tierABlocks.add(blk);
+                } else {
+                    tierBBlocks.add(blk);
+                }
+            }
+
+            if (!tierABlocks.isEmpty()) {
+                sb.append("=== TIER A: FOCUSED ON-GRID BLOCKS (FULL RICH DOCS, ENUM GUIDES & RECIPES) ===\n");
+                for (RigBlockSnapshot blk : tierABlocks) {
+                    String targetSub = resolveTargetSubtypeForFamily(blk.family(), lowPrompt, inspects);
+                    boolean switchingSubtype = !targetSub.isBlank()
+                            && !targetSub.equalsIgnoreCase(blk.activeSubtype());
+                    appendOnGridBlockSection(sb, blk, true, switchingSubtype, targetSub, promptTokens, lowPrompt);
+                }
+            }
+            if (!tierBBlocks.isEmpty()) {
+                sb.append("\n=== TIER B: BACKGROUND ON-GRID BLOCKS (COMPACT RIG-COHESION SNAPSHOT) ===\n");
+                for (RigBlockSnapshot blk : tierBBlocks) {
+                    appendOnGridBlockSection(sb, blk, false, false, "", promptTokens, lowPrompt);
+                }
             }
         }
 
-        // Tier 2: Deterministic keyword + inspect_requests off-grid / new-subtype expansion
-        appendTier2Expansions(sb, userPrompt, onGridFamilies, rig, extraInspections);
+        // Tier A Off-Grid & Target-Subtype Expansions (plus Cab Roster matches)
+        appendOffGridAndSubtypeExpansions(sb, lowPrompt, promptTokens, promptTriggeredBlocks, onGridFamilies, rig, inspects);
 
         if (!catalog.rigCohesionRules().isBlank()) {
             sb.append("\n=== MACRO RIG COHESION RULES ===\n")
@@ -214,7 +324,56 @@ public final class Fm9ContextBuilder {
         }
     }
 
-    private void appendOnGridBlockSection(StringBuilder sb, RigBlockSnapshot blk) {
+    private Set<String> detectTriggeredBlocks(String lowPrompt, List<InspectRequest> inspects) {
+        Set<String> triggered = new LinkedHashSet<>();
+
+        for (Map.Entry<String, List<String>> e : KEYWORD_BLOCK_TRIGGERS.entrySet()) {
+            String fam = e.getKey();
+            for (String kw : e.getValue()) {
+                if (containsKeyword(lowPrompt, kw)) {
+                    triggered.add(fam);
+                    break;
+                }
+            }
+        }
+        for (BlockSpec b : catalog.blocks()) {
+            if ("CONTROLLERS".equals(b.family())) {
+                continue;
+            }
+            if (containsKeyword(lowPrompt, b.family().toLowerCase(Locale.ROOT))
+                    || containsKeyword(lowPrompt, b.inventoryName().toLowerCase(Locale.ROOT))) {
+                triggered.add(b.family());
+            }
+        }
+        for (InspectRequest ir : inspects) {
+            catalog.block(ir.block()).ifPresent(b -> triggered.add(b.family()));
+        }
+        return triggered;
+    }
+
+    private String resolveTargetSubtypeForFamily(String fam, String lowPrompt, List<InspectRequest> inspects) {
+        Optional<BlockSpec> bOpt = catalog.block(fam);
+        if (bOpt.isEmpty()) {
+            return "";
+        }
+        BlockSpec b = bOpt.get();
+        return inspects.stream()
+                .filter(ir -> catalog.block(ir.block()).map(x -> x.family().equals(fam)).orElse(false))
+                .map(InspectRequest::subtype)
+                .filter(s -> !s.isBlank())
+                .findFirst()
+                .orElseGet(() -> detectMentionedSubtype(b, lowPrompt));
+    }
+
+    private void appendOnGridBlockSection(
+            StringBuilder sb,
+            RigBlockSnapshot blk,
+            boolean focusedTierA,
+            boolean switchingSubtype,
+            String targetSubtype,
+            Set<String> promptTokens,
+            String lowPrompt
+    ) {
         Optional<BlockSpec> specOpt = catalog.blockByEffectId(blk.effectId());
         if (specOpt.isEmpty()) {
             return;
@@ -235,13 +394,16 @@ public final class Fm9ContextBuilder {
         }
         sb.append('\n');
 
+        if (focusedTierA && !b.overview().isBlank()) {
+            sb.append("  Overview: ").append(trimNote(b.overview(), 280)).append('\n');
+        }
         if (subOpt.isPresent()) {
             SubtypeSpec sub = subOpt.get();
             if (!sub.summary().isBlank()) {
-                sb.append("  Gear/Algorithm: ").append(sub.summary()).append('\n');
+                sb.append("  Gear/Algorithm: ").append(trimNote(sub.summary(), focusedTierA ? 240 : 140)).append('\n');
             }
             if (!sub.circuitNotes().isBlank()) {
-                sb.append("  Circuit Rule: ").append(sub.circuitNotes()).append('\n');
+                sb.append("  Circuit Rule: ").append(trimNote(sub.circuitNotes(), focusedTierA ? 260 : 140)).append('\n');
             }
             if (!sub.inactivePids().isEmpty()) {
                 List<String> inactNames = sub.inactivePids().stream()
@@ -251,74 +413,73 @@ public final class Fm9ContextBuilder {
             }
         }
 
-        // Format active parameters (prioritizing non-expert / documented / universal + first 36 active params to keep Tier-1 tight)
-        List<ParamSpec> activeList = b.activeParamsFor(blk.activeSubtype());
-        int shown = 0;
-        for (ParamSpec p : activeList) {
-            if (p.name().endsWith("_BYPASS") || p.name().endsWith("_SCENEIGNORE")) {
-                continue;
+        List<ParamSpec> activeList = b.activeParamsFor(blk.activeSubtype()).stream()
+                .filter(p -> !p.name().endsWith("_BYPASS") && !p.name().endsWith("_SCENEIGNORE"))
+                .toList();
+
+        if (focusedTierA && switchingSubtype) {
+            // Avoid duplicating full prose for the old live subtype when Tier A Expansions below renders targetSubtype
+            sb.append("  Target Subtype Requested: \"").append(targetSubtype)
+                    .append("\" (see full active controls, enum guides & recipes in Tier A Expansions below)\n");
+            List<ParamSpec> ranked = rankParamsForTierB(activeList, blk.params());
+            int limit = Math.min(ranked.size(), 8);
+            for (int i = 0; i < limit; i++) {
+                ParamSpec p = ranked.get(i);
+                DecodedParamValue live = blk.params().get(p.name());
+                String label = subOpt.map(s -> s.effectiveLabel(p)).orElse(p.displayLabel());
+                appendParamLine(sb, p, label, live, false, false, false, false);
             }
-            boolean highPriority = p.universal() || p.doc().hasProse() || p.pid() <= 40
-                    || p.name().contains("HICUT") || p.name().contains("EQ") || p.name().contains("LFO")
-                    || p.name().contains("TEMPO") || p.name().contains("DIFF") || p.name().contains("DRIVE")
-                    || p.name().contains("BOOST") || p.name().contains("FAT") || p.name().contains("BRIGHT")
-                    || p.name().contains("SAT") || p.name().contains("SAG") || p.name().contains("DYNACAB");
-            if (!highPriority && shown >= 34) {
-                continue;
+        } else if (focusedTierA) {
+            List<ParamSpec> ranked = rankParamsForTierA(activeList, subOpt.orElse(null), blk.params(), promptTokens);
+            int maxParams = DEEP_BLOCKS.contains(b.family()) ? TIER_A_MAX_PARAMS_DEEP : TIER_A_MAX_PARAMS_STANDARD;
+            int limit = Math.min(ranked.size(), maxParams);
+            for (int i = 0; i < limit; i++) {
+                ParamSpec p = ranked.get(i);
+                DecodedParamValue live = blk.params().get(p.name());
+                String label = subOpt.map(s -> s.effectiveLabel(p)).orElse(p.displayLabel());
+                boolean richProse = i < TIER_A_PROSE_SLOTS;
+                appendParamLine(sb, p, label, live, richProse, false, richProse, true);
             }
-            DecodedParamValue live = blk.params().get(p.name());
-            String label = subOpt.map(s -> s.effectiveLabel(p)).orElse(p.displayLabel());
-            appendParamLine(sb, p, label, live, shown < 14);
-            shown++;
+            if (ranked.size() > limit) {
+                sb.append("  ... (").append(ranked.size() - limit)
+                        .append(" additional active params omitted; use inspect_requests if needed)\n");
+            }
+            appendRelevantProtips(sb, b, promptTokens, lowPrompt);
+        } else {
+            // Tier B compact rig-cohesion snapshot (strict cap, no verbose enum option arrays)
+            List<ParamSpec> ranked = rankParamsForTierB(activeList, blk.params());
+            int cap = blk.bypassed() ? TIER_B_MAX_PARAMS_BYPASSED : TIER_B_MAX_PARAMS_ENGAGED;
+            int limit = Math.min(ranked.size(), cap);
+            for (int i = 0; i < limit; i++) {
+                ParamSpec p = ranked.get(i);
+                DecodedParamValue live = blk.params().get(p.name());
+                String label = subOpt.map(s -> s.effectiveLabel(p)).orElse(p.displayLabel());
+                appendParamLine(sb, p, label, live, false, i < TIER_B_SUMMARY_SLOTS, false, false);
+            }
+            if (ranked.size() > limit) {
+                sb.append("  ... (").append(ranked.size() - limit)
+                        .append(" additional controls — use inspect_requests to expand full docs)\n");
+            }
         }
     }
 
-    private void appendTier2Expansions(
+    private void appendOffGridAndSubtypeExpansions(
             StringBuilder sb,
-            String userPrompt,
+            String lowPrompt,
+            Set<String> promptTokens,
+            Set<String> triggeredBlocks,
             Set<String> onGridFamilies,
             FullRigSnapshot rig,
-            List<InspectRequest> extraInspections
+            List<InspectRequest> inspects
     ) {
-        String lowPrompt = userPrompt == null ? "" : userPrompt.toLowerCase(Locale.ROOT);
-        Set<String> expandedBlocks = new LinkedHashSet<>();
-
-        // 1. Keyword-triggered block expansion
-        for (Map.Entry<String, List<String>> e : KEYWORD_BLOCK_TRIGGERS.entrySet()) {
-            String fam = e.getKey();
-            for (String kw : e.getValue()) {
-                if (lowPrompt.contains(kw)) {
-                    expandedBlocks.add(fam);
-                    break;
-                }
-            }
-        }
-        // Also match any direct block family or alias token
-        for (BlockSpec b : catalog.blocks()) {
-            if ("CONTROLLERS".equals(b.family())) {
-                continue;
-            }
-            if (lowPrompt.contains(b.family().toLowerCase(Locale.ROOT))
-                    || lowPrompt.contains(b.inventoryName().toLowerCase(Locale.ROOT))) {
-                expandedBlocks.add(b.family());
-            }
-        }
-
-        // 2. Explicit inspect_requests from Pass-1 bounce
-        List<InspectRequest> inspects = extraInspections == null ? List.of() : extraInspections;
-        for (InspectRequest ir : inspects) {
-            catalog.block(ir.block()).ifPresent(b -> expandedBlocks.add(b.family()));
-        }
-
         List<String> sections = new ArrayList<>();
-        for (String fam : expandedBlocks) {
+        for (String fam : triggeredBlocks) {
             Optional<BlockSpec> bOpt = catalog.block(fam);
             if (bOpt.isEmpty()) {
                 continue;
             }
             BlockSpec b = bOpt.get();
 
-            // Determine if user prompt or inspect_request mentions a specific target subtype
             String requestedSubtype = inspects.stream()
                     .filter(ir -> catalog.block(ir.block()).map(x -> x.family().equals(fam)).orElse(false))
                     .map(InspectRequest::subtype)
@@ -336,19 +497,23 @@ public final class Fm9ContextBuilder {
                         .orElse("");
             }
 
-            // Expand full schema if block is off-grid OR user mentioned a different subtype OR deep block (MULTITAP/PLEX/PITCH)
-            boolean needsFullExpansion = !alreadyOnGrid
-                    || (!requestedSubtype.isBlank() && !requestedSubtype.equalsIgnoreCase(liveSubtype))
-                    || "MULTITAP".equals(fam) || "PLEX".equals(fam) || "PITCH".equals(fam);
+            boolean explicitlyInspected = inspects.stream()
+                    .anyMatch(ir -> catalog.block(ir.block()).map(x -> x.family().equals(fam)).orElse(false));
+            boolean switchingSubtype = !requestedSubtype.isBlank() && !requestedSubtype.equalsIgnoreCase(liveSubtype);
+            boolean needsFullExpansion = !alreadyOnGrid || switchingSubtype || explicitlyInspected;
 
+            // If block is already rendered in Tier A on-grid with the same subtype, only emit subtype list if helpful
             if (!needsFullExpansion && b.subtypes().isEmpty()) {
                 continue;
             }
 
-            StringBuilder sec = new StringBuilder(1024);
+            StringBuilder sec = new StringBuilder(1536);
             sec.append("\n[SCHEMA REFERENCE: ").append(b.family())
-                    .append(alreadyOnGrid ? " (ON GRID)" : " (OFF GRID — requires add_block first)")
+                    .append(alreadyOnGrid ? " (ON GRID)" : " (OFF GRID — requires insert_block or set_topology)")
                     .append("]\n");
+            if (!alreadyOnGrid && !b.overview().isBlank()) {
+                sec.append("  Overview: ").append(trimNote(b.overview(), 320)).append('\n');
+            }
             if (!b.subtypes().isEmpty()) {
                 List<String> matchingSubs = b.subtypes().stream()
                         .map(SubtypeSpec::name)
@@ -373,6 +538,9 @@ public final class Fm9ContextBuilder {
                 String targetSub = !requestedSubtype.isBlank() ? requestedSubtype : liveSubtype;
                 Optional<SubtypeSpec> subSpec = b.findSubtype(targetSub);
                 subSpec.ifPresent(s -> {
+                    if (!s.summary().isBlank()) {
+                        sec.append("  Subtype \"").append(s.name()).append("\" Profile: ").append(s.summary()).append('\n');
+                    }
                     if (!s.circuitNotes().isBlank()) {
                         sec.append("  Subtype \"").append(s.name()).append("\" Rule: ").append(s.circuitNotes()).append('\n');
                     }
@@ -384,24 +552,26 @@ public final class Fm9ContextBuilder {
                         sec.append("  INACTIVE ON \"").append(s.name()).append("\": ").append(inact).append('\n');
                     }
                 });
-                List<ParamSpec> params = b.activeParamsFor(targetSub);
-                int count = 0;
-                for (ParamSpec p : params) {
-                    if (p.name().endsWith("_BYPASS") || p.name().endsWith("_SCENEIGNORE")) {
-                        continue;
-                    }
+                List<ParamSpec> activeList = b.activeParamsFor(targetSub).stream()
+                        .filter(p -> !p.name().endsWith("_BYPASS") && !p.name().endsWith("_SCENEIGNORE"))
+                        .toList();
+                List<ParamSpec> ranked = rankParamsForTierA(activeList, subSpec.orElse(null), Map.of(), promptTokens);
+                int maxParams = DEEP_BLOCKS.contains(b.family()) ? TIER_A_MAX_PARAMS_DEEP : TIER_A_MAX_PARAMS_STANDARD;
+                int limit = Math.min(ranked.size(), maxParams);
+                for (int i = 0; i < limit; i++) {
+                    ParamSpec p = ranked.get(i);
                     String lbl = subSpec.map(s -> s.effectiveLabel(p)).orElse(p.displayLabel());
-                    appendParamLine(sec, p, lbl, null, count < 18);
-                    if (++count >= 65) {
-                        break;
-                    }
+                    boolean richProse = i < TIER_A_PROSE_SLOTS;
+                    appendParamLine(sec, p, lbl, null, richProse, false, richProse, true);
+                }
+                if (!alreadyOnGrid || switchingSubtype) {
+                    appendRelevantProtips(sec, b, promptTokens, lowPrompt);
                 }
             }
             sections.add(sec.toString());
         }
 
-        // Cab roster search if user mentions cab/speaker keywords
-        if (expandedBlocks.contains("CAB")) {
+        if (triggeredBlocks.contains("CAB")) {
             List<CabEntry> cabs = catalog.searchCabs(extractCabSearchTerm(lowPrompt), 10);
             if (!cabs.isEmpty()) {
                 StringBuilder csec = new StringBuilder("\n[FACTORY CAB ROSTER MATCHES (for set_cab bank/value)]\n");
@@ -414,10 +584,152 @@ public final class Fm9ContextBuilder {
         }
 
         if (!sections.isEmpty()) {
-            sb.append("\n=== TIER 2: EXPANDED BLOCK, SUBTYPE & ROSTER SCHEMAS ===");
+            sb.append("\n=== TIER A (EXPANSIONS): OFF-GRID, TARGET-SUBTYPE & ROSTER SCHEMAS ===");
             for (String s : sections) {
                 sb.append(s);
             }
+        }
+    }
+
+    private static List<ParamSpec> rankParamsForTierA(
+            List<ParamSpec> activeList,
+            SubtypeSpec sub,
+            Map<String, DecodedParamValue> liveParams,
+            Set<String> promptTokens
+    ) {
+        String subGuidance = sub == null ? "" : (sub.circuitNotes() + " " + String.join(" ", sub.repairHints().values()))
+                .toUpperCase(Locale.ROOT);
+        record ScoredParam(ParamSpec param, int score) {}
+        List<ScoredParam> scored = new ArrayList<>(activeList.size());
+        for (ParamSpec p : activeList) {
+            int score = 0;
+            String label = sub != null ? sub.effectiveLabel(p) : p.displayLabel();
+            DecodedParamValue live = liveParams != null ? liveParams.get(p.name()) : null;
+
+            if (!promptTokens.isEmpty()) {
+                int kwHits = countPromptMatches(promptTokens, p, label);
+                score += Math.min(kwHits, 3) * 100;
+            }
+            if (live != null && live.modifierDriven()) {
+                score += 60;
+            }
+            // Topology-essential controls cited by subtype circuit rules / repair hints always surface
+            if (!subGuidance.isEmpty() && subGuidance.contains(p.name().toUpperCase(Locale.ROOT))) {
+                score += 45;
+            }
+            // Prioritize block-specific tone/character controls ahead of universal Level/Pan/BypassMode
+            if (p.doc().isBlockSpecific() && !p.universal()) {
+                score += 35;
+            } else if (!p.universal()) {
+                score += 25;
+            } else {
+                score += 12;
+            }
+            // Core low-PID parameters break ties naturally ahead of deep expert sliders
+            if (p.pid() <= 30) {
+                score += 6;
+            }
+            scored.add(new ScoredParam(p, score));
+        }
+        scored.sort(Comparator.comparingInt(ScoredParam::score).reversed()
+                .thenComparingInt(sp -> sp.param().pid()));
+        return scored.stream().map(ScoredParam::param).toList();
+    }
+
+    private static List<ParamSpec> rankParamsForTierB(
+            List<ParamSpec> activeList,
+            Map<String, DecodedParamValue> liveParams
+    ) {
+        record ScoredParam(ParamSpec param, int score) {}
+        List<ScoredParam> scored = new ArrayList<>(activeList.size());
+        for (ParamSpec p : activeList) {
+            int score = 0;
+            DecodedParamValue live = liveParams != null ? liveParams.get(p.name()) : null;
+            if (live != null && live.modifierDriven()) {
+                score += 80;
+            }
+            if (p.universal()) {
+                score += 50;
+            }
+            if (p.pid() <= 20) {
+                score += 25;
+            } else if (p.pid() <= 40) {
+                score += 10;
+            }
+            scored.add(new ScoredParam(p, score));
+        }
+        scored.sort(Comparator.comparingInt(ScoredParam::score).reversed()
+                .thenComparingInt(sp -> sp.param().pid()));
+        return scored.stream().map(ScoredParam::param).toList();
+    }
+
+    private static int countPromptMatches(Set<String> promptTokens, ParamSpec p, String label) {
+        String symTail = p.name().contains("_")
+                ? p.name().substring(p.name().indexOf('_') + 1).toLowerCase(Locale.ROOT)
+                : p.name().toLowerCase(Locale.ROOT);
+        String lowLabel = label.toLowerCase(Locale.ROOT);
+        String lowSummary = p.doc().summary().toLowerCase(Locale.ROOT);
+        String lowFunc = p.doc().functional().toLowerCase(Locale.ROOT);
+
+        int hits = 0;
+        for (String tok : promptTokens) {
+            if (symTail.contains(tok) || lowLabel.contains(tok)) {
+                hits += 2;
+            } else if (lowSummary.contains(tok) || lowFunc.contains(tok)) {
+                hits += 1;
+            }
+        }
+        return hits;
+    }
+
+    private static void appendRelevantProtips(
+            StringBuilder sb,
+            BlockSpec b,
+            Set<String> promptTokens,
+            String lowPrompt
+    ) {
+        List<ProtipSpec> protips = b.protips();
+        if (protips.isEmpty()) {
+            return;
+        }
+        record ScoredTip(ProtipSpec tip, int score, int index) {}
+        List<ScoredTip> scored = new ArrayList<>(protips.size());
+        boolean anyPositive = false;
+        for (int i = 0; i < protips.size(); i++) {
+            ProtipSpec pt = protips.get(i);
+            int score = 0;
+            if (!promptTokens.isEmpty()) {
+                String hay = (pt.title() + " " + pt.why() + " " + pt.settings()).toLowerCase(Locale.ROOT);
+                for (String tok : promptTokens) {
+                    if (hay.contains(tok)) {
+                        score += pt.title().toLowerCase(Locale.ROOT).contains(tok) ? 3 : 1;
+                    }
+                }
+            }
+            if (!lowPrompt.isBlank() && lowPrompt.contains(pt.title().toLowerCase(Locale.ROOT))) {
+                score += 10;
+            }
+            if (score > 0) {
+                anyPositive = true;
+            }
+            scored.add(new ScoredTip(pt, score, i));
+        }
+        scored.sort(Comparator.comparingInt(ScoredTip::score).reversed()
+                .thenComparingInt(ScoredTip::index));
+
+        int maxTips = anyPositive ? 3 : 2;
+        int count = Math.min(scored.size(), maxTips);
+        sb.append("  Proven Recipes:\n");
+        for (int i = 0; i < count; i++) {
+            ProtipSpec pt = scored.get(i).tip();
+            sb.append("    * ").append(pt.title());
+            if (!pt.settings().isBlank()) {
+                sb.append(" [").append(trimNote(pt.settings(), 180)).append(']');
+            }
+            if (!pt.why().isBlank()) {
+                sb.append(" — ").append(trimNote(pt.why(), 150));
+            }
+            sb.append('\n');
         }
     }
 
@@ -426,7 +738,10 @@ public final class Fm9ContextBuilder {
             ParamSpec p,
             String label,
             DecodedParamValue live,
-            boolean includeDocProse
+            boolean includeRichProse,
+            boolean includeCompactSummary,
+            boolean includeEnumGuide,
+            boolean includeEnumOptionList
     ) {
         sb.append("  - ").append(p.name()).append(" (\"").append(label).append("\"): ");
         if (live != null) {
@@ -437,23 +752,26 @@ public final class Fm9ContextBuilder {
             sb.append(" | ");
         }
         if (p.isEnum() && !p.options().isEmpty()) {
-            sb.append("enum options=[");
-            int limit = Math.min(p.options().size(), 24);
-            for (int i = 0; i < limit; i++) {
-                if (i > 0) {
-                    sb.append(", ");
+            if (includeEnumOptionList) {
+                sb.append("enum options=[");
+                int limit = Math.min(p.options().size(), 14);
+                for (int i = 0; i < limit; i++) {
+                    if (i > 0) {
+                        sb.append(", ");
+                    }
+                    sb.append('"').append(p.options().get(i).strip()).append('"');
                 }
-                sb.append('"').append(p.options().get(i).strip()).append('"');
-            }
-            if (p.options().size() > limit) {
-                // Always include musical tempo divisions if truncated (79-entry tempo table!)
-                if (p.name().contains("TEMPO")) {
-                    sb.append(", ... \"1/8 TRIP\", \"1/8\", \"1/8 DOT\", \"1/4 TRIP\", \"1/4\", \"1/4 DOT\", \"1/2\"");
-                } else {
-                    sb.append(", ... ").append(p.options().size()).append(" total");
+                if (p.options().size() > limit) {
+                    if (p.name().contains("TEMPO")) {
+                        sb.append(", ... \"1/8 TRIP\", \"1/8\", \"1/8 DOT\", \"1/4 TRIP\", \"1/4\", \"1/4 DOT\", \"1/2\"");
+                    } else {
+                        sb.append(", ... ").append(p.options().size()).append(" total");
+                    }
                 }
+                sb.append(']');
+            } else {
+                sb.append("enum (").append(p.options().size()).append(" options)");
             }
-            sb.append(']');
         } else {
             sb.append(p.type()).append(" [").append(fmtBound(p.min())).append("..").append(fmtBound(p.max()));
             if (!p.unit().isBlank()) {
@@ -461,24 +779,99 @@ public final class Fm9ContextBuilder {
             }
             sb.append(']');
         }
-        if (includeDocProse && p.doc().hasProse()) {
+        if (includeRichProse && p.doc().hasProse()) {
             String note = !p.doc().functional().isBlank() ? p.doc().functional() : p.doc().summary();
             if (!note.isBlank()) {
-                sb.append(" — ").append(trimNote(note, 150));
+                sb.append(" — ").append(trimNote(note, 160));
             }
             if (!p.doc().interdependencies().isBlank()) {
-                sb.append(" [Interact: ").append(trimNote(p.doc().interdependencies(), 120)).append(']');
+                sb.append(" [Interact: ").append(trimNote(p.doc().interdependencies(), 110)).append(']');
+            }
+        } else if (includeCompactSummary && p.doc().hasProse()) {
+            String note = !p.doc().summary().isBlank() ? p.doc().summary() : p.doc().functional();
+            if (!note.isBlank()) {
+                sb.append(" — ").append(trimNote(note, 75));
             }
         }
         sb.append('\n');
+
+        if (includeEnumGuide
+                && p.isEnum()
+                && !p.name().contains("TEMPO")
+                && p.options().size() >= 2
+                && p.options().size() <= MAX_ENUM_GUIDE_OPTIONS
+                && !p.doc().enumValues().isEmpty()) {
+            String guide = formatCompactEnumGuide(p);
+            if (!guide.isEmpty()) {
+                sb.append("      Options guide: ").append(guide).append('\n');
+            }
+        }
+    }
+
+    private static String formatCompactEnumGuide(ParamSpec p) {
+        StringBuilder g = new StringBuilder(224);
+        int added = 0;
+        for (String rawOpt : p.options()) {
+            String opt = rawOpt.strip();
+            if (opt.isEmpty()) {
+                continue;
+            }
+            String desc = p.doc().enumDocFor(opt);
+            if (desc.isBlank()) {
+                continue;
+            }
+            String item = opt + "=" + trimNote(desc, 56);
+            if (added > 0 && g.length() + item.length() + 2 > 210) {
+                break;
+            }
+            if (added > 0) {
+                g.append("; ");
+            }
+            g.append(item);
+            added++;
+            if (added >= 5) {
+                break;
+            }
+        }
+        return g.toString();
+    }
+
+    private static Set<String> extractPromptTokens(String lowPrompt) {
+        if (lowPrompt == null || lowPrompt.isBlank()) {
+            return Set.of();
+        }
+        Set<String> tokens = new LinkedHashSet<>();
+        for (String chunk : lowPrompt.split("[^a-z0-9+-]+")) {
+            if (chunk.length() >= 3 && !STOP_WORDS.contains(chunk)) {
+                tokens.add(chunk);
+            }
+            if (chunk.indexOf('-') >= 0) {
+                for (String sub : chunk.split("-+")) {
+                    if (sub.length() >= 3 && !STOP_WORDS.contains(sub)) {
+                        tokens.add(sub);
+                    }
+                }
+            }
+        }
+        return tokens;
+    }
+
+    private static boolean containsKeyword(String lowPrompt, String keyword) {
+        if (lowPrompt.isBlank() || keyword.isBlank()) {
+            return false;
+        }
+        if (keyword.length() <= 3 && !keyword.contains(" ")) {
+            // Short tokens like "nam", "mux", "ir ", "rat" must match on word boundaries to avoid false hits
+            String padded = " " + lowPrompt.replaceAll("[^a-z0-9.+]+", " ") + " ";
+            return padded.contains(" " + keyword.strip() + " ");
+        }
+        return lowPrompt.contains(keyword);
     }
 
     private static String detectMentionedSubtype(BlockSpec b, String lowPrompt) {
         if (lowPrompt.isBlank()) {
             return "";
         }
-        // Normalize hyphens/punctuation to single spaces so "dual-delay" matches "Dual Delay"
-        // and "quad-diffusor" matches "Quad Diffusor".
         String normPrompt = " " + lowPrompt.replaceAll("[^a-z0-9+]+", " ").strip() + " ";
         for (SubtypeSpec s : b.subtypes()) {
             String lowName = s.name().toLowerCase(Locale.ROOT);

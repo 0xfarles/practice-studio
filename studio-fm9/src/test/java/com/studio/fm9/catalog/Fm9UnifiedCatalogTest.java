@@ -14,9 +14,11 @@ import org.junit.jupiter.api.Test;
 import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.BlockSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog.ProtipSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.SubtypeSpec;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog.TypeResolution;
 import com.studio.fm9.planner.Fm9ContextBuilder;
+import com.studio.fm9.planner.Fm9PlanCodec.InspectRequest;
 import com.studio.fm9.sysex.Fm9DeviceClient;
 import com.studio.fm9.sysex.SimFm9MidiTransport;
 
@@ -156,5 +158,173 @@ class Fm9UnifiedCatalogTest {
                 "Hyphenated 'dual-delay' prompt must expand Dual Delay active params including DELAY_FEEDL");
         assertTrue(sysPrompt.contains("DELAY_FEEDR"),
                 "Hyphenated 'dual-delay' prompt must expand Dual Delay active params including DELAY_FEEDR");
+    }
+
+    @Test
+    void catalogHasZeroFillSentinelsAndFullFw13DocumentationCoverage() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        assertEquals(38, catalog.blocks().size(), "Expected all 38 FM9 FW 13.00 blocks");
+
+        int totalControllable = 0;
+        int totalSubtypes = 0;
+        int totalProtips = 0;
+        for (BlockSpec b : catalog.blocks()) {
+            assertFalse(b.overview().isBlank(), b.family() + " must have block-level overview");
+            assertFalse(b.overview().contains("__FILL__"), b.family() + " overview must not contain __FILL__");
+            assertFalse(b.summary().contains("__FILL__"), b.family() + " summary must not contain __FILL__");
+            assertFalse(b.protips().isEmpty(), b.family() + " must carry structured protips");
+
+            for (ProtipSpec pt : b.protips()) {
+                totalProtips++;
+                assertFalse(pt.title().isBlank(), b.family() + " protip title must be non-blank");
+                assertFalse(pt.settings().isBlank(), b.family() + " protip settings must be non-blank");
+                assertFalse(pt.why().isBlank(), b.family() + " protip why must be non-blank");
+                assertFalse(pt.title().contains("__FILL__") || pt.settings().contains("__FILL__")
+                        || pt.why().contains("__FILL__"), b.family() + " protip must not contain __FILL__");
+            }
+
+            for (SubtypeSpec s : b.subtypes()) {
+                totalSubtypes++;
+                assertFalse(s.summary().isBlank(), b.family() + " subtype " + s.name() + " missing summary");
+                assertFalse(s.summary().contains("__FILL__"),
+                        b.family() + " subtype " + s.name() + " summary contains __FILL__");
+                assertFalse(s.circuitNotes().contains("__FILL__"),
+                        b.family() + " subtype " + s.name() + " circuitNotes contains __FILL__");
+            }
+
+            for (ParamSpec p : b.params()) {
+                assertFalse(p.doc().summary().contains("__FILL__"), p.name() + " summary contains __FILL__");
+                assertFalse(p.doc().functional().contains("__FILL__"), p.name() + " functional contains __FILL__");
+                assertFalse(p.doc().interdependencies().contains("__FILL__"),
+                        p.name() + " interdependencies contains __FILL__");
+                assertFalse(p.doc().overview().contains("__FILL__"), p.name() + " overview contains __FILL__");
+                for (var e : p.doc().enumValues().entrySet()) {
+                    assertFalse(e.getKey().contains("__FILL__") || e.getValue().contains("__FILL__"),
+                            p.name() + " enumValues contains __FILL__");
+                }
+                if (!p.hidden() && !p.name().endsWith("_BYPASS") && !p.name().endsWith("_SCENEIGNORE")) {
+                    totalControllable++;
+                    assertTrue(p.doc().hasProse(),
+                            b.family() + "." + p.name() + " (pid=" + p.pid() + ") must have documentation prose");
+                }
+            }
+        }
+        assertTrue(totalControllable >= 1458, "Expected >= 1458 controllable params, got " + totalControllable);
+        assertTrue(totalSubtypes >= 823, "Expected >= 823 documented subtypes, got " + totalSubtypes);
+        assertTrue(totalProtips >= 200, "Expected >= 200 structured protips, got " + totalProtips);
+
+        // Verify wire-metadata collision fixes
+        assertEquals("Time", catalog.paramSpec("MEGATAP", "MEGATAP_TIME").orElseThrow().displayLabel());
+        assertEquals("Feedback", catalog.paramSpec("MEGATAP", "MEGATAP_FEEDBACK").orElseThrow().displayLabel());
+        assertEquals("Level", catalog.paramSpec("MEGATAP", "MEGATAP_LEVEL").orElseThrow().displayLabel());
+        assertEquals("", catalog.paramSpec("INPUT", "INPUT_RATIO").orElseThrow().unit());
+
+        // Verify recovered XML-to-PID joins & new FW 13.00 native docs are block-specific (not universal fallback)
+        for (String[] pair : List.of(
+                new String[]{"MULTICOMP", "MULTICOMP_THRESH1"},
+                new String[]{"MULTICOMP", "MULTICOMP_THRESH2"},
+                new String[]{"MULTICOMP", "MULTICOMP_THRESH3"},
+                new String[]{"SYNTH", "SYNTH_TYPE1"},
+                new String[]{"SYNTH", "SYNTH_TYPE2"},
+                new String[]{"SYNTH", "SYNTH_TYPE3"},
+                new String[]{"GEQ", "GEQ_GAIN1"},
+                new String[]{"GEQ", "GEQ_GAIN10"},
+                new String[]{"DRIVE", "FUZZ_MIDFREQ"},
+                new String[]{"ROTARY", "ROTARY_HFDEPTH"},
+                new String[]{"FORMANT", "FORMANT_F2"},
+                new String[]{"ENHANCER", "ENHANCER_PANL"},
+                new String[]{"RINGMOD", "RINGMOD_COARSE"},
+                new String[]{"AMP", "DISTORT_NFBCOMP"},
+                new String[]{"AMP", "DISTORT_PAHICUT"},
+                new String[]{"NAMPLAYER", "NAMPLAYER_TONETYPE"}
+        )) {
+            ParamSpec p = catalog.paramSpec(pair[0], pair[1]).orElseThrow();
+            assertTrue(p.doc().isBlockSpecific(),
+                    pair[0] + "." + pair[1] + " must carry block-specific (non-universal-fallback) docs");
+        }
+    }
+
+    @Test
+    void contextBuilderAppliesThreeTierRelevanceDrivenUploading() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        FullRigSnapshot simSnap = new Fm9DeviceClient(new SimFm9MidiTransport(catalog), catalog, null)
+                .readFullRigSnapshot();
+        Fm9ContextBuilder builder = new Fm9ContextBuilder(catalog);
+
+        String prompt = builder.buildPlanSystemPrompt(
+                simSnap,
+                "Tame bright fizz on my AC-20 with spongy sag, dial a parallel Quad Diffusor wash, and add a Leslie rotary",
+                false,
+                List.of());
+
+        int tierAIdx = prompt.indexOf("=== TIER A: FOCUSED ON-GRID BLOCKS");
+        int tierBIdx = prompt.indexOf("=== TIER B: BACKGROUND ON-GRID BLOCKS");
+        int expIdx = prompt.indexOf("=== TIER A (EXPANSIONS):");
+        assertTrue(tierAIdx > 0 && tierBIdx > tierAIdx && expIdx > tierBIdx,
+                "Prompt must contain ordered Tier A, Tier B, and Tier A Expansion sections");
+
+        String tierASection = prompt.substring(tierAIdx, tierBIdx);
+        String tierBSection = prompt.substring(tierBIdx, expIdx);
+        String expSection = prompt.substring(expIdx);
+
+        // Tier A focused on-grid AMP & MULTITAP get full overview, relevance-ranked high-PID controls, enum guides & recipes
+        assertTrue(tierASection.contains("[AMP 1]"), "AMP 1 must be in Tier A");
+        assertTrue(tierASection.contains("[MULTITAP 1]"), "On-grid MULTITAP 1 must be promoted into Tier A");
+        assertTrue(tierASection.contains("Overview:"), "Tier A blocks must include block overview");
+        assertTrue(tierASection.contains("DISTORT_PAHICUT"),
+                "High-PID DISTORT_PAHICUT (pid=139) must be promoted into Tier A on AC-20");
+        assertTrue(tierASection.contains("DISTORT_HICUT"),
+                "High-PID DISTORT_HICUT (pid=89) must be promoted into Tier A for fizz prompt");
+        assertTrue(tierASection.contains("DISTORT_SUPPLYSAG"),
+                "DISTORT_SUPPLYSAG must be promoted into Tier A for spongy sag prompt");
+        assertTrue(tierASection.contains("Options guide:"), "Tier A must emit compact enum option guides");
+        assertTrue(tierASection.contains("Proven Recipes:"), "Tier A must emit prompt-matched proven recipes");
+
+        // Tier B untouched on-grid blocks stay compact (no overview, no recipes, no enum guides)
+        assertTrue(tierBSection.contains("[COMP 1]") && tierBSection.contains("[DELAY 1]")
+                && tierBSection.contains("[REVERB 1]"), "Untouched on-grid blocks belong in Tier B");
+        assertFalse(tierBSection.contains("Overview:"), "Tier B must not emit block overviews");
+        assertFalse(tierBSection.contains("Proven Recipes:"), "Tier B must not emit proven recipes");
+        assertFalse(tierBSection.contains("Options guide:"), "Tier B must not emit enum option guides");
+
+        // Tier A expansions cover target-subtype expansion for on-grid MULTITAP and full off-grid expansion for ROTARY
+        assertTrue(expSection.contains("[SCHEMA REFERENCE: MULTITAP (ON GRID)]"),
+                "On-grid MULTITAP must expand target Quad Diffusor subtype schema");
+        assertTrue(expSection.contains("Quad Diffusor"), "MULTITAP expansion must target Quad Diffusor subtype");
+        assertTrue(expSection.contains("[SCHEMA REFERENCE: ROTARY (OFF GRID"),
+                "Off-grid ROTARY must be expanded in Tier A Expansions");
+        assertTrue(expSection.contains("Overview:"), "Off-grid Tier A expansion must include block overview");
+        assertTrue(expSection.contains("Options guide:"), "Off-grid Tier A expansion must include enum option guides");
+        assertTrue(expSection.contains("Proven Recipes:"), "Off-grid Tier A expansion must include proven recipes");
+
+        // Tier C unmentioned off-grid blocks spend zero upfront tokens
+        assertFalse(prompt.contains("[SCHEMA REFERENCE: WAH"), "Unmentioned WAH must stay in Tier C (0 tokens)");
+        assertFalse(prompt.contains("[SCHEMA REFERENCE: SYNTH"), "Unmentioned SYNTH must stay in Tier C (0 tokens)");
+        assertFalse(prompt.contains("[SCHEMA REFERENCE: NAMPLAYER"),
+                "Unmentioned NAMPLAYER must stay in Tier C (0 tokens)");
+        assertTrue(prompt.length() < 60_000,
+                "Expected compact 3-block Tier-A prompt (< 60 KB), got " + prompt.length() + " chars");
+
+        // Single-block surgical prompt stays even tighter (~33 KB)
+        String surgicalPrompt = builder.buildPlanSystemPrompt(
+                simSnap,
+                "Make my AC-20 warmer and less fizzy",
+                false,
+                List.of());
+        assertTrue(surgicalPrompt.length() < 40_000,
+                "Expected tight 1-block surgical prompt (< 40 KB), got " + surgicalPrompt.length() + " chars");
+
+        // Pass-2 inspect_requests promotes an off-grid Tier C block cleanly into Tier A
+        String inspectPrompt = builder.buildPlanSystemPrompt(
+                simSnap,
+                "Add a classic funk wah before the amp",
+                false,
+                List.of(new InspectRequest("WAH", "Clyde")));
+        assertTrue(inspectPrompt.contains("[SCHEMA REFERENCE: WAH (OFF GRID"),
+                "inspect_requests must promote WAH into Tier A expansion");
+        assertTrue(inspectPrompt.contains("Subtype \"Clyde\" Profile:"),
+                "inspect_requests must expand requested Clyde subtype profile");
+        assertTrue(inspectPrompt.contains("Proven Recipes:"),
+                "inspect_requests WAH expansion must include Proven Recipes");
     }
 }
