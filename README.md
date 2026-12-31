@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/concept_architecture.png" alt="Practice Studio core architecture: symmetrical dual-track pipeline pairing Live Guitar through FM9 Control (USB-MIDI, AI Tone, 6x14 routing grid) and Backing Bed through Sync Engine (BPM, Key, Chords) with a vertical live sync link, both converging into Magenta RT3 with docked Fine-Tune to drive a reacting Live AI Band" width="100%" />
+  <img src="docs/images/concept_architecture_fm9.png" alt="Practice Studio core architecture: symmetrical dual-track pipeline pairing Live Guitar through FM9 Control (USB-MIDI, AI Tone, 6x14 routing grid) and Backing Bed through Sync Engine (BPM, Key, Chords) with a vertical live sync link, both converging into Magenta RT3 with docked Fine-Tune to drive a reacting Live AI Band" width="100%" />
 </p>
 
 <h1 align="center">Personal Guitar Practice Studio (v2)</h1>
