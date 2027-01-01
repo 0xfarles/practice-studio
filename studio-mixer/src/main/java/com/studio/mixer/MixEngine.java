@@ -764,6 +764,15 @@ public final class MixEngine {
         publishTelemetry();
     }
 
+    /**
+     * Exclusive offline clock only. Apply queued input and read back the actual envelope
+     * latch without rendering samples or replacing the published block telemetry.
+     */
+    public boolean synchronizeOfflineHold() {
+        drainPendingCommands();
+        return giveMeSpaceEnvelope.isHeld();
+    }
+
     // --------------------------------------------------------- Offline & Real-Time Rendering
 
     public OfflineRenderResult renderOffline(int frameCount) {

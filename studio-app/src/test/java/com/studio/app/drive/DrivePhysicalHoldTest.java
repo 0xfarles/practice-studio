@@ -85,4 +85,46 @@ class DrivePhysicalHoldTest {
             }
         }
     }
+
+    @Test
+    void interactiveBurstRecoversOffline(@TempDir Path dir) throws Exception {
+        for (int count : List.of(511, 512, 2048)) {
+            try (var sim = DriveSimFixture.assemble(dir.resolve("burst-" + count), false, true)) {
+                burst(sim.newEngine(DriveTestSupport.FIXTURES, null), count);
+            }
+        }
+    }
+
+    static void burst(DriveEngine engine, int count) {
+        try (var client = engine.connect("burst")) {
+            var target = Map.<String, Object>of("target", "mixer.space.hold");
+            var down = Step.of("ui.press", target);
+            var up = Step.of("ui.release", target);
+            var advance = Step.of("audio.advance", Map.of("frames", 48000));
+            java.util.function.Consumer<Step> apply = step -> {
+                var result = engine.step(step, client);
+                assertEquals(true, result.get("ok"), result::toString);
+                if (step == up) assertEquals("released", result.get("cleanup"));
+            };
+            assertEquals(true, engine.loadFixture("mixer.separated-stems", client).get("ok"));
+            apply.accept(Step.of("ui.select", Map.of("target", "studio.tabs", "option", "mixer")));
+            var base = engine.sequence(List.of(Step.of("measure.capture",
+                    Map.of("as", "base", "frames", 48000))), client).captures().get("base");
+            apply.accept(down);
+            apply.accept(advance);
+            assertEquals(-12.0, engine.observe().get("mixer.space.currentOffsetDb"));
+            apply.accept(up);
+            for (int i = 0; i < count; i++) {
+                apply.accept(down);
+                apply.accept(up);
+            }
+            assertEquals(96000L, engine.status().get("frame"));
+            assertEquals(List.of(), engine.status().get("holds"));
+            var late = engine.sequence(List.of(advance, advance, Step.of("measure.capture",
+                    Map.of("as", "late", "frames", 48000))), client).captures().get("late");
+            assertEquals(240000L, engine.status().get("frame"));
+            base.taps().keySet().forEach(t -> assertArrayEquals(base.tap(t), late.tap(t), t + " " + count));
+            assertEquals(false, engine.observe().get("mixer.space.held"));
+        }
+    }
 }

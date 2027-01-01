@@ -202,6 +202,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private final JLabel spaceReleaseValueLabel = new JLabel("1.00 s");
 
     private boolean automatedHold;
+    private volatile boolean manualHoldDelivery;
     private boolean buttonHeld = false;
     private boolean spaceKeyHeld = false;
 
@@ -637,12 +638,14 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
     private void setGiveMeSpaceButtonHeld(boolean held, boolean automated) {
         if ((automated ? automatedHold : buttonHeld) == held) return;
+        boolean aggregate = held || spaceKeyHeld || (automated ? buttonHeld : automatedHold);
+        if (manualHoldDelivery) submitOfflineHold(aggregate);
         if (automated) {
             automatedHold = held;
         } else {
             buttonHeld = held;
         }
-        engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
+        if (!manualHoldDelivery) engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
         updateGiveMeSpaceButtonVisual();
     }
 
@@ -650,8 +653,9 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         if (this.spaceKeyHeld == held) {
             return;
         }
+        if (manualHoldDelivery) submitOfflineHold(held || buttonHeld || automatedHold);
         this.spaceKeyHeld = held;
-        engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
+        if (!manualHoldDelivery) engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
         updateGiveMeSpaceButtonVisual();
     }
 
@@ -664,7 +668,11 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     }
 
     public void releaseAutomatedHold() {
-        setGiveMeSpaceButtonHeld(false, true);
+        if (manualHoldDelivery && !automatedHold) {
+            submitOfflineHold(isGiveMeSpaceHeld());
+        } else {
+            setGiveMeSpaceButtonHeld(false, true);
+        }
     }
 
     private void onHoldEvent(MouseEvent event, boolean held) {
@@ -672,14 +680,46 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         setGiveMeSpaceButtonHeld(held, automated);
     }
 
+    /** Opt in only for a manually clocked simulator. Ordinary fake and live panels are unchanged. */
+    public void enableManualHoldDelivery() {
+        if (!isOfflineSimulation()) throw new IllegalStateException("Offline simulation required");
+        manualHoldDelivery = true;
+    }
+
+    /** Read the actual latch after the entire listener stack, including other input. */
+    public boolean confirmOfflineHold() {
+        checkManualClock();
+        return engine.synchronizeOfflineHold() == isGiveMeSpaceHeld();
+    }
+
+    private void checkManualClock() {
+        if (!manualHoldDelivery || !SwingUtilities.isEventDispatchThread() || !offlineSimulation
+                || outputSession.isArmed() || monitorSession.isArmed()) {
+            throw new IllegalStateException("Expected exclusive offline mixer on Swing");
+        }
+    }
+
+    private void submitOfflineHold(boolean aggregate) {
+        checkManualClock();
+        // Swing is the sole writer and consumer here. Empty the queue immediately BEFORE
+        // the single enqueue, with no callbacks in between. Commit input flags only after
+        // submission. The new edge belongs to the next block, including on release.
+        engine.synchronizeOfflineHold();
+        engine.setGiveMeSpaceHeld(aggregate);
+        if (engine.synchronizeOfflineHold() != aggregate) {
+            throw new IllegalStateException("Offline mixer rejected hold transition");
+        }
+    }
+
     public void handleFocusLost() {
+        if (manualHoldDelivery) submitOfflineHold(false);
         if (isGiveMeSpaceHeld()) {
             automatedHold = false;
             buttonHeld = false;
             spaceKeyHeld = false;
             updateGiveMeSpaceButtonVisual();
         }
-        engine.handleFocusLost();
+        if (!manualHoldDelivery) engine.handleFocusLost();
     }
 
     public boolean isOfflineSimulation() {

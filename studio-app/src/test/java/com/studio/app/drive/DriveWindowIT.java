@@ -467,4 +467,79 @@ class DriveWindowIT {
             }
         }
     }
+
+    @Test
+    void interactiveBurstRecoversOnVisibleMixer() throws Exception {
+        for (int count : List.of(511, 512, 2048)) {
+            try (var sim = open("burst")) {
+                DrivePhysicalHoldTest.burst(sim.engine(), count);
+            }
+        }
+    }
+
+    @Test
+    void ordinaryMouseBurstDuringAutomationRecoversOnReleaseDisconnectAndExpiry() throws Exception {
+        for (String mode : List.of("release", "disconnect", "expiry")) {
+            try (var sim = open(mode); var a = sim.engine().connect("A"); var b = sim.engine().connect("B")) {
+                var e = sim.engine();
+                assertEquals(true, e.loadFixture("mixer.separated-stems", a).get("ok"));
+                apply(sim, a, select("mixer"));
+                var base = e.sequence(List.of(Step.of("measure.capture",
+                        Map.of("as", "base", "frames", 48000))), a).captures().get("base");
+                apply(sim, a, mode.equals("expiry")
+                        ? Step.of("ui.press", Map.of("target", HOLD, "holdMs", 1000)) : PRESS);
+                apply(sim, a, ADVANCE);
+                var released = new CountDownLatch(1);
+                edt(() -> {
+                    var surface = hold(sim);
+                    for (int i = 0; i < 512; i++) {
+                        for (int id : List.of(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+                            surface.dispatchEvent(new MouseEvent(surface, id, System.currentTimeMillis(), 0,
+                                    5, 5, 1, false, MouseEvent.BUTTON1));
+                        }
+                    }
+                    assertTrue(sim.runtime().studioMixerTab().isAutomatedHoldActive());
+                    surface.addMouseListener(new MouseAdapter() {
+                        @Override public void mouseReleased(MouseEvent e) { released.countDown(); }
+                    });
+                    return null;
+                });
+                if (mode.equals("release")) apply(sim, a, RELEASE);
+                if (mode.equals("disconnect")) a.close();
+                assertTrue(released.await(4, TimeUnit.SECONDS));
+                assertFalse(edt(() -> sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+                assertEquals(List.of(), e.status().get("holds"));
+                var late = e.sequence(List.of(ADVANCE, Step.of("measure.capture",
+                        Map.of("as", "late", "frames", 48000))), b).captures().get("late");
+                base.taps().keySet().forEach(t -> assertArrayEquals(base.tap(t), late.tap(t), mode + t));
+            }
+        }
+    }
+
+    @Test
+    void negativePublishesLastBlockUntilExplicitReleaseRender() throws Exception {
+        try (var sim = open("negative"); var client = sim.engine().connect("continue")) {
+            var e = sim.engine();
+            var report = e.run(com.studio.drive.scenario.ScenarioParser.parse(
+                    NEGATIVE_SCENARIOS.resolve(ALL_BACKING_NEGATIVE)), Map.of());
+            assertEquals("rest-intact", report.failedStep());
+            assertEquals(192000L, e.status().get("frame"));
+            assertEquals(true, e.observe().get("mixer.space.held"));
+            assertEquals(List.of(), e.status().get("holds"));
+            assertTrue(edt(() -> sim.runtime().studioMixerTab().confirmOfflineHold()
+                    && !sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+            var next = e.sequence(List.of(Step.of("measure.capture", Map.of("as", "release", "frames", 48000)),
+                    Step.of("measure.capture", Map.of("as", "after", "frames", 48000))), client);
+            var base = report.captures().get("baseline");
+            for (String tap : base.taps().keySet()) {
+                float[] x = base.tap(tap), y = next.captures().get("release").tap(tap);
+                assertArrayEquals(x, next.captures().get("after").tap(tap));
+                if (tap.startsWith("monitor")) assertArrayEquals(x, y);
+                else for (int i = 0; i < x.length; i++) {
+                    assertEquals(x[i] * Math.pow(10, -12.0 * (47999-i) / 48000 / 20), y[i], 1e-7);
+                }
+            }
+            assertEquals(false, e.observe().get("mixer.space.held"));
+        }
+    }
 }

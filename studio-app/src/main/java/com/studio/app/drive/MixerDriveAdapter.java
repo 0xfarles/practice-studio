@@ -46,6 +46,7 @@ public class MixerDriveAdapter implements DriveAdapter {
         this.panel = panel;
         this.observedEngine = panel.engine();
         requireOffline();
+        panel.enableManualHoldDelivery();
         this.probe = new OfflineProbe();
     }
 
@@ -190,7 +191,9 @@ public class MixerDriveAdapter implements DriveAdapter {
 
     @Override
     public boolean releaseConfirmed(String targetId) {
-        return !"mixer.space.hold".equals(targetId) || !panel.isAutomatedHoldActive();
+        if (!"mixer.space.hold".equals(targetId)) return true;
+        requireOffline();
+        return !panel.isAutomatedHoldActive() && panel.confirmOfflineHold();
     }
 
     @Override
@@ -198,8 +201,9 @@ public class MixerDriveAdapter implements DriveAdapter {
         if (!"mixer.space.hold".equals(targetId)) {
             return false;
         }
+        requireOffline();
         panel.releaseAutomatedHold();
-        return !panel.isAutomatedHoldActive();
+        return !panel.isAutomatedHoldActive() && panel.confirmOfflineHold();
     }
 
     private List<String> busIds(long mask) {
