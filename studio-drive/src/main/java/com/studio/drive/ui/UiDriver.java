@@ -180,9 +180,14 @@ public final class UiDriver {
     }
 
     public Map<String, Object> press(String id) {
+        return press(id, ignored -> {});
+    }
+
+    public Map<String, Object> press(String id, java.util.function.Consumer<JComponent> beforeDispatch) {
         JComponent c = resolveActionable(id);
         int listeners = requireHold(id, c);
-        c.dispatchEvent(new MouseEvent(c, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+        beforeDispatch.accept(c);
+        dispatchHold(c, new MouseEvent(c, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
                 InputEvent.BUTTON1_DOWN_MASK, c.getWidth() / 2, c.getHeight() / 2, 1, false, MouseEvent.BUTTON1));
         Map<String, Object> dispatched = new LinkedHashMap<>();
         dispatched.put("listeners", listeners);
@@ -195,13 +200,33 @@ public final class UiDriver {
      * be found, and the caller decides what that means for a hold it was tracking.
      */
     public Map<String, Object> release(String id) {
-        JComponent c = resolve(id);
+        return release(id, resolve(id));
+    }
+
+    public Map<String, Object> release(String id, JComponent original) {
+        List<JComponent> found = index().get(id);
+        if (found == null || found.size() != 1 || found.getFirst() != original) {
+            throw new DriveException(DriveError.STALE_TARGET, "Held component was removed or replaced");
+        }
+        JComponent c = original;
         int listeners = requireHold(id, c);
-        c.dispatchEvent(new MouseEvent(c, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(),
+        dispatchHold(c, new MouseEvent(c, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(),
                 0, c.getWidth() / 2, c.getHeight() / 2, 1, false, MouseEvent.BUTTON1));
         Map<String, Object> dispatched = new LinkedHashMap<>();
         dispatched.put("listeners", listeners);
         return dispatched;
+    }
+
+    // The application can distinguish this exact event from unrelated physical input.
+    private void dispatchHold(JComponent c, MouseEvent event) {
+        String key = "studio.drive.mouseEvent";
+        Object previous = c.getClientProperty(key);
+        try {
+            c.putClientProperty(key, event);
+            c.dispatchEvent(event);
+        } finally {
+            c.putClientProperty(key, previous);
+        }
     }
 
     // ------------------------------------------------------------------ resolution

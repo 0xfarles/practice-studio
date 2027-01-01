@@ -1,0 +1,238 @@
+package com.studio.drive;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import javax.swing.JComponent;
+
+import com.studio.drive.ui.EdtExecutor;
+import com.studio.drive.ui.UiDriver;
+
+/**
+ * Only registry transitions take the coordinator monitor. No thread waits for Swing under it,
+ * and lease expiry and disconnect never need the caller's operation lock.
+ */
+final class HoldCoordinator implements AutoCloseable {
+    private enum State { PRESSING, HELD, RELEASE_PENDING, RECOVERY_FAILED, RELEASED }
+
+    static final class Hold {
+        final String id;
+        final String target;
+        final ClientContext client;
+        final long leaseMs;
+        final String runId;
+        private volatile State state = State.PRESSING;
+        private volatile JComponent component;
+        private long expiry;
+        private ScheduledFuture<?> timer;
+
+        Hold(String id, String target, ClientContext client, long leaseMs, String runId) {
+            this.id = id;
+            this.target = target;
+            this.client = client;
+            this.leaseMs = leaseMs;
+            this.runId = runId;
+        }
+
+        Map<String, Object> toMap() {
+            var map = new LinkedHashMap<String, Object>();
+            map.put("id", id);
+            map.put("target", target);
+            map.put("owner", client.id);
+            map.put("state", state.name());
+            if (state != State.HELD) {
+                map.put("possiblyHeld", true);
+            }
+            if (leaseMs > 0) {
+                map.put("leaseMs", leaseMs);
+                map.put("remainingLeaseMs", Math.max(0, TimeUnit.NANOSECONDS.toMillis(expiry - System.nanoTime())));
+            }
+            return map;
+        }
+    }
+
+    private final Map<String, Hold> active = new LinkedHashMap<>();
+    private final java.util.concurrent.ScheduledExecutorService leases =
+            Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("studio-drive-hold-lease").factory());
+    private final UiDriver driver;
+    private final EdtExecutor edt;
+    private final List<DriveAdapter> adapters;
+    private final Consumer<Map<String, Object>> journal;
+    private int next;
+    private boolean closed;
+
+    HoldCoordinator(UiDriver driver, EdtExecutor edt, List<DriveAdapter> adapters,
+                    Consumer<Map<String, Object>> journal) {
+        this.driver = driver;
+        this.edt = edt;
+        this.adapters = adapters;
+        this.journal = journal;
+    }
+
+    synchronized List<Hold> owned(ClientContext client) {
+        return active.values().stream().filter(h -> client == null || h.client == client).toList();
+    }
+
+    synchronized boolean recovering() {
+        return active.values().stream().anyMatch(h -> h.state == State.RELEASE_PENDING || h.state == State.RECOVERY_FAILED);
+    }
+
+    synchronized Hold require(String target, ClientContext client) {
+        Hold hold = active.get(target);
+        if (hold == null || hold.client != client) {
+            throw new DriveException(DriveError.HOLD_NOT_OWNED, "No owned hold on " + target);
+        }
+        return hold;
+    }
+
+    Map<String, Object> press(String target, ClientContext client, long leaseMs, String runId,
+                              Map<String, Object> entry) {
+        Hold hold;
+        synchronized (this) {
+            if (closed || client.disconnected || active.containsKey(target)) {
+                throw new DriveException(DriveError.NOT_PERMITTED, "Cannot acquire hold on " + target);
+            }
+            hold = new Hold("h" + ++next, target, client, leaseMs, runId);
+            active.put(target, hold);
+        }
+        try {
+            var dispatched = edt.call("ui.press " + target, () -> driver.press(target, component -> {
+                synchronized (this) {
+                    if (hold.state != State.PRESSING || client.disconnected || closed) {
+                        throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
+                    }
+                    hold.component = component;
+                }
+            }));
+            synchronized (this) {
+                if (hold.state != State.PRESSING) {
+                    throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
+                }
+                hold.state = State.HELD;
+                if (leaseMs > 0) {
+                    hold.expiry = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(leaseMs);
+                    hold.timer = leases.schedule(() -> release(hold, "lease", "lease_expired"), leaseMs, TimeUnit.MILLISECONDS);
+                }
+                entry.put("hold", hold.toMap());
+            }
+            return dispatched;
+        } catch (RuntimeException failure) {
+            synchronized (this) {
+                // Disarm even a running task that hasn't reached the dispatch boundary yet.
+                if (hold.component == null) {
+                    forget(hold);
+                    throw failure;
+                }
+            }
+            entry.put("hold", hold.toMap());
+            entry.put("cleanup", release(hold, "system", "press_failed").get("cleanup"));
+            throw failure;
+        }
+    }
+
+    private synchronized void forget(Hold hold) {
+        if (hold.timer != null) {
+            hold.timer.cancel(false);
+        }
+        hold.state = State.RELEASED;
+        active.remove(hold.target, hold);
+    }
+
+    Map<String, Object> release(Hold hold, String actor, String reason) {
+        var event = new LinkedHashMap<String, Object>();
+        event.put("op", "ui.release");
+        event.put("actor", actor);
+        event.put("clientId", hold.client.id);
+        event.put("runId", hold.runId);
+        event.put("target", hold.target);
+        event.put("path", "ui");
+        event.put("hold", hold.id);
+        event.put("reason", reason);
+        synchronized (this) {
+            if (hold.state == State.RELEASED) {
+                return Map.of("ok", true, "cleanup", "released");
+            }
+            if (hold.state == State.RELEASE_PENDING) {
+                return pending(event);
+            }
+            hold.state = State.RELEASE_PENDING;
+        }
+        // Separate snapshots so a late callback can never mutate the caller's result.
+        var result = new LinkedHashMap<>(event);
+        boolean done = edt.cleanup("release " + hold.target, () -> complete(hold, result),
+                edt.defaultTimeoutMs());
+        if (!done) {
+            var queued = pending(event);
+            journal.accept(queued);
+            return queued;
+        }
+        return result;
+    }
+
+    private Map<String, Object> pending(Map<String, Object> entry) {
+        entry.put("cleanup", "pending");
+        entry.put("ok", false);
+        entry.put("error", new DriveException(DriveError.EDT_TIMEOUT, "Release pending on the UI thread",
+                Map.of("outcome", "cleanup_pending")).toMap());
+        return entry;
+    }
+
+    private void complete(Hold hold, Map<String, Object> result) {
+        boolean released = false;
+        try {
+            if (hold.component != null) {
+                result.put("dispatched", driver.release(hold.target, hold.component));
+                for (var adapter : adapters) {
+                    if (!adapter.releaseConfirmed(hold.target)) {
+                        throw new DriveException(DriveError.INTERNAL_ERROR, "Release listener did not clear hold");
+                    }
+                }
+            }
+            result.put("ok", true);
+            result.put("cleanup", "released");
+            released = true;
+        } catch (Throwable failure) {
+            result.put("ok", false);
+            result.put("error", failure instanceof DriveException de ? de.toMap() :
+                    new DriveException(DriveError.INTERNAL_ERROR, "Release listener failed").toMap());
+            for (var adapter : adapters) {
+                try {
+                    if (adapter.releaseOrphanedHold(hold.target)) {
+                        released = true;
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                    // Keep ownership if no adapter can confirm the fallback.
+                }
+            }
+            result.put("cleanup", released ? "domain_fallback" : "recovery_failed");
+        }
+        synchronized (this) {
+            result.put("event", "cleanup_complete");
+            journal.accept(result);
+            if ("lease_expired".equals(result.get("reason")) || !released) {
+                hold.client.notice("Hold " + hold.id + " on " + hold.target + " (" + result.get("reason") + ") "
+                        + (released ? "was released automatically." : "could not be released. Recovery required."));
+            }
+            if (released) {
+                forget(hold);
+            } else {
+                hold.state = State.RECOVERY_FAILED;
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        synchronized (this) {
+            closed = true;
+        }
+        leases.shutdownNow();
+        owned(null).forEach(h -> release(h, "shutdown", "shutdown"));
+    }
+}

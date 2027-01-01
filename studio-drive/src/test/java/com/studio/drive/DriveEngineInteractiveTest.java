@@ -28,26 +28,27 @@ class DriveEngineInteractiveTest {
     void anInteractiveHoldIsReleasedThroughTheUiWhenItsLeaseExpiresAndSaysSo() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = new DriveEngine(app.config(dir).leases(150, 60_000))) {
-            engine.loadFixture("toy.tones", "test");
-            Map<String, Object> press = engine.step(press("toy.hold"), "agent");
+            var client = engine.connect("agent");
+            engine.loadFixture("toy.tones", client);
+            Map<String, Object> press = engine.step(press("toy.hold"), client);
             assertEquals(true, press.get("ok"));
             assertEquals(150L, ((Number) ((Map<?, ?>) press.get("hold")).get("leaseMs")).longValue());
             assertTrue(app.engine.held);
 
-            waitUntil(() -> !app.engine.held, 3_000);
+            waitUntil(() -> engine.status().get("holds").equals(List.of()), 3_000);
             ToyApp.flushEdt();
             assertEquals("IDLE", app.status.getText(), "the release went through the UI listener");
 
-            List<String> notices = engine.drainNotices();
+            List<String> notices = client.drainNotices();
             assertEquals(1, notices.size());
             assertTrue(notices.get(0).contains("toy.hold") && notices.get(0).contains("lease"), notices.get(0));
-            assertTrue(engine.drainNotices().isEmpty(), "a notice is delivered once");
+            assertTrue(client.drainNotices().isEmpty(), "a notice is delivered once");
             assertTrue(((List<?>) engine.status().get("holds")).isEmpty());
             assertTrue(engine.journal().stream().anyMatch(e -> "lease_expired".equals(e.get("reason"))
                     && "lease".equals(e.get("actor"))));
 
             // A measurement taken after the lease ran out shows the release, not a hold.
-            Map<String, Object> measured = engine.step(capture("late", 1000), "agent");
+            Map<String, Object> measured = engine.step(capture("late", 1000), client);
             @SuppressWarnings("unchecked")
             Map<String, Map<String, Object>> taps =
                     (Map<String, Map<String, Object>>) ((Map<?, ?>) measured.get("detail")).get("taps");
@@ -59,17 +60,18 @@ class DriveEngineInteractiveTest {
     void aHoldCanBeReleasedOnlyByItsOwnerAndARunRefusesToStartOverOne() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
-            assertEquals("hold_not_owned", errorCode(engine.step(release("toy.hold"), "agent")));
+            var client = engine.connect("agent");
+            assertEquals("hold_not_owned", errorCode(engine.step(release("toy.hold"), client)));
 
-            assertEquals(true, engine.step(press("toy.hold"), "agent").get("ok"));
-            assertEquals("not_permitted", errorCode(engine.step(press("toy.hold"), "agent")), "already held");
+            assertEquals(true, engine.step(press("toy.hold"), client).get("ok"));
+            assertEquals("not_permitted", errorCode(engine.step(press("toy.hold"), client)), "already held");
 
             RunReport refused = engine.run(ToyScenarios.positive(), Map.of());
             assertEquals(RunReport.ERROR, refused.result());
             assertEquals("not_permitted", refused.failureCode());
             assertTrue(refused.steps().isEmpty());
 
-            assertEquals(true, engine.step(release("toy.hold"), "agent").get("ok"));
+            assertEquals(true, engine.step(release("toy.hold"), client).get("ok"));
             assertTrue(engine.run(ToyScenarios.positive(), Map.of()).passed());
         }
     }
@@ -78,10 +80,11 @@ class DriveEngineInteractiveTest {
     void aHeldControlThatLeavesTheTreeIsReportedStaleAndHandedToTheAdapter() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
-            engine.step(press("toy.hold"), "agent");
+            var client = engine.connect("agent");
+            engine.step(press("toy.hold"), client);
             ToyApp.onEdt(() -> app.mainPage.remove(app.hold));
 
-            Map<String, Object> released = engine.step(release("toy.hold"), "agent");
+            Map<String, Object> released = engine.step(release("toy.hold"), client);
             assertEquals("stale_target", errorCode(released));
             assertEquals("domain_fallback", released.get("cleanup"));
             assertEquals(1, app.orphanReleases);
@@ -94,10 +97,11 @@ class DriveEngineInteractiveTest {
     void aPressThatTimedOutBeforeStartingNeverLands() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = new DriveEngine(app.config(dir).edtTimeoutMs(150))) {
+            var client = engine.connect("agent");
             CountDownLatch unblock = new CountDownLatch(1);
             SwingUtilities.invokeLater(() -> await(unblock));
 
-            Map<String, Object> press = engine.step(press("toy.hold"), "agent");
+            Map<String, Object> press = engine.step(press("toy.hold"), client);
             assertEquals("edt_timeout", errorCode(press));
             assertEquals("not_started", ((Map<?, ?>) press.get("error")).get("outcome"));
 
@@ -116,9 +120,10 @@ class DriveEngineInteractiveTest {
         DriveEngine engine = new DriveEngine(app.config(dir).edtTimeoutMs(150));
         try {
             CountDownLatch unblock = new CountDownLatch(1);
+            var client = engine.connect("agent");
             app.blockPress = unblock;
 
-            Map<String, Object> press = engine.step(press("toy.hold"), "agent");
+            Map<String, Object> press = engine.step(press("toy.hold"), client);
             assertEquals("edt_timeout", errorCode(press));
             assertEquals("in_flight", ((Map<?, ?>) press.get("error")).get("outcome"));
             assertEquals(true, engine.status().get("degraded"));
@@ -126,15 +131,15 @@ class DriveEngineInteractiveTest {
             assertEquals(1, holds.size());
             assertEquals(true, ((Map<?, ?>) holds.get(0)).get("possiblyHeld"));
 
-            assertEquals("busy", errorCode(engine.step(click("toy.button"), "agent")), "a second action is refused");
+            assertEquals("busy", errorCode(engine.step(click("toy.button"), client)), "a second action is refused");
             assertEquals(0, app.clicks);
 
             app.blockPress = null;
             unblock.countDown();
             ToyApp.flushEdt();
-            assertTrue(app.engine.held, "the stuck press did land in the end");
+            assertFalse(app.engine.held, "the late press was immediately released");
             assertEquals(false, engine.status().get("degraded"));
-            assertTrue(engine.drainNotices().stream().anyMatch(n -> n.contains("finished after")));
+            assertTrue(client.drainNotices().stream().anyMatch(n -> n.contains("finished after")));
             assertTrue(engine.journal().stream().anyMatch(e -> "late_completion".equals(e.get("event"))));
         } finally {
             engine.close();
@@ -148,16 +153,17 @@ class DriveEngineInteractiveTest {
     void fixturesLoadWithoutAScenarioAndAreReportedAsDomainSetup() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
+            var client = engine.connect("agent");
             Map<String, Object> status = engine.status();
             assertEquals(true, status.get("cleanStart"));
             assertEquals(List.of("toy.tones"), status.get("fixturesAvailable"));
             assertEquals("drive", status.get("clock"));
             assertEquals("offscreen", status.get("surface"));
 
-            assertEquals("fixture_mismatch", errorCode(engine.loadFixture("no.such.fixture", "agent")));
-            assertEquals("invalid_value", errorCode(engine.loadFixture("../escape", "agent")));
+            assertEquals("fixture_mismatch", errorCode(engine.loadFixture("no.such.fixture", client)));
+            assertEquals("invalid_value", errorCode(engine.loadFixture("../escape", client)));
 
-            Map<String, Object> loaded = engine.loadFixture("toy.tones", "agent");
+            Map<String, Object> loaded = engine.loadFixture("toy.tones", client);
             assertEquals(true, loaded.get("ok"));
             assertEquals("domain", loaded.get("path"));
             assertEquals("agent", loaded.get("actor"));
@@ -167,7 +173,7 @@ class DriveEngineInteractiveTest {
             assertEquals(false, engine.status().get("cleanStart"));
             assertEquals(List.of("toy.tones"), engine.status().get("fixturesLoaded"));
 
-            Map<String, Object> measured = engine.step(capture("first", 1000), "agent");
+            Map<String, Object> measured = engine.step(capture("first", 1000), client);
             assertEquals(true, measured.get("ok"));
             assertTrue(engine.journal().stream().noneMatch(e -> "scenario".equals(e.get("actor"))),
                     "no scenario was run to get here");
@@ -178,7 +184,8 @@ class DriveEngineInteractiveTest {
     void setupIsNotAvailableAsAnInteractiveStep() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
-            assertEquals("invalid_scenario", errorCode(engine.step(Step.of("setup.toy.play", Map.of()), "agent")));
+            var client = engine.connect("agent");
+            assertEquals("invalid_scenario", errorCode(engine.step(Step.of("setup.toy.play", Map.of()), client)));
             assertFalse(app.engine.playing);
         }
     }
@@ -188,8 +195,9 @@ class DriveEngineInteractiveTest {
         ToyApp app = ToyApp.create();
         app.provideProbe = false;
         try (DriveEngine engine = app.engine(dir)) {
+            var client = engine.connect("agent");
             assertEquals("wall", engine.status().get("clock"));
-            assertEquals("no_audio_probe", errorCode(engine.step(capture("x", 100), "agent")));
+            assertEquals("no_audio_probe", errorCode(engine.step(capture("x", 100), client)));
             RunReport report = engine.run(ToyScenarios.positive(), Map.of());
             assertEquals("no_audio_probe", report.failureCode());
             assertEquals("(requirements)", report.failedStep());

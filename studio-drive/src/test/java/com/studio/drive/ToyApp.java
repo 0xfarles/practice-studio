@@ -227,9 +227,10 @@ public final class ToyApp {
             }
 
             @Override
-            public void releaseOrphanedHold(String targetId) {
+            public boolean releaseOrphanedHold(String targetId) {
                 orphanReleases++;
                 engine.held = false;
+                return true;
             }
         };
     }

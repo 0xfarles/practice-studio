@@ -46,10 +46,16 @@ public interface DriveAdapter {
     default void afterAdvance() {
     }
 
+    /** An adapter with local hold state can veto a release that failed to clear it. */
+    default boolean releaseConfirmed(String targetId) {
+        return true;
+    }
+
     /**
      * Last-resort cleanup for a hold whose control has left the component tree, so the release
      * cannot go back through the UI.
      */
-    default void releaseOrphanedHold(String targetId) {
+    default boolean releaseOrphanedHold(String targetId) {
+        return false;
     }
 }

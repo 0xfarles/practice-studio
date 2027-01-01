@@ -200,6 +200,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private final JSlider spaceReleaseSlider = new JSlider(100, 4000, 1000);
     private final JLabel spaceReleaseValueLabel = new JLabel("1.00 s");
 
+    private boolean automatedHold;
     private boolean buttonHeld = false;
     private boolean spaceKeyHeld = false;
 
@@ -644,11 +645,36 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     }
 
     public boolean isGiveMeSpaceHeld() {
-        return buttonHeld || spaceKeyHeld;
+        return buttonHeld || spaceKeyHeld || automatedHold;
+    }
+
+    public boolean isAutomatedHoldActive() {
+        return automatedHold;
+    }
+
+    public void releaseAutomatedHold() {
+        setAutomatedHold(false);
+    }
+
+    private void setAutomatedHold(boolean held) {
+        if (automatedHold != held) {
+            automatedHold = held;
+            engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
+            updateGiveMeSpaceButtonVisual();
+        }
+    }
+
+    private void onHoldEvent(MouseEvent event, boolean held) {
+        if (giveMeSpaceHoldSurface.getClientProperty("studio.drive.mouseEvent") == event) {
+            setAutomatedHold(held);
+        } else {
+            setGiveMeSpaceButtonHeld(held);
+        }
     }
 
     public void handleFocusLost() {
-        if (buttonHeld || spaceKeyHeld) {
+        if (isGiveMeSpaceHeld()) {
+            automatedHold = false;
             buttonHeld = false;
             spaceKeyHeld = false;
             updateGiveMeSpaceButtonVisual();
@@ -1017,14 +1043,14 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             @Override
             public void mousePressed(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) {
-                    setGiveMeSpaceButtonHeld(true);
+                    onHoldEvent(e, true);
                 }
             }
 
             @Override
             public void mouseReleased(MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) {
-                    setGiveMeSpaceButtonHeld(false);
+                    onHoldEvent(e, false);
                 }
             }
         });

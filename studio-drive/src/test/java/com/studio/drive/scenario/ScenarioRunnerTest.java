@@ -247,17 +247,18 @@ class ScenarioRunnerTest {
                 """, "sequence");
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
-            assertEquals(true, engine.loadFixture("toy.tones", "test").get("ok"));
+            var client = engine.connect("agent");
+            assertEquals(true, engine.loadFixture("toy.tones", client).get("ok"));
 
-            RunReport first = engine.sequence(pressMeasureRelease, "test");
+            RunReport first = engine.sequence(pressMeasureRelease, client);
             Thread.sleep(350);
-            RunReport second = engine.sequence(pressMeasureRelease, "test");
+            RunReport second = engine.sequence(pressMeasureRelease, client);
 
             assertEquals(RunReport.COMPLETED_UNVERIFIED, first.result(), "no assertions were stated");
             assertEquals(hashes(first), hashes(second));
             assertTrue(engine.status().get("holds") instanceof List<?> holds && holds.isEmpty());
             assertFalse(app.engine.held);
-            assertTrue(engine.drainNotices().isEmpty(), "sequence holds have no lease to expire");
+            assertTrue(client.drainNotices().isEmpty(), "sequence holds have no lease to expire");
 
             double ducked = com.studio.drive.audio.PcmStats.changeDb(
                     first.captures().get("after").tap("a"), first.captures().get("held").tap("a"));
@@ -269,8 +270,9 @@ class ScenarioRunnerTest {
     void aSequenceReleasesAHoldItForgotToRelease() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
+            var client = engine.connect("agent");
             RunReport report = engine.sequence(ScenarioParser.parseSequence(
-                    "[{ \"op\": \"ui.press\", \"target\": \"toy.hold\" }]", "sequence"), "test");
+                    "[{ \"op\": \"ui.press\", \"target\": \"toy.hold\" }]", "sequence"), client);
             assertFalse(app.engine.held);
             assertEquals("IDLE", app.status.getText());
             assertEquals("run_end", report.cleanup().get(0).get("reason"));
@@ -281,7 +283,8 @@ class ScenarioRunnerTest {
     void sequencesCannotContainSetupAndAreBounded() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
-            RunReport setup = engine.sequence(List.of(Step.of("setup.toy.play", Map.of())), "test");
+            var client = engine.connect("agent");
+            RunReport setup = engine.sequence(List.of(Step.of("setup.toy.play", Map.of())), client);
             assertEquals("invalid_scenario", setup.failureCode());
             assertFalse(app.engine.playing);
 
@@ -289,7 +292,7 @@ class ScenarioRunnerTest {
             for (int i = 0; i <= DriveEngine.MAX_SEQUENCE_STEPS; i++) {
                 tooMany.add(Step.of("audio.advance", Map.of("frames", 100)));
             }
-            RunReport bounded = engine.sequence(tooMany, "test");
+            RunReport bounded = engine.sequence(tooMany, client);
             assertEquals("not_permitted", bounded.failureCode());
             assertEquals(0, app.engine.frames);
         }
@@ -299,16 +302,17 @@ class ScenarioRunnerTest {
     void awaitSucceedsWhenTheConditionArrivesAndTimesOutWhenItDoesNot() throws Exception {
         ToyApp app = ToyApp.create();
         try (DriveEngine engine = app.engine(dir)) {
+            var client = engine.connect("agent");
             javax.swing.Timer later = new javax.swing.Timer(120, e -> app.status.setText("READY"));
             later.setRepeats(false);
             ToyApp.onEdt(later::start);
 
             Map<String, Object> waited = engine.step(new Step("w", "await",
-                    Map.of("target", "toy.status", "text", "READY", "timeoutMs", 2000), null), "test");
+                    Map.of("target", "toy.status", "text", "READY", "timeoutMs", 2000), null), client);
             assertEquals(true, waited.get("ok"), String.valueOf(waited.get("error")));
 
             Map<String, Object> never = engine.step(new Step("w2", "await",
-                    Map.of("target", "toy.status", "text", "NEVER", "timeoutMs", 150), null), "test");
+                    Map.of("target", "toy.status", "text", "NEVER", "timeoutMs", 150), null), client);
             assertEquals(false, never.get("ok"));
             assertEquals("await_timeout", ((Map<?, ?>) never.get("error")).get("code"));
         }

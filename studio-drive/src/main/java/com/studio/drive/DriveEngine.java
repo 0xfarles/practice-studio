@@ -5,10 +5,8 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +29,7 @@ import com.studio.drive.scenario.ScenarioParser;
 import com.studio.drive.scenario.ScenarioRunner;
 import com.studio.drive.scenario.Step;
 import com.studio.drive.ui.EdtExecutor;
-import com.studio.drive.ui.HoldRegistry;
-import com.studio.drive.ui.HoldRegistry.Hold;
+import com.studio.drive.HoldCoordinator.Hold;
 import com.studio.drive.ui.UiCapture;
 import com.studio.drive.ui.UiDriver;
 import com.studio.drive.ui.UiNode;
@@ -120,31 +117,35 @@ public final class DriveEngine implements AutoCloseable {
 
     /** Who owns holds and captures for a group of steps. */
     private static final class Context {
-        final String owner;
-        final String actor;
+        final ClientContext client;
         final boolean leasedHolds;
         final RunReport report;
-        final Map<String, Capture> captures = new LinkedHashMap<>();
+        final Map<String, Capture> captures;
 
-        Context(String owner, String actor, boolean leasedHolds, RunReport report) {
-            this.owner = owner;
-            this.actor = actor;
-            this.leasedHolds = leasedHolds;
+        Context(ClientContext client, RunReport report) {
+            this.client = client;
+            this.leasedHolds = report == null;
             this.report = report;
+            this.captures = leasedHolds ? client.captures : new LinkedHashMap<>();
+        }
+
+        String runId() {
+            return report == null ? client.id : report.runId();
         }
     }
 
     private final Config cfg;
     private final UiDriver driver;
     private final EdtExecutor edt;
-    private final HoldRegistry holds;
+    private final HoldCoordinator holds;
     private final AudioProbe probe;
     private final Redactor redactor = new Redactor();
     private final ReentrantLock opLock = new ReentrantLock();
     private final List<Map<String, Object>> journal = Collections.synchronizedList(new ArrayList<>());
-    private final Deque<String> notices = new ArrayDeque<>();
+    private final Set<ClientContext> clients = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private volatile Long lastFrame;
+    private volatile ClientContext activeClient;
     private final Map<String, String> loadedFixtures = new LinkedHashMap<>();
-    private final Context interactive = new Context("interactive", "local", true, null);
     private volatile boolean cleanStart = true;
     private volatile boolean closed;
     private int runCounter;
@@ -165,13 +166,13 @@ public final class DriveEngine implements AutoCloseable {
             public void lateCompletion(String label, Throwable failure) {
                 record(systemEntry("late_completion", label,
                         failure == null ? null : String.valueOf(failure.getMessage())));
-                synchronized (notices) {
-                    notices.add("'" + label + "' finished after its caller had been given a timeout"
-                            + (failure == null ? "." : " and failed: " + failure.getMessage()));
+                ClientContext client = activeClient;
+                if (client != null) {
+                    client.notice("'" + label + "' finished after its caller had been given a timeout.");
                 }
             }
         });
-        this.holds = new HoldRegistry(this::onLeaseExpired);
+        this.holds = new HoldCoordinator(driver, edt, cfg.adapters, this::record);
         this.probe = edt.call("resolve audio probe", () -> {
             for (DriveAdapter adapter : cfg.adapters) {
                 AudioProbe p = adapter.audioProbe();
@@ -185,16 +186,37 @@ public final class DriveEngine implements AutoCloseable {
 
     // ------------------------------------------------------------------ public API
 
-    /** Executes one interactive step. A press made this way takes a wall-clock lease. */
-    public Map<String, Object> step(Step step, String actor) {
-        return locked(() -> execute(step, ScenarioOps.Block.INTERACTIVE,
-                new ContextView(interactive, actor)));
+    public synchronized ClientContext connect(String actor) {
+        if (closed || actor == null || actor.isBlank()) {
+            throw new DriveException(DriveError.NOT_PERMITTED, "A running engine and an actor are required");
+        }
+        ClientContext client = new ClientContext(this, actor);
+        clients.add(client);
+        return client;
     }
 
-    /** Loads a named fixture: domain setup only, reported as such. */
-    public Map<String, Object> loadFixture(String name, String actor) {
-        Step step = new Step(null, ScenarioOps.SETUP_FIXTURE, Map.of("name", name), null);
-        return locked(() -> execute(step, ScenarioOps.Block.SETUP, new ContextView(interactive, actor)));
+    void disconnect(ClientContext client) {
+        if (clients.remove(client)) {
+            client.disconnected = true;
+            holds.owned(client).forEach(h -> holds.release(h, "system", "disconnect"));
+        }
+    }
+
+    private Context interactive(ClientContext client) {
+        if (!clients.contains(client)) {
+            throw new DriveException(DriveError.NOT_PERMITTED, "Unknown or disconnected client");
+        }
+        return new Context(client, null);
+    }
+
+    /** Executes one interactive step. A press made this way takes a wall-clock lease. */
+    public Map<String, Object> step(Step step, ClientContext client) {
+        return locked(() -> execute(step, ScenarioOps.Block.INTERACTIVE, interactive(client)));
+    }
+
+    public Map<String, Object> loadFixture(String name, ClientContext client) {
+        Step step = Step.of(ScenarioOps.SETUP_FIXTURE, Map.of("name", name));
+        return locked(() -> execute(step, ScenarioOps.Block.SETUP, interactive(client)));
     }
 
     /** Runs a scenario from start to cleanup and returns the full report. */
@@ -208,12 +230,12 @@ public final class DriveEngine implements AutoCloseable {
                 checkRequirements(scenario);
             } catch (DriveException e) {
                 report.fail(RunReport.ERROR, "(requirements)", e.toMap());
-                report.finish(framePosition());
+                report.finish(lastFrame);
                 return report;
             }
-            Context ctx = new Context(runId, "scenario", false, report);
+            Context ctx = new Context(new ClientContext(this, "scenario"), report);
             ScenarioRunner.run(scenario, params, executorFor(ctx), report);
-            report.finish(framePosition());
+            report.finish(lastFrame);
             return report;
         });
     }
@@ -223,32 +245,33 @@ public final class DriveEngine implements AutoCloseable {
      * end. Because nothing waits on the caller between steps, the result does not depend on how
      * long the caller takes to think.
      */
-    public RunReport sequence(List<Step> steps, String actor) {
+    public RunReport sequence(List<Step> steps, ClientContext client) {
         return locked(() -> {
+            interactive(client);
             String runId = nextRunId("sequence");
-            RunReport report = new RunReport(runId, "sequence", null, actor);
+            RunReport report = new RunReport(runId, "sequence", null, client.actor);
             report.environment(MODE_SIM, cfg.surface, clockMode(), probe == null ? null : probe.sampleRate());
             if (steps.size() > MAX_SEQUENCE_STEPS) {
                 report.fail(RunReport.ERROR, "(sequence)", new DriveException(DriveError.NOT_PERMITTED,
                         "A sequence may contain at most " + MAX_SEQUENCE_STEPS + " steps").toMap());
-                report.finish(framePosition());
+                report.finish(lastFrame);
                 return report;
             }
             try {
                 requireNoForeignHolds();
             } catch (DriveException e) {
                 report.fail(RunReport.ERROR, "(requirements)", e.toMap());
-                report.finish(framePosition());
+                report.finish(lastFrame);
                 return report;
             }
-            Context ctx = new Context(runId, actor, false, report);
+            Context ctx = new Context(client, report);
             // Earlier interactive captures stay comparable, and this run's captures remain available after.
-            ctx.captures.putAll(interactive.captures);
+            ctx.captures.putAll(client.captures);
             ScenarioRunner.runSequence(steps, executorFor(ctx), report);
             for (Capture c : report.captures().values()) {
-                rememberInteractive(c);
+                rememberInteractive(client, c);
             }
-            report.finish(framePosition());
+            report.finish(lastFrame);
             return report;
         });
     }
@@ -287,7 +310,7 @@ public final class DriveEngine implements AutoCloseable {
             status.put("app", Map.of("displayName", cfg.appDisplayName));
         }
         status.put("cleanStart", cleanStart);
-        status.put("degraded", edt.degraded());
+        status.put("degraded", edt.degraded() || holds.recovering());
         if (edt.degraded()) {
             status.put("inFlight", edt.inFlightLabel());
         }
@@ -300,7 +323,7 @@ public final class DriveEngine implements AutoCloseable {
         synchronized (loadedFixtures) {
             status.put("fixturesLoaded", new ArrayList<>(loadedFixtures.keySet()));
         }
-        Long frame = framePositionQuietly();
+        Long frame = lastFrame;
         if (frame != null) {
             status.put("frame", frame);
         }
@@ -309,15 +332,6 @@ public final class DriveEngine implements AutoCloseable {
                 "setup operations outside a fixture or a scenario setup block",
                 "advancing an audio engine that has its own clock"));
         return status;
-    }
-
-    /** Returns and clears messages about things that happened since the last call, such as a lease expiring. */
-    public List<String> drainNotices() {
-        synchronized (notices) {
-            List<String> out = new ArrayList<>(notices);
-            notices.clear();
-            return out;
-        }
     }
 
     /** A copy of the journal: every step and system event, oldest first. */
@@ -346,34 +360,18 @@ public final class DriveEngine implements AutoCloseable {
     }
 
     @Override
-    public void close() {
-        if (closed) {
-            return;
-        }
+    public synchronized void close() {
         closed = true;
-        opLock.lock();
-        try {
-            for (Hold hold : holds.owned(null)) {
-                record(releaseHold(hold, "shutdown", "shutdown", true));
-            }
-        } finally {
-            opLock.unlock();
-            holds.close();
-        }
-    }
-
-    // ------------------------------------------------------------------ step execution
-
-    /** Context plus the actor for one call, so the shared interactive context can serve several actors. */
-    private record ContextView(Context ctx, String actor) {
+        clients.forEach(c -> c.disconnected = true);
+        clients.clear();
+        holds.close();
     }
 
     private ScenarioRunner.Executor executorFor(Context ctx) {
-        ContextView view = new ContextView(ctx, ctx.actor);
         return new ScenarioRunner.Executor() {
             @Override
             public Map<String, Object> execute(Step step, ScenarioOps.Block block) {
-                return DriveEngine.this.execute(step, block, view);
+                return DriveEngine.this.execute(step, block, ctx);
             }
 
             @Override
@@ -393,9 +391,8 @@ public final class DriveEngine implements AutoCloseable {
             @Override
             public List<Map<String, Object>> releaseOwnedHolds() {
                 List<Map<String, Object>> entries = new ArrayList<>();
-                for (Hold hold : holds.owned(ctx.owner)) {
-                    Map<String, Object> entry = releaseHold(hold, ctx.actor, "run_end", true);
-                    record(entry);
+                for (Hold hold : holds.owned(ctx.client)) {
+                    Map<String, Object> entry = holds.release(hold, ctx.client.actor, "run_end");
                     entries.add(entry);
                 }
                 return entries;
@@ -403,9 +400,9 @@ public final class DriveEngine implements AutoCloseable {
         };
     }
 
-    private Map<String, Object> execute(Step step, ScenarioOps.Block block, ContextView view) {
+    private Map<String, Object> execute(Step step, ScenarioOps.Block block, Context ctx) {
         long started = System.nanoTime();
-        Context ctx = view.ctx();
+        activeClient = ctx.client;
         Map<String, Object> entry = new LinkedHashMap<>();
         if (step.id() != null) {
             entry.put("step", step.id());
@@ -413,18 +410,21 @@ public final class DriveEngine implements AutoCloseable {
         entry.put("op", String.valueOf(step.op()));
         ScenarioOps.Kind kind = ScenarioOps.kindOf(step.op());
         entry.put("path", kind == null ? "unknown" : kind.key());
-        entry.put("actor", view.actor());
+        entry.put("actor", ctx.client.actor);
         if (step.get("target") instanceof String target) {
             entry.put("target", target);
         }
         Map<String, Object> stages = new LinkedHashMap<>();
         try {
-            if (closed) {
+            if (closed || ctx.client.disconnected) {
                 throw new DriveException(DriveError.NOT_PERMITTED, "Drive has been shut down");
             }
             ScenarioOps.validate(step, block);
+            if (holds.recovering() && !step.op().equals("ui.release") && !step.op().equals("ui.releaseOwnedHolds")) {
+                throw new DriveException(DriveError.BUSY, "A hold still requires recovery");
+            }
             switch (kind) {
-                case UI -> executeUi(step, ctx, view.actor(), entry, stages);
+                case UI -> executeUi(step, ctx, ctx.client.actor, entry, stages);
                 case DOMAIN -> executeSetup(step, ctx, entry);
                 case AUDIO -> executeAudio(step, ctx, entry);
                 case WAIT -> executeAwait(step, entry, stages);
@@ -472,8 +472,8 @@ public final class DriveEngine implements AutoCloseable {
         if (op.equals("ui.releaseOwnedHolds")) {
             List<Map<String, Object>> released = new ArrayList<>();
             boolean allOk = true;
-            for (Hold hold : holds.owned(ctx.owner)) {
-                Map<String, Object> r = releaseHold(hold, actor, "release_owned", false);
+            for (Hold hold : holds.owned(ctx.client)) {
+                Map<String, Object> r = holds.release(hold, actor, "release_owned");
                 released.add(r);
                 allOk &= Boolean.TRUE.equals(r.get("ok"));
             }
@@ -507,34 +507,11 @@ public final class DriveEngine implements AutoCloseable {
                             "'holdMs' applies only to interactive presses. Inside a scenario or sequence "
                                     + "a hold lasts for the frames the steps advance.");
                 }
-                Hold existing = holds.get(target);
-                if (existing != null) {
-                    throw new DriveException(DriveError.NOT_PERMITTED,
-                            "Control is already held by " + existing.owner(),
-                            Map.of("target", target, "owner", existing.owner()));
-                }
-                try {
-                    dispatched = edt.call(op + " " + target, () -> driver.press(target));
-                } catch (DriveException e) {
-                    if (e.error() == DriveError.EDT_TIMEOUT
-                            && EdtExecutor.OUTCOME_IN_FLIGHT.equals(e.details().get("outcome"))) {
-                        // The press may still land. Track it so cleanup releases it.
-                        holds.register(target, ctx.owner, ctx.leasedHolds ? leaseMs : 0, true);
-                    }
-                    throw e;
-                }
-                Hold hold = holds.register(target, ctx.owner, leaseMs, false);
-                entry.put("hold", hold.toMap());
+                dispatched = holds.press(target, ctx.client, leaseMs, ctx.runId(), entry);
             }
             case "ui.release" -> {
-                Hold hold = holds.get(target);
-                if (hold == null || !hold.owner().equals(ctx.owner)) {
-                    throw new DriveException(DriveError.HOLD_NOT_OWNED,
-                            hold == null ? "Nothing is holding this control"
-                                    : "This control is held by " + hold.owner(),
-                            Map.of("target", target));
-                }
-                Map<String, Object> released = releaseHold(hold, actor, null, false);
+                Hold hold = holds.require(target, ctx.client);
+                Map<String, Object> released = holds.release(hold, actor, "explicit");
                 if (!Boolean.TRUE.equals(released.get("ok"))) {
                     if (released.containsKey("cleanup")) {
                         entry.put("cleanup", released.get("cleanup"));
@@ -647,7 +624,7 @@ public final class DriveEngine implements AutoCloseable {
             if (ctx.report != null) {
                 ctx.report.addCapture(rendered);
             } else {
-                rememberInteractive(rendered);
+                rememberInteractive(ctx.client, rendered);
             }
             detail.put("capture", name);
             detail.put("taps", rendered.summary().get("taps"));
@@ -666,6 +643,9 @@ public final class DriveEngine implements AutoCloseable {
         long started = System.nanoTime();
         Map<String, Object> last;
         while (true) {
+            if (closed || activeClient.disconnected) {
+                throw new DriveException(DriveError.NOT_PERMITTED, "Operation cancelled");
+            }
             last = evaluate(predicate);
             if (Boolean.TRUE.equals(last.get("ok"))) {
                 stages.put("observed", true);
@@ -858,100 +838,12 @@ public final class DriveEngine implements AutoCloseable {
 
     // ------------------------------------------------------------------ holds
 
-    /**
-     * Releases a hold through the UI. With {@code allowLate} the release is queued as cleanup
-     * and may complete after this returns; otherwise it is bounded like any other action.
-     */
-    private Map<String, Object> releaseHold(Hold hold, String actor, String reason, boolean allowLate) {
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("op", "ui.release");
-        entry.put("path", ScenarioOps.Kind.UI.key());
-        entry.put("actor", actor);
-        entry.put("target", hold.target());
-        entry.put("hold", hold.holdId());
-        if (reason != null) {
-            entry.put("reason", reason);
-        }
-        String target = hold.target();
-        try {
-            if (allowLate) {
-                Object[] result = new Object[1];
-                DriveException[] failure = new DriveException[1];
-                boolean done = edt.cleanup("release " + target, () -> {
-                    try {
-                        result[0] = driver.release(target);
-                    } catch (DriveException e) {
-                        failure[0] = e;
-                    }
-                }, cfg.edtTimeoutMs);
-                if (!done) {
-                    entry.put("ok", false);
-                    entry.put("cleanup", "pending");
-                    entry.put("error", new DriveException(DriveError.EDT_TIMEOUT,
-                            "The release is queued and will run when the UI thread is free",
-                            Map.of("outcome", "cleanup_pending")).toMap());
-                    holds.remove(target);
-                    return entry;
-                }
-                if (failure[0] != null) {
-                    throw failure[0];
-                }
-                entry.put("dispatched", result[0]);
-            } else {
-                entry.put("dispatched", edt.call("ui.release " + target, () -> driver.release(target)));
-            }
-            entry.put("ok", true);
-        } catch (DriveException e) {
-            DriveException reported = e;
-            if (e.error() == DriveError.UNKNOWN_TARGET || e.error() == DriveError.STALE_TARGET) {
-                // Drive pressed this control and it is no longer in the tree, so the UI path is gone.
-                // Say so, and fall back to the adapter so nothing stays held.
-                reported = new DriveException(DriveError.STALE_TARGET,
-                        "The held control has left the component tree", Map.of("target", target));
-                edt.cleanup("orphaned hold " + target, () -> {
-                    for (DriveAdapter adapter : cfg.adapters) {
-                        adapter.releaseOrphanedHold(target);
-                    }
-                }, cfg.edtTimeoutMs);
-                entry.put("cleanup", "domain_fallback");
-            }
-            entry.put("ok", false);
-            entry.put("error", redactor.redact(reported.toMap()));
-        }
-        // The hold record is finished once the release was delivered, queued, or handed to the adapter.
-        // It is kept only when Drive was too busy to attempt it, so a later cleanup can try again.
-        if (!isBusy(entry)) {
-            holds.remove(target);
-        }
-        return entry;
-    }
-
-    private static boolean isBusy(Map<String, Object> entry) {
-        return entry.get("error") instanceof Map<?, ?> m && DriveError.BUSY.code().equals(m.get("code"));
-    }
-
-    private void onLeaseExpired(Hold hold) {
-        opLock.lock();
-        try {
-            if (closed || holds.get(hold.target()) != hold) {
-                return;
-            }
-            record(releaseHold(hold, "lease", "lease_expired", true));
-            synchronized (notices) {
-                notices.add("Hold " + hold.holdId() + " on " + hold.target()
-                        + " was released automatically: its " + hold.leaseMs() + " ms lease expired.");
-            }
-        } finally {
-            opLock.unlock();
-        }
-    }
-
     private void requireNoForeignHolds() {
         List<Hold> existing = holds.owned(null);
         if (!existing.isEmpty()) {
             throw new DriveException(DriveError.NOT_PERMITTED,
-                    "Release interactive holds before starting a run: " + existing.get(0).target(),
-                    Map.of("target", existing.get(0).target()));
+                    "Release interactive holds before starting a run: " + existing.get(0).target,
+                    Map.of("target", existing.get(0).target));
         }
     }
 
@@ -1026,12 +918,12 @@ public final class DriveEngine implements AutoCloseable {
         return samples;
     }
 
-    private void rememberInteractive(Capture capture) {
-        interactive.captures.remove(capture.name());
-        interactive.captures.put(capture.name(), capture);
-        while (interactive.captures.size() > MAX_INTERACTIVE_CAPTURES) {
-            String oldest = interactive.captures.keySet().iterator().next();
-            interactive.captures.remove(oldest);
+    private void rememberInteractive(ClientContext client, Capture capture) {
+        client.captures.remove(capture.name());
+        client.captures.put(capture.name(), capture);
+        while (client.captures.size() > MAX_INTERACTIVE_CAPTURES) {
+            String oldest = client.captures.keySet().iterator().next();
+            client.captures.remove(oldest);
         }
     }
 
@@ -1045,7 +937,8 @@ public final class DriveEngine implements AutoCloseable {
 
     private Long framePositionQuietly() {
         try {
-            return framePosition();
+            lastFrame = framePosition();
+            return lastFrame;
         } catch (DriveException e) {
             return null;
         }

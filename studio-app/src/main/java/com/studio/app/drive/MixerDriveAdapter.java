@@ -120,8 +120,17 @@ public class MixerDriveAdapter implements DriveAdapter {
     }
 
     @Override
-    public void releaseOrphanedHold(String targetId) {
-        panel.handleFocusLost();
+    public boolean releaseConfirmed(String targetId) {
+        return !"mixer.space.hold".equals(targetId) || !panel.isAutomatedHoldActive();
+    }
+
+    @Override
+    public boolean releaseOrphanedHold(String targetId) {
+        if (!"mixer.space.hold".equals(targetId)) {
+            return false;
+        }
+        panel.releaseAutomatedHold();
+        return !panel.isAutomatedHoldActive();
     }
 
     private List<String> busIds(long mask) {
