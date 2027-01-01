@@ -157,6 +157,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     // Model Send routing controls
     private final JComboBox<DeviceChoice> deviceCombo = new JComboBox<>();
     private boolean syncingDeviceCombo = false;
+    private final JButton refreshDevsBtn = new JButton("↻");
     private final JButton armButton = new JButton("○ DISARMED");
     private final JLabel statusBannerLabel = new JLabel();
     private final JPanel statusBannerPanel = new JPanel(new BorderLayout(10, 0));
@@ -206,6 +207,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
     private final Timer uiRefreshTimer;
     private final boolean offlineSimulation;
+    private boolean isolatedWindow;
     private final KeyEventDispatcher keyDispatcher;
     private final WindowFocusListener windowFocusListener;
     private Window attachedWindow;
@@ -684,6 +686,21 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         return offlineSimulation && !closed;
     }
 
+    /** An isolated offline window allows no file imports, device changes or output arming. */
+    public void restrictToSimulation() {
+        if (!isOfflineSimulation()) throw new IllegalStateException("Offline simulation required");
+        isolatedWindow = true;
+        deviceCombo.setEnabled(false);
+        monitorDeviceCombo.setEnabled(false);
+        refreshDevsBtn.setEnabled(false);
+        armButton.setEnabled(false);
+        armMonitorButton.setEnabled(false);
+        for (BusWidgets widgets : busWidgets.values()) {
+            widgets.wavBtn.setEnabled(false);
+            widgets.cardPanel.setTransferHandler(null);
+        }
+    }
+
     /** Synchronize controls which normally only write their value to the engine. */
     public void resetSimulationControls() {
         if (!isOfflineSimulation() || isGiveMeSpaceHeld()) {
@@ -790,7 +807,6 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         });
         rightControls.add(deviceCombo);
 
-        JButton refreshDevsBtn = new JButton("↻");
         refreshDevsBtn.setMargin(new Insets(2, 6, 2, 6));
         refreshDevsBtn.setToolTipText("Refresh CoreAudio / PortAudio output devices (read-only)");
         refreshDevsBtn.addActionListener(e -> {
@@ -1186,6 +1202,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         final JProgressBar progressBar = new JProgressBar(0, 1000);
         final JLabel positionLabel = new JLabel("0:00.0 / 0:00.0");
 
+        final JButton wavBtn = new JButton("WAV…");
         final JButton playBtn = new JButton("▶");
         final JButton stopBtn = new JButton("■");
         final JButton restartBtn = new JButton("|<");
@@ -1297,7 +1314,6 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             JPanel pickerRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
             pickerRow.setOpaque(false);
             pickerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-            JButton wavBtn = new JButton("WAV…");
             wavBtn.setMargin(new Insets(2, 6, 2, 6));
             wavBtn.addActionListener(e -> openWavFileChooser(bus));
             JButton sourcesMenuBtn = new JButton("Sources ▾");
@@ -1943,6 +1959,11 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
     private boolean dispatchSpacebarHoldEvent(KeyEvent e) {
         if (closed || !isShowing() || e.getKeyCode() != KeyEvent.VK_SPACE) {
+            return false;
+        }
+        // The dispatcher is JVM-wide. A different simulator or an owned dialog can have focus.
+        if (isolatedWindow && (attachedWindow == null || !attachedWindow.isFocused()
+                || SwingUtilities.getWindowAncestor(e.getComponent()) != attachedWindow)) {
             return false;
         }
         Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();

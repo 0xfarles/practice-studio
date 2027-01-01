@@ -7,8 +7,8 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
@@ -20,8 +20,10 @@ import com.javabot.ai.LlmClientHandle;
 import com.javabot.cp.api.FakeChordPulseApi;
 import com.mrt3.control.api.FakeMrtApi;
 import com.mrt3.control.ui.ThemeSupport;
+import com.studio.app.CockpitShutdown;
 import com.studio.app.StudioApp;
 import com.studio.app.StudioApp.StudioRuntime;
+import com.studio.app.StudioFrame;
 import com.studio.drive.DriveEngine;
 import com.studio.events.StudioSettings;
 import com.studio.fm9.FakeFm9ToneService;
@@ -34,36 +36,37 @@ import com.studio.roulette.FakeMusicCoCaBridge;
  * <p>Every service is a fake: no ChordPulse, no model bridge, no sidecar, no MIDI, no audio
  * device. Every path the assembly is given lies under one directory owned by this fixture,
  * including an empty stand-in for the companion repository, so no library, kit, preset, profile
- * or favourite of the user's is read. The seven tabs are mounted on an offscreen root with no
- * window.
- *
- * <p>This is the clean start that scenario runs and tests begin from.
+ * or favourite of the user's is read. The seven tabs are mounted exactly once, either offscreen
+ * or in the application's own frame.
  */
 public final class DriveSimFixture implements AutoCloseable {
-
-    private DriveEngine engine;
-    private boolean closed;
     private final Path root;
     private final boolean deleteRootOnClose;
-    private final StudioRuntime runtime;
-    private final JTabbedPane tabs;
+    private final CockpitShutdown shutdown = new CockpitShutdown(this::shutdownOnEdt);
+    private StudioRuntime runtime;
+    private JTabbedPane tabs;
+    private StudioFrame frame;
+    private DriveEngine engine;
+    private boolean closing;
 
-    private DriveSimFixture(Path root, boolean deleteRootOnClose, StudioRuntime runtime, JTabbedPane tabs) {
+    private DriveSimFixture(Path root, boolean deleteRootOnClose) {
         this.root = root;
         this.deleteRootOnClose = deleteRootOnClose;
-        this.runtime = runtime;
-        this.tabs = tabs;
     }
 
-    /**
-     * Assembles the simulated application under {@code root}, which must be a directory this
-     * run may fill and, if {@code deleteRootOnClose}, remove.
-     *
-     * @param installTheme install the application's look and feel first; leave false inside a
-     *                     shared test JVM, where it would change other tests' rendering
-     */
+    /** Offscreen assembly. Leave theme installation off in a shared test JVM. */
     public static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose)
             throws Exception {
+        return assemble(root, installTheme, deleteRootOnClose, null, null);
+    }
+
+    static DriveSimFixture window(Path root, boolean installTheme, Path fixturesDir, String name)
+            throws Exception {
+        return assemble(root, installTheme, true, fixturesDir, StudioApp.DISPLAY_NAME + " [DRIVE SIM] " + name);
+    }
+
+    private static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
+                                             Path fixturesDir, String title) throws Exception {
         if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
         root = root.toAbsolutePath().normalize();
         Files.createDirectories(root);
@@ -72,85 +75,95 @@ public final class DriveSimFixture implements AutoCloseable {
                 throw new IOException("Simulator needs an empty private directory");
             }
         }
-        // Atomically claim even an existing empty root so concurrent assemblies cannot share it.
+        // Never delete anything unless the exclusive claim succeeded.
         Files.createFile(root.resolve(".sim-owner"));
-        Path companion = Files.createDirectories(root.resolve("companion"));
-        Path realLoops = Files.createDirectories(root.resolve("real_loops"));
-        Path settingsFile = root.resolve("settings.json");
-        Files.writeString(settingsFile,
-                new ObjectMapper().writeValueAsString(Map.of("mrt3RepoDir", companion.toString())));
-
-        StudioRuntime[] runtimeHolder = new StudioRuntime[1];
-        JTabbedPane[] tabsHolder = new JTabbedPane[1];
+        var sim = new DriveSimFixture(root, deleteRootOnClose);
         try {
-            assembleOnEdt(root, realLoops, settingsFile, installTheme, runtimeHolder, tabsHolder);
+            StudioSettings settings = sim.prepareStores();
+            // Join even on interruption. An abandoned EDT task could install a runtime after cleanup.
+            CompletableFuture.runAsync(() -> sim.mount(settings, installTheme, fixturesDir, title), task -> {
+                if (SwingUtilities.isEventDispatchThread()) task.run();
+                else SwingUtilities.invokeLater(task);
+            }).join();
+            if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
+            return sim;
         } catch (Exception | Error e) {
-            if (runtimeHolder[0] != null) {
-                runtimeHolder[0].shutdownAll().run();
-            }
-            if (deleteRootOnClose) {
-                deleteRecursively(root);
+            try {
+                sim.close();
+            } catch (RuntimeException cleanup) {
+                e.addSuppressed(cleanup);
             }
             throw e;
         }
-        return new DriveSimFixture(root, deleteRootOnClose, runtimeHolder[0], tabsHolder[0]);
     }
 
-    private static void assembleOnEdt(Path root, Path realLoops, Path settingsFile, boolean installTheme,
-                                      StudioRuntime[] runtimeHolder, JTabbedPane[] tabsHolder) throws Exception {
-        // Join the installation even on interruption. Deleting the root while a queued EDT
-        // task can still start would leave an unowned runtime behind.
-        CompletableFuture.runAsync(() -> {
-            if (installTheme) {
-                ThemeSupport.installStandaloneTheme();
-            }
-            StudioRuntime rt = StudioApp.assembleCockpit(
-                    StudioSettings.loadOrDefault(settingsFile),
-                    new FakeChordPulseApi(),
-                    new FakeMrtApi(),
-                    new FakeMusicCoCaBridge(),
-                    new FakeFm9ToneService(),
-                    new LlmClientHandle(null),
-                    null,
-                    null,
-                    ProgressionCorpus.loadBuiltInFallback(),
-                    new FavoritesStore(root.resolve("favorites.json")),
-                    root.resolve("empty.sqlite"),
-                    List.of(),
-                    root.resolve("presets"),
-                    new RealLoopLibraryRepository(realLoops, List.of(), root.resolve("real-loops-favorites.json")),
-                    "SIM",
-                    true,
-                    true,
-                    null, root);
-            runtimeHolder[0] = rt;
-            JTabbedPane offscreen = rt.buildOffscreenTabs();
-            rt.switchToPerfHook().set(() -> offscreen.setSelectedComponent(rt.performancePanel()));
-            rt.switchToFm9RigHook().set(() -> offscreen.setSelectedComponent(rt.fm9RigTab()));
-            tabsHolder[0] = offscreen;
-        }, task -> {
-            if (SwingUtilities.isEventDispatchThread()) task.run();
-            else SwingUtilities.invokeLater(task);
-        }).join();
-        if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
+    private StudioSettings prepareStores() throws IOException {
+        Path companion = Files.createDirectory(root.resolve("companion"));
+        Path loops = Files.createDirectory(root.resolve("real_loops"));
+        Path file = root.resolve("settings.json");
+        new ObjectMapper().writeValue(file.toFile(), Map.of(
+                "mrt3RepoDir", companion.toString(),
+                "realLoopsDir", loops.toString(),
+                "promptIndexDbPath", root.resolve("empty.sqlite").toString(),
+                "a2aPresetsDir", root.resolve("presets").toString(),
+                "helloA2aAppPath", "",
+                "jamDeckCorpusPath", root.resolve("corpus").toString()));
+        var settings = StudioSettings.loadOrDefault(file);
+        if (!companion.toString().equals(settings.mrt3RepoDir())) {
+            throw new IOException("Private simulator settings could not be loaded");
+        }
+        return settings;
+    }
+
+    private void mount(StudioSettings settings, boolean installTheme, Path fixturesDir, String title) {
+        if (installTheme) ThemeSupport.installStandaloneTheme();
+        runtime = StudioApp.assembleCockpit(
+                settings, new FakeChordPulseApi(), new FakeMrtApi(), new FakeMusicCoCaBridge(),
+                new FakeFm9ToneService(), new LlmClientHandle(null), null, null,
+                ProgressionCorpus.loadBuiltInFallback(), new FavoritesStore(root.resolve("favorites.json")),
+                Path.of(settings.promptIndexDbPath()), List.of(), Path.of(settings.a2aPresetsDir()),
+                new RealLoopLibraryRepository(Path.of(settings.realLoopsDir()), List.of(),
+                        root.resolve("real-loops-favorites.json")),
+                "SIM", true, true, null, root);
+        if (title == null) {
+            tabs = runtime.buildOffscreenTabs();
+            runtime.switchToPerfHook().set(() -> tabs.setSelectedComponent(runtime.performancePanel()));
+            runtime.switchToFm9RigHook().set(() -> tabs.setSelectedComponent(runtime.fm9RigTab()));
+        } else {
+            runtime.studioMixerTab().restrictToSimulation();
+            frame = runtime.buildFrame(title, () -> {
+                if (!closing) close();
+            });
+            tabs = frame.tabs();
+            newEngine(fixturesDir, StudioApp.DISPLAY_NAME);
+            frame.setVisible(true);
+            if (!frame.isShowing() || !tabs.isShowing()) throw new IllegalStateException("Simulator is not visible");
+        }
     }
 
     public StudioRuntime runtime() {
         return runtime;
     }
 
-    /** The seven main tabs with no window behind them. */
     public JTabbedPane offscreenTabs() {
+        if (frame != null) throw new IllegalStateException("The simulator is windowed");
         return tabs;
+    }
+
+    StudioFrame frame() {
+        return frame;
+    }
+
+    DriveEngine engine() {
+        return engine;
     }
 
     public Path root() {
         return root;
     }
 
-    /** Creates a Drive engine over this fixture's offscreen tabs. */
     public synchronized DriveEngine newEngine(Path fixturesDir, String appDisplayName) {
-        if (closed || engine != null) {
+        if (closing || engine != null) {
             throw new IllegalStateException("Simulator clock is closed or already claimed");
         }
         engine = StudioDriveHost.simEngine(this, fixturesDir, appDisplayName);
@@ -158,14 +171,27 @@ public final class DriveSimFixture implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        if (engine != null) engine.close();
-        runtime.shutdownAll().run();
-        if (deleteRootOnClose) {
-            deleteRecursively(root);
+    public void close() {
+        shutdown.run();
+    }
+
+    private void shutdownOnEdt() {
+        synchronized (this) {
+            closing = true;
         }
-        closed = true;
+        try {
+            if (engine != null) engine.close();
+        } finally {
+            try {
+                if (frame != null) {
+                    frame.close();
+                    frame.dispose();
+                }
+            } finally {
+                if (runtime != null) runtime.shutdownAll().run();
+            }
+        }
+        if (deleteRootOnClose) deleteRecursively(root);
     }
 
     private static void deleteRecursively(Path dir) {

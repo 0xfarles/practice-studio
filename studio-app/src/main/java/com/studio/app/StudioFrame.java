@@ -120,7 +120,7 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
                 realLoopsRepo, realLoopsTab::rescanAsync,
                 llmHandle, settingsStore, bus, this::dispose);
         setJMenuBar(menuBar);
-        installDesktopPreferencesHandler();
+        if (settingsStore != null) installDesktopPreferencesHandler();
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(tabs);
@@ -130,13 +130,14 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
             int w = Math.min(1440, usable.width - 28);
             int h = Math.min(880, usable.height - 28);
             setMinimumSize(new Dimension(1020, Math.min(680, usable.height - 28)));
-            WindowPlacement.bind(
-                    this,
-                    WindowBoundsStore.at(profileManager.store().profilesDir().getParent()),
-                    "studio-main",
-                    w,
-                    h
-            );
+            if (settingsStore == null) {
+                // Ephemeral windows must have no deferred bounds writer after root deletion.
+                setSize(w, h);
+                setLocationByPlatform(true);
+            } else {
+                WindowPlacement.bind(this, WindowBoundsStore.at(profileManager.store().profilesDir().getParent()),
+                        "studio-main", w, h);
+            }
         }
 
         // 60 Hz deterministic playhead & render clock (routes to active ChordPulse or Real Loops engine)

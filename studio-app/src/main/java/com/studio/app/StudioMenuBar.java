@@ -128,6 +128,7 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         studioMenu.add(aiSettingsItem);
 
         JMenuItem conductorSettingsItem = new JMenuItem("Conductor, Timing & Real Loops Settings...");
+        conductorSettingsItem.setEnabled(settingsStore != null);
         conductorSettingsItem.addActionListener(e -> openConductorSettings());
         studioMenu.add(conductorSettingsItem);
 
@@ -349,6 +350,7 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
 
     /** Opens the Conductor, Timing &amp; Real Loops calibration dialog. */
     public void openConductorSettings() {
+        if (settingsStore == null) return;
         Window owner = SwingUtilities.getWindowAncestor(this);
         StudioConductorSettingsDialog.open(
                 owner, StudioSettings.defaultSettingsFile(), coordinator, tempoConductor,

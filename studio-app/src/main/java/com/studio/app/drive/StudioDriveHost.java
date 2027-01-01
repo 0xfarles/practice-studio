@@ -11,12 +11,13 @@ final class StudioDriveHost {
     }
 
     static DriveEngine simEngine(DriveSimFixture sim, Path fixturesDir, String appDisplayName) {
+        var window = sim.frame();
         var mixer = sim.runtime().studioMixerTab();
         return new DriveEngine(new DriveEngine.Config()
-                .roots(List.of(sim.offscreenTabs()))
+                .roots(List.of(window == null ? sim.offscreenTabs() : window))
                 .adapters(List.of(new MixerDriveAdapter(mixer)))
                 .fixturesDir(fixturesDir)
-                .surface("offscreen")
+                .surface(window == null ? "offscreen" : "window")
                 .appDisplayName(appDisplayName));
     }
 }

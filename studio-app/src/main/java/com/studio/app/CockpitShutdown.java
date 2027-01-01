@@ -10,7 +10,7 @@ import com.studio.harmonic.realloops.WavSectionLooperEngine;
 import com.studio.roulette.PromptRoulettePanel;
 
 /** One cleanup task shared by the window, screenshot and offscreen runtime owners. */
-final class CockpitShutdown implements Runnable {
+public final class CockpitShutdown implements Runnable {
     private final FutureTask<Void> cleanup;
 
     CockpitShutdown(Runnable close, PromptRoulettePanel roulette, RealLoopsTabPanel loops,
@@ -24,11 +24,16 @@ final class CockpitShutdown implements Runnable {
         });
     }
 
+    /** Run once on the EDT. Concurrent owners join the same result, including failures. */
+    public CockpitShutdown(Runnable close) {
+        cleanup = new FutureTask<>(close, null);
+    }
+
     @Override
     public void run() {
         if (SwingUtilities.isEventDispatchThread()) {
             cleanup.run();
-        } else {
+        } else if (!cleanup.isDone()) {
             SwingUtilities.invokeLater(cleanup);
         }
         boolean interrupted = false;

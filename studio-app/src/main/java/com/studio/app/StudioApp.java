@@ -105,6 +105,8 @@ import com.studio.roulette.PromptRoulettePanel;
  */
 public final class StudioApp {
 
+    public static final String DISPLAY_NAME = "Personal Guitar Practice Studio (v2)";
+
     private StudioApp() {
     }
 
@@ -244,9 +246,7 @@ public final class StudioApp {
                     settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle, settingsStore, jamEventStore,
                     corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
                     finalBridgeNote, fakeMrt, fakeAudio, finalBridge);
-            String title = fakeAll
-                    ? "Personal Guitar Practice Studio (v2) [SIMULATOR]"
-                    : "Personal Guitar Practice Studio (v2)";
+            String title = fakeAll ? DISPLAY_NAME + " [SIMULATOR]" : DISPLAY_NAME;
             StudioFrame frame = runtime.buildFrame(title);
             if ("groove".equalsIgnoreCase(tabArg)) frame.tabs().setSelectedComponent(runtime.grooveLabTab());
             else if ("mixer".equalsIgnoreCase(tabArg)) frame.tabs().setSelectedComponent(runtime.studioMixerTab());
@@ -288,10 +288,15 @@ public final class StudioApp {
             Runnable shutdownAll
     ) {
         public StudioFrame buildFrame(String title) {
+            return buildFrame(title, shutdownAll);
+        }
+
+        /** A simulator owns the engine and private stores as well as the cockpit. */
+        public StudioFrame buildFrame(String title, Runnable onShutdown) {
             StudioFrame frame = new StudioFrame(
                     title, performancePanel, roulettePanel, realLoopsTab, jamDeckTab, fm9RigTab,
                     coordinator, tempoConductor, profileManager, realLoopsRepo, llmHandle,
-                    settingsStore, bus, shutdownAll);
+                    settingsStore, bus, onShutdown);
             frame.tabs().addTab("Groove Lab", grooveLabTab);
             frame.tabs().addTab("Studio Mixer", studioMixerTab);
             StudioTabKeys.key(grooveLabTab, StudioTabKeys.GROOVE);
