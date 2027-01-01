@@ -129,4 +129,46 @@ class QuantizedConductorTest {
             assertEquals(0.80, fakeApi.mixerNow().get(CpFader.DRUMS), 1e-3);
         }
     }
+
+    @Test
+    void crossSectionChordLookaheadResolvesQueuedNextSectionFirstChordAndRevertsOnCancel() throws Exception {
+        AtomicLong nanos = new AtomicLong(1_000_000_000L);
+        FakeChordPulseApi fakeApi = new FakeChordPulseApi();
+        try (StudioEventBus bus = new StudioEventBus(Runnable::run);
+             HarmonicBridgeService service = new HarmonicBridgeService(
+                     fakeApi, bus, Runnable::run, nanos::get, 0L, false, false,
+                     120L, true, 0.70, true)) {
+
+            List<StudioEvent.ChordChangedEvent> chordEvents = new ArrayList<>();
+            bus.subscribe(StudioEvent.ChordChangedEvent.class, DeliveryMode.SYNC, chordEvents::add);
+
+            var compiled = twoBarSectionsAt120Bpm();
+            service.loadArrangement(compiled.title(), compiled.sections(), true);
+            service.awaitIdle();
+
+            // Advance into Bar 2 (final chord A7 of section 0: 2.2s into 4.0s loop)
+            nanos.addAndGet(2_200_000_000L);
+            service.pollPlayheadTick();
+            StudioEvent.ChordChangedEvent onFinalNoQueue = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("A7", onFinalNoQueue.current().symbol());
+            assertEquals("Em7", onFinalNoQueue.next().symbol(),
+                    "With no section queued, final chord A7 wraps intra-section to Em7");
+
+            // Queue Section 1 while on final chord A7 -> immediately re-emits next = Bbmaj7 (root 10, MAJ7)!
+            service.queueSection(1);
+            StudioEvent.ChordChangedEvent onFinalQueued = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("A7", onFinalQueued.current().symbol());
+            assertEquals(10, onFinalQueued.next().rootSemitone(),
+                    "Queueing Section 1 on final chord must immediately update next lookahead to Bb/A# root (10)");
+            assertEquals(com.studio.events.ChordQualityKind.MAJ7, onFinalQueued.next().quality(),
+                    "Queueing Section 1 on final chord must immediately update next lookahead quality to MAJ7");
+
+            // Cancel queued section -> immediately reverts next back to intra-section Em7!
+            service.cancelQueuedSection();
+            StudioEvent.ChordChangedEvent onFinalCancelled = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("A7", onFinalCancelled.current().symbol());
+            assertEquals("Em7", onFinalCancelled.next().symbol(),
+                    "Cancelling queued section must revert next lookahead back to Em7");
+        }
+    }
 }

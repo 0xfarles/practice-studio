@@ -537,6 +537,74 @@ class StudioAppSmokeTest {
         assertEquals(150L, saved.sectionSwitchLeadMillis());
     }
 
+    @Test
+    void phaseB_fm9HardwareFootswitchSwitchesCompSoloDeckAndJumpsMrtLadderEndToEnd() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSceneNames("Clean Comp", "Lead Solo", "Ambient Pad", "Crunch", "S5", "S6", "S7", "S8");
+        NativeFm9ToneEngine fm9Engine = new NativeFm9ToneEngine(sim, catalog, new LlmClientHandle(null), null);
+
+        StudioSettings settings = StudioSettings.defaults();
+        FakeChordPulseApi cpApi = new FakeChordPulseApi();
+        FakeMrtApi mrtApi = new FakeMrtApi();
+        RealLoopLibraryRepository realLoopsRepo = new RealLoopLibraryRepository(
+                tempDir.resolve("fs_loops"), List.of(), tempDir.resolve("rl_favs_fs.json"));
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                settings, cpApi, mrtApi, new FakeMusicCoCaBridge(), fm9Engine, new LlmClientHandle(null),
+                null, null, ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favs_fs.json")),
+                tempDir.resolve("empty_fs.sqlite"), List.of(), tempDir.resolve("presets_fs"),
+                realLoopsRepo, "SIM", true, true, null));
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            rt.fm9Controller().refreshNowAsync();
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            rt.fm9Controller().footswitchRemote().autoDetectFromScenes(
+                    rt.fm9Controller().rigState().scenes(), true);
+
+            // Start on Tab 0 (Chords / Comp)
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().lowerStageDeck().showChordsDeck();
+                assertEquals(LowerStageDeckPanel.DeckMode.CHORDS_COMP,
+                        rt.performancePanel().lowerStageDeck().activeDeckMode());
+            });
+
+            // Stomp Scene 2 ("Lead Solo") -> flips Tab 1 lower deck to Fretboard (Solo) + Melodic Lead Bank!
+            sim.simulateHardwareSceneSwitch(2);
+            rt.fm9Controller().probeSceneOnceAsync();
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(LowerStageDeckPanel.DeckMode.FRETBOARD_SOLO,
+                        rt.performancePanel().lowerStageDeck().activeDeckMode());
+                assertEquals("melodic-lead-bank", rt.fm9Controller().activeBank().id());
+            });
+
+            // Stomp Scene 1 ("Clean Comp") -> flips back to Chords (Comp) + Triad Comping Bank!
+            sim.simulateHardwareSceneSwitch(1);
+            rt.fm9Controller().probeSceneOnceAsync();
+            rt.fm9Controller().awaitWorkerIdleForTest();
+            SwingUtilities.invokeAndWait(() -> { });
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(LowerStageDeckPanel.DeckMode.CHORDS_COMP,
+                        rt.performancePanel().lowerStageDeck().activeDeckMode());
+                assertEquals("triad-comping-bank", rt.fm9Controller().activeBank().id());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+                rt.fm9RigTab().close();
+            });
+            rt.shutdownAll().run();
+        }
+    }
+
     private static void writeStereo48kWav(Path file, int frames, float val) throws IOException {
         int dataBytes = frames * 4;
         ByteBuffer hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);

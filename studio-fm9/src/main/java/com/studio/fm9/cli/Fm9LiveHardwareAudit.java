@@ -51,6 +51,7 @@ public final class Fm9LiveHardwareAudit {
         boolean verifyWrites = false;
         boolean probeTopology = false;
         boolean verifyTopology = false;
+        boolean perfProbe = false;
         boolean diag = false;
         int probeReadRounds = 0;
         String livePlanPrompt = "";
@@ -66,6 +67,8 @@ public final class Fm9LiveHardwareAudit {
                 probeTopology = true;
             } else if ("--verify-topology".equals(args[i])) {
                 verifyTopology = true;
+            } else if ("--perf-probe".equals(args[i])) {
+                perfProbe = true;
             } else if ("--diag".equals(args[i])) {
                 diag = true;
             } else if ("--plan".equals(args[i]) && i + 1 < args.length) {
@@ -175,6 +178,97 @@ public final class Fm9LiveHardwareAudit {
             if (verifyTopology) {
                 runReversibleTopologyRegression(engine, snap);
             }
+            if (perfProbe) {
+                runPerformanceProbe(engine, snap);
+            }
+        }
+    }
+
+    /**
+     * Reversible 10 Hz live-automation probe: times {@code probeActiveSceneFast} (0x0C), sweeps any
+     * present on-grid performance automation targets via {@code sendLiveParamsFast}, restores exact
+     * initial {@code wire16} values, and asserts {@code Undo}/{@code A/B} status stays untouched.
+     */
+    private static void runPerformanceProbe(NativeFm9ToneEngine engine, FullRigSnapshot before) {
+        System.out.println("\n=== LIVE FM9 PERFORMANCE AUTOMATION PROBE (--perf-probe, REVERSIBLE) ===");
+        Fm9RigApi api = engine.rigApi();
+
+        // 1. Time 5x 0x0C fast scene probes
+        long totalProbeNanos = 0L;
+        int probeOk = 0;
+        for (int i = 0; i < 5; i++) {
+            long t0 = System.nanoTime();
+            var res = api.probeActiveSceneFast(before.presetNumber());
+            long dt = System.nanoTime() - t0;
+            if (res.isPresent()) {
+                probeOk++;
+                totalProbeNanos += dt;
+            }
+        }
+        double avgProbeMs = probeOk > 0 ? (totalProbeNanos / (double) probeOk) / 1_000_000.0 : -1.0;
+        System.out.printf(Locale.ROOT, "[1/3] 0x0C probeActiveSceneFast: %d/5 ok, avg=%.2f ms%n", probeOk, avgProbeMs);
+
+        // 2. Capture Undo/A-B status before sweeps
+        var snapsBefore = engine.fetchSnapshots();
+
+        // 3. Pick any present on-grid non-bypassed, non-modifier-driven automation target
+        record SweepCandidate(String family, String paramName, double swing) {
+        }
+        List<SweepCandidate> order = List.of(
+                new SweepCandidate("DELAY", "DELAY_GAIN", -20.0),
+                new SweepCandidate("REVERB", "REVERB_GAIN", -20.0),
+                new SweepCandidate("DELAY", "DELAY_MIX", 10.0),
+                new SweepCandidate("FORMANT", "FORMANT_CTRL", 20.0),
+                new SweepCandidate("DRIVE", "FUZZ_DRIVE", 0.8),
+                new SweepCandidate("AMP", "DISTORT_TRIM", 0.2)
+        );
+        List<String> probed = new ArrayList<>();
+        for (SweepCandidate cand : order) {
+            RigBlockSnapshot blk = before.blocks().stream()
+                    .filter(b -> cand.family().equals(b.family()) && !b.bypassed())
+                    .findFirst().orElse(null);
+            if (blk == null) {
+                continue;
+            }
+            DecodedParamValue pv = blk.params().get(cand.paramName());
+            if (pv == null || !pv.activeOnSubtype() || pv.modifierDriven()) {
+                continue;
+            }
+            double baseVal = pv.numericValue();
+            int baseWire = pv.wire16();
+            try {
+                for (int step = 0; step < 10; step++) {
+                    double phase = (step + 1) / 10.0;
+                    double delta = cand.swing() * (0.5 - 0.5 * Math.cos(2.0 * Math.PI * phase));
+                    api.sendLiveParamsFast(blk.effectId(),
+                            List.of(Fm9RigApi.LiveParamWrite.continuous(pv.pid(), baseVal + delta)));
+                    Thread.sleep(100L);
+                }
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            } finally {
+                api.sendLiveParamsFast(blk.effectId(),
+                        List.of(Fm9RigApi.LiveParamWrite.continuous(pv.pid(), baseVal)));
+            }
+            FullRigSnapshot after = api.readFullRigSnapshot();
+            int afterWire = after.blocks().stream()
+                    .filter(b -> b.effectId() == blk.effectId()).findFirst()
+                    .map(b -> b.params().get(cand.paramName()))
+                    .map(DecodedParamValue::wire16)
+                    .orElse(-1);
+            int diff = Math.abs(afterWire - baseWire);
+            probed.add(blk.family() + " " + blk.instance() + " " + cand.paramName()
+                    + " (wire16 " + baseWire + " -> " + afterWire + ", diff=" + diff + ")");
+        }
+        var snapsAfter = engine.fetchSnapshots();
+        boolean undoUnchanged = snapsBefore.equals(snapsAfter);
+        System.out.println("[2/3] 10 Hz cosine sweeps (" + probed.size() + " target(s)):");
+        for (String line : probed) {
+            System.out.println("      • " + line);
+        }
+        System.out.println("[3/3] Undo/A-B status preserved=" + undoUnchanged);
+        if (!undoUnchanged) {
+            throw new IllegalStateException("sendLiveParamsFast mutated Undo/A-B snapshot status!");
         }
     }
 

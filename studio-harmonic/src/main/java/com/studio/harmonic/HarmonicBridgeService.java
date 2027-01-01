@@ -589,6 +589,7 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
     public void queueSection(int sectionIndex) {
         boolean shouldSwitchNow = false;
         StudioEvent.SectionQueuedEvent queuedEvent = null;
+        StudioEvent.ChordChangedEvent refreshedChordEv = null;
         long now = nanoClock.getAsLong();
 
         synchronized (stateLock) {
@@ -604,6 +605,7 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
                 queuedPreSwellFired = false;
                 queuedEvent = new StudioEvent.SectionQueuedEvent(
                         activeSectionIndex, null, null, 0.0, preSwellOnQueue, now);
+                refreshedChordEv = refreshFinalChordLookaheadLocked(now);
             } else if (sectionIndex == activeSectionIndex) {
                 // Clicking the currently active section clears any pending queue
                 if (queuedSectionIndex != null) {
@@ -611,6 +613,7 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
                     queuedPreSwellFired = false;
                     queuedEvent = new StudioEvent.SectionQueuedEvent(
                             activeSectionIndex, null, null, 0.0, preSwellOnQueue, now);
+                    refreshedChordEv = refreshFinalChordLookaheadLocked(now);
                 }
             } else {
                 queuedSectionIndex = sectionIndex;
@@ -625,13 +628,19 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
                         preSwellOnQueue,
                         now
                 );
+                refreshedChordEv = refreshFinalChordLookaheadLocked(now);
             }
         }
 
         if (shouldSwitchNow) {
             executeSectionSwitch(sectionIndex, true, false, false);
-        } else if (queuedEvent != null) {
-            publishIfActive(queuedEvent);
+        } else {
+            if (queuedEvent != null) {
+                publishIfActive(queuedEvent);
+            }
+            if (refreshedChordEv != null) {
+                publishIfActive(refreshedChordEv);
+            }
         }
     }
 
@@ -664,6 +673,7 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
     @Override
     public void cancelQueuedSection() {
         StudioEvent.SectionQueuedEvent cancelEv = null;
+        StudioEvent.ChordChangedEvent refreshedChordEv = null;
         long now = nanoClock.getAsLong();
         synchronized (stateLock) {
             if (queuedSectionIndex != null) {
@@ -671,10 +681,14 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
                 queuedPreSwellFired = false;
                 cancelEv = new StudioEvent.SectionQueuedEvent(
                         activeSectionIndex, null, null, 0.0, preSwellOnQueue, now);
+                refreshedChordEv = refreshFinalChordLookaheadLocked(now);
             }
         }
         if (cancelEv != null) {
             publishIfActive(cancelEv);
+        }
+        if (refreshedChordEv != null) {
+            publishIfActive(refreshedChordEv);
         }
     }
 
@@ -1085,12 +1099,35 @@ public final class HarmonicBridgeService implements ConductorTriggerTarget, Auto
         ));
     }
 
+    private StudioEvent.ChordChangedEvent refreshFinalChordLookaheadLocked(long now) {
+        if (!clock.running() || activeForm == null || activeForm.chords().isEmpty()) {
+            return null;
+        }
+        int n = activeForm.chords().size();
+        int curIdx = Math.clamp(lastPublishedChordIndex, 0, n - 1);
+        if (curIdx != n - 1) {
+            return null;
+        }
+        return buildChordEventLocked(curIdx, audiation.isBlanked(), now);
+    }
+
     private StudioEvent.ChordChangedEvent buildChordEventLocked(int idx, boolean blanked, long now) {
         List<PlayedChord> chords = activeForm.chords();
         int n = chords.size();
         ActiveChord curr = HarmonicAdapters.fromPlayedChord(chords.get(idx), activeMoneyNoteSemitone, activeBeatsPerBar);
         ActiveChord next = null;
-        if (n > 1) {
+        if (idx == n - 1
+                && queuedSectionIndex != null
+                && queuedSectionIndex >= 0
+                && queuedSectionIndex < arrangement.size()) {
+            JamSection queuedSec = arrangement.get(queuedSectionIndex);
+            List<PlayedChord> queuedChords = queuedSec.playedForm().chords();
+            if (!queuedChords.isEmpty()) {
+                next = HarmonicAdapters.fromPlayedChord(
+                        queuedChords.get(0), queuedSec.moneyNoteSemitone(), activeBeatsPerBar);
+            }
+        }
+        if (next == null && n > 1) {
             int nextIdx = activeForm.next(idx);
             if (nextIdx >= 0 && nextIdx < n) {
                 next = HarmonicAdapters.fromPlayedChord(chords.get(nextIdx), activeMoneyNoteSemitone, activeBeatsPerBar);

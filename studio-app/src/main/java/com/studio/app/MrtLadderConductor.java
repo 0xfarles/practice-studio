@@ -44,8 +44,10 @@ public final class MrtLadderConductor implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(MrtLadderConductor.class);
 
-    /** Hold window during which manual roulette / console-preset takeovers outrank automatic section pushes. */
+    /** Hold window during which manual roulette / console-preset / FM9 footswitch takeovers outrank automatic section pushes. */
     public static final double MANUAL_TAKEOVER_HOLD_SEC = GlideEngine.MANUAL_HOLD_SEC;
+    /** Bridge prompt-owner tag stamped on FM9 hardware footswitch ladder jumps. */
+    public static final String OWNER_FM9_FOOTSWITCH = "fm9-footswitch";
 
     private final GlideEngine glideEngine;
     private final MrtDriver mrtDriver;
@@ -58,6 +60,9 @@ public final class MrtLadderConductor implements AutoCloseable {
     private long observedPromptEpoch = -1L;
     private String observedPromptOwner = "";
     private double observedTakeoverSec = Double.NEGATIVE_INFINITY;
+    private String localTakeoverOwner = "";
+    private double localTakeoverSec = Double.NEGATIVE_INFINITY;
+    private long localTakeoverBaseEpoch = -1L;
 
     public MrtLadderConductor(
             GlideEngine glideEngine,
@@ -119,30 +124,70 @@ public final class MrtLadderConductor implements AutoCloseable {
                 observedPromptEpoch = epoch;
                 observedPromptOwner = owner;
                 observedTakeoverSec = clockSeconds.getAsDouble();
+                if (epoch > localTakeoverBaseEpoch && !OWNER_FM9_FOOTSWITCH.equalsIgnoreCase(owner)) {
+                    localTakeoverOwner = "";
+                    localTakeoverSec = Double.NEGATIVE_INFINITY;
+                }
             }
         }
     }
 
     /**
-     * Returns {@code true} when a manual prompt takeover ({@code roulette} or
-     * {@code console-preset}) is currently active on the bridge and younger than
+     * Returns {@code true} when a manual prompt takeover ({@code roulette},
+     * {@code console-preset}, or {@code fm9-footswitch}) is currently active and younger than
      * {@link #MANUAL_TAKEOVER_HOLD_SEC} (20 s).
      */
     boolean isManualTakeoverHolding() {
         if (mrtDriver != null) {
             observeBridgeReply(mrtDriver.latestReply());
         }
+        double nowSec = clockSeconds.getAsDouble();
         synchronized (takeoverLock) {
+            if (isManualPromptOwner(localTakeoverOwner)) {
+                double localAge = nowSec - localTakeoverSec;
+                if (localAge >= 0.0 && localAge < MANUAL_TAKEOVER_HOLD_SEC) {
+                    return true;
+                }
+            }
             if (!isManualPromptOwner(observedPromptOwner)) {
                 return false;
             }
-            double ageSec = clockSeconds.getAsDouble() - observedTakeoverSec;
+            double ageSec = nowSec - observedTakeoverSec;
             return ageSec >= 0.0 && ageSec < MANUAL_TAKEOVER_HOLD_SEC;
         }
     }
 
     private static boolean isManualPromptOwner(String owner) {
-        return "roulette".equalsIgnoreCase(owner) || "console-preset".equalsIgnoreCase(owner);
+        return "roulette".equalsIgnoreCase(owner)
+                || "console-preset".equalsIgnoreCase(owner)
+                || OWNER_FM9_FOOTSWITCH.equalsIgnoreCase(owner);
+    }
+
+    /**
+     * Executes a hardware FM9 footswitch rung jump ({@link #OWNER_FM9_FOOTSWITCH}) and
+     * immediately arms the local 20 s manual takeover hold so an imminent section queue or
+     * Beat-1 change yields even before the next {@code MrtDriver} bridge poll arrives.
+     *
+     * @return 0-based rung index jumped to, or {@code -1} if unbound or no ladder loaded
+     */
+    public int applyFootswitchRung(String targetRungSpec) {
+        if (targetRungSpec == null || targetRungSpec.isBlank()) {
+            return -1;
+        }
+        PresetLadder ladder = glideEngine.ladder();
+        int idx = resolveRungIndex(ladder, targetRungSpec, null);
+        if (idx < 0) {
+            return -1;
+        }
+        synchronized (takeoverLock) {
+            localTakeoverOwner = OWNER_FM9_FOOTSWITCH;
+            localTakeoverSec = clockSeconds.getAsDouble();
+            localTakeoverBaseEpoch = observedPromptEpoch;
+        }
+        glideEngine.jumpToRung(idx, OWNER_FM9_FOOTSWITCH);
+        LOG.info("FM9 footswitch jumped MRT3 ladder to rung #{} ('{}', 20s takeover hold)",
+                idx + 1, targetRungSpec.strip());
+        return idx;
     }
 
     private void onSectionQueued(StudioEvent.SectionQueuedEvent ev) {

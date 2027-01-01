@@ -204,4 +204,53 @@ class MrtLadderConductorTest {
             bus.close();
         }
     }
+
+    /** Phase A: fm9-footswitch arms an immediate local 20s takeover hold surviving stale bridge replies. */
+    @Test
+    void fm9FootswitchRungJumpArmsImmediate20sTakeoverHoldBlockingPreSwellAndBeat1() {
+        FakeMrtApi fakeApi = new FakeMrtApi();
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+        MrtDriver driver = new MrtDriver(fakeApi, Runnable::run);
+        GlideEngine glide = new GlideEngine(
+                driver, () -> Set.of(MrtRole.BASS, MrtRole.DRUMS, MrtRole.OTHER), Runnable::run);
+        glide.setConfig(GlideConfig.DEFAULT.withSmoothTransitions(false));
+        glide.setLadder(spafford4RungLadder());
+
+        double[] clockSec = { 200.0 };
+        try (MrtLadderConductor conductor = new MrtLadderConductor(glide, driver, bus, null, () -> clockSec[0])) {
+            // Seed an initial bridge status with an older owner
+            fakeApi.selectPreset("sp_clav_01", null, true, "conductor", null);
+            driver.submit(com.mrt3.control.api.MrtApi::status);
+            driver.awaitIdle();
+
+            // Physical FM9 footswitch jumps to "peak" (index 3)
+            int idx = conductor.applyFootswitchRung("peak");
+            assertEquals(3, idx);
+            driver.awaitIdle();
+            int callsAfterStomp = fakeApi.recordedCalls().size();
+            assertTrue(fakeApi.recordedCalls().get(callsAfterStomp - 1).startsWith("preset:sp_peak_04"));
+
+            JamSectionSummary quietSection = new JamSectionSummary(
+                    "space_reset", "Space Reset", "Open space", "E", "Dorian", 4, 106, "quiet", 0.16, "Em7 · D");
+
+            // At t=205s (5s < 20s): BOTH Pre-Swell on Queue AND Beat-1 SectionChanged MUST yield!
+            clockSec[0] = 205.0;
+            bus.publish(new StudioEvent.SectionQueuedEvent(0, 1, quietSection, 4.0, true, 1L));
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 1, quietSection, false, false, 2L));
+            driver.awaitIdle();
+            assertEquals(callsAfterStomp, fakeApi.recordedCalls().size(),
+                    "fm9-footswitch 20s hold must block automatic section pushes");
+
+            // At t=220.5s (> 20s): hold expired -> automatic section pushes resume!
+            clockSec[0] = 220.5;
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 1, quietSection, false, false, 3L));
+            driver.awaitIdle();
+            assertEquals(callsAfterStomp + 1, fakeApi.recordedCalls().size(),
+                    "Automatic section pushes must resume after 20s fm9-footswitch hold expires");
+        } finally {
+            glide.close();
+            driver.close();
+            bus.close();
+        }
+    }
 }

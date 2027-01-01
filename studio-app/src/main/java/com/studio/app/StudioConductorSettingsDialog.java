@@ -236,43 +236,19 @@ public final class StudioConductorSettingsDialog {
             boolean monitorMuted,
             double wanderPct
     ) {
-        return new StudioSettings(
-                current.chordPulseUrl(),
-                current.mrtBridgePort(),
-                current.musicCoCaSidecarPort(),
-                current.mrt3RepoDir(),
-                current.promptIndexDbPath(),
-                current.a2aPresetsDir(),
-                current.helloA2aAppPath(),
-                current.jamDeckCorpusPath(),
+        return current.withConductorDialogSettings(
                 offsetMs,
-                current.playheadLoopsWholePage(),
-                current.minimizeChordPulseOnConnect(),
                 leadMs,
                 ghostDefault,
                 chordsLvl,
                 preSwellDefault,
                 loopsDir,
                 saveDev,
-                current.realLoopsDefaultStemMix(),
                 realGain,
                 saveMon,
                 monGain,
                 monitorMuted,
-                wanderPct,
-                current.rouletteNearBpmEnabled(),
-                current.rouletteNearBpmTolerance(),
-                current.fm9SyncBpmEnabled(),
-                current.fm9HeadphonesMode(),
-                current.fm9SyncKeyEnabled(),
-                current.fm9PitchSyncMode(),
-                current.fm9ResonatorSyncMode(),
-                current.fm9SynthSyncMode(),
-                current.fm9ResonatorRegister(),
-                current.fm9SynthRegister(),
-                current.fm9ResonatorSkipShortChords(),
-                current.fm9MultitapSyncMode(),
-                current.fm9AuxSyncMode()
+                wanderPct
         );
     }
 

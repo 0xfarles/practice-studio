@@ -96,6 +96,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
 
     private FullRigSnapshot cachedRigSnapshot;
     private int lastKnownTempoBpm = 120;
+    private int lastObservedScene1To8 = -1;
+    private int lastObservedPresetNumber = -1;
     private double lastHardwareCpuPct = -1.0;
     private long lastHardwareCpuNanos = 0L;
 
@@ -316,6 +318,8 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         hwCpuPct
                 );
                 cachedRigSnapshot = snap;
+                lastObservedScene1To8 = snap.activeScene();
+                lastObservedPresetNumber = snap.presetNumber();
                 dropSnapshotsFromOtherPresetLocked(snap.presetNumber());
             } catch (Exception e) {
                 LOG.warn("Failed reading full FM9 rig snapshot: {}", e.getMessage());
@@ -612,7 +616,60 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     f -> Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_SCENE,
                     REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
             cachedRigSnapshot = null;
-            return !r.isEmpty();
+            if (!r.isEmpty()) {
+                lastObservedScene1To8 = scene1To8;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    @Override
+    public Optional<SceneProbeResult> probeActiveSceneFast(int expectedPresetNumber) {
+        synchronized (lock) {
+            if (!transport.isConnected()) {
+                return Optional.empty();
+            }
+            try {
+                List<byte[]> sceneReplies = transport.transact(
+                        Fm9SysexProtocol.buildQueryScene(),
+                        x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_SCENE,
+                        350L,
+                        20L);
+                int scene1To8 = -1;
+                for (byte[] f : sceneReplies) {
+                    if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_SCENE) {
+                        scene1To8 = Fm9SysexProtocol.parseScene(f) + 1;
+                        break;
+                    }
+                }
+                if (scene1To8 < 1 || scene1To8 > 8) {
+                    return Optional.empty();
+                }
+
+                int resolvedPreset = lastObservedPresetNumber >= 0 ? lastObservedPresetNumber : expectedPresetNumber;
+                boolean sceneTransitioned = lastObservedScene1To8 > 0 && scene1To8 != lastObservedScene1To8;
+                if (sceneTransitioned || expectedPresetNumber < 0 || resolvedPreset < 0) {
+                    List<byte[]> presetReplies = transport.transact(
+                            Fm9SysexProtocol.buildQueryCurrentPreset(),
+                            x -> Fm9SysexProtocol.functionByte(x) == Fm9SysexProtocol.FN_PRESET_NAME,
+                            350L,
+                            20L);
+                    for (byte[] f : presetReplies) {
+                        if (Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_PRESET_NAME) {
+                            PresetInfo pInfo = Fm9SysexProtocol.parsePresetInfo(f);
+                            resolvedPreset = pInfo.presetNumber();
+                            lastObservedPresetNumber = resolvedPreset;
+                            break;
+                        }
+                    }
+                }
+                lastObservedScene1To8 = scene1To8;
+                return Optional.of(new SceneProbeResult(scene1To8, resolvedPreset));
+            } catch (RuntimeException e) {
+                LOG.debug("Fast scene probe failed: {}", e.getMessage());
+                return Optional.empty();
+            }
         }
     }
 

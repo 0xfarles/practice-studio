@@ -965,6 +965,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     public void queueSection(int sectionIndex) {
         boolean immediateSwitch = false;
         StudioEvent.SectionQueuedEvent queuedEv = null;
+        StudioEvent.ChordChangedEvent refreshedChordEv = null;
         long now = nanoClock.getAsLong();
 
         synchronized (stateLock) {
@@ -978,12 +979,14 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 queuedPreSwellFired = false;
                 queuedEv = new StudioEvent.SectionQueuedEvent(
                         activeSectionIndex, null, null, 0.0, preSwellOnQueue, now);
+                refreshedChordEv = refreshFinalChordLookaheadLocked(now);
             } else if (sectionIndex == activeSectionIndex) {
                 if (queuedSectionIndex != null) {
                     queuedSectionIndex = null;
                     queuedPreSwellFired = false;
                     queuedEv = new StudioEvent.SectionQueuedEvent(
                             activeSectionIndex, null, null, 0.0, preSwellOnQueue, now);
+                    refreshedChordEv = refreshFinalChordLookaheadLocked(now);
                 }
             } else {
                 queuedSectionIndex = sectionIndex;
@@ -1003,13 +1006,19 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                         preSwellOnQueue,
                         now
                 );
+                refreshedChordEv = refreshFinalChordLookaheadLocked(now);
             }
         }
 
         if (immediateSwitch) {
             switchSectionNow(sectionIndex);
-        } else if (queuedEv != null) {
-            publishIfActive(queuedEv);
+        } else {
+            if (queuedEv != null) {
+                publishIfActive(queuedEv);
+            }
+            if (refreshedChordEv != null) {
+                publishIfActive(refreshedChordEv);
+            }
         }
     }
 
@@ -1042,6 +1051,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     @Override
     public void cancelQueuedSection() {
         StudioEvent.SectionQueuedEvent cancelEv = null;
+        StudioEvent.ChordChangedEvent refreshedChordEv = null;
         long now = nanoClock.getAsLong();
         synchronized (stateLock) {
             if (queuedSectionIndex != null) {
@@ -1049,10 +1059,14 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 queuedPreSwellFired = false;
                 cancelEv = new StudioEvent.SectionQueuedEvent(
                         activeSectionIndex, null, null, 0.0, preSwellOnQueue, now);
+                refreshedChordEv = refreshFinalChordLookaheadLocked(now);
             }
         }
         if (cancelEv != null) {
             publishIfActive(cancelEv);
+        }
+        if (refreshedChordEv != null) {
+            publishIfActive(refreshedChordEv);
         }
     }
 
@@ -1726,6 +1740,23 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         );
     }
 
+    private StudioEvent.ChordChangedEvent refreshFinalChordLookaheadLocked(long now) {
+        if (!playing || loadedTrack == null || activeSectionIndex < 0 || activeSectionIndex >= activeSections.length) {
+            return null;
+        }
+        List<RealLoopChord> chords = activeSections[activeSectionIndex].section().chords();
+        if (chords.isEmpty()) {
+            return null;
+        }
+        int curChordIdx = lastPublishedSection == activeSectionIndex
+                ? Math.floorMod(Math.max(0, lastPublishedChordIndex), chords.size())
+                : 0;
+        if (curChordIdx != chords.size() - 1) {
+            return null;
+        }
+        return buildChordEventLocked(activeSectionIndex, curChordIdx, audiation.isBlanked(), now);
+    }
+
     private StudioEvent.ChordChangedEvent buildChordEventLocked(int secIdx, int chordIdx, boolean blanked, long now) {
         if (loadedTrack == null || secIdx < 0 || secIdx >= activeSections.length) {
             return null;
@@ -1737,9 +1768,20 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         }
         int safeIdx = Math.floorMod(chordIdx, chords.size());
         ActiveChord curr = chords.get(safeIdx).activeChord();
-        ActiveChord next = chords.size() > 1
-                ? chords.get((safeIdx + 1) % chords.size()).activeChord()
-                : null;
+        ActiveChord next = null;
+        if (secIdx == activeSectionIndex
+                && safeIdx == chords.size() - 1
+                && queuedSectionIndex != null
+                && queuedSectionIndex >= 0
+                && queuedSectionIndex < activeSections.length) {
+            List<RealLoopChord> queuedChords = activeSections[queuedSectionIndex].section().chords();
+            if (!queuedChords.isEmpty()) {
+                next = queuedChords.get(0).activeChord();
+            }
+        }
+        if (next == null && chords.size() > 1) {
+            next = chords.get((safeIdx + 1) % chords.size()).activeChord();
+        }
         String header = loadedTrack.title() + " — " + sec.name();
         return new StudioEvent.ChordChangedEvent(
                 header,

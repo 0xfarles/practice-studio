@@ -377,6 +377,12 @@ public interface Fm9RigApi extends AutoCloseable {
         }
     }
 
+    record SceneProbeResult(
+            int scene1To8,
+            int presetNumber
+    ) {
+    }
+
     record WriteVerificationResult(
             boolean ok,
             int effectId,
@@ -416,6 +422,14 @@ public interface Fm9RigApi extends AutoCloseable {
             boolean includeAmpMonitors,
             boolean includeOut2
     ) {
+        return Optional.empty();
+    }
+
+    /**
+     * Fast hardware scene heartbeat ({@code 0x0C 7F}, ~4 ms on FW 13.00), chaining a single
+     * {@code 0x0D 7F 7F} preset check only when the scene changed or {@code expectedPresetNumber < 0}.
+     */
+    default Optional<SceneProbeResult> probeActiveSceneFast(int expectedPresetNumber) {
         return Optional.empty();
     }
 

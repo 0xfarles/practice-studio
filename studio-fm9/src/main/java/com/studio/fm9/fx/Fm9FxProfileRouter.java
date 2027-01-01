@@ -196,6 +196,31 @@ public final class Fm9FxProfileRouter {
             boolean verifyTier1Readback,
             int replaceSerialEffectId
     ) {
+        return activateProfile(profile, service, cachedSnapshot, catalog, activeKeyMode, activeChord,
+                syncConfig, bankBlocksToBypassAfterEngage, stageOnly, verifyTier1Readback,
+                replaceSerialEffectId, "");
+    }
+
+    /**
+     * Activates {@code profile} using the fastest safe tier (Tier 0 → Tier 1 → Tier 2) with
+     * {@code preserveExistingUndo = true}, optionally honoring {@code preferredChannel} ({@code "A".."D"})
+     * on Tier-1 bank-slot writes (S10) so repeated bank clicks populate distinct hardware channels
+     * instead of overwriting Channel A.
+     */
+    public static ActivationResult activateProfile(
+            Fm9FxProfile profile,
+            Fm9ToneService service,
+            FullRigSnapshot cachedSnapshot,
+            Fm9UnifiedCatalog catalog,
+            ParsedKeyMode activeKeyMode,
+            ActiveChord activeChord,
+            Fm9MusicalSyncConfig syncConfig,
+            List<BlockRef> bankBlocksToBypassAfterEngage,
+            boolean stageOnly,
+            boolean verifyTier1Readback,
+            int replaceSerialEffectId,
+            String preferredChannel
+    ) {
         long startNanos = System.nanoTime();
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(service, "service");
@@ -284,43 +309,63 @@ public final class Fm9FxProfileRouter {
             Fm9GridModel grid = Fm9GridModel.fromSnapshot(snap, catalog);
             boolean liveParallel = isBlockOnParallelLane(blk, grid);
 
-            List<PendingWriteOp> deltaOps = computeDeltaOps(
-                    profile, blk, catalog, liveParallel, activeKeyMode, activeChord, syncConfig);
-            boolean allOk = true;
-            List<String> details = new ArrayList<>();
-            if (!deltaOps.isEmpty()) {
-                List<WriteVerificationResult> results = client.applyBlockDeltaFast(
-                        blk.effectId(),
-                        deltaOps,
-                        true,
-                        "Before FX profile: " + profile.name(),
-                        verifyTier1Readback
-                );
-                for (WriteVerificationResult r : results) {
-                    if (!r.ok()) {
-                        allOk = false;
-                        details.add("✗ " + r.message());
+            // S10: honor BankSlotBinding.preferredChannel ("A".."D") before writing Tier-1 delta
+            // so Tab 1 bank slots populate Channels A..D rather than overwriting Channel A.
+            RigBlockSnapshot targetBlk = blk;
+            boolean channelPrepOk = true;
+            String normalizedPrefCh = normalizeChannelLetter(preferredChannel);
+            if (!normalizedPrefCh.isEmpty()) {
+                int targetChIdx = normalizedPrefCh.charAt(0) - 'A';
+                if (targetChIdx >= 0 && targetChIdx < blk.channelsSupported() && targetChIdx != blk.channelIndex()) {
+                    if (client.armPreApplyUndoIfUnarmed("Before FX profile: " + profile.name(), snap).isPresent()
+                            && client.setChannel(blk.family(), blk.instance(), normalizedPrefCh)) {
+                        targetBlk = reprojectBlockChannel(blk, targetChIdx, catalog);
+                    } else {
+                        channelPrepOk = false;
                     }
                 }
-            } else {
-                // Even if params already match, arm Undo before toggling bypass if unarmed
-                client.armPreApplyUndoIfUnarmed("Before FX profile: " + profile.name(), snap);
             }
-            if (allOk) {
-                if (blk.bypassed()) {
-                    client.setBypass(blk.family(), blk.instance(), false);
+
+            if (channelPrepOk) {
+                List<PendingWriteOp> deltaOps = computeDeltaOps(
+                        profile, targetBlk, catalog, liveParallel, activeKeyMode, activeChord, syncConfig);
+                boolean allOk = true;
+                List<String> details = new ArrayList<>();
+                if (!deltaOps.isEmpty()) {
+                    List<WriteVerificationResult> results = client.applyBlockDeltaFast(
+                            targetBlk.effectId(),
+                            deltaOps,
+                            true,
+                            "Before FX profile: " + profile.name(),
+                            verifyTier1Readback
+                    );
+                    for (WriteVerificationResult r : results) {
+                        if (!r.ok()) {
+                            allOk = false;
+                            details.add("✗ " + r.message());
+                        }
+                    }
+                } else {
+                    // Even if params already match, arm Undo before toggling bypass if unarmed
+                    client.armPreApplyUndoIfUnarmed("Before FX profile: " + profile.name(), snap);
                 }
-                bypassOtherBankBlocks(client, blk.family(), blk.instance(), bankBlocksToBypassAfterEngage, snap);
-                long ms = elapsedMs(startNanos);
-                return new ActivationResult(
-                        true,
-                        SwitchTier.TIER_1_DELTA,
-                        ms,
-                        String.format(Locale.ROOT, "● Tier 1: %s → %s %d (%d param(s), %d ms)",
-                                profile.name(), blk.gridLabel(), blk.instance(), deltaOps.size(), ms),
-                        null,
-                        details
-                );
+                if (allOk) {
+                    if (blk.bypassed()) {
+                        client.setBypass(targetBlk.family(), targetBlk.instance(), false);
+                    }
+                    bypassOtherBankBlocks(client, targetBlk.family(), targetBlk.instance(), bankBlocksToBypassAfterEngage, snap);
+                    long ms = elapsedMs(startNanos);
+                    return new ActivationResult(
+                            true,
+                            SwitchTier.TIER_1_DELTA,
+                            ms,
+                            String.format(Locale.ROOT, "● Tier 1: %s → %s %d Ch %s (%d param(s), %d ms)",
+                                    profile.name(), targetBlk.gridLabel(), targetBlk.instance(),
+                                    targetBlk.channelLetter(), deltaOps.size(), ms),
+                            null,
+                            details
+                    );
+                }
             }
             // Fall through cleanly to Tier 2 if cache was stale or Undo could not arm from cache
         }
@@ -747,6 +792,73 @@ public final class Fm9FxProfileRouter {
     }
 
     private record BlockRefAtCol(BlockRef ref, int col) {
+    }
+
+    /** Re-decodes {@code blk} onto another hardware channel {@code targetChIdx} from {@code rawAllChannelsWire16()}. */
+    static RigBlockSnapshot reprojectBlockChannel(
+            RigBlockSnapshot blk,
+            int targetChIdx,
+            Fm9UnifiedCatalog catalog
+    ) {
+        if (blk == null || targetChIdx == blk.channelIndex()) {
+            return blk;
+        }
+        Optional<BlockSpec> bOpt = catalog.block(blk.family());
+        int[] words = blk.rawAllChannelsWire16();
+        int chCount = Math.max(1, blk.channelsSupported());
+        int stride = blk.channelStride();
+        int ch = Math.clamp(targetChIdx, 0, chCount - 1);
+        int base = ch * stride;
+        if (bOpt.isEmpty() || stride <= 0 || base >= words.length) {
+            return new RigBlockSnapshot(
+                    blk.effectId(), blk.family(), blk.instance(), blk.gridLabel(),
+                    blk.bypassed(), ch, chCount, "", blk.gridRow(), blk.gridCol(),
+                    Map.of(), words);
+        }
+        BlockSpec b = bOpt.get();
+        String activeSubtype = "";
+        Fm9UnifiedCatalog.SubtypeSpec subtypeSpec = null;
+        if (b.primaryTypePid() != null) {
+            int tPid = b.primaryTypePid();
+            if (base + tPid < words.length) {
+                int ord = words[base + tPid];
+                Optional<ParamSpec> tp = b.paramByPid(tPid);
+                if (tp.isPresent()) {
+                    activeSubtype = tp.get().optionAt(ord);
+                }
+                subtypeSpec = b.subtypeByOrdinal(ord).orElse(null);
+            }
+        }
+        Map<String, DecodedParamValue> decoded = new LinkedHashMap<>();
+        for (ParamSpec p : b.params()) {
+            if (p.hidden() || base + p.pid() >= words.length) {
+                continue;
+            }
+            int w16 = words[base + p.pid()];
+            double num = Fm9TaperLaws.wire16ToDisplay(p, w16);
+            String opt = p.isEnum() ? p.optionAt((int) Math.round(num)) : "";
+            String fmt = Fm9TaperLaws.formatWire16(p, w16);
+            boolean active = subtypeSpec == null || subtypeSpec.isPidActive(p.pid());
+            String label = subtypeSpec != null ? subtypeSpec.effectiveLabel(p) : p.displayLabel();
+            DecodedParamValue origPv = blk.params().get(p.name());
+            boolean modDriven = origPv != null && origPv.modifierDriven();
+            String modSrc = origPv != null ? origPv.modifierSource() : "";
+            decoded.put(p.name(), new DecodedParamValue(
+                    p.pid(), p.name(), label, p.type(), w16, num, opt, fmt, p.unit(),
+                    active, modDriven, modSrc));
+        }
+        return new RigBlockSnapshot(
+                blk.effectId(), blk.family(), blk.instance(), blk.gridLabel(),
+                blk.bypassed(), ch, chCount, activeSubtype,
+                blk.gridRow(), blk.gridCol(), decoded, words);
+    }
+
+    private static String normalizeChannelLetter(String ch) {
+        if (ch == null || ch.isBlank()) {
+            return "";
+        }
+        char c = Character.toUpperCase(ch.strip().charAt(0));
+        return (c >= 'A' && c <= 'D') ? String.valueOf(c) : "";
     }
 
     /** Computes minimal delta {@link PendingWriteOp}s between {@code profile} and {@code liveBlock}'s active channel. */

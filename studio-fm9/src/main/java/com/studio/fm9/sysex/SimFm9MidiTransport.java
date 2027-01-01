@@ -264,6 +264,78 @@ public final class SimFm9MidiTransport implements Fm9MidiTransport {
         this.presetName = presetName == null ? "" : presetName;
     }
 
+    /** Simulates the player physically stomping an FM9 Scene footswitch (1..8) without host TX. */
+    public synchronized void simulateHardwareSceneSwitch(int scene1To8) {
+        int dd = Math.clamp(scene1To8 - 1, 0, 7);
+        if (dd == activeScene0Based) {
+            return;
+        }
+        Map<Integer, int[]> outLive = liveSceneBlockStates.computeIfAbsent(
+                activeScene0Based, k -> new LinkedHashMap<>());
+        for (VirtualBlockState st : blocks.values()) {
+            if (st.onGrid) {
+                outLive.put(st.effectId, new int[] {st.bypassed ? 1 : 0, st.activeChannel});
+            }
+        }
+        activeScene0Based = dd;
+        Map<Integer, int[]> incoming = sceneRevertEnabled
+                ? savedSceneBlockStates.getOrDefault(dd, Map.of())
+                : liveSceneBlockStates.getOrDefault(dd, Map.of());
+        for (Map.Entry<Integer, int[]> e : incoming.entrySet()) {
+            VirtualBlockState st = blocks.get(e.getKey());
+            if (st != null && st.onGrid) {
+                st.bypassed = e.getValue()[0] != 0;
+                st.activeChannel = Math.clamp(e.getValue()[1], 0, st.channelsSupported - 1);
+            }
+        }
+    }
+
+    /** Replaces the simulated scene names (indices 0..7) for offline scene-remote and auto-detect tests. */
+    public synchronized void setSceneNames(String... names) {
+        if (names == null) {
+            return;
+        }
+        for (int i = 0; i < Math.min(8, names.length); i++) {
+            if (names[i] != null && !names[i].isBlank()) {
+                sceneNames[i] = names[i].strip();
+            }
+        }
+    }
+
+    /** Simulates an out-of-band FM9 front-panel parameter knob turn on {@code (effectId, channel)}. */
+    public synchronized void simulateHardwareParamChange(int effectId, int channel, String paramName, double displayValue) {
+        setDisplayValue(effectId, channel, paramName, displayValue);
+    }
+
+    /** Simulates an out-of-band FM9 front-panel subtype change on {@code (effectId, channel)}. */
+    public synchronized void simulateHardwareSubtypeChange(int effectId, int channel, String subtypeName) {
+        VirtualBlockState st = blocks.get(effectId);
+        if (st == null || st.spec.primaryTypePid() == null) {
+            return;
+        }
+        catalog.resolveType(st.spec.family(), subtypeName).ifPresent(tr -> {
+            st.spec.paramByPid(tr.typePid()).ifPresent(tp ->
+                    st.setParam(channel, tr.typePid(), Fm9TaperLaws.enumOptionIndexToWire16(tp, tr.ordinal())));
+        });
+    }
+
+    /** Returns the current simulated {@code wire16} word on {@code (effectId, channel, pid)} without USB traffic. */
+    public synchronized int currentWire16(int effectId, int channel, int pid) {
+        VirtualBlockState st = blocks.get(effectId);
+        return st == null ? 0 : st.getParam(channel, pid);
+    }
+
+    /** Returns the current simulated display value on {@code (effectId, channel, paramName)} without USB traffic. */
+    public synchronized double currentDisplayValue(int effectId, int channel, String paramName) {
+        VirtualBlockState st = blocks.get(effectId);
+        if (st == null) {
+            return Double.NaN;
+        }
+        return st.spec.findParam(paramName)
+                .map(p -> Fm9TaperLaws.wire16ToDisplay(p, st.getParam(channel, p.pid())))
+                .orElse(Double.NaN);
+    }
+
     /** Sets an explicit hardware CPU % returned by {@code 0x01 0x37} (negative restores auto estimate). */
     public synchronized void setSimulatedHardwareCpuPct(double cpuPct) {
         this.simulatedHardwareCpuPct = cpuPct;

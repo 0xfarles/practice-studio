@@ -9,6 +9,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.chords.ChordVoicingsTabPanel;
@@ -26,6 +27,12 @@ import com.studio.app.chords.ChordVoicingsTabPanel;
  * </ol>
  */
 public final class LowerStageDeckPanel extends JPanel implements AutoCloseable {
+
+    public enum DeckMode {
+        CHORDS_COMP,
+        FRETBOARD_SOLO,
+        OTHER
+    }
 
     private final JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP);
     private final ChordVoicingsTabPanel chordsTab;
@@ -60,6 +67,43 @@ public final class LowerStageDeckPanel extends JPanel implements AutoCloseable {
 
     public int tabCount() {
         return tabs.getTabCount();
+    }
+
+    /** Switches the lower practice deck to Tab 0 (Chords / Comp mode), EDT-safe. */
+    public void showChordsDeck() {
+        Runnable switchTask = () -> {
+            if (tabs.getTabCount() > 0) {
+                tabs.setSelectedIndex(0);
+            }
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            switchTask.run();
+        } else {
+            SwingUtilities.invokeLater(switchTask);
+        }
+    }
+
+    /** Switches the lower practice deck to Tab 1 (Fretboard / Solo mode), EDT-safe. */
+    public void showFretboardDeck() {
+        Runnable switchTask = () -> {
+            if (tabs.getTabCount() > 1) {
+                tabs.setSelectedIndex(1);
+            }
+        };
+        if (SwingUtilities.isEventDispatchThread()) {
+            switchTask.run();
+        } else {
+            SwingUtilities.invokeLater(switchTask);
+        }
+    }
+
+    /** Semantic active lower-deck mode ({@code CHORDS_COMP}, {@code FRETBOARD_SOLO}, or {@code OTHER}). */
+    public DeckMode activeDeckMode() {
+        return switch (tabs.getSelectedIndex()) {
+            case 0 -> DeckMode.CHORDS_COMP;
+            case 1 -> DeckMode.FRETBOARD_SOLO;
+            default -> DeckMode.OTHER;
+        };
     }
 
     /** Mounts Tab B ({@code FretboardScaleTabPanel} or {@code DynamicFretboardCanvas}). */

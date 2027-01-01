@@ -815,6 +815,62 @@ class WavSectionLooperEngineTest {
         }
     }
 
+    @Test
+    void crossSectionChordLookaheadResolvesQueuedNextChordIncludingOneChordVamps() throws Exception {
+        int secFrames = 4096;
+        RealLoopTrack track = twoSectionTrack("xsec_lookahead", "Cross Section Track", 1, 120.0);
+        LoadedSectionAudio aAudio = new LoadedSectionAudio(
+                track.sections().get(0), secFrames, constantStereo(secFrames, 0.3f), constantStereo(secFrames, 0.2f));
+        LoadedSectionAudio bAudio = new LoadedSectionAudio(
+                track.sections().get(1), secFrames, constantStereo(secFrames, 0.3f), constantStereo(secFrames, 0.2f));
+
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        FakePcmAudioSink sink = new FakePcmAudioSink(clock::get, false, List.of("System Default", "BlackHole 2ch"));
+        List<StudioEvent.ChordChangedEvent> chordEvents = new ArrayList<>();
+
+        try (StudioEventBus bus = new StudioEventBus(Runnable::run);
+             WavSectionLooperEngine engine = new WavSectionLooperEngine(
+                     sink, bus, clock::get, new AudiationController(), "BlackHole 2ch",
+                     StemMixMode.GUITAR_PLUS_KEYS, 0.0, true, false)) {
+            engine.setEventsSuppressed(false);
+            bus.subscribe(StudioEvent.ChordChangedEvent.class, DeliveryMode.SYNC, chordEvents::add);
+
+            // Start directly on 1-chord vamp Section B (Badd11 only, next == null while unqueued)
+            engine.loadPreDecodedTrack(track, List.of(aAudio, bAudio), true, 1);
+            StudioEvent.ChordChangedEvent initial = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("Badd11", initial.current().symbol());
+            assertNull(initial.next(), "1-chord vamp with no queued section preserves next == null");
+
+            // Queue Section A while playing 1-chord Section B -> immediately resolves next == Emaj7!
+            engine.queueSection(0);
+            StudioEvent.ChordChangedEvent queued = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("Badd11", queued.current().symbol());
+            assertEquals("Emaj7", queued.next().symbol(),
+                    "Queueing Section A on 1-chord vamp must resolve next lookahead to Section A's first chord");
+
+            // Cancel queued section -> immediately reverts next back to null!
+            engine.cancelQueuedSection();
+            StudioEvent.ChordChangedEvent cancelled = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("Badd11", cancelled.current().symbol());
+            assertNull(cancelled.next(), "Cancelling queued section on 1-chord vamp must revert next to null");
+
+            // Switch to 2-chord Section A, advance onto final chord G#m, then queue Section B -> next == Badd11!
+            engine.switchSectionNow(0);
+            for (int i = 0; i < 5; i++) {
+                engine.pumpOneChunkForTest();
+            }
+            engine.pollPlayheadTick();
+            assertEquals("G#m", chordEvents.get(chordEvents.size() - 1).current().symbol());
+            assertEquals("Emaj7", chordEvents.get(chordEvents.size() - 1).next().symbol());
+
+            engine.queueSection(1);
+            StudioEvent.ChordChangedEvent queuedB = chordEvents.get(chordEvents.size() - 1);
+            assertEquals("G#m", queuedB.current().symbol());
+            assertEquals("Badd11", queuedB.next().symbol(),
+                    "Queueing Section B on final chord G#m must resolve next lookahead to Badd11");
+        }
+    }
+
     private RealLoopTrack singleSectionTrack(String id, String title, int bars, double bpm) {
         Path dummy = tempDir.resolve(id + ".wav");
         ActiveChord emaj7 = RealLoopChordParser.parseChord("Emaj7", 3, 0, 0, bars * 4);

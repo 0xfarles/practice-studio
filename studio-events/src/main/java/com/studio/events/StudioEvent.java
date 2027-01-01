@@ -26,6 +26,7 @@ public sealed interface StudioEvent permits
         StudioEvent.HandPositionChangedEvent,
         StudioEvent.PromptSelectedEvent,
         StudioEvent.MrtStateUpdatedEvent,
+        StudioEvent.EnergyGlideEvent,
         StudioEvent.AudiationVisibilityEvent,
         StudioEvent.RecordingStartedEvent,
         StudioEvent.RecordingStoppedEvent,
@@ -299,6 +300,27 @@ public sealed interface StudioEvent permits
             activePromptId = activePromptId == null ? "" : activePromptId;
             activePromptText = activePromptText == null ? "" : activePromptText;
             roles = roles == null ? List.of() : List.copyOf(roles);
+        }
+    }
+
+    /** Live MRT3 {@code GlideEngine} energy & ladder-rung snapshot bridged cleanly to {@code studio-fm9}. */
+    record EnergyGlideEvent(
+            double normalizedEnergy,
+            int activeRungIndex,
+            int rungCount,
+            String activePresetId,
+            String activeRungLabel,
+            String supersededByOwner,
+            boolean lfoRunning,
+            boolean holding,
+            boolean transitioning,
+            long timestampNanos
+    ) implements StudioEvent {
+        public EnergyGlideEvent {
+            normalizedEnergy = Math.clamp(Double.isFinite(normalizedEnergy) ? normalizedEnergy : 0.45, 0.0, 1.0);
+            activePresetId = activePresetId == null ? "" : activePresetId;
+            activeRungLabel = activeRungLabel == null ? "" : activeRungLabel;
+            supersededByOwner = supersededByOwner == null ? "" : supersededByOwner;
         }
     }
 

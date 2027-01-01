@@ -56,7 +56,22 @@ public record StudioSettings(
         String fm9SynthRegister,
         boolean fm9ResonatorSkipShortChords,
         String fm9MultitapSyncMode,
-        String fm9AuxSyncMode
+        String fm9AuxSyncMode,
+        boolean fm9FootswitchRemoteEnabled,
+        boolean fm9SyncEnergyEnabled,
+        String fm9EnergyMorphPreset,
+        int fm9EnergyIntensityPct,
+        boolean fm9EnergyBeat1SceneEnabled,
+        boolean fm9PhraseFxEnabled,
+        boolean fm9TurnaroundBloomEnabled,
+        String fm9TurnaroundSendMode,
+        int fm9AuxSendIdleFloorPct,
+        String fm9PhraseLengthMode,
+        boolean fm9HarmonicTensionEnabled,
+        String fm9HarmonicTensionPreset,
+        boolean fm9LongArcEnabled,
+        int fm9LongArcBars,
+        int fm9PhraseIntensityPct
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT);
@@ -82,6 +97,21 @@ public record StudioSettings(
     public static final boolean DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS = true;
     public static final String DEFAULT_FM9_MULTITAP_SYNC_MODE = "live_chords";
     public static final String DEFAULT_FM9_AUX_SYNC_MODE = "live_chords";
+    public static final boolean DEFAULT_FM9_FOOTSWITCH_REMOTE_ENABLED = true;
+    public static final boolean DEFAULT_FM9_SYNC_ENERGY_ENABLED = false;
+    public static final String DEFAULT_FM9_ENERGY_MORPH_PRESET = "ambient_bloom";
+    public static final int DEFAULT_FM9_ENERGY_INTENSITY_PCT = 65;
+    public static final boolean DEFAULT_FM9_ENERGY_BEAT1_SCENE_ENABLED = false;
+    public static final boolean DEFAULT_FM9_PHRASE_FX_ENABLED = false;
+    public static final boolean DEFAULT_FM9_TURNAROUND_BLOOM_ENABLED = true;
+    public static final String DEFAULT_FM9_TURNAROUND_SEND_MODE = "baseline_relative";
+    public static final int DEFAULT_FM9_AUX_SEND_IDLE_FLOOR_PCT = 25;
+    public static final String DEFAULT_FM9_PHRASE_LENGTH_MODE = "8_bars";
+    public static final boolean DEFAULT_FM9_HARMONIC_TENSION_ENABLED = true;
+    public static final String DEFAULT_FM9_HARMONIC_TENSION_PRESET = "ambient_jam";
+    public static final boolean DEFAULT_FM9_LONG_ARC_ENABLED = false;
+    public static final int DEFAULT_FM9_LONG_ARC_BARS = 16;
+    public static final int DEFAULT_FM9_PHRASE_INTENSITY_PCT = 65;
 
     public StudioSettings {
         sectionSwitchLeadMillis = Math.clamp(sectionSwitchLeadMillis, 0L, 1500L);
@@ -125,6 +155,91 @@ public record StudioSettings(
                 ? DEFAULT_FM9_MULTITAP_SYNC_MODE : fm9MultitapSyncMode.strip();
         fm9AuxSyncMode = (fm9AuxSyncMode == null || fm9AuxSyncMode.isBlank())
                 ? DEFAULT_FM9_AUX_SYNC_MODE : fm9AuxSyncMode.strip();
+        fm9EnergyMorphPreset = (fm9EnergyMorphPreset == null || fm9EnergyMorphPreset.isBlank())
+                ? DEFAULT_FM9_ENERGY_MORPH_PRESET : fm9EnergyMorphPreset.strip();
+        fm9EnergyIntensityPct = Math.clamp(fm9EnergyIntensityPct, 0, 100);
+        fm9TurnaroundSendMode = (fm9TurnaroundSendMode == null || fm9TurnaroundSendMode.isBlank())
+                ? DEFAULT_FM9_TURNAROUND_SEND_MODE : fm9TurnaroundSendMode.strip();
+        fm9AuxSendIdleFloorPct = Math.clamp(fm9AuxSendIdleFloorPct, 10, 60);
+        fm9PhraseLengthMode = (fm9PhraseLengthMode == null || fm9PhraseLengthMode.isBlank())
+                ? DEFAULT_FM9_PHRASE_LENGTH_MODE : fm9PhraseLengthMode.strip();
+        fm9HarmonicTensionPreset = (fm9HarmonicTensionPreset == null || fm9HarmonicTensionPreset.isBlank())
+                ? DEFAULT_FM9_HARMONIC_TENSION_PRESET : fm9HarmonicTensionPreset.strip();
+        fm9LongArcBars = normalizeLongArcBars(fm9LongArcBars);
+        fm9PhraseIntensityPct = Math.clamp(fm9PhraseIntensityPct, 0, 100);
+    }
+
+    private static int normalizeLongArcBars(int bars) {
+        return switch (bars) {
+            case 4, 8, 16, 32 -> bars;
+            default -> DEFAULT_FM9_LONG_ARC_BARS;
+        };
+    }
+
+    /** Returns a copy with updated Conductor settings dialog fields while preserving all other fields. */
+    public StudioSettings withConductorDialogSettings(
+            long offsetMs,
+            long leadMs,
+            boolean ghostDefault,
+            double chordsLvl,
+            boolean preSwellDefault,
+            String loopsDir,
+            String saveDev,
+            double realGain,
+            String saveMon,
+            double monGain,
+            boolean monitorMuted,
+            double wanderPct
+    ) {
+        return new StudioSettings(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, offsetMs,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, leadMs,
+                ghostDefault, chordsLvl, preSwellDefault,
+                loopsDir, saveDev, realLoopsDefaultStemMix, realGain,
+                saveMon, monGain, monitorMuted, wanderPct,
+                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
+                fm9SyncBpmEnabled, fm9HeadphonesMode,
+                fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
+                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
+                fm9MultitapSyncMode, fm9AuxSyncMode,
+                fm9FootswitchRemoteEnabled, fm9SyncEnergyEnabled, fm9EnergyMorphPreset,
+                fm9EnergyIntensityPct, fm9EnergyBeat1SceneEnabled,
+                fm9PhraseFxEnabled, fm9TurnaroundBloomEnabled, fm9TurnaroundSendMode,
+                fm9AuxSendIdleFloorPct, fm9PhraseLengthMode,
+                fm9HarmonicTensionEnabled, fm9HarmonicTensionPreset,
+                fm9LongArcEnabled, fm9LongArcBars, fm9PhraseIntensityPct
+        );
+    }
+
+    /** Returns a copy with updated Real Loops audio routing and gain fields. */
+    public StudioSettings withRealLoopsAudio(
+            String audioDevice,
+            String defaultStemMix,
+            double gainDb,
+            String monitorDevice,
+            double monitorGainDb,
+            boolean monitorMuted
+    ) {
+        return new StudioSettings(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
+                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
+                realLoopsDir, audioDevice, defaultStemMix, gainDb,
+                monitorDevice, monitorGainDb, monitorMuted, realLoopsWanderCorridorPct,
+                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
+                fm9SyncBpmEnabled, fm9HeadphonesMode,
+                fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
+                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
+                fm9MultitapSyncMode, fm9AuxSyncMode,
+                fm9FootswitchRemoteEnabled, fm9SyncEnergyEnabled, fm9EnergyMorphPreset,
+                fm9EnergyIntensityPct, fm9EnergyBeat1SceneEnabled,
+                fm9PhraseFxEnabled, fm9TurnaroundBloomEnabled, fm9TurnaroundSendMode,
+                fm9AuxSendIdleFloorPct, fm9PhraseLengthMode,
+                fm9HarmonicTensionEnabled, fm9HarmonicTensionPreset,
+                fm9LongArcEnabled, fm9LongArcBars, fm9PhraseIntensityPct
+        );
     }
 
     /** Returns a copy with updated Prompt Roulette Near BPM preferences. */
@@ -140,7 +255,13 @@ public record StudioSettings(
                 fm9SyncBpmEnabled, fm9HeadphonesMode,
                 fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
                 fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
-                fm9MultitapSyncMode, fm9AuxSyncMode
+                fm9MultitapSyncMode, fm9AuxSyncMode,
+                fm9FootswitchRemoteEnabled, fm9SyncEnergyEnabled, fm9EnergyMorphPreset,
+                fm9EnergyIntensityPct, fm9EnergyBeat1SceneEnabled,
+                fm9PhraseFxEnabled, fm9TurnaroundBloomEnabled, fm9TurnaroundSendMode,
+                fm9AuxSendIdleFloorPct, fm9PhraseLengthMode,
+                fm9HarmonicTensionEnabled, fm9HarmonicTensionPreset,
+                fm9LongArcEnabled, fm9LongArcBars, fm9PhraseIntensityPct
         );
     }
 
@@ -157,7 +278,13 @@ public record StudioSettings(
                 enabled, fm9HeadphonesMode,
                 fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
                 fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
-                fm9MultitapSyncMode, fm9AuxSyncMode
+                fm9MultitapSyncMode, fm9AuxSyncMode,
+                fm9FootswitchRemoteEnabled, fm9SyncEnergyEnabled, fm9EnergyMorphPreset,
+                fm9EnergyIntensityPct, fm9EnergyBeat1SceneEnabled,
+                fm9PhraseFxEnabled, fm9TurnaroundBloomEnabled, fm9TurnaroundSendMode,
+                fm9AuxSendIdleFloorPct, fm9PhraseLengthMode,
+                fm9HarmonicTensionEnabled, fm9HarmonicTensionPreset,
+                fm9LongArcEnabled, fm9LongArcBars, fm9PhraseIntensityPct
         );
     }
 
@@ -174,7 +301,13 @@ public record StudioSettings(
                 fm9SyncBpmEnabled, enabled,
                 fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
                 fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
-                fm9MultitapSyncMode, fm9AuxSyncMode
+                fm9MultitapSyncMode, fm9AuxSyncMode,
+                fm9FootswitchRemoteEnabled, fm9SyncEnergyEnabled, fm9EnergyMorphPreset,
+                fm9EnergyIntensityPct, fm9EnergyBeat1SceneEnabled,
+                fm9PhraseFxEnabled, fm9TurnaroundBloomEnabled, fm9TurnaroundSendMode,
+                fm9AuxSendIdleFloorPct, fm9PhraseLengthMode,
+                fm9HarmonicTensionEnabled, fm9HarmonicTensionPreset,
+                fm9LongArcEnabled, fm9LongArcBars, fm9PhraseIntensityPct
         );
     }
 
@@ -201,7 +334,52 @@ public record StudioSettings(
                 fm9SyncBpmEnabled, fm9HeadphonesMode,
                 syncKeyEnabled, pitchMode, resonatorMode, synthMode,
                 resonatorRegister, synthRegister, resonatorSkipShortChords,
-                multitapMode, auxMode
+                multitapMode, auxMode,
+                fm9FootswitchRemoteEnabled, fm9SyncEnergyEnabled, fm9EnergyMorphPreset,
+                fm9EnergyIntensityPct, fm9EnergyBeat1SceneEnabled,
+                fm9PhraseFxEnabled, fm9TurnaroundBloomEnabled, fm9TurnaroundSendMode,
+                fm9AuxSendIdleFloorPct, fm9PhraseLengthMode,
+                fm9HarmonicTensionEnabled, fm9HarmonicTensionPreset,
+                fm9LongArcEnabled, fm9LongArcBars, fm9PhraseIntensityPct
+        );
+    }
+
+    /** Returns a copy with updated FM9 Post-Wave-1 Performance Automation preferences. */
+    public StudioSettings withFm9PerformanceAutomation(
+            boolean footswitchRemoteEnabled,
+            boolean syncEnergyEnabled,
+            String energyMorphPreset,
+            int energyIntensityPct,
+            boolean energyBeat1SceneEnabled,
+            boolean phraseFxEnabled,
+            boolean turnaroundBloomEnabled,
+            String turnaroundSendMode,
+            int auxSendIdleFloorPct,
+            String phraseLengthMode,
+            boolean harmonicTensionEnabled,
+            String harmonicTensionPreset,
+            boolean longArcEnabled,
+            int longArcBars,
+            int phraseIntensityPct
+    ) {
+        return new StudioSettings(
+                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
+                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
+                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
+                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
+                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
+                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
+                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
+                fm9SyncBpmEnabled, fm9HeadphonesMode,
+                fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
+                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
+                fm9MultitapSyncMode, fm9AuxSyncMode,
+                footswitchRemoteEnabled, syncEnergyEnabled, energyMorphPreset,
+                energyIntensityPct, energyBeat1SceneEnabled,
+                phraseFxEnabled, turnaroundBloomEnabled, turnaroundSendMode,
+                auxSendIdleFloorPct, phraseLengthMode,
+                harmonicTensionEnabled, harmonicTensionPreset,
+                longArcEnabled, longArcBars, phraseIntensityPct
         );
     }
 
@@ -244,7 +422,22 @@ public record StudioSettings(
                 DEFAULT_FM9_SYNTH_REGISTER,
                 DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS,
                 DEFAULT_FM9_MULTITAP_SYNC_MODE,
-                DEFAULT_FM9_AUX_SYNC_MODE
+                DEFAULT_FM9_AUX_SYNC_MODE,
+                DEFAULT_FM9_FOOTSWITCH_REMOTE_ENABLED,
+                DEFAULT_FM9_SYNC_ENERGY_ENABLED,
+                DEFAULT_FM9_ENERGY_MORPH_PRESET,
+                DEFAULT_FM9_ENERGY_INTENSITY_PCT,
+                DEFAULT_FM9_ENERGY_BEAT1_SCENE_ENABLED,
+                DEFAULT_FM9_PHRASE_FX_ENABLED,
+                DEFAULT_FM9_TURNAROUND_BLOOM_ENABLED,
+                DEFAULT_FM9_TURNAROUND_SEND_MODE,
+                DEFAULT_FM9_AUX_SEND_IDLE_FLOOR_PCT,
+                DEFAULT_FM9_PHRASE_LENGTH_MODE,
+                DEFAULT_FM9_HARMONIC_TENSION_ENABLED,
+                DEFAULT_FM9_HARMONIC_TENSION_PRESET,
+                DEFAULT_FM9_LONG_ARC_ENABLED,
+                DEFAULT_FM9_LONG_ARC_BARS,
+                DEFAULT_FM9_PHRASE_INTENSITY_PCT
         );
     }
 
@@ -305,7 +498,22 @@ public record StudioSettings(
                     textOr(n, "fm9SynthRegister", def.fm9SynthRegister),
                     boolOr(n, "fm9ResonatorSkipShortChords", def.fm9ResonatorSkipShortChords),
                     textOr(n, "fm9MultitapSyncMode", def.fm9MultitapSyncMode),
-                    textOr(n, "fm9AuxSyncMode", def.fm9AuxSyncMode)
+                    textOr(n, "fm9AuxSyncMode", def.fm9AuxSyncMode),
+                    boolOr(n, "fm9FootswitchRemoteEnabled", def.fm9FootswitchRemoteEnabled),
+                    boolOr(n, "fm9SyncEnergyEnabled", def.fm9SyncEnergyEnabled),
+                    textOr(n, "fm9EnergyMorphPreset", def.fm9EnergyMorphPreset),
+                    anyIntOr(n, "fm9EnergyIntensityPct", def.fm9EnergyIntensityPct),
+                    boolOr(n, "fm9EnergyBeat1SceneEnabled", def.fm9EnergyBeat1SceneEnabled),
+                    boolOr(n, "fm9PhraseFxEnabled", def.fm9PhraseFxEnabled),
+                    boolOr(n, "fm9TurnaroundBloomEnabled", def.fm9TurnaroundBloomEnabled),
+                    textOr(n, "fm9TurnaroundSendMode", def.fm9TurnaroundSendMode),
+                    anyIntOr(n, "fm9AuxSendIdleFloorPct", def.fm9AuxSendIdleFloorPct),
+                    textOr(n, "fm9PhraseLengthMode", def.fm9PhraseLengthMode),
+                    boolOr(n, "fm9HarmonicTensionEnabled", def.fm9HarmonicTensionEnabled),
+                    textOr(n, "fm9HarmonicTensionPreset", def.fm9HarmonicTensionPreset),
+                    boolOr(n, "fm9LongArcEnabled", def.fm9LongArcEnabled),
+                    anyIntOr(n, "fm9LongArcBars", def.fm9LongArcBars),
+                    anyIntOr(n, "fm9PhraseIntensityPct", def.fm9PhraseIntensityPct)
             );
         } catch (IOException e) {
             return defaults();
@@ -337,6 +545,10 @@ public record StudioSettings(
 
     private static int intOr(JsonNode n, String key, int def) {
         return n.has(key) && n.get(key).isNumber() && n.get(key).asInt() > 0 ? n.get(key).asInt() : def;
+    }
+
+    private static int anyIntOr(JsonNode n, String key, int def) {
+        return n.has(key) && n.get(key).isNumber() ? n.get(key).asInt() : def;
     }
 
     private static long longOr(JsonNode n, String key, long def) {

@@ -382,6 +382,53 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
         }
     }
 
+    /**
+     * True when {@code Fm9MusicalSyncConductor} is enabled and actively owns pitch/frequency
+     * control of {@code (effectId, pid)} so {@code Fm9ParameterArbitrator} and Type-II Long Arcs
+     * never fight live chord-synced Comb/Band/Ring/PEQ/Pitch/Resonator/Synth parameters.
+     */
+    public boolean isBlockPidOwned(int effectId, int pid) {
+        synchronized (lock) {
+            if (!config.enabled()) {
+                return false;
+            }
+            for (TrackedBlock tb : trackedBlocks) {
+                if (tb.effectId() != effectId) {
+                    continue;
+                }
+                return switch (tb.family()) {
+                    case "FILTER" -> tb.auxSyncable()
+                            && config.auxMode() != ResonatorSyncMode.OFF
+                            && (pid == Fm9MusicalMath.PID_FILTER_COMBTIME || pid == 1);
+                    case "MULTITAP" -> tb.multitapEngine() != MultitapSyncEngine.NONE
+                            && config.multitapMode() != ResonatorSyncMode.OFF
+                            && (pid == 107
+                                    || (pid >= Fm9MusicalMath.PID_MULTITAP_FREQ1 && pid <= Fm9MusicalMath.PID_MULTITAP_FREQ4)
+                                    || (pid >= Fm9MusicalMath.PID_MULTITAP_COMBTIME1 && pid <= Fm9MusicalMath.PID_MULTITAP_COMBTIME4)
+                                    || (pid >= Fm9MusicalMath.PID_MULTITAP_RINGFREQ1 && pid <= Fm9MusicalMath.PID_MULTITAP_RINGFREQ4));
+                    case "PEQ" -> tb.auxSyncable()
+                            && config.auxMode() != ResonatorSyncMode.OFF
+                            && pid >= Fm9MusicalMath.PID_PEQ_FREQ1 && pid <= Fm9MusicalMath.PID_PEQ_FREQ5;
+                    case "RINGMOD" -> tb.auxSyncable()
+                            && config.auxMode() != ResonatorSyncMode.OFF
+                            && pid == Fm9MusicalMath.PID_RINGMOD_COARSE;
+                    case "PITCH" -> config.pitchMode() != PitchSyncMode.OFF
+                            && (pid == Fm9MusicalMath.PID_PITCH_KEY || pid == Fm9MusicalMath.PID_PITCH_SCALE);
+                    case "RESONATOR" -> config.resonatorMode() != ResonatorSyncMode.OFF
+                            && (pid == Fm9MusicalMath.PID_RESONATOR_FREQ
+                                    || pid == Fm9MusicalMath.PID_RESONATOR_CHORD
+                                    || (pid >= Fm9MusicalMath.PID_RESONATOR_FREQ1 && pid <= Fm9MusicalMath.PID_RESONATOR_FREQ4));
+                    case "SYNTH" -> config.synthMode() != SynthSyncMode.OFF
+                            && (pid == Fm9MusicalMath.PID_SYNTH_FREQ1
+                                    || pid == Fm9MusicalMath.PID_SYNTH_FREQ2
+                                    || pid == Fm9MusicalMath.PID_SYNTH_FREQ3);
+                    default -> false;
+                };
+            }
+            return false;
+        }
+    }
+
     public SyncStatusSnapshot statusSnapshot() {
         synchronized (lock) {
             ParsedKeyMode keyMode = effectiveKeyModeLocked();

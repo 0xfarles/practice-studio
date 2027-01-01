@@ -7,6 +7,9 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -26,6 +29,7 @@ import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.automation.Fm9PerformanceAutomationCoordinator.AutomationStatusSnapshot;
 import com.studio.fm9.gain.Fm9GainStagingAnalyzer.Fm9GainAuditReport;
 import com.studio.fm9.sync.Fm9MusicalSyncConductor.SyncStatusSnapshot;
 import com.studio.fm9.ui.Fm9GridCanvas.ViewMode;
@@ -49,6 +53,8 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
             bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmText(bpm));
     private final java.util.function.Consumer<SyncStatusSnapshot> musicalSyncListener =
             snap -> SwingUtilities.invokeLater(() -> updateSyncKeyText(snap));
+    private final java.util.function.Consumer<AutomationStatusSnapshot> automationListener =
+            snap -> SwingUtilities.invokeLater(() -> updateAutoPill(snap));
 
     // Header widgets
     private final JLabel statusDot = new JLabel("●");
@@ -62,6 +68,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
     private final JToggleButton gainBadgesBtn = new JToggleButton("Gain");
     private final JToggleButton syncBpmBtn = new JToggleButton("Sync BPM");
     private final JToggleButton syncKeyBtn = new JToggleButton("Sync Key");
+    private final JButton autoPillBtn = new JButton("Auto Off");
     private final JButton undoBtn = new JButton("Undo");
     private final JButton abBtn = new JButton("A/B");
     private final JButton refreshBtn = new JButton("↺");
@@ -70,6 +77,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
     private final Fm9BlockInspectorPanel inspectorPanel;
     private final Fm9GainLevelingPanel gainLevelingPanel;
     private final Fm9FxProfilePanel fxProfilePanel;
+    private final Fm9PerformanceAutomationPanel automationPanel;
     private final JTabbedPane lowerLeftTabs = new JTabbedPane();
     private final Fm9ToneChatPanel chatPanel;
 
@@ -88,12 +96,14 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         this.inspectorPanel = new Fm9BlockInspectorPanel(controller);
         this.gainLevelingPanel = new Fm9GainLevelingPanel(controller);
         this.fxProfilePanel = new Fm9FxProfilePanel(controller);
+        this.automationPanel = new Fm9PerformanceAutomationPanel(controller);
 
         lowerLeftTabs.setFocusable(false);
         lowerLeftTabs.setFont(lowerLeftTabs.getFont().deriveFont(Font.BOLD, 11f));
         lowerLeftTabs.addTab("Block Inspector", inspectorPanel);
         lowerLeftTabs.addTab("Gain & Leveling", gainLevelingPanel);
         lowerLeftTabs.addTab("Sync FX Profiles", fxProfilePanel);
+        lowerLeftTabs.addTab("Automation", automationPanel);
         lowerLeftTabs.addChangeListener(e ->
                 gainLevelingPanel.setTabActive(lowerLeftTabs.getSelectedComponent() == gainLevelingPanel));
 
@@ -122,6 +132,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         controller.addListener(controllerListener);
         controller.tempoSync().addSyncListener(syncListener);
         controller.musicalSync().addSyncListener(musicalSyncListener);
+        controller.performanceAutomation().addStatusListener(automationListener);
 
         syncFromController();
     }
@@ -142,12 +153,24 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         return fxProfilePanel;
     }
 
+    public Fm9PerformanceAutomationPanel automationPanel() {
+        return automationPanel;
+    }
+
     public void selectGainLevelingTab(boolean selected) {
         lowerLeftTabs.setSelectedComponent(selected ? gainLevelingPanel : inspectorPanel);
     }
 
     public void selectSyncFxProfilesTab() {
         lowerLeftTabs.setSelectedComponent(fxProfilePanel);
+    }
+
+    public void selectAutomationTab() {
+        lowerLeftTabs.setSelectedComponent(automationPanel);
+    }
+
+    public String autoPillText() {
+        return autoPillBtn.getText();
     }
 
     public String syncKeyPillText() {
@@ -251,6 +274,26 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
             }
         });
 
+        autoPillBtn.setFocusable(false);
+        autoPillBtn.setFont(autoPillBtn.getFont().deriveFont(Font.BOLD, 10.5f));
+        autoPillBtn.setMargin(new java.awt.Insets(2, 6, 2, 6));
+        autoPillBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        autoPillBtn.addActionListener(e -> {
+            if ((e.getModifiers() & ActionEvent.SHIFT_MASK) != 0) {
+                controller.performanceAutomation().panicDisableAll();
+            } else {
+                selectAutomationTab();
+            }
+        });
+        autoPillBtn.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (SwingUtilities.isRightMouseButton(e)) {
+                    controller.performanceAutomation().panicDisableAll();
+                }
+            }
+        });
+
         undoBtn.setFocusable(false);
         undoBtn.setEnabled(false);
         undoBtn.addActionListener(e -> controller.undoAsync());
@@ -265,6 +308,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         right.add(gainBadgesBtn);
         right.add(syncBpmBtn);
         right.add(syncKeyBtn);
+        right.add(autoPillBtn);
         right.add(undoBtn);
         right.add(abBtn);
         right.add(refreshBtn);
@@ -354,6 +398,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
             updateSyncBpmText(controller.tempoSync().lastSyncedBpm());
             syncKeyBtn.setSelected(controller.musicalSync().isEnabled());
             updateSyncKeyText(controller.musicalSync().statusSnapshot());
+            updateAutoPill(controller.performanceAutomation().statusSnapshot());
             undoBtn.setEnabled(state.connected() && snaps.undoAvailable() && !controller.isBusy());
             undoBtn.setToolTipText(snaps.undoAvailable() && !snaps.undoSummary().isBlank()
                     ? ("Undo: " + snaps.undoSummary())
@@ -364,6 +409,7 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
             inspectorPanel.refresh();
             gainLevelingPanel.refresh();
             fxProfilePanel.refresh();
+            automationPanel.refresh();
             chatPanel.refresh();
         } finally {
             syncingUi = false;
@@ -396,6 +442,20 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         }
     }
 
+    private void updateAutoPill(AutomationStatusSnapshot snap) {
+        if (snap == null) {
+            return;
+        }
+        int n = snap.activeFeatureCount();
+        autoPillBtn.setText(snap.headerBadgeText());
+        autoPillBtn.setForeground(n > 0 ? ThemeSupport.ACCENT_TEAL : ThemeSupport.TEXT_MUTED);
+        autoPillBtn.setToolTipText(snap.stripTooltipText()
+                + " (Click: open Automation tab · Shift+Click or Right-Click: Panic Off & Restore Baselines)");
+        if (lowerLeftTabs.getTabCount() > 3) {
+            lowerLeftTabs.setTitleAt(3, n > 0 ? ("Automation (" + n + ")") : "Automation");
+        }
+    }
+
     private static void stylePill(JLabel lbl, Color bg, Color fg, Color border) {
         lbl.setOpaque(true);
         lbl.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
@@ -411,9 +471,11 @@ public final class Fm9RigTabPanel extends JPanel implements AutoCloseable {
         controller.removeListener(controllerListener);
         controller.tempoSync().removeSyncListener(syncListener);
         controller.musicalSync().removeSyncListener(musicalSyncListener);
+        controller.performanceAutomation().removeStatusListener(automationListener);
         inspectorPanel.close();
         gainLevelingPanel.close();
         fxProfilePanel.close();
+        automationPanel.close();
         chatPanel.close();
     }
 }

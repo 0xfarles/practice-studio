@@ -500,7 +500,7 @@ public final class Fm9PerformanceBankBuilder {
         );
     }
 
-    private static Map<String, List<Fm9FxProfile>> buildChannelProfiles(BankTier tier) {
+    public static Map<String, List<Fm9FxProfile>> buildChannelProfiles(BankTier tier) {
         Map<String, List<Fm9FxProfile>> map = new LinkedHashMap<>();
 
         // PITCH 1 Channels A..D

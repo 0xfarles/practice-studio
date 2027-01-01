@@ -23,6 +23,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JMenu;
@@ -41,6 +42,8 @@ import com.studio.fm9.Fm9Models.Fm9PlanProposal;
 import com.studio.fm9.Fm9Models.Fm9RigState;
 import com.studio.fm9.Fm9Models.Fm9SceneInfo;
 import com.studio.fm9.Fm9Models.Fm9SnapshotStatus;
+import com.studio.fm9.automation.Fm9PerformanceAutomationConfig;
+import com.studio.fm9.automation.Fm9PerformanceAutomationCoordinator.AutomationStatusSnapshot;
 import com.studio.fm9.fx.Fm9BuiltinFxProfiles;
 import com.studio.fm9.fx.Fm9FxProfile;
 import com.studio.fm9.fx.Fm9FxProfile.BankSlotBinding;
@@ -68,12 +71,15 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
     private final Fm9WorkbenchController controller;
     private final boolean ownsController;
     private final Runnable onOpenSyncFxTab;
+    private final Runnable onOpenAutomationTab;
     private final Fm9WorkbenchController.Listener controllerListener;
     private final Fm9WorkbenchController.StreamListener streamListener;
     private final java.util.function.Consumer<Integer> syncListener =
             bpm -> SwingUtilities.invokeLater(() -> updateSyncBpmPillText(bpm));
     private final java.util.function.Consumer<SyncStatusSnapshot> musicalSyncListener =
             snap -> SwingUtilities.invokeLater(() -> updateSyncKeyStrip(snap));
+    private final java.util.function.Consumer<AutomationStatusSnapshot> automationListener =
+            snap -> SwingUtilities.invokeLater(() -> updateAutomationOverflowAccent(snap));
     private final Fm9MiniChainBar miniChainBar;
 
     // Header widgets
@@ -123,29 +129,42 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
             Consumer<Boolean> onPersistSyncBpm,
             StudioEventBus bus
     ) {
-        this(new Fm9WorkbenchController(bridge, tempoSync, trackContextSupplier, onPersistSyncBpm, bus), null, null, true);
+        this(new Fm9WorkbenchController(bridge, tempoSync, trackContextSupplier, onPersistSyncBpm, bus),
+                null, null, null, true);
     }
 
     /** Shared-controller constructor wired alongside {@code Fm9RigTabPanel} by {@code StudioApp}. */
     public Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab) {
-        this(controller, onOpenGridTab, onOpenGridTab, false);
+        this(controller, onOpenGridTab, onOpenGridTab, onOpenGridTab, false);
     }
 
     /** Shared-controller constructor with dedicated {@code Sync FX Profiles} tab jump hook. */
     public Fm9ToneDrawer(Fm9WorkbenchController controller, Runnable onOpenGridTab, Runnable onOpenSyncFxTab) {
-        this(controller, onOpenGridTab, onOpenSyncFxTab, false);
+        this(controller, onOpenGridTab, onOpenSyncFxTab, onOpenSyncFxTab, false);
+    }
+
+    /** Shared-controller constructor with dedicated {@code Sync FX Profiles} and {@code Automation} tab jump hooks. */
+    public Fm9ToneDrawer(
+            Fm9WorkbenchController controller,
+            Runnable onOpenGridTab,
+            Runnable onOpenSyncFxTab,
+            Runnable onOpenAutomationTab
+    ) {
+        this(controller, onOpenGridTab, onOpenSyncFxTab, onOpenAutomationTab, false);
     }
 
     private Fm9ToneDrawer(
             Fm9WorkbenchController controller,
             Runnable onOpenGridTab,
             Runnable onOpenSyncFxTab,
+            Runnable onOpenAutomationTab,
             boolean ownsController
     ) {
         super(new BorderLayout(0, 8));
         this.controller = Objects.requireNonNull(controller, "controller");
         this.ownsController = ownsController;
         this.onOpenSyncFxTab = onOpenSyncFxTab != null ? onOpenSyncFxTab : onOpenGridTab;
+        this.onOpenAutomationTab = onOpenAutomationTab != null ? onOpenAutomationTab : this.onOpenSyncFxTab;
         this.miniChainBar = new Fm9MiniChainBar(controller, onOpenGridTab);
         this.processingPanel = new Fm9ProcessingStreamPanel(controller, true, this::exitTraceView);
 
@@ -176,8 +195,13 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         controller.addStreamListener(streamListener);
         controller.tempoSync().addSyncListener(syncListener);
         controller.musicalSync().addSyncListener(musicalSyncListener);
+        controller.performanceAutomation().addStatusListener(automationListener);
 
         syncFromController();
+    }
+
+    public String bankOverflowButtonText() {
+        return bankOverflowBtn.getText();
     }
 
     public String syncKeyStripBadgeText() {
@@ -372,10 +396,10 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
 
         bankOverflowBtn.setFocusable(false);
         bankOverflowBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
-        bankOverflowBtn.setMargin(new Insets(1, 4, 1, 4));
-        bankOverflowBtn.setPreferredSize(new Dimension(22, 22));
+        bankOverflowBtn.setMargin(new Insets(1, 3, 1, 3));
+        bankOverflowBtn.setPreferredSize(new Dimension(28, 22));
         bankOverflowBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        bankOverflowBtn.setToolTipText("All Sync FX Profiles, Load Sync Bank, or open Tab 5 Sync FX Profiles");
+        bankOverflowBtn.setToolTipText("All Sync FX Profiles, Performance Automation, or open Tab 5");
         bankOverflowBtn.addActionListener(e -> openSyncFxOverflowMenu());
 
         strip.add(syncKeyToggle, BorderLayout.WEST);
@@ -448,6 +472,40 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         if (userMenu.getItemCount() > 0) {
             menu.add(userMenu);
         }
+
+        // Performance Automation quick toggles + panic restore + jump link
+        menu.addSeparator();
+        Fm9PerformanceAutomationConfig autoCfg = controller.performanceAutomation().config();
+        JMenu autoMenu = new JMenu("Performance Automation");
+        JCheckBoxMenuItem energyItem = new JCheckBoxMenuItem("Sync Energy (" + autoCfg.energyMorphPreset().displayLabel() + ")",
+                autoCfg.syncEnergyEnabled());
+        energyItem.addActionListener(e -> controller.performanceAutomation().setConfig(
+                autoCfg.withSyncEnergy(energyItem.isSelected(), autoCfg.energyMorphPreset(),
+                        autoCfg.energyIntensityPct(), autoCfg.energyBeat1SceneEnabled())));
+        JCheckBoxMenuItem phraseItem = new JCheckBoxMenuItem("Phrase & Tension FX",
+                autoCfg.phraseFxEnabled());
+        phraseItem.addActionListener(e -> controller.performanceAutomation().setConfig(
+                autoCfg.withPhraseFx(phraseItem.isSelected(), autoCfg.turnaroundBloomEnabled(),
+                        autoCfg.turnaroundSendMode(), autoCfg.auxSendIdleFloorPct(), autoCfg.phraseLengthMode(),
+                        autoCfg.harmonicTensionEnabled(), autoCfg.harmonicTensionPreset(),
+                        autoCfg.longArcEnabled(), autoCfg.longArcBars(), autoCfg.phraseIntensityPct())));
+        JCheckBoxMenuItem fsItem = new JCheckBoxMenuItem("Footswitch Scene Remote",
+                autoCfg.footswitchRemoteEnabled());
+        fsItem.addActionListener(e -> controller.performanceAutomation().setConfig(
+                autoCfg.withFootswitchRemoteEnabled(fsItem.isSelected())));
+        JMenuItem panicItem = new JMenuItem("Panic: Disable Modulators & Restore Baseline");
+        panicItem.addActionListener(e -> controller.performanceAutomation().panicDisableAll());
+        autoMenu.add(energyItem);
+        autoMenu.add(phraseItem);
+        autoMenu.add(fsItem);
+        autoMenu.addSeparator();
+        autoMenu.add(panicItem);
+        if (onOpenAutomationTab != null) {
+            JMenuItem openAuto = new JMenuItem("Open Performance Automation Tab ↗");
+            openAuto.addActionListener(e -> onOpenAutomationTab.run());
+            autoMenu.add(openAuto);
+        }
+        menu.add(autoMenu);
 
         if (onOpenSyncFxTab != null) {
             menu.addSeparator();
@@ -827,6 +885,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
                     : "Unavailable: " + staleReason + " since this plan was staged. Re-plan or Discard.");
 
             miniChainBar.refresh();
+            updateAutomationOverflowAccent(controller.performanceAutomation().statusSnapshot());
             revalidate();
             repaint();
         } finally {
@@ -875,6 +934,20 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         }
     }
 
+    private void updateAutomationOverflowAccent(AutomationStatusSnapshot snap) {
+        if (snap != null && snap.activeModulatorsRunning()) {
+            bankOverflowBtn.setText("⚡▾");
+            bankOverflowBtn.setForeground(ThemeSupport.ACCENT_TEAL);
+            bankOverflowBtn.setToolTipText(snap.stripTooltipText());
+        } else {
+            bankOverflowBtn.setText("▾");
+            bankOverflowBtn.setForeground(ThemeSupport.TEXT_PRIMARY);
+            bankOverflowBtn.setToolTipText(snap != null && !snap.stripTooltipText().isBlank()
+                    ? snap.stripTooltipText()
+                    : "All Sync FX Profiles, Performance Automation, or open Tab 5");
+        }
+    }
+
     /** Test helper waiting for pending background requests. */
     public void awaitWorkerIdleForTest() throws Exception {
         controller.awaitWorkerIdleForTest();
@@ -886,6 +959,7 @@ public final class Fm9ToneDrawer extends JPanel implements AutoCloseable {
         controller.removeStreamListener(streamListener);
         controller.tempoSync().removeSyncListener(syncListener);
         controller.musicalSync().removeSyncListener(musicalSyncListener);
+        controller.performanceAutomation().removeStatusListener(automationListener);
         processingPanel.close();
         if (ownsController) {
             controller.close();

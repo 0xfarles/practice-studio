@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import javax.swing.SwingUtilities;
@@ -43,12 +44,18 @@ import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.RawBlockBuffer;
 import com.studio.fm9.Fm9RigApi.RawEditBufferSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
+import com.studio.fm9.Fm9RigApi.SceneProbeResult;
 import com.studio.fm9.Fm9RigApi.WriteVerificationResult;
 import com.studio.fm9.Fm9StreamEvent;
 import com.studio.fm9.Fm9TempoSyncConductor;
 import com.studio.fm9.Fm9ToneService;
 import com.studio.fm9.Fm9ToneService.RigRead;
 import com.studio.fm9.NativeFm9ToneEngine;
+import com.studio.fm9.automation.Fm9FootswitchRemote;
+import com.studio.fm9.automation.Fm9ParameterArbitrator;
+import com.studio.fm9.automation.Fm9PerformanceAutomationConfig;
+import com.studio.fm9.automation.Fm9PerformanceAutomationCoordinator;
+import com.studio.fm9.automation.Fm9SceneRemoteConfig;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
 import com.studio.fm9.fx.Fm9BuiltinFxProfiles;
 import com.studio.fm9.fx.Fm9FxProfile;
@@ -115,6 +122,28 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         void onTelemetryUpdated(Fm9LiveTelemetry telemetry);
     }
 
+    /** Hardware-initiated FM9 Scene footswitch transition verified on the same preset (anti-echo filtered). */
+    public record HardwareSceneChangeEvent(
+            int presetNumber,
+            int previousScene,
+            int newScene,
+            String sceneName,
+            long timestampNanos
+    ) {
+        public HardwareSceneChangeEvent {
+            sceneName = sceneName == null ? "" : sceneName;
+        }
+    }
+
+    /** Listener notified immediately (< 180 ms) when the player physically stomps an FM9 scene footswitch. */
+    public interface HardwareSceneListener {
+        void onHardwareSceneChanged(HardwareSceneChangeEvent event);
+    }
+
+    /** S10 per-channel profile lease retaining active slot highlighting across live macro &amp; Arbitrator tweaks. */
+    private record ChannelLease(String profileId, String subtypeAtLease) {
+    }
+
     /**
      * In-memory cached effect block temporarily replaced by a pass-through shunt (or unity
      * {@code VOLPAN} bridge) on the FM9 to free DSP CPU while keeping cables intact and allowing
@@ -147,6 +176,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private final Fm9ToneService bridge;
     private final Fm9TempoSyncConductor tempoSync;
     private final Fm9MusicalSyncConductor musicalSync;
+    private final Fm9ParameterArbitrator parameterArbitrator;
+    private final Fm9FootswitchRemote footswitchRemote;
+    private final Fm9PerformanceAutomationCoordinator performanceAutomation;
     private final boolean ownsMusicalSync;
     private final Fm9FxProfileStore fxProfileStore;
     private final Supplier<String> trackContextSupplier;
@@ -159,6 +191,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private static final int MAX_RAW_STREAM_CHARS = 65_536;
     private static final long STREAM_COALESCE_MILLIS = 50L;
     private static final long TELEMETRY_POLL_MILLIS = 80L;
+    public static final long SCENE_PROBE_POLL_MILLIS = 180L;
+    public static final long APP_SCENE_ECHO_WINDOW_NANOS = 1_500_000_000L;
+    public static final double FOOTSWITCH_TAKEOVER_HOLD_SEC = 20.0;
     private static final long MACRO_DEBOUNCE_MILLIS = 80L;
     private static final long CLOSE_GRACE_MILLIS = 4000L;
     private static final Fm9SnapshotStatus NO_SNAPSHOTS = new Fm9SnapshotStatus(false, "", false, false);
@@ -183,11 +218,13 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     });
     private final AtomicBoolean pollQueued = new AtomicBoolean(false);
     private final AtomicBoolean telemetryQueued = new AtomicBoolean(false);
+    private final AtomicBoolean sceneProbeQueued = new AtomicBoolean(false);
     private final AtomicLong bundleSequence = new AtomicLong();
 
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final List<StreamListener> streamListeners = new CopyOnWriteArrayList<>();
     private final List<TelemetryListener> telemetryListeners = new CopyOnWriteArrayList<>();
+    private final List<HardwareSceneListener> hardwareSceneListeners = new CopyOnWriteArrayList<>();
     private final List<ChatMessage> chatHistory = new ArrayList<>();
     private final List<String> transcriptEntries = new ArrayList<>();
 
@@ -201,6 +238,15 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private Fm9LiveTelemetry liveTelemetry = Fm9LiveTelemetry.disconnected();
     private volatile boolean liveTelemetryEnabled = false;
     private ScheduledFuture<?> telemetryTask;
+    private volatile boolean sceneProbeEnabled = false;
+    private ScheduledFuture<?> sceneProbeTask;
+    private volatile LongSupplier nanoClock = System::nanoTime;
+    private final Object sceneSyncLock = new Object();
+    private int lastAppCommandedScene = -1;
+    private long lastAppCommandedSceneNanos = Long.MIN_VALUE;
+    private long lastHardwareFootswitchStompNanos = Long.MIN_VALUE;
+    private volatile int lastKnownSceneForProbe = -1;
+    private volatile int lastKnownPresetForProbe = -1;
     private final java.util.concurrent.atomic.AtomicInteger telemetryCycleCounter = new java.util.concurrent.atomic.AtomicInteger(0);
     private int seenAmpChannelsPresetNumber = -1;
     private final Map<Integer, Integer> seenAmp1ChannelByScene = new LinkedHashMap<>();
@@ -235,6 +281,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private final Map<String, ScheduledFuture<?>> pendingMacroWrites = new LinkedHashMap<>();
     private final Map<GridCoord, ParkedBlockSlot> parkedBlocks = new LinkedHashMap<>();
     private int parkedBlocksPresetNumber = -1;
+    /** S10: {@code presetNumber:effectId:channelIndex -> ChannelLease}. */
+    private final Map<String, ChannelLease> activeChannelProfileLease = new LinkedHashMap<>();
 
     public Fm9WorkbenchController(
             Fm9ToneService bridge,
@@ -272,6 +320,24 @@ public final class Fm9WorkbenchController implements AutoCloseable {
 
         this.musicalSync.setPausedSupplier(
                 () -> this.busy || this.pendingProposal != null || this.rigRefreshDepth.get() > 0);
+        this.parameterArbitrator = new Fm9ParameterArbitrator(bridge);
+        this.parameterArbitrator.setPausedSupplier(
+                () -> this.busy || this.pendingProposal != null || this.rigRefreshDepth.get() > 0);
+        this.parameterArbitrator.setMusicalSyncOwnedPredicate(this.musicalSync::isBlockPidOwned);
+        this.footswitchRemote = new Fm9FootswitchRemote(
+                resolveSceneRemoteFile(this.fxProfileStore),
+                false
+        );
+        this.hardwareSceneListeners.add(this.footswitchRemote);
+        this.performanceAutomation = new Fm9PerformanceAutomationCoordinator(
+                this.parameterArbitrator,
+                this.footswitchRemote,
+                this.bridge.catalog(),
+                this.bus,
+                sc -> setSceneFromAutomationAsync(sc, "Sync Energy"),
+                this::footswitchManualHoldRemainingSec,
+                this::setSceneProbeEnabled
+        );
 
         StringBuilder welcome = new StringBuilder(
                 "FM9 Tone & 6×14 Grid Workbench (Pure-Java FW 13.00 USB-MIDI)\n"
@@ -299,6 +365,38 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         return musicalSync;
     }
 
+    public Fm9ParameterArbitrator parameterArbitrator() {
+        return parameterArbitrator;
+    }
+
+    public Fm9FootswitchRemote footswitchRemote() {
+        return footswitchRemote;
+    }
+
+    public Fm9PerformanceAutomationCoordinator performanceAutomation() {
+        return performanceAutomation;
+    }
+
+    /** Configures initial persisted Performance Automation settings &amp; persistence callback. */
+    public void configurePerformanceAutomation(
+            Fm9PerformanceAutomationConfig initialConfig,
+            Consumer<Fm9PerformanceAutomationConfig> onPersist
+    ) {
+        performanceAutomation.configureInitial(initialConfig, onPersist);
+        notifyListeners();
+    }
+
+    public void setFootswitchRemoteActions(Fm9FootswitchRemote.Actions actions) {
+        footswitchRemote.setActions(actions);
+    }
+
+    private static java.nio.file.Path resolveSceneRemoteFile(Fm9FxProfileStore store) {
+        if (store != null && store.profilesDir() != null && store.profilesDir().getParent() != null) {
+            return store.profilesDir().getParent().resolve(Fm9SceneRemoteConfig.DEFAULT_FILE_NAME);
+        }
+        return Fm9SceneRemoteConfig.defaultFile();
+    }
+
     public Fm9FxProfileStore fxProfileStore() {
         return fxProfileStore;
     }
@@ -318,6 +416,22 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 ? fxProfileStore.loadBankOrDefault(bank)
                 : bank;
         saveAndActivateBank(effective);
+    }
+
+    /** Switches the Tab 1 Performance Strip bank by built-in bank ID (no-op if blank or unknown). */
+    public boolean setActiveBankById(String bankId) {
+        if (bankId == null || bankId.isBlank()) {
+            return false;
+        }
+        String want = bankId.strip();
+        Optional<Fm9FxPerformanceBank> found = Fm9BuiltinFxProfiles.builtinBanks().stream()
+                .filter(b -> b.id().equalsIgnoreCase(want))
+                .findFirst();
+        if (found.isEmpty()) {
+            return false;
+        }
+        setActiveBank(found.get());
+        return true;
     }
 
     private void saveAndActivateBank(Fm9FxPerformanceBank bank) {
@@ -528,9 +642,16 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (blkOpt.isEmpty() || blkOpt.get().bypassed()) {
             return false;
         }
+        RigBlockSnapshot blk = blkOpt.get();
+        // S10: honor active channel profile lease first so macro tweaks & live Arbitrator sweeps never flicker Tab 1
+        ChannelLease lease = activeChannelProfileLease.get(
+                leaseKey(fullSnapshot.presetNumber(), blk.effectId(), blk.channelIndex()));
+        if (lease != null) {
+            return prof.id().equals(lease.profileId());
+        }
         TierMatch tm = Fm9FxProfileRouter.resolveTier(prof, fullSnapshot, catalog());
         return tm.tier() == Fm9FxProfileRouter.SwitchTier.TIER_0_INSTANT
-                && blkOpt.get().channelLetter().equals(tm.matchedChannel());
+                && blk.channelLetter().equals(tm.matchedChannel());
     }
 
     /**
@@ -538,7 +659,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
      * preserving existing Undo across sequential auditions (or stages in Diff Overlay when {@code stageOnly = true}).
      */
     public void activateFxProfileAsync(Fm9FxProfile profile, boolean stageOnly) {
-        activateFxProfileInternal(profile, List.of(), stageOnly);
+        activateFxProfileInternal(profile, List.of(), stageOnly, "");
     }
 
     /**
@@ -563,7 +684,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             return;
         }
         List<BlockRef> bankRefs = collectBankBlockRefs();
-        activateFxProfileInternal(prof, bankRefs, false);
+        activateFxProfileInternal(prof, bankRefs, false, slot.preferredChannel());
     }
 
     private record AuditionActivationOutcome(
@@ -579,7 +700,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private void activateFxProfileInternal(
             Fm9FxProfile profile,
             List<BlockRef> bankBlocksToBypassAfterEngage,
-            boolean stageOnly
+            boolean stageOnly,
+            String preferredChannel
     ) {
         if (profile == null || busy || closed || !rigState.connected()) {
             return;
@@ -643,7 +765,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                     if (atomicSerialReplace) {
                         ActivationResult res = Fm9FxProfileRouter.activateProfile(
                                 profile, bridge, workingSnap, catalog(),
-                                keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true, prevAuditionEid);
+                                keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true,
+                                prevAuditionEid, preferredChannel);
                         FullRigSnapshot postSnap = bridge.fetchFullSnapshot().orElse(workingSnap);
                         boolean targetNowOnGrid = targetEid > 0 && postSnap != null && postSnap.connected()
                                 && postSnap.blocks().stream().anyMatch(b -> b.effectId() == targetEid);
@@ -673,7 +796,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
 
                     ActivationResult res = Fm9FxProfileRouter.activateProfile(
                             profile, bridge, workingSnap, catalog(),
-                            keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true, reusableBridgeEid);
+                            keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true,
+                            reusableBridgeEid, preferredChannel);
 
                     if (stageOnly) {
                         return new AuditionActivationOutcome(res, false, prevAuditionEid, targetAlreadyOnGrid, 0, 0);
@@ -721,6 +845,11 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                             this.lastAuditionedEffectId = targetEid;
                         }
                     }
+                    if (!stageOnly && res.ok() && bundle != null
+                            && bundle.fullSnapshot() != null && bundle.fullSnapshot().connected()) {
+                        stampActiveProfileLeaseOnEdt(profile, bundle.fullSnapshot());
+                        parameterArbitrator.invalidateBaselines();
+                    }
                     if (stageOnly && res.stagedProposal() != null && res.stagedProposal().ok()) {
                         this.pendingProposal = res.stagedProposal();
                         this.stagedPlanTrace = null;
@@ -766,6 +895,10 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                             this.auditionInstalledEffectIds.clear();
                             this.auditionVolpanBridgeEffectIds.clear();
                             this.lastAuditionedEffectId = -1;
+                            if (bundle != null && bundle.fullSnapshot() != null && bundle.fullSnapshot().connected()) {
+                                stampBankChannelLeasesOnEdt(tier, bundle.fullSnapshot());
+                            }
+                            parameterArbitrator.invalidateBaselines();
                         }
                         StringBuilder sb = new StringBuilder(res.summary());
                         for (String d : res.details()) {
@@ -838,6 +971,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                         } else if (numericValue != null && Double.isFinite(numericValue)) {
                             api.setParam(family, instance, macro.paramName(), numericValue);
                         }
+                        parameterArbitrator.invalidateBaselines();
                         requestPoll();
                     });
                 }, MACRO_DEBOUNCE_MILLIS, TimeUnit.MILLISECONDS);
@@ -895,6 +1029,206 @@ public final class Fm9WorkbenchController implements AutoCloseable {
 
     public void removeTelemetryListener(TelemetryListener listener) {
         telemetryListeners.remove(listener);
+    }
+
+    public void addHardwareSceneListener(HardwareSceneListener listener) {
+        if (listener != null) {
+            hardwareSceneListeners.add(listener);
+        }
+    }
+
+    public void removeHardwareSceneListener(HardwareSceneListener listener) {
+        hardwareSceneListeners.remove(listener);
+    }
+
+    /** Test hook for deterministic anti-echo &amp; 20 s footswitch takeover clock assertions. */
+    public void setNanoClockForTest(LongSupplier clock) {
+        this.nanoClock = clock != null ? clock : System::nanoTime;
+    }
+
+    public boolean isSceneProbeEnabled() {
+        return sceneProbeEnabled;
+    }
+
+    /**
+     * Enables or disables the {@code 180 ms} {@code 0x0C} scene heartbeat (Guardrail 3: only active
+     * when Footswitch Scene Remote or Beat-1 Scene Switching is ON so USB MIDI stays quiet when idle).
+     */
+    public synchronized void setSceneProbeEnabled(boolean enabled) {
+        if (closed) {
+            return;
+        }
+        if (this.sceneProbeEnabled == enabled) {
+            return;
+        }
+        this.sceneProbeEnabled = enabled;
+        updateSceneProbeScheduleLocked();
+    }
+
+    private void updateSceneProbeScheduleLocked() {
+        if (sceneProbeTask != null) {
+            sceneProbeTask.cancel(false);
+            sceneProbeTask = null;
+        }
+        if (!closed && pollingStarted && sceneProbeEnabled) {
+            try {
+                sceneProbeTask = poller.scheduleWithFixedDelay(
+                        this::requestSceneProbe,
+                        SCENE_PROBE_POLL_MILLIS,
+                        SCENE_PROBE_POLL_MILLIS,
+                        TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException ignored) {
+            }
+        }
+    }
+
+    /** Triggers one immediate fast {@code 0x0C + 0x0D} scene probe on the device worker (used by tests &amp; timer). */
+    public void probeSceneOnceAsync() {
+        requestSceneProbe();
+    }
+
+    private void requestSceneProbe() {
+        if (closed || !lastConnected || busy || pendingProposal != null || rigRefreshDepth.get() > 0) {
+            return;
+        }
+        if (!sceneProbeQueued.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            worker.execute(() -> {
+                sceneProbeQueued.set(false);
+                if (!closed) {
+                    probeSceneOnWorker();
+                }
+            });
+        } catch (RejectedExecutionException shuttingDown) {
+            sceneProbeQueued.set(false);
+        }
+    }
+
+    private void probeSceneOnWorker() {
+        if (closed || !lastConnected || busy || pendingProposal != null || rigRefreshDepth.get() > 0) {
+            return;
+        }
+        Optional<Fm9RigApi> apiOpt = bridge.directRigApi();
+        if (apiOpt.isEmpty()) {
+            return;
+        }
+        int expectedPreset = this.lastKnownPresetForProbe;
+        int currentScene = this.lastKnownSceneForProbe;
+        Optional<SceneProbeResult> resOpt = apiOpt.get().probeActiveSceneFast(expectedPreset);
+        if (resOpt.isEmpty() || closed) {
+            return;
+        }
+        SceneProbeResult res = resOpt.get();
+        if (res.presetNumber() >= 0 && expectedPreset >= 0 && res.presetNumber() != expectedPreset) {
+            // Hardware preset switched on FM9 floor unit: NEVER fire scene-remote actions, just refresh rig!
+            this.lastKnownPresetForProbe = res.presetNumber();
+            this.lastKnownSceneForProbe = res.scene1To8();
+            requestPoll();
+            return;
+        }
+        if (currentScene <= 0) {
+            this.lastKnownSceneForProbe = res.scene1To8();
+            return;
+        }
+        if (res.scene1To8() == currentScene) {
+            return;
+        }
+        long now = nanoClock.getAsLong();
+        if (isAppCommandedSceneEcho(res.scene1To8(), now)) {
+            this.lastKnownSceneForProbe = res.scene1To8();
+            return;
+        }
+
+        // Genuine hardware FM9 footswitch stomp on the same preset!
+        int prevScene = currentScene;
+        int newScene = res.scene1To8();
+        int presetNum = res.presetNumber() >= 0 ? res.presetNumber() : expectedPreset;
+        this.lastKnownSceneForProbe = newScene;
+        synchronized (sceneSyncLock) {
+            this.lastHardwareFootswitchStompNanos = now;
+        }
+        onEdt(() -> {
+            if (closed) {
+                return;
+            }
+            String newSceneName = resolveSceneNameOnEdt(newScene);
+            Fm9RigState cur = this.rigState;
+            if (cur != null && cur.connected()) {
+                this.rigState = new Fm9RigState(
+                        cur.sidecarReachable(), cur.connected(), cur.wirePresetNumber(), cur.presetLabel(),
+                        cur.presetName(), newScene, newSceneName, cur.scenes(), cur.blocks(),
+                        cur.values(), cur.gigMode(), cur.errorMessage());
+            }
+            HardwareSceneChangeEvent ev = new HardwareSceneChangeEvent(
+                    presetNum, prevScene, newScene, newSceneName, now);
+            for (HardwareSceneListener l : hardwareSceneListeners) {
+                try {
+                    l.onHardwareSceneChanged(ev);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            notifyListeners();
+        });
+        // Sync full 6x14 per-scene channels, bypass states, and Arbitrator baselines right behind it
+        requestPoll();
+    }
+
+    private String resolveSceneNameOnEdt(int scene1To8) {
+        if (rigState != null && rigState.scenes() != null) {
+            for (var sc : rigState.scenes()) {
+                if (sc.number() == scene1To8 && !sc.name().isBlank()) {
+                    return sc.name();
+                }
+            }
+        }
+        return "Scene " + scene1To8;
+    }
+
+    /** Stamps an app-initiated scene change ({@code 1..8}, or {@code <= 0} wildcard for Undo/A-B/Restore) for 1.5 s anti-echo. */
+    public void stampAppCommandedScene(int scene1To8) {
+        synchronized (sceneSyncLock) {
+            this.lastAppCommandedScene = scene1To8;
+            this.lastAppCommandedSceneNanos = nanoClock.getAsLong();
+        }
+    }
+
+    private boolean isAppCommandedSceneEcho(int observedScene1To8, long nowNanos) {
+        synchronized (sceneSyncLock) {
+            if (lastAppCommandedSceneNanos == Long.MIN_VALUE) {
+                return false;
+            }
+            long age = nowNanos - lastAppCommandedSceneNanos;
+            if (age < 0L || age > APP_SCENE_ECHO_WINDOW_NANOS) {
+                return false;
+            }
+            return lastAppCommandedScene <= 0 || lastAppCommandedScene == observedScene1To8;
+        }
+    }
+
+    /** Remaining seconds of the 20 s hardware footswitch manual takeover hold on Beat-1 Scene Switching. */
+    public double footswitchManualHoldRemainingSec() {
+        long stomp;
+        synchronized (sceneSyncLock) {
+            stomp = lastHardwareFootswitchStompNanos;
+        }
+        if (stomp == Long.MIN_VALUE) {
+            return 0.0;
+        }
+        double elapsedSec = (nanoClock.getAsLong() - stomp) / 1_000_000_000.0;
+        if (elapsedSec < 0.0 || elapsedSec >= FOOTSWITCH_TAKEOVER_HOLD_SEC) {
+            return 0.0;
+        }
+        return FOOTSWITCH_TAKEOVER_HOLD_SEC - elapsedSec;
+    }
+
+    /** Clears the 20 s hardware footswitch hold early (e.g., clicking [Resume] in Tab 5). */
+    public void clearFootswitchManualHold() {
+        synchronized (sceneSyncLock) {
+            lastHardwareFootswitchStompNanos = Long.MIN_VALUE;
+        }
+        onEdt(this::notifyListeners);
     }
 
     /** True when exact live hardware CPU % ({@code 0x01 0x37}) is available from the FM9. */
@@ -1147,6 +1481,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         pollingStarted = true;
         long period = Math.max(1000L, intervalMillis);
         poller.scheduleWithFixedDelay(this::requestPoll, 200L, period, TimeUnit.MILLISECONDS);
+        updateSceneProbeScheduleLocked();
     }
 
     public void refreshNowAsync() {
@@ -1500,6 +1835,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                     + " since this plan was staged. Re-plan to review it against the current rig, or Discard.");
             return;
         }
+        stampAppCommandedScene(0);
         runTask(worker, "Sending to FM9 & verifying readback...", true, "Apply",
                 () -> bridge.applyPlan(prop),
                 (report, bundle) -> {
@@ -1509,6 +1845,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                         this.pendingProposal = null;
                         this.stagedPlanTrace = null;
                         this.pendingStaleReason = "";
+                        this.activeChannelProfileLease.clear();
+                        parameterArbitrator.invalidateBaselines();
                         musicalSync.resyncAll();
                         releaseMusicalSyncPauseIfIdle();
                     }
@@ -1546,6 +1884,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (closed) {
             return;
         }
+        stampAppCommandedScene(scene1Based);
         runTask(worker, null, true, "Scene change",
                 () -> bridge.setScene(scene1Based),
                 (ok, bundle) -> {
@@ -1559,10 +1898,35 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 });
     }
 
+    /**
+     * Beat-1 quantized scene switch invoked by {@code Fm9EnergySyncEngine}.
+     *
+     * <p>Stamps the 1.5 s anti-echo token AND routes through {@code runTask(..., refreshRigAfter = true)}
+     * (holding {@code rigRefreshDepth > 0}) so {@link Fm9ParameterArbitrator} stays paused until the
+     * incoming scene's fresh {@link FullRigSnapshot} &amp; channel baselines finish loading (Guardrail 2).
+     */
+    public void setSceneFromAutomationAsync(int scene1Based, String sourceLabel) {
+        if (closed || scene1Based < 1 || scene1Based > 8) {
+            return;
+        }
+        stampAppCommandedScene(scene1Based);
+        String tag = (sourceLabel == null || sourceLabel.isBlank()) ? "Sync Energy" : sourceLabel.strip();
+        runTask(worker, null, true, "Auto Scene " + scene1Based,
+                () -> bridge.setScene(scene1Based),
+                (ok, bundle) -> {
+                    if (ok) {
+                        String name = bundle == null ? "" : bundle.rigState().activeSceneName();
+                        appendTranscriptOnEdt("⚡ " + tag + " → Scene " + scene1Based
+                                + (name.isBlank() ? "" : " (" + name + ")"));
+                    }
+                });
+    }
+
     public void undoAsync() {
         if (busy || closed) {
             return;
         }
+        stampAppCommandedScene(0);
         runTask(worker, "Restoring Undo snapshot...", true, "Undo",
                 bridge::undo,
                 (ok, bundle) -> {
@@ -1570,6 +1934,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                         this.auditionInstalledEffectIds.clear();
                         this.auditionVolpanBridgeEffectIds.clear();
                         this.lastAuditionedEffectId = -1;
+                        this.activeChannelProfileLease.clear();
+                        parameterArbitrator.invalidateBaselines();
                         musicalSync.resyncAll();
                     }
                     appendTranscriptOnEdt(ok
@@ -1582,10 +1948,13 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (busy || closed) {
             return;
         }
+        stampAppCommandedScene(0);
         runTask(worker, "Swapping A/B...", true, "A/B swap",
                 bridge::toggleAb,
                 (ok, bundle) -> {
                     if (ok) {
+                        this.activeChannelProfileLease.clear();
+                        parameterArbitrator.invalidateBaselines();
                         musicalSync.resyncAll();
                     }
                     appendTranscriptOnEdt(ok
@@ -1613,8 +1982,17 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     }
 
     public void setTypeAsync(String block, int instance, String subtypeName) {
+        int targetEid = catalog().block(block)
+                .map(b -> b.effectIdForInstance(Math.max(1, instance)).orElse(-1))
+                .orElse(-1);
         runDirectManualEdit("Set " + block + " " + instance + " type -> " + subtypeName, api -> {
             WriteVerificationResult r = api.setType(block, instance, subtypeName);
+            if (r.ok()) {
+                parameterArbitrator.invalidateBaselines();
+                if (targetEid > 0) {
+                    onEdt(() -> clearLeasesForEffectIdOnEdt(targetEid));
+                }
+            }
             return (r.ok() ? "✓ " : "⚠ ") + r.message();
         });
     }
@@ -1622,6 +2000,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     public void setParamAsync(String block, int instance, String param, double displayValue) {
         runDirectManualEdit("Set " + block + " " + instance + " " + param, api -> {
             WriteVerificationResult r = api.setParam(block, instance, param, displayValue);
+            if (r.ok()) {
+                parameterArbitrator.invalidateBaselines();
+            }
             return (r.ok() ? "✓ " : "⚠ ") + r.message();
         });
     }
@@ -1629,6 +2010,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     public void setEnumAsync(String block, int instance, String param, String optionLabel) {
         runDirectManualEdit("Set " + block + " " + instance + " " + param + " = " + optionLabel, api -> {
             WriteVerificationResult r = api.setEnum(block, instance, param, optionLabel);
+            if (r.ok()) {
+                parameterArbitrator.invalidateBaselines();
+            }
             return (r.ok() ? "✓ " : "⚠ ") + r.message();
         });
     }
@@ -1890,9 +2274,14 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             return;
         }
         Fm9RigApi api = apiOpt.get();
+        stampAppCommandedScene(saved.activeScene() >= 1 && saved.activeScene() <= 8 ? saved.activeScene() : 0);
         runTask(worker, "Restoring profile FM9 volatile rig...", true, "Profile FM9 rig restore",
                 () -> applyProfileSnapshotOnWorker(api, saved),
-                (note, bundle) -> appendTranscriptOnEdt(note));
+                (note, bundle) -> {
+                    this.activeChannelProfileLease.clear();
+                    parameterArbitrator.invalidateBaselines();
+                    appendTranscriptOnEdt(note);
+                });
     }
 
     private static String applyProfileSnapshotOnWorker(Fm9RigApi api, Fm9RigProfileSnapshot saved) {
@@ -2122,7 +2511,10 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         this.fullSnapshot = bundle.fullSnapshot();
         this.snapshotStatus = bundle.snapshots();
         musicalSync.onRigSnapshotUpdated(this.fullSnapshot);
+        performanceAutomation.onRigSnapshotUpdated(this.fullSnapshot);
         if (this.fullSnapshot != null && this.fullSnapshot.connected()) {
+            this.lastKnownPresetForProbe = this.fullSnapshot.presetNumber();
+            this.lastKnownSceneForProbe = this.fullSnapshot.activeScene();
             this.liveGrid = Fm9GridModel.fromSnapshot(this.fullSnapshot, catalog());
             this.liveEstimatedCpuPct = catalog().estimateDspLoadPct(this.liveGrid.occupiedBlockEffectIds(), Map.of());
             this.liveHardwareCpuPct = this.fullSnapshot.hasHardwareCpu()
@@ -2136,7 +2528,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 this.auditionInstalledEffectIds.clear();
                 this.auditionVolpanBridgeEffectIds.clear();
                 this.lastAuditionedEffectId = -1;
+                this.activeChannelProfileLease.clear();
             }
+            reconcileChannelProfileLeasesOnEdt(this.fullSnapshot);
             reconcileParkedBlocksOnEdt(this.fullSnapshot.presetNumber(), this.liveGrid);
             this.fullSnapshot.blocks().stream()
                     .filter(b -> "AMP".equals(b.family()) && b.instance() == 1 && !b.bypassed())
@@ -2184,6 +2578,88 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             ));
         }
         notifyListeners();
+    }
+
+    private static String leaseKey(int presetNumber, int effectId, int channelIndex) {
+        return presetNumber + ":" + effectId + ":" + channelIndex;
+    }
+
+    private void stampActiveProfileLeaseOnEdt(Fm9FxProfile profile, FullRigSnapshot postSnap) {
+        if (profile == null || postSnap == null || !postSnap.connected()) {
+            return;
+        }
+        Fm9FxProfileRouter.findLiveBlock(postSnap, profile.targetFamily(), profile.preferredInstance())
+                .ifPresent(blk -> activeChannelProfileLease.put(
+                        leaseKey(postSnap.presetNumber(), blk.effectId(), blk.channelIndex()),
+                        new ChannelLease(profile.id(), blk.activeSubtype())));
+    }
+
+    private void stampBankChannelLeasesOnEdt(BankTier tier, FullRigSnapshot postSnap) {
+        if (tier == null || postSnap == null || !postSnap.connected()) {
+            return;
+        }
+        Map<String, List<Fm9FxProfile>> profilesByFam = Fm9PerformanceBankBuilder.buildChannelProfiles(tier);
+        for (Map.Entry<String, List<Fm9FxProfile>> e : profilesByFam.entrySet()) {
+            Fm9FxProfileRouter.findLiveBlock(postSnap, e.getKey(), 1).ifPresent(blk -> {
+                List<Fm9FxProfile> four = e.getValue();
+                for (int ch = 0; ch < Math.min(4, four.size()); ch++) {
+                    Fm9FxProfile p = four.get(ch);
+                    String resolvedSub = p.subtype();
+                    if (!resolvedSub.isBlank()) {
+                        resolvedSub = catalog().resolveType(blk.family(), resolvedSub)
+                                .map(Fm9UnifiedCatalog.TypeResolution::wireOptionName)
+                                .orElse(resolvedSub);
+                    }
+                    activeChannelProfileLease.put(
+                            leaseKey(postSnap.presetNumber(), blk.effectId(), ch),
+                            new ChannelLease(p.id(), resolvedSub));
+                }
+            });
+        }
+    }
+
+    private void clearLeasesForEffectIdOnEdt(int effectId) {
+        String marker = ":" + effectId + ":";
+        activeChannelProfileLease.keySet().removeIf(k -> k.contains(marker));
+    }
+
+    /**
+     * Guardrail 4 (S10 subtype drift invariant): evicts a block channel's active profile lease
+     * whenever a rig poll observes its {@code activeSubtype} changed out-of-band on the FM9 front panel,
+     * or when the block is no longer on the grid.
+     */
+    private void reconcileChannelProfileLeasesOnEdt(FullRigSnapshot snap) {
+        if (activeChannelProfileLease.isEmpty() || snap == null || !snap.connected()) {
+            return;
+        }
+        int preset = snap.presetNumber();
+        String presetPrefix = preset + ":";
+        Set<Integer> liveEffectIds = new LinkedHashSet<>();
+        for (RigBlockSnapshot blk : snap.blocks()) {
+            liveEffectIds.add(blk.effectId());
+            String key = leaseKey(preset, blk.effectId(), blk.channelIndex());
+            ChannelLease lease = activeChannelProfileLease.get(key);
+            if (lease != null && !lease.subtypeAtLease().isBlank()
+                    && !lease.subtypeAtLease().equalsIgnoreCase(blk.activeSubtype())) {
+                activeChannelProfileLease.remove(key);
+            }
+        }
+        activeChannelProfileLease.entrySet().removeIf(entry -> {
+            String k = entry.getKey();
+            if (!k.startsWith(presetPrefix)) {
+                return true;
+            }
+            String[] parts = k.split(":");
+            if (parts.length != 3) {
+                return true;
+            }
+            try {
+                int eid = Integer.parseInt(parts[1]);
+                return !liveEffectIds.contains(eid);
+            } catch (NumberFormatException nfe) {
+                return true;
+            }
+        });
     }
 
     private void reconcileParkedBlocksOnEdt(int currentPreset, Fm9GridModel grid) {
@@ -2357,6 +2833,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private void releaseMusicalSyncPauseIfIdle() {
         if (!this.busy && this.pendingProposal == null && this.rigRefreshDepth.get() == 0) {
             musicalSync.onPauseReleased();
+            performanceAutomation.onPauseReleased();
         }
     }
 
@@ -2662,12 +3139,19 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     public void close() {
         closed = true;
         liveTelemetryEnabled = false;
+        sceneProbeEnabled = false;
         synchronized (this) {
             if (telemetryTask != null) {
                 telemetryTask.cancel(false);
                 telemetryTask = null;
             }
+            if (sceneProbeTask != null) {
+                sceneProbeTask.cancel(false);
+                sceneProbeTask = null;
+            }
         }
+        performanceAutomation.close();
+        parameterArbitrator.close();
         synchronized (pendingMacroWrites) {
             for (ScheduledFuture<?> f : pendingMacroWrites.values()) {
                 f.cancel(false);
