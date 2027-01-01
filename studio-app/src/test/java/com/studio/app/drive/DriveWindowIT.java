@@ -578,6 +578,8 @@ class DriveWindowIT {
             });
             var press = e.step(PRESS, a);
             assertEquals(false, press.get("ok"));
+            assertEquals("dispatched", ((Map<?, ?>) press.get("error")).get("outcome"));
+            assertTrue(((Map<?, ?>) press.get("stages")).containsKey("dispatched"));
             assertTrue(during.get().toString().contains("RELEASE_PENDING"));
             assertEquals(1, releases.get());
             var completed = e.journal().stream().filter(x -> "cleanup_complete".equals(x.get("event"))).toList();
@@ -721,6 +723,8 @@ class DriveWindowIT {
                 var entry = result.get(3, TimeUnit.SECONDS);
                 assertEquals(false, entry.get("ok"), entry::toString);
                 assertEquals("cancelled", ((Map<?, ?>) entry.get("error")).get("code"), entry::toString);
+                assertEquals("not_started", ((Map<?, ?>) entry.get("error")).get("outcome"), entry::toString);
+                assertTrue(e.journal().stream().noneMatch(event -> "cleanup_complete".equals(event.get("event"))));
                 assertFalse(((Map<?, ?>) entry.getOrDefault("stages", Map.of())).containsKey("dispatched"));
             }
             assertEquals(0, clicks.get());
@@ -1012,5 +1016,46 @@ class DriveWindowIT {
             assertNoRoots();
         }
         assertEquals("preserve", Files.readString(invalid));
+    }
+
+    @Test
+    void releaseChecksActualLatchAndRecoversFromCounterCommandAndStaleWatchers() throws Exception {
+        try (var sim = open("latch"); var a = sim.engine().connect("A")) {
+            var engine = sim.engine();
+            var mixer = sim.runtime().studioMixerTab();
+            assertEquals(true, engine.loadFixture("mixer.separated-stems", a).get("ok"));
+            apply(sim, a, select("mixer"));
+            var base = engine.sequence(List.of(Step.of("measure.capture",
+                    Map.of("as", "base", "frames", 48000))), a).captures().get("base");
+            var before = edt(() -> List.of(sim.frame().getWindowFocusListeners()));
+            apply(sim, a, PRESS);
+            apply(sim, a, ADVANCE);
+            var fault = new MouseAdapter() {
+                @Override public void mouseReleased(MouseEvent event) {
+                    // A silent later listener counteracts the real release. UI flags alone would lie.
+                    mixer.engine().setGiveMeSpaceHeld(true);
+                }
+            };
+            var stale = edt(() -> {
+                hold(sim).addMouseListener(fault);
+                return Stream.of(sim.frame().getWindowFocusListeners())
+                        .filter(listener -> !before.contains(listener)).findFirst().orElseThrow();
+            });
+            var release = engine.step(RELEASE, a);
+            assertEquals(false, release.get("ok"));
+            assertEquals("domain_fallback", release.get("cleanup"));
+            assertEquals(List.of(), engine.status().get("holds"));
+            edt(() -> { hold(sim).removeMouseListener(fault); return null; });
+            var late = engine.sequence(List.of(ADVANCE, Step.of("measure.capture",
+                    Map.of("as", "late", "frames", 48000))), a).captures().get("late");
+            base.taps().keySet().forEach(t -> assertArrayEquals(base.tap(t), late.tap(t)));
+            apply(sim, a, PRESS);
+            edt(() -> {
+                stale.windowLostFocus(new WindowEvent(sim.frame(), WindowEvent.WINDOW_LOST_FOCUS));
+                return null;
+            });
+            assertTrue(edt(mixer::isAutomatedHoldActive));
+            apply(sim, a, RELEASE);
+        }
     }
 }

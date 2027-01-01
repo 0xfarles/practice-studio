@@ -162,12 +162,21 @@ public final class EdtExecutor {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             // Make sure an interrupted caller does not leave a task that might still run.
-            if (!state.compareAndSet(PENDING, CANCELLED) && !future.isDone()) {
+            boolean cancelled = state.compareAndSet(PENDING, CANCELLED);
+            if (!cancelled) {
+                if (future.isDone()) {
+                    try {
+                        return future.join();
+                    } catch (java.util.concurrent.CompletionException failure) {
+                        throw unwrap(failure.getCause());
+                    }
+                }
                 inFlightLabel = label;
                 inFlight = future;
                 future.whenComplete((value, failure) -> taskListener.lateCompletion(label, failure));
             }
-            throw new DriveException(DriveError.INTERNAL_ERROR, "Interrupted while waiting for the UI thread");
+            throw new DriveException(DriveError.INTERNAL_ERROR, "Interrupted while waiting for the UI thread",
+                    Map.of("outcome", cancelled ? OUTCOME_NOT_STARTED : OUTCOME_IN_FLIGHT));
         }
     }
 

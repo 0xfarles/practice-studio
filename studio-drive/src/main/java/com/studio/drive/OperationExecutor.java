@@ -126,7 +126,17 @@ final class OperationExecutor {
             entry.put("ok", true);
         } catch (DriveException e) {
             entry.put("ok", false);
-            entry.put("error", redactor.redact(e.toMap()));
+            var error = e.toMap();
+            if (e.error() == DriveError.CANCELLED && !error.containsKey("outcome")) {
+                if (stages.containsKey("dispatched")) error.put("outcome", "dispatched");
+                else if (kind == ScenarioOps.Kind.AUDIO) {
+                    error.put("outcome", java.util.Objects.equals(entry.get("startFrame"), audio.frame)
+                            ? EdtExecutor.OUTCOME_NOT_STARTED : "partial");
+                } else if (kind == ScenarioOps.Kind.UI && !entry.containsKey("hold")) {
+                    error.put("outcome", EdtExecutor.OUTCOME_NOT_STARTED);
+                }
+            }
+            entry.put("error", redactor.redact(error));
             if (kind == ScenarioOps.Kind.UI && !stages.containsKey("accepted")) {
                 stages.put("accepted", false);
             }
@@ -204,7 +214,7 @@ final class OperationExecutor {
                             "'holdMs' applies only to interactive presses. Inside a scenario or sequence "
                                     + "a hold lasts for the frames the steps advance.");
                 }
-                dispatched = holds.press(target, ctx.client, leaseMs, ctx.runId, entry);
+                dispatched = holds.press(target, ctx.client, leaseMs, ctx.runId, entry, stages);
             }
             case "ui.release" -> {
                 Hold hold = holds.require(target, ctx.client);

@@ -112,7 +112,7 @@ final class HoldCoordinator implements AutoCloseable {
     }
 
     Map<String, Object> press(String target, ClientContext client, long leaseMs, String runId,
-                              Map<String, Object> entry) {
+                              Map<String, Object> entry, Map<String, Object> stages) {
         Hold hold;
         synchronized (this) {
             if (closed || client.disconnected || active.containsKey(target)) {
@@ -146,9 +146,12 @@ final class HoldCoordinator implements AutoCloseable {
                     if (deferred != null) dispatchIfReady(hold, deferred);
                 }
             });
+            stages.put("accepted", true);
+            stages.put("dispatched", dispatched);
             synchronized (this) {
-                if (hold.state != State.PRESSING) {
-                    throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
+                if (hold.state != State.PRESSING || client.disconnected || closed) {
+                    throw new DriveException(DriveError.CANCELLED, "Press cancelled after dispatch",
+                            Map.of("outcome", "dispatched"));
                 }
                 hold.state = State.HELD;
                 if (leaseMs > 0) {
@@ -202,8 +205,19 @@ final class HoldCoordinator implements AutoCloseable {
         Release attempt;
         boolean first;
         synchronized (this) {
-            if (hold.state == State.RELEASED) {
-                return Map.of("ok", true, "cleanup", "released");
+            if ("explicit".equals(reason) && hold.state == State.RELEASED) {
+                throw new DriveException(DriveError.HOLD_NOT_OWNED, "Release already completed");
+            }
+            if (hold.state == State.PRESSING && hold.component == null) {
+                // The dispatch guard and cancellation share this monitor. There is
+                // nothing to release, even if Swing has already begun resolving the target.
+                forget(hold);
+                return Map.of("ok", true, "cleanup", "not_started");
+            }
+            if (hold.state == State.RELEASED || ("press_failed".equals(reason)
+                    && hold.state == State.RECOVERY_FAILED)) {
+                return hold.pending == null ? Map.of("ok", true, "cleanup", "not_started")
+                        : hold.pending.result.join();
             }
             first = hold.state != State.RELEASE_PENDING;
             if (first) {
