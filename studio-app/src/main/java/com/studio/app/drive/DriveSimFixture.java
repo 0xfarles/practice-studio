@@ -47,6 +47,14 @@ public final class DriveSimFixture implements AutoCloseable {
     private StudioFrame frame;
     private DriveEngine engine;
     private boolean closing;
+    private boolean deferred;
+    private boolean rollbackFailed;
+    private Runnable discardFrame;
+    private final CompletableFuture<Void> disposed = new CompletableFuture<>();
+
+    void afterDisposal(Runnable action) {
+        disposed.thenRun(action);
+    }
 
     private DriveSimFixture(SimulatorDirectory storage, boolean deleteRootOnClose) {
         this.storage = storage;
@@ -72,11 +80,19 @@ public final class DriveSimFixture implements AutoCloseable {
         try {
             if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
             StudioSettings settings = sim.prepareStores();
-            // Join even on interruption. An abandoned EDT task could install a runtime after cleanup.
-            CompletableFuture.runAsync(() -> sim.mount(settings, installTheme, fixturesDir, title), task -> {
+            var mount = CompletableFuture.runAsync(() -> {
+                try {
+                    sim.mount(settings, installTheme, fixturesDir, title);
+                } catch (RuntimeException | Error failure) {
+                    sim.rollbackFailed = failure.getSuppressed().length != 0;
+                    throw failure;
+                }
+            }, task -> {
                 if (SwingUtilities.isEventDispatchThread()) task.run();
                 else SwingUtilities.invokeLater(task);
-            }).join();
+            });
+            // Even on timeout/interruption the rollback below is queued behind installation.
+            mount.get(6, java.util.concurrent.TimeUnit.SECONDS);
             if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
             return sim;
         } catch (Exception | Error e) {
@@ -124,9 +140,8 @@ public final class DriveSimFixture implements AutoCloseable {
             runtime.switchToFm9RigHook().set(() -> tabs.setSelectedComponent(runtime.fm9RigTab()));
         } else {
             runtime.studioMixerTab().restrictToSimulation();
-            frame = runtime.buildFrame(title, () -> {
-                if (!closing) close();
-            });
+            frame = runtime.buildFrame(title, null);
+            discardFrame = frame.ownDisposal(this::close);
             tabs = frame.tabs();
             newEngine(fixturesDir, StudioApp.DISPLAY_NAME);
             frame.setVisible(true);
@@ -165,29 +180,40 @@ public final class DriveSimFixture implements AutoCloseable {
 
     @Override
     public void close() {
+        if (SwingUtilities.isEventDispatchThread()) closeOnEdt();
+        else new CockpitShutdown(this::closeOnEdt).run();
+    }
+
+    private void closeOnEdt() {
+        synchronized (this) {
+            closing = true;
+        }
+        if (engine != null) {
+            engine.close();
+            var drained = engine.holdsDrained().toCompletableFuture();
+            if (!drained.isDone()) {
+                // We may be inside a secondary loop in the very press/release we
+                // must wait for. Do not consume the one-shot disposal task yet.
+                if (!deferred) {
+                    deferred = true;
+                    drained.thenRun(() -> SwingUtilities.invokeLater(this::close));
+                }
+                throw new IllegalStateException("Simulator shutdown pending input recovery");
+            }
+        }
         shutdown.run();
     }
 
     private void shutdownOnEdt() {
-        synchronized (this) {
-            closing = true;
-        }
         try (storage) {
-            try {
-                if (engine != null) engine.close();
-            } finally {
-                try {
-                    if (frame != null) {
-                        frame.close();
-                        frame.dispose();
-                    }
-                } finally {
-                    if (runtime != null) runtime.shutdownAll().run();
-                }
-            }
+            CockpitShutdown.all(discardFrame == null ? null : discardFrame::run,
+                    runtime == null ? null : runtime.shutdownAll()::run);
+            if (rollbackFailed) throw new IllegalStateException("Incomplete assembly rollback");
             if (deleteRootOnClose) storage.remove();
         } catch (IOException e) {
             throw new UncheckedIOException("Incomplete simulator storage cleanup", e);
+        } finally {
+            disposed.complete(null);
         }
     }
 }

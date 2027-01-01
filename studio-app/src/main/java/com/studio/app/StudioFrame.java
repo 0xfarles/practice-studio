@@ -47,7 +47,8 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
     private final StudioMenuBar menuBar;
     private final Timer renderClock;
     private final Runnable onShutdown;
-    private boolean closed;
+    private final CockpitShutdown shutdown;
+    private volatile Runnable disposalOwner;
 
     public StudioFrame(
             String title,
@@ -142,14 +143,16 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
 
         // 60 Hz deterministic playhead & render clock (routes to active ChordPulse or Real Loops engine)
         this.renderClock = new Timer(16, e -> coordinator.pollPlayheadTick());
-        this.renderClock.start();
+        this.shutdown = new CockpitShutdown(() -> CockpitShutdown.all(renderClock::stop, menuBar::close,
+                onShutdown == null ? null : onShutdown::run));
 
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent e) {
-                close();
+                if (disposalOwner == null) close();
             }
         });
+        this.renderClock.start();
     }
 
     private void installDesktopPreferencesHandler() {
@@ -202,20 +205,29 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         }
     }
 
+    /** Give an external owner the first opportunity to complete input cleanup before
+     * even a direct dispose or WINDOW_CLOSING can destroy the peer. */
+    public Runnable ownDisposal(Runnable owner) {
+        if (isDisplayable() || disposalOwner != null || onShutdown != null) {
+            throw new IllegalStateException("Window already owned");
+        }
+        disposalOwner = java.util.Objects.requireNonNull(owner);
+        return this::discard;
+    }
+
+    void discard() {
+        CockpitShutdown.all(shutdown::run, super::dispose);
+    }
+
+    @Override
+    public void dispose() {
+        if (disposalOwner != null) disposalOwner.run();
+        else super.dispose();
+    }
+
     @Override
     public void close() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            new CockpitShutdown(this::close).run();
-            return;
-        }
-        if (closed) {
-            return;
-        }
-        closed = true;
-        renderClock.stop();
-        menuBar.close();
-        if (onShutdown != null) {
-            onShutdown.run();
-        }
+        if (disposalOwner != null) disposalOwner.run();
+        else shutdown.run();
     }
 }

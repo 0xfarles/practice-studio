@@ -313,6 +313,12 @@ public final class DriveEngine implements AutoCloseable {
         return cfg.appDisplayName;
     }
 
+    /** A close request can return pending. Window owners must keep Swing and storage
+     * available until this signal, including through nested listener dispatch. */
+    public java.util.concurrent.CompletionStage<Void> holdsDrained() {
+        return holds.drained();
+    }
+
     @Override
     public void close() {
         synchronized (this) {

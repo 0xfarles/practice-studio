@@ -376,7 +376,6 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         };
 
         this.keyDispatcher = this::dispatchSpacebarHoldEvent;
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(this.keyDispatcher);
 
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
@@ -388,6 +387,16 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 }
             }
         });
+        try {
+            KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keyDispatcher);
+        } catch (RuntimeException | Error failure) {
+            try {
+                close();
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     public MixEngine engine() {
@@ -2120,13 +2129,27 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             busLiveTapFlags.put(b, false);
         }
         notifyLiveTapState();
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);
-        if (attachedWindow != null) {
-            attachedWindow.removeWindowFocusListener(windowFocusListener);
-            attachedWindow = null;
+        var manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        try {
+            manager.removeKeyEventDispatcher(keyDispatcher);
+        } catch (RuntimeException failure) {
+            try {
+                manager.removeKeyEventDispatcher(keyDispatcher);
+            } catch (RuntimeException retry) {
+                failure.addSuppressed(retry);
+            }
+            throw failure;
+        } finally {
+            if (attachedWindow != null) {
+                attachedWindow.removeWindowFocusListener(windowFocusListener);
+                attachedWindow = null;
+            }
+            try {
+                monitorSession.close();
+            } finally {
+                outputSession.close();
+            }
         }
-        monitorSession.close();
-        outputSession.close();
     }
 
     /** Offline stub backend for {@code --fake-all}, screenshots, and unit tests. */

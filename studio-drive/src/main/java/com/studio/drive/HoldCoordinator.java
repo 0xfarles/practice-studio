@@ -81,6 +81,11 @@ final class HoldCoordinator implements AutoCloseable {
     private final ExecutionJournal journal;
     private int next;
     private boolean closed;
+    private final CompletableFuture<Void> drained = new CompletableFuture<>();
+
+    java.util.concurrent.CompletionStage<Void> drained() {
+        return drained.minimalCompletionStage();
+    }
 
     HoldCoordinator(UiDriver driver, EdtExecutor edt, List<DriveAdapter> adapters,
                     ExecutionJournal journal) {
@@ -173,6 +178,7 @@ final class HoldCoordinator implements AutoCloseable {
         }
         hold.state = State.RELEASED;
         active.remove(hold.target, hold);
+        if (closed && active.isEmpty()) drained.complete(null);
     }
 
     Map<String, Object> release(Hold hold, String actor, String reason) {
@@ -288,6 +294,7 @@ final class HoldCoordinator implements AutoCloseable {
     public void close() {
         synchronized (this) {
             closed = true;
+            if (active.isEmpty()) drained.complete(null);
         }
         leases.shutdownNow();
         owned(null).forEach(h -> release(h, "shutdown", "shutdown"));

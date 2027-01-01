@@ -459,6 +459,7 @@ class DriveWindowIT {
                         && client.id().equals(e.get("clientId")) && "released".equals(e.get("cleanup"))));
                 assertThrows(DriveException.class, engine::observe);
                 assertNoRoots();
+                assertStopped(sim);
                 var survivors = workers();
                 survivors.removeAll(initial);
                 for (Thread worker : survivors) worker.join(500);
@@ -793,6 +794,202 @@ class DriveWindowIT {
                 assertEquals("released", completion.get("cleanup"));
                 assertEquals(report.steps().getFirst().get("operationId"), completion.get("pressOperationId"));
             }
+        }
+    }
+
+    private static final class FailingFocusManager extends java.awt.DefaultKeyboardFocusManager {
+        String failAdd, failRemove;
+
+        @Override public void addKeyEventDispatcher(java.awt.KeyEventDispatcher key) {
+            super.addKeyEventDispatcher(key);
+            if (failAdd != null && key.getClass().getName().startsWith(failAdd)) {
+                throw new IllegalStateException("injected registration failure");
+            }
+        }
+
+        @Override public void removeKeyEventDispatcher(java.awt.KeyEventDispatcher key) {
+            if (failRemove != null && key.getClass().getName().startsWith(failRemove)) {
+                failRemove = null;
+                throw new IllegalStateException("injected removal failure");
+            }
+            super.removeKeyEventDispatcher(key);
+        }
+
+        long active() {
+            var dispatchers = getKeyEventDispatchers();
+            return dispatchers == null ? 0 : dispatchers.stream()
+                    .filter(k -> k.getClass().getName().startsWith("com.studio.")).count();
+        }
+    }
+
+    private static void noLeaks(FailingFocusManager manager, Set<Thread> initial) throws Exception {
+        if (manager != null) assertEquals(0L, edt(manager::active));
+        assertTrue(edt(() -> Stream.of(java.awt.Window.getWindows()).noneMatch(java.awt.Window::isDisplayable)));
+        var extra = workers();
+        extra.removeAll(initial);
+        for (var t : extra) t.join(1000);
+        extra.removeIf(t -> !t.isAlive());
+        assertTrue(extra.isEmpty(), extra::toString);
+    }
+
+    private static final String PERFORMANCE = "com.studio.app.PerformanceCockpitPanel";
+    private static final String MIXER = "com.studio.mixer.ui.StudioMixerTabPanel";
+
+    @Test
+    void partialAssemblyUnwindsResourcesEvenWhenDispatcherRegistrationThrowsAfterAdding() throws Exception {
+        var manager = new FailingFocusManager();
+        var original = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        var initial = workers();
+        try {
+            edt(() -> { KeyboardFocusManager.setCurrentKeyboardFocusManager(manager); return null; });
+            for (String fault : List.of(PERFORMANCE, MIXER, MIXER)) {
+                manager.failAdd = fault;
+                var failure = assertThrows(java.util.concurrent.ExecutionException.class, () -> open("fault"));
+                assertEquals("injected registration failure", failure.getCause().getMessage());
+                noLeaks(manager, initial);
+                assertNoRoots();
+            }
+        } finally {
+            edt(() -> { KeyboardFocusManager.setCurrentKeyboardFocusManager(original); return null; });
+        }
+    }
+
+    @Test
+    void removalFailureIsSharedByAllOwnersWhileOtherCleanupStillRuns() throws Exception {
+        var manager = new FailingFocusManager();
+        var original = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        var initial = workers();
+        try {
+            edt(() -> { KeyboardFocusManager.setCurrentKeyboardFocusManager(manager); return null; });
+            for (String fault : List.of(PERFORMANCE, MIXER)) {
+                var sim = open("failed-close");
+                assertEquals(2L, edt(manager::active));
+                manager.failRemove = fault;
+                var close = new FutureTask<Void>(() -> { sim.frame().close(); return null; });
+                var dispose = new FutureTask<Void>(() -> { sim.frame().dispose(); return null; });
+                Thread.startVirtualThread(close);
+                Thread.startVirtualThread(dispose);
+                for (var result : List.of(close, dispose)) {
+                    assertInstanceOf(IllegalStateException.class, assertThrows(java.util.concurrent.ExecutionException.class,
+                            () -> result.get(8, TimeUnit.SECONDS)).getCause());
+                }
+                assertThrows(IllegalStateException.class, sim.frame()::close);
+                assertThrows(IllegalStateException.class, sim::close);
+                assertThrows(IllegalStateException.class, sim.runtime().shutdownAll()::run);
+                assertTrue(Files.exists(sim.root().resolve(".sim-owner")));
+                assertStopped(sim);
+                noLeaks(manager, initial);
+            }
+        } finally {
+            edt(() -> { KeyboardFocusManager.setCurrentKeyboardFocusManager(original); return null; });
+        }
+    }
+
+    @Test
+    void secondaryLoopCloseReportsPendingThenFinishesAfterRelease() throws Exception {
+        try (var sim = open("deferred"); var client = sim.engine().connect("a")) {
+            apply(sim, client, select("mixer"));
+            var pending = new java.util.concurrent.atomic.AtomicBoolean();
+            var closed = new CountDownLatch(1);
+            edt(() -> {
+                sim.frame().addWindowListener(new WindowAdapter() {
+                    @Override public void windowClosed(WindowEvent event) { closed.countDown(); }
+                });
+                hold(sim).addMouseListener(new MouseAdapter() {
+                    @Override public void mousePressed(MouseEvent event) {
+                        var loop = sim.frame().getToolkit().getSystemEventQueue().createSecondaryLoop();
+                        SwingUtilities.invokeLater(() -> {
+                            try {
+                                sim.frame().dispose();
+                            } catch (IllegalStateException expected) {
+                                pending.set(Files.exists(sim.root()) && sim.frame().isDisplayable()
+                                        && !sim.engine().holdsDrained().toCompletableFuture().isDone());
+                            } finally {
+                                loop.exit();
+                            }
+                        });
+                        loop.enter();
+                    }
+                });
+                return null;
+            });
+            assertEquals(false, sim.engine().step(PRESS, client).get("ok"));
+            assertTrue(pending.get());
+            assertTrue(closed.await(5, TimeUnit.SECONDS));
+            sim.close();
+            assertFalse(Files.exists(sim.root()));
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+        }
+    }
+
+    @Test
+    void interruptedQueuedMountRetainsRollbackUntilSwingCompletes() throws Exception {
+        var initial = workers();
+        var task = new FutureTask<DriveSimFixture>(() -> open("cancel"));
+        edt(() -> {
+            var thread = Thread.ofPlatform().start(task);
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (thread.getState() != Thread.State.TIMED_WAITING || Stream.of(thread.getStackTrace())
+                    .noneMatch(el -> el.getClassName().equals(DriveSimFixture.class.getName()))) {
+                assertTrue(thread.isAlive() && System.nanoTime() < until);
+                Thread.yield();
+            }
+            thread.interrupt();
+            return null;
+        });
+        assertInstanceOf(InterruptedException.class, assertThrows(java.util.concurrent.ExecutionException.class,
+                () -> task.get(10, TimeUnit.SECONDS)).getCause());
+        assertNoRoots();
+        noLeaks(null, initial);
+    }
+
+    // Observe actual application timers, including the one running offscreen.
+    private static void assertStopped(DriveSimFixture sim) throws Exception {
+        for (var resource : Map.of(sim.frame(), "renderClock", sim.runtime().roulettePanel(), "auditionUiTimer",
+                sim.runtime().grooveLabTab(), "refresh", sim.runtime().studioMixerTab(), "uiRefreshTimer").entrySet()) {
+            var field = resource.getKey().getClass().getDeclaredField(resource.getValue());
+            field.setAccessible(true);
+            var timer = (javax.swing.Timer) field.get(resource.getKey());
+            assertFalse(edt(timer::isRunning), resource.getValue());
+        }
+    }
+
+    @Test
+    void blockedReleaseRetainsPeerAndRootAcrossCloseTimeout() throws Exception {
+        try (var sim = open("stall"); var owner = sim.engine().connect("owner")) {
+            apply(sim, owner, select("mixer"));
+            apply(sim, owner, PRESS);
+            var entered = new CountDownLatch(1);
+            var resume = new CountDownLatch(1);
+            edt(() -> {
+                hold(sim).addMouseListener(new MouseAdapter() {
+                    @Override public void mouseReleased(MouseEvent event) {
+                        entered.countDown();
+                        try {
+                            if (!resume.await(12, TimeUnit.SECONDS)) throw new IllegalStateException("release stuck");
+                        } catch (InterruptedException e) {
+                            throw new AssertionError(e);
+                        }
+                    }
+                });
+                return null;
+            });
+            var closing = new FutureTask<Void>(() -> { sim.close(); return null; });
+            Thread.startVirtualThread(closing);
+            try {
+                assertTrue(entered.await(3, TimeUnit.SECONDS));
+                assertInstanceOf(IllegalStateException.class, assertThrows(java.util.concurrent.ExecutionException.class,
+                        () -> closing.get(8, TimeUnit.SECONDS)).getCause());
+                assertTrue(sim.engine().status().get("holds").toString().contains("RELEASE_PENDING"));
+                assertTrue(sim.frame().isDisplayable());
+                assertTrue(Files.isDirectory(sim.root()));
+            } finally {
+                resume.countDown();
+            }
+            sim.frame().close();
+            assertFalse(Files.exists(sim.root()));
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+            assertStopped(sim);
         }
     }
 }
