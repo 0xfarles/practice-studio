@@ -71,6 +71,7 @@ public final class DriveScenarioMain {
         Path evidenceDir = null;
         Path driveHome = Path.of(".drive");
         Path fixturesDir = Path.of("drive", "fixtures");
+        Path scenariosDir = null;
         boolean keepAudio = false;
         Map<String, String> params = new LinkedHashMap<>();
 
@@ -103,6 +104,7 @@ public final class DriveScenarioMain {
                 case "--evidence" -> evidenceDir = Path.of(value(args, ++i, arg));
                 case "--drive-home" -> driveHome = Path.of(value(args, ++i, arg));
                 case "--fixtures" -> fixturesDir = Path.of(value(args, ++i, arg));
+                case "--scenarios" -> scenariosDir = Path.of(value(args, ++i, arg));
                 default -> {
                     if (arg.startsWith("-") && !arg.equals("--scenario")) {
                         throw new IllegalArgumentException("Unknown option: " + arg);
@@ -121,12 +123,22 @@ public final class DriveScenarioMain {
         if (scenarioFile != null && !Files.isRegularFile(scenarioFile)) {
             throw new IllegalArgumentException("No such scenario file: " + scenarioFile);
         }
-        return new Request(driveHome, fixturesDir, name, scenarioFile == null ? null : ScenarioParser.parse(scenarioFile),
+        if (scenariosDir == null) {
+            Path defaultScenarios = Path.of("drive", "scenarios");
+            Path siblingScenarios = fixturesDir.getParent() == null
+                    ? null : fixturesDir.getParent().resolve("scenarios");
+            scenariosDir = Files.isDirectory(defaultScenarios)
+                    ? defaultScenarios
+                    : (siblingScenarios != null && Files.isDirectory(siblingScenarios)
+                            ? siblingScenarios : defaultScenarios);
+        }
+        return new Request(driveHome, fixturesDir, scenariosDir, name,
+                scenarioFile == null ? null : ScenarioParser.parse(scenarioFile),
                 Map.copyOf(params), keepAudio, evidenceDir);
     }
 
-    record Request(Path home, Path fixturesDir, String name, Scenario scenario, Map<String, String> params,
-                   boolean keepAudio, Path evidenceDir) {
+    record Request(Path home, Path fixturesDir, Path scenariosDir, String name, Scenario scenario,
+                   Map<String, String> params, boolean keepAudio, Path evidenceDir) {
         Path newRoot() throws IOException {
             return SimulatorDirectory.newRoot(home);
         }

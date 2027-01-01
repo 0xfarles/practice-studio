@@ -32,8 +32,22 @@ public final class DriveSimLauncher {
         }, "studio-drive-shutdown");
         Runtime.getRuntime().addShutdownHook(hook);
         DriveSimFixture sim;
+        com.studio.drive.mcp.DriveHttpEndpoint endpoint = null;
         try {
             sim = open(request, true);
+            try {
+                if (request.scenario() == null) {
+                    endpoint = StudioDriveHost.startMcpEndpoint(
+                            sim, request.home(), request.name(), request.scenariosDir());
+                }
+            } catch (Exception | Error failure) {
+                try {
+                    sim.close();
+                } catch (RuntimeException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
             startup.complete(sim);
             sim.afterDisposal(() -> retire(hook));
         } catch (Exception | Error failure) {
@@ -41,8 +55,12 @@ public final class DriveSimLauncher {
             retire(hook);
             throw failure;
         }
-        System.out.println("[DRIVE SIM] " + request.name() + " ready, pid=" + ProcessHandle.current().pid()
-                + ", surface=window, clock=drive, audio=simulated, hardware=none");
+        String ready = "[DRIVE SIM] " + request.name() + " ready, pid=" + ProcessHandle.current().pid()
+                + ", surface=window, clock=drive, audio=simulated, hardware=none";
+        if (endpoint != null) {
+            ready += ", mcp=127.0.0.1:" + endpoint.port();
+        }
+        System.out.println(ready);
         if (request.scenario() == null) return 0;
         try (sim) {
             return request.replay(sim.engine());

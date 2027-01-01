@@ -323,6 +323,58 @@ public final class DriveEngine implements AutoCloseable {
         return cfg.appDisplayName;
     }
 
+    /** Stable unique identifier for this running engine instance. */
+    public String instanceId() {
+        return journal.instanceId;
+    }
+
+    /** True when {@code client} currently owns a capture named {@code name}. */
+    public boolean hasCapture(ClientContext client, String name) {
+        return locked(() -> {
+            requireClient(client);
+            return name != null && client.captures.containsKey(name);
+        });
+    }
+
+    /**
+     * Compares two named captures owned by {@code client}, returning per-tap {@code changeDb},
+     * {@code residualDb} and {@code bitExact} metrics.
+     */
+    public Map<String, Object> compareCaptures(ClientContext client, String fromName, String toName) {
+        return locked(() -> {
+            requireClient(client);
+            com.studio.drive.audio.Capture from = client.captures.get(fromName);
+            if (from == null) {
+                throw new DriveException(DriveError.INVALID_VALUE, "Unknown capture '" + fromName + "'");
+            }
+            com.studio.drive.audio.Capture to = client.captures.get(toName);
+            if (to == null) {
+                throw new DriveException(DriveError.INVALID_VALUE, "Unknown capture '" + toName + "'");
+            }
+            Map<String, Object> taps = new LinkedHashMap<>();
+            for (String tap : to.taps().keySet()) {
+                float[] a = from.tap(tap);
+                float[] b = to.tap(tap);
+                if (a == null || b == null) {
+                    continue;
+                }
+                Map<String, Object> stats = new LinkedHashMap<>();
+                double change = com.studio.drive.audio.PcmStats.changeDb(a, b);
+                double residual = com.studio.drive.audio.PcmStats.residualDb(a, b);
+                stats.put("changeDb", Double.isNaN(change) ? null : com.studio.drive.audio.PcmStats.round(change, 4));
+                stats.put("residualDb",
+                        Double.isNaN(residual) ? null : com.studio.drive.audio.PcmStats.round(residual, 2));
+                stats.put("bitExact", com.studio.drive.audio.PcmStats.bitExact(a, b));
+                taps.put(tap, stats);
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("from", fromName);
+            out.put("to", toName);
+            out.put("taps", taps);
+            return Snapshots.copy(out);
+        });
+    }
+
     /** A close request can return pending. Window owners must keep Swing and storage
      * available until this signal, including through nested listener dispatch. */
     public java.util.concurrent.CompletionStage<Void> holdsDrained() {

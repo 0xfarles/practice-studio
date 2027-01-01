@@ -51,10 +51,26 @@ public final class DriveSimFixture implements AutoCloseable {
     private boolean deferred;
     private boolean rollbackFailed;
     private Runnable discardFrame;
+    private AutoCloseable extraCloseable;
     private final CompletableFuture<Void> disposed = new CompletableFuture<>();
 
     void afterDisposal(Runnable action) {
         disposed.thenRun(action);
+    }
+
+    synchronized void attachCloseable(AutoCloseable closeable) {
+        if (closing) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                throw new IllegalStateException("Simulator already closing", e);
+            }
+            throw new IllegalStateException("Simulator already closing");
+        }
+        if (this.extraCloseable != null) {
+            throw new IllegalStateException("Closeable already attached");
+        }
+        this.extraCloseable = closeable;
     }
 
     private DriveSimFixture(SimulatorDirectory storage, boolean deleteRootOnClose) {
@@ -251,8 +267,13 @@ public final class DriveSimFixture implements AutoCloseable {
     }
 
     private void shutdownOnEdt() {
+        AutoCloseable attached;
+        synchronized (this) {
+            attached = extraCloseable;
+        }
         try (storage) {
-            CockpitShutdown.all(discardFrame == null ? null : discardFrame::run,
+            CockpitShutdown.all(attached,
+                    discardFrame == null ? null : discardFrame::run,
                     runtime == null ? null : runtime.shutdownAll()::run);
             if (rollbackFailed) throw new IllegalStateException("Incomplete assembly rollback");
             if (deleteRootOnClose) storage.remove();

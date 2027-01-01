@@ -1007,14 +1007,27 @@ class DriveWindowIT {
         for (int i = 0; i < 4; i++) {
             assertThrows(java.io.IOException.class, () -> DriveSimLauncher.run(bad));
             assertEquals(0, DriveSimLauncher.run(request));
+            Path instanceFile = dir.resolve("instances").resolve("persistent.json");
+            assertTrue(Files.isRegularFile(instanceFile), "persistent window must publish 0600 instance file");
+            assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+                    Files.getPosixFilePermissions(instanceFile));
             var frame = edt(() -> Stream.of(java.awt.Window.getWindows()).filter(java.awt.Window::isShowing)
                     .filter(com.studio.app.StudioFrame.class::isInstance).map(com.studio.app.StudioFrame.class::cast)
                     .filter(w -> w.getTitle().endsWith("persistent")).findFirst().orElseThrow());
             if (i % 2 == 0) frame.dispose();
             else frame.close();
+            assertFalse(Files.exists(instanceFile), "closing persistent window must unlink instance file");
             noLeaks(null, initial);
             assertNoRoots();
         }
+        // One-shot scenario replay in a visible window must remain strictly zero-socket (no instance file).
+        Path scenarioHome = Files.createDirectory(dir.resolve("scenario-home"));
+        var scenarioReq = DriveScenarioMain.parse(new String[]{"--drive=sim", "--drive-name", "oneshot",
+                "--drive-home", scenarioHome.toString(), "--fixtures", FIXTURES.toString(),
+                "--scenario", SCENARIOS.resolve(GIVE_ME_SPACE).toString()}, true);
+        assertEquals(0, DriveSimLauncher.run(scenarioReq));
+        assertFalse(Files.exists(scenarioHome.resolve("instances")),
+                "one-shot --scenario window replay must remain zero-socket");
         assertEquals("preserve", Files.readString(invalid));
     }
 
