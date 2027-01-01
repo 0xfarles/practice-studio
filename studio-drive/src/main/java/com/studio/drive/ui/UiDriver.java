@@ -119,6 +119,10 @@ public final class UiDriver {
     }
 
     public Map<String, Object> select(String id, String option) {
+        return select(id, option, () -> {});
+    }
+
+    public Map<String, Object> select(String id, String option, Runnable beforeDispatch) {
         JComponent c = resolveActionable(id);
         Map<String, Object> dispatched = new LinkedHashMap<>();
         if (c instanceof JTabbedPane tabs) {
@@ -140,6 +144,7 @@ public final class UiDriver {
                 throw new DriveException(DriveError.DISABLED, "Tab '" + option + "' is disabled",
                         Map.of("target", id));
             }
+            beforeDispatch.run();
             tabs.setSelectedIndex(index);
             dispatched.put("listeners", tabs.getChangeListeners().length);
         } else if (c instanceof JComboBox<?> combo) {
@@ -156,6 +161,7 @@ public final class UiDriver {
             if (match == null) {
                 throw unknownOption(id, option, available);
             }
+            beforeDispatch.run();
             combo.setSelectedItem(match);
             dispatched.put("listeners", combo.getActionListeners().length);
         } else {
@@ -166,10 +172,15 @@ public final class UiDriver {
     }
 
     public Map<String, Object> click(String id) {
+        return click(id, () -> {});
+    }
+
+    public Map<String, Object> click(String id, Runnable beforeDispatch) {
         JComponent c = resolveActionable(id);
         if (!(c instanceof AbstractButton button)) {
             throw unsupported(id, "click", c);
         }
+        beforeDispatch.run();
         button.doClick(0);
         Map<String, Object> dispatched = new LinkedHashMap<>();
         dispatched.put("listeners", button.getActionListeners().length);
@@ -178,11 +189,16 @@ public final class UiDriver {
 
     /** Sets a numeric control to {@code value} in real units. The value must lie on the control's grid. */
     public Map<String, Object> set(String id, double value) {
+        return set(id, value, () -> {});
+    }
+
+    public Map<String, Object> set(String id, double value, Runnable beforeDispatch) {
         JComponent c = resolveActionable(id);
         int rounded = validateSet(id, value, c);
         JSlider slider = (JSlider) c;
         double scale = DriveIds.scaleOf(slider);
         int before = slider.getValue();
+        beforeDispatch.run();
         slider.setValue(rounded);
         Map<String, Object> dispatched = new LinkedHashMap<>();
         dispatched.put("listeners", slider.getChangeListeners().length);

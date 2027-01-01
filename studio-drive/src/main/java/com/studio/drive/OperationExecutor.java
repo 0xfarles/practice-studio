@@ -105,6 +105,10 @@ final class OperationExecutor {
             if (holds.recovering() && !step.op().equals("ui.release") && !step.op().equals("ui.releaseOwnedHolds")) {
                 throw new DriveException(DriveError.BUSY, "A hold still requires recovery");
             }
+            if ((kind == ScenarioOps.Kind.UI && !step.op().equals("ui.release")
+                    && !step.op().equals("ui.releaseOwnedHolds")) || kind == ScenarioOps.Kind.AUDIO) {
+                requireWriter(ctx.client);
+            }
             switch (kind) {
                 case UI -> {
                     executeUi(step, ctx, ctx.client.actor, entry, stages);
@@ -179,12 +183,13 @@ final class OperationExecutor {
 
         String target = step.string("target");
         Map<String, Object> dispatched;
+        Runnable authorize = () -> checkDispatch(ctx);
         switch (op) {
             case "ui.select" -> dispatched = edt.call(op + " " + target,
-                    () -> driver.select(target, step.string("option")));
-            case "ui.click" -> dispatched = edt.call(op + " " + target, () -> driver.click(target));
+                    () -> driver.select(target, step.string("option"), authorize));
+            case "ui.click" -> dispatched = edt.call(op + " " + target, () -> driver.click(target, authorize));
             case "ui.set" -> dispatched = edt.call(op + " " + target,
-                    () -> driver.set(target, step.number("value")));
+                    () -> driver.set(target, step.number("value"), authorize));
             case "ui.press" -> {
                 long leaseMs = 0;
                 if (ctx.leasedHolds) {
@@ -224,12 +229,11 @@ final class OperationExecutor {
 
     private void executeSetup(Step step, Context ctx, Map<String, Object> entry) {
         requireNoForeignHolds();
-        Fixture fixture = fixtures.load(step.string("name"), () -> {
+        Fixture fixture = fixtures.load(step.string("name"), () -> checkDispatch(ctx), () -> {
             clients.forEach(c -> c.captures.clear());
             ctx.captures.clear();
             cleanStart = false;
-        });
-        audio.confirmFrame();
+        }, audio::confirmFrame);
         if (ctx.report != null) {
             ctx.report.addFixture(fixture.name(), fixture.sha256());
         }
@@ -252,6 +256,27 @@ final class OperationExecutor {
             }
             return all;
         });
+    }
+
+    // The operation lock excludes new writers, but disconnect and safety cleanup
+    // do not take it. Check authority again on Swing immediately before mutation.
+    private void checkDispatch(Context ctx) {
+        if (closed || ctx.client.disconnected) {
+            throw new DriveException(DriveError.CANCELLED, "Dispatch cancelled",
+                    Map.of("outcome", EdtExecutor.OUTCOME_NOT_STARTED));
+        }
+        ctx.budget.check(ctx.client);
+        requireWriter(ctx.client);
+        cleanStart = false;
+    }
+
+    private void requireWriter(ClientContext client) {
+        if (holds.owned(null).stream().anyMatch(hold -> hold.client != client)) {
+            throw new DriveException(DriveError.NOT_PERMITTED, "Another client owns the active gesture");
+        }
+        if (holds.recovering()) {
+            throw new DriveException(DriveError.BUSY, "A hold still requires recovery");
+        }
     }
 
     void requireNoForeignHolds() {

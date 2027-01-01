@@ -122,7 +122,8 @@ final class HoldCoordinator implements AutoCloseable {
                     return driver.press(target, component -> {
                         synchronized (this) {
                             if (hold.state != State.PRESSING || client.disconnected || closed) {
-                                throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
+                                throw new DriveException(DriveError.CANCELLED, "Press cancelled",
+                                        Map.of("outcome", EdtExecutor.OUTCOME_NOT_STARTED));
                             }
                             hold.component = component;
                             hold.dispatchingPress = true;

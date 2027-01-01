@@ -641,4 +641,99 @@ class DriveWindowIT {
             Thread.yield();
         }
     }
+
+    @Test
+    void onlyGestureOwnerMayChangeCockpitOrClock() throws Exception {
+        try (var sim = open("writer"); var a = sim.engine().connect("same"); var b = sim.engine().connect("same")) {
+            var engine = sim.engine();
+            assertEquals(true, engine.loadFixture("mixer.separated-stems", a).get("ok"));
+            apply(sim, a, select("mixer"));
+            apply(sim, a, PRESS);
+            apply(sim, a, ADVANCE);
+            refused("hold_not_owned", engine.step(RELEASE, b));
+            for (var action : List.of(select("performance"),
+                    Step.of("ui.set", Map.of("target", "mixer.space.depth", "value", -6)),
+                    Step.of("ui.select", Map.of("target", "mixer.space.target", "option", "ALL_BACKING")),
+                    Step.of("ui.click", Map.of("target", "mixer.master.model.mute")), PRESS,
+                    ADVANCE, Step.of("measure.capture", Map.of("as", "stolen", "frames", 1)))) {
+                var denied = engine.step(action, b);
+                assertEquals("not_permitted", ((Map<?, ?>) denied.get("error")).get("code"), denied::toString);
+            }
+            assertEquals(false, engine.loadFixture("mixer.separated-stems", b).get("ok"));
+            assertEquals("not_permitted", engine.sequence(List.of(ADVANCE), b).failureCode());
+            assertFalse(engine.tree("mixer.space").isEmpty());
+            apply(sim, b, Step.of("assert.state", Map.of("path", "mixer.space.held", "equals", true)));
+            assertEquals(48000L, engine.status().get("frame"));
+            assertEquals(1L, engine.status().get("fixtureGeneration"));
+            assertEquals(-12.0, engine.observe().get("mixer.space.currentOffsetDb"));
+            assertTrue(edt(() -> sim.runtime().studioMixerTab().isAutomatedHoldActive()));
+            assertTrue(a.drainNotices().isEmpty());
+            apply(sim, a, RELEASE);
+            apply(sim, b, select("performance"));
+        }
+    }
+
+    private static javax.swing.AbstractButton mute(DriveSimFixture sim) {
+        return (javax.swing.AbstractButton) descendants(sim.frame())
+                .filter(c -> "mixer.master.model.mute".equals(DriveIds.idOf(c))).findFirst().orElseThrow();
+    }
+
+    @Test
+    void ordinaryInteractionAtFrameZeroDoesNotCertifyCleanState() throws Exception {
+        try (var sim = open("ordinary")) {
+            var e = sim.engine();
+            edt(() -> {
+                sim.frame().tabs().setSelectedComponent(sim.runtime().studioMixerTab());
+                mute(sim).doClick(0);
+                return null;
+            });
+            assertEquals(true, e.observe().get("mixer.master.muted"));
+            assertEquals(0L, e.status().get("frame"));
+            assertEquals(false, e.status().get("cleanStart"));
+            assertTrue(e.run(scenario(GIVE_ME_SPACE), Map.of()).passed());
+            assertEquals(false, e.observe().get("mixer.master.muted"));
+        }
+    }
+
+    @Test
+    void disconnectCancelsQueuedMutationsButDoesNotUndoDispatchedClick() throws Exception {
+        try (var sim = open("disconnect"); var owner = sim.engine().connect("same")) {
+            var e = sim.engine();
+            assertEquals(true, e.loadFixture("mixer.separated-stems", owner).get("ok"));
+            apply(sim, owner, select("mixer"));
+            apply(sim, owner, Step.of("measure.capture", Map.of("as", "base", "frames", 48000)));
+            var clicks = new AtomicInteger();
+            edt(() -> { mute(sim).addActionListener(event -> clicks.incrementAndGet()); return null; });
+            var click = Step.of("ui.click", Map.of("target", "mixer.master.model.mute"));
+            for (var op : List.of(click, select("performance"), ADVANCE, PRESS,
+                    Step.of("ui.set", Map.of("target", "mixer.space.depth", "value", -6)),
+                    Step.of("setup.fixture", Map.of("name", "mixer.separated-stems")))) {
+                var b = e.connect("same");
+                var result = new FutureTask<Map<String,Object>>(() -> op.op().equals("setup.fixture")
+                        ? e.loadFixture("mixer.separated-stems", b) : e.step(op, b));
+                edt(() -> {
+                    var thread = Thread.startVirtualThread(result);
+                    awaitQueued(thread, "call");
+                    b.close();
+                    return null;
+                });
+                var entry = result.get(3, TimeUnit.SECONDS);
+                assertEquals(false, entry.get("ok"), entry::toString);
+                assertEquals("cancelled", ((Map<?, ?>) entry.get("error")).get("code"), entry::toString);
+                assertFalse(((Map<?, ?>) entry.getOrDefault("stages", Map.of())).containsKey("dispatched"));
+            }
+            assertEquals(0, clicks.get());
+            assertEquals(48000L, e.status().get("frame"));
+            assertEquals(1L, e.status().get("fixtureGeneration"));
+            assertEquals(false, e.observe().get("mixer.master.muted"));
+            apply(sim, owner, Step.of("assert.nonSilent", Map.of("capture", "base",
+                    "taps", List.of("model.left"), "minRmsDb", -40)));
+            var last = e.connect("same");
+            edt(() -> { mute(sim).addActionListener(event -> last.close()); return null; });
+            var completed = apply(sim, last, click);
+            assertTrue(((Map<?, ?>) completed.get("stages")).containsKey("dispatched"));
+            assertEquals(1, clicks.get());
+            assertEquals(true, e.observe().get("mixer.master.muted"));
+        }
+    }
 }

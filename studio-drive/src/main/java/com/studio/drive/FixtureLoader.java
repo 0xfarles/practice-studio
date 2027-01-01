@@ -29,18 +29,21 @@ final class FixtureLoader {
     long generation() { return generation; }
     Fixture loaded() { return loaded; }
 
-    Fixture load(String name, Runnable invalidate) {
+    Fixture load(String name, Runnable authorize, Runnable invalidate, Runnable confirmFrame) {
         Fixture fixture = readFixture(name);
-        loaded = null;
-        generation++;
-        invalidate.run();
         edt.call("setup.fixture " + name, () -> {
+            // One setup dispatch. A revoked queued request cannot invalidate other clients.
+            authorize.run();
+            loaded = null;
+            generation++;
+            invalidate.run();
             adapters.forEach(DriveAdapter::resetFixture);
             fixture.ops().forEach(this::applyAdapterSetup);
             adapters.forEach(DriveAdapter::validateFixture);
+            confirmFrame.run();
+            loaded = fixture;
             return null;
         });
-        loaded = fixture;
         return fixture;
     }
 

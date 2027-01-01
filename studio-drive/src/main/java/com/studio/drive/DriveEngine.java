@@ -267,7 +267,10 @@ public final class DriveEngine implements AutoCloseable {
         if (!cfg.appDisplayName.isBlank()) {
             status.put("app", Map.of("displayName", cfg.appDisplayName));
         }
-        status.put("cleanStart", operations.cleanStart);
+        // Only an exclusive offscreen surface can claim an untouched start. The
+        // operator can mutate a visible cockpit independently at frame zero.
+        status.put("cleanStart", "offscreen".equals(cfg.surface) && operations.cleanStart);
+        status.put("baselinePolicy", "load_and_validate_fixture");
         status.put("instanceId", journal.instanceId);
         status.put("degraded", edt.degraded() || holds.recovering());
         if (edt.degraded()) {
