@@ -80,6 +80,22 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     ) {
     }
 
+    /**
+     * Non-blocking float32 stem tap invoked outside {@code stateLock} on each rendered chunk,
+     * preserving full unclipped floating-point headroom before {@code softClip} / PCM16 conversion.
+     */
+    @FunctionalInterface
+    public interface FloatStemTap {
+        void onChunk(
+                boolean grooveLabLiveBed,
+                float[] padOrLoopInterleaved,
+                float[] drumsInterleaved,
+                int frameCount,
+                double beat,
+                double bpm
+        );
+    }
+
     private final PcmAudioSink sink;
     private final MonitorBusPumper monitorBus;
     private final LoopStretchManager stretchManager;
@@ -138,6 +154,9 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     private int lastPublishedBar = Integer.MIN_VALUE;
     private boolean lastPublishedBlanked;
     private String lastTrackKey = "";
+
+    private volatile FloatStemTap floatStemTap;
+    private volatile boolean externalMonitorOwnerActive = false;
 
     private final Thread pumpThread;
 
@@ -746,6 +765,24 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
 
     // --------------------------------------------------- Live Mix & Device API
 
+    /** Registers or clears the unclipped float32 stem tap feeding {@code studio-mixer}. */
+    public void setFloatStemTap(FloatStemTap tap) {
+        this.floatStemTap = tap;
+    }
+
+    /**
+     * Marks whether an explicitly armed external Room Monitor (such as {@code Studio Mixer}'s
+     * FFM Room Monitor) has taken ownership of headphone/speaker monitoring. When {@code false}
+     * (the default), Practice Studio's built-in {@link MonitorBusPumper} remains active.
+     */
+    public void setExternalMonitorOwnerActive(boolean active) {
+        this.externalMonitorOwnerActive = active;
+    }
+
+    public boolean isExternalMonitorOwnerActive() {
+        return externalMonitorOwnerActive;
+    }
+
     public void setStemMixMode(StemMixMode mode) {
         if (mode == null) {
             return;
@@ -1312,6 +1349,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     private void pumpLoop() {
         byte[] pcmBuf = new byte[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS * 2];
         float[] dryMonitorBuf = new float[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS];
+        float[] padScratch = new float[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS];
+        float[] drumScratch = new float[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS];
         while (true) {
             synchronized (playSignal) {
                 while (!closed && !playing) {
@@ -1327,7 +1366,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                     return;
                 }
             }
-            pumpOneChunk(pcmBuf, dryMonitorBuf);
+            pumpOneChunk(pcmBuf, dryMonitorBuf, padScratch, drumScratch);
         }
     }
 
@@ -1335,12 +1374,17 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     int pumpOneChunkForTest() {
         return pumpOneChunk(
                 new byte[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS * 2],
+                new float[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS],
+                new float[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS],
                 new float[CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS]);
     }
 
-    private int pumpOneChunk(byte[] pcmBuf, float[] dryMonitorBuf) {
+    private int pumpOneChunk(byte[] pcmBuf, float[] dryMonitorBuf, float[] padScratch, float[] drumScratch) {
         List<StudioEvent> pendingEvents = null;
         int framesRendered = 0;
+        boolean liveBedChunk = false;
+        double tapBeat = 0.0;
+        double tapBpm = 120.0;
 
         synchronized (stateLock) {
             if (closed || !playing || loadedTrack == null || activeSectionIndex < 0
@@ -1349,10 +1393,22 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             }
             LoadedSectionAudio active = activeSections[activeSectionIndex];
             if (active.liveBed() != null) {
+                liveBedChunk = true;
                 var source = active.liveBed();
-                source.renderStereo(active.otherPcm(), CHUNK_FRAMES);
+                boolean split = source.renderSplitStems(padScratch, drumScratch, CHUNK_FRAMES);
+                float[] combined = active.otherPcm();
+                int totalSamples = CHUNK_FRAMES * RealLoopAudioDecoder.CHANNELS;
+                if (split) {
+                    for (int s = 0; s < totalSamples; s++) {
+                        combined[s] = padScratch[s] + drumScratch[s];
+                    }
+                } else {
+                    System.arraycopy(padScratch, 0, combined, 0, totalSamples);
+                }
                 activeBpm = source.bpm();
                 targetBpm = source.targetBpm();
+                tapBeat = source.beat();
+                tapBpm = activeBpm;
             }
             int bars = Math.max(1, active.section().bars());
             int nextBarIdx = computeNextBarIndex(sectionFramePos, active.frameCount(), bars);
@@ -1505,12 +1561,29 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 framesRendered++;
             }
             // Live scratch is exactly one block. It never wraps as a musical loop.
-            if (active.liveBed() != null) sectionFramePos = 0;
+            if (active.liveBed() != null) {
+                sectionFramePos = 0;
+            } else {
+                int bpb = Math.max(1, loadedTrack.beatsPerBar());
+                int totalBeats = Math.max(1, active.section().bars() * bpb);
+                tapBeat = (sectionFramePos / (double) Math.max(1, active.frameCount())) * totalBeats;
+                tapBpm = activeBpm;
+            }
             writtenLineFrames += framesRendered;
         }
 
-        // Non-blocking push to clock-isolated Room Monitor bus (NEVER stalls A2A Send!)
-        if (monitorBus != null && framesRendered > 0) {
+        // Unclipped float32 stem tap for Studio Mixer (runs strictly outside stateLock!)
+        FloatStemTap tap = this.floatStemTap;
+        if (tap != null && framesRendered > 0) {
+            if (liveBedChunk) {
+                tap.onChunk(true, padScratch, drumScratch, framesRendered, tapBeat, tapBpm);
+            } else {
+                tap.onChunk(false, dryMonitorBuf, null, framesRendered, tapBeat, tapBpm);
+            }
+        }
+
+        // Non-blocking push to clock-isolated Room Monitor bus (preserved until external mixer monitor is armed!)
+        if (monitorBus != null && framesRendered > 0 && !externalMonitorOwnerActive) {
             monitorBus.offerStereo(dryMonitorBuf, framesRendered);
         }
 

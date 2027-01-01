@@ -33,6 +33,17 @@ public final class RealLoopAudioDecoder {
     /** One continuous 48 kHz stereo bed. The looper serializes calls under its audio lock. */
     public interface LiveBed {
         void renderStereo(float[] stereo, int frames);
+
+        /**
+         * Optional single-pass unclipped float32 split render into separate Pad and Drum stereo buffers
+         * sharing one musical clock. Returns {@code true} when split stems were populated.
+         */
+        default boolean renderSplitStems(float[] padStereo, float[] drumStereo, int frames) {
+            renderStereo(padStereo, frames);
+            java.util.Arrays.fill(drumStereo, 0, frames * CHANNELS, 0.0f);
+            return false;
+        }
+
         void rewind();
         double beat();
         double bpm();

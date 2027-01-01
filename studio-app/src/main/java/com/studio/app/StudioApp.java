@@ -374,8 +374,10 @@ public final class StudioApp {
         );
 
         PcmAudioSink rawPrimarySink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
-        LivePcmStreamRing mixerLiveGuideRing = new LivePcmStreamRing();
-        StudioGuideTapSink pcmSink = new StudioGuideTapSink(rawPrimarySink, mixerLiveGuideRing, fakeAudioMode);
+        LivePcmStreamRing mixerPadRing = new LivePcmStreamRing();
+        LivePcmStreamRing mixerDrumsRing = new LivePcmStreamRing();
+        LivePcmStreamRing mixerRealLoopsRing = new LivePcmStreamRing();
+        StudioGuideTapSink pcmSink = new StudioGuideTapSink(rawPrimarySink, null, fakeAudioMode);
         PcmAudioSink monitorSink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
         MonitorBusPumper monitorBus = new MonitorBusPumper(
                 monitorSink,
@@ -575,10 +577,16 @@ public final class StudioApp {
 
         StudioMixerTabPanel studioMixerTab = new StudioMixerTabPanel(
                 Path.of(settings.mrt3RepoDir()).resolve("data/eval/elevated_poc/jfugue_walk_v1"),
-                mixerLiveGuideRing,
+                mixerPadRing,
+                mixerDrumsRing,
+                mixerRealLoopsRing,
                 pcmSink::setInterceptToMixer,
+                realLooper::setExternalMonitorOwnerActive,
+                pcmSink::notifyMixerOutputStateChanged,
                 fakeAudioMode
         );
+        pcmSink.setArmedMixerDeviceNameSupplier(studioMixerTab::armedModelDeviceName);
+        realLooper.setFloatStemTap(studioMixerTab::onStudioFloatStemChunk);
 
         Path profileRoot = fakeAudioMode
                 ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
@@ -611,6 +619,7 @@ public final class StudioApp {
                 jamDeckPanel, coordinator, mrtDriver, () -> switchToPerf.get().run());
 
         Runnable shutdownAll = () -> {
+            realLooper.setFloatStemTap(null);
             studioMixerTab.close();
             grooveLabTab.close();
             profileManager.close();

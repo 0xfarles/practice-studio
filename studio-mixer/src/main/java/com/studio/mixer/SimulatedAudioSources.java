@@ -8,7 +8,8 @@ public final class SimulatedAudioSources {
 
     public enum Kind {
         GUITAR_ARPEGGIO("Sim Guitar · Plucked Riff (-6 dBFS)"),
-        GUIDE_HARMONIC_PAD("Sim Guide · Warm Chord Pad (-8 dBFS)"),
+        GUIDE_HARMONIC_PAD("Sim Pad · Warm Chord Pad (-8 dBFS)"),
+        DRUM_BACKBEAT("Sim Drums · Tight Backbeat (-7 dBFS)"),
         STEREO_SINE_MINUS_18DB("Sim Calibration · 440 Hz Stereo (-18 dBFS)"),
         LEFT_ONLY_330HZ_MINUS_12DB("Sim Check · Left Only 330 Hz (-12 dBFS)"),
         RIGHT_ONLY_550HZ_MINUS_12DB("Sim Check · Right Only 550 Hz (-12 dBFS)");
@@ -150,6 +151,55 @@ public final class SimulatedAudioSources {
 
                     double lSample = env * sumL;
                     double rSample = env * sumR;
+                    maxAbs = Math.max(maxAbs, Math.max(Math.abs(lSample), Math.abs(rSample)));
+                    left[i] = (float) lSample;
+                    right[i] = (float) rSample;
+                }
+
+                float norm = (float) (peakTarget / maxAbs);
+                for (int i = 0; i < frames; i++) {
+                    left[i] *= norm;
+                    right[i] *= norm;
+                }
+                yield StereoPcmBuffer.wrapOwned(left, right, AudioConstants.SAMPLE_RATE, kind.displayName());
+            }
+            case DRUM_BACKBEAT -> {
+                // 4.0 s loop at 120 BPM (8 beats: kick on 1 & 3, crisp snare on 2 & 4, eighth-note hats)
+                int frames = (int) (4.0 * sr);
+                int eighthFrames = frames / 16;
+                double peakTarget = AudioConstants.dbToLinear(-7.0);
+                float[] left = new float[frames];
+                float[] right = new float[frames];
+                double maxAbs = 1e-6;
+                long rng = 0x9E3779B97F4A7C15L;
+
+                for (int i = 0; i < frames; i++) {
+                    int step = Math.min(i / eighthFrames, 15);
+                    int local = i - step * eighthFrames;
+                    double t = local / sr;
+
+                    // Deterministic xorshift noise for snare wires & hi-hat
+                    rng ^= (rng << 13);
+                    rng ^= (rng >>> 7);
+                    rng ^= (rng << 17);
+                    double noise = ((rng & 0xFFFFFFL) / (double) 0x800000L) - 1.0;
+
+                    double kick = 0.0;
+                    if (step % 4 == 0) {
+                        double kFreq = 54.0 + 95.0 * Math.exp(-t * 38.0);
+                        kick = 0.90 * Math.exp(-t * 9.5) * Math.sin(2.0 * Math.PI * kFreq * t);
+                    }
+                    double snare = 0.0;
+                    if (step % 4 == 2) {
+                        double body = 0.45 * Math.exp(-t * 18.0) * Math.sin(2.0 * Math.PI * 185.0 * t);
+                        double snap = 0.55 * Math.exp(-t * 24.0) * noise;
+                        snare = body + snap;
+                    }
+                    double hatAmp = (step % 2 == 0) ? 0.22 : 0.14;
+                    double hat = hatAmp * Math.exp(-t * 55.0) * noise * Math.sin(2.0 * Math.PI * 6200.0 * t);
+
+                    double lSample = kick + snare * 0.96 + hat * 1.08;
+                    double rSample = kick + snare * 1.04 + hat * 0.92;
                     maxAbs = Math.max(maxAbs, Math.max(Math.abs(lSample), Math.abs(rSample)));
                     left[i] = (float) lSample;
                     right[i] = (float) rSample;

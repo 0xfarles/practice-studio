@@ -1,6 +1,5 @@
 package com.studio.mixer.ui;
 
-import java.awt.AWTEvent;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -33,8 +32,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -61,6 +62,8 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.text.JTextComponent;
 
 import com.studio.mixer.AudioConstants;
+import com.studio.mixer.BusId;
+import com.studio.mixer.GiveMeSpaceTarget;
 import com.studio.mixer.LivePcmStreamRing;
 import com.studio.mixer.MixEngine;
 import com.studio.mixer.MixerTelemetrySnapshot;
@@ -73,17 +76,17 @@ import com.studio.mixer.WavFileLoader;
 import com.studio.mixer.WavLoadException;
 import com.studio.mixer.ffm.AudioOutputBackend;
 import com.studio.mixer.ffm.AudioOutputDevice;
+import com.studio.mixer.ffm.MonitorOutputSessionController;
 import com.studio.mixer.ffm.OutputSessionController;
 import com.studio.mixer.ffm.PortAudioFfmBackend;
 
 /**
- * First-class Practice Studio FlatDarkLaf mixer panel ({@code Studio Mixer}, {@code ⌘7}).
+ * Milestone 4 Multi-Bus Practice Studio Mixer ({@code Studio Mixer}, {@code ⌘7}).
  *
- * <p>Provides independent 48 kHz Guitar and Guide strips (supporting WAV files, built-in simulated
- * 48 kHz sources, and an optional in-memory Live Studio Guide tap from Groove Lab / Real Loops),
- * sample-smoothed trims, mutes, dirty-rect stereo RMS/peak meters, pre-protection Master overload
- * latch, large Master Mute, explicit {@code BlackHole 2ch} output arming, and the hold-to-duck
- * <i>Give me space</i> gesture with automatic focus-loss recovery.
+ * <p>Exposes 4 independent 48 kHz float32 instrument buses ({@code Guitar}, {@code Pad}, {@code Drums},
+ * {@code Real Loops}) with separate Model Send vs. Room Monitor Send controls, live unclipped float32
+ * Groove Lab Pad/Kit &amp; Real Loops taps, single-owner Room Monitor handoff, pre-protection Master
+ * overload latch, and targetable <i>Give me space</i> defaulting to {@link GiveMeSpaceTarget#DRUMS_ONLY}.
  */
 public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
@@ -91,18 +94,22 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private static final Color BG_CARD = new Color(30, 33, 41);
     private static final Color BG_INSET = new Color(18, 20, 25);
     private static final Color BORDER_SUBTLE = new Color(56, 61, 74);
+
     private static final Color ACCENT_GUITAR = new Color(56, 171, 250);
-    private static final Color ACCENT_GUIDE = new Color(158, 122, 250);
+    private static final Color ACCENT_PAD = new Color(162, 122, 252);
+    private static final Color ACCENT_DRUMS = new Color(45, 212, 191);
+    private static final Color ACCENT_LOOPS = new Color(245, 158, 11);
     private static final Color ACCENT_MASTER = new Color(250, 194, 61);
+
     private static final Color COLOR_GREEN = new Color(46, 204, 113);
     private static final Color COLOR_AMBER = new Color(243, 156, 18);
     private static final Color COLOR_RED = new Color(231, 76, 60);
     private static final Color TEXT_PRIMARY = new Color(238, 240, 245);
     private static final Color TEXT_MUTED = new Color(154, 160, 175);
 
-    private static final Font FONT_TITLE = new Font(Font.SANS_SERIF, Font.BOLD, 14);
-    private static final Font FONT_SUB = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
-    private static final Font FONT_MONO_BOLD = new Font(Font.MONOSPACED, Font.BOLD, 12);
+    private static final Font FONT_TITLE = new Font(Font.SANS_SERIF, Font.BOLD, 13);
+    private static final Font FONT_SUB = new Font(Font.SANS_SERIF, Font.PLAIN, 10);
+    private static final Font FONT_MONO_BOLD = new Font(Font.MONOSPACED, Font.BOLD, 11);
     private static final Font FONT_MONO_SMALL = new Font(Font.MONOSPACED, Font.BOLD, 10);
 
     private record DeviceChoice(String deviceId, String label) {
@@ -114,20 +121,32 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
     private final MixEngine engine;
     private final OutputSessionController outputSession;
-    private final LivePcmStreamRing liveStudioGuideRing;
-    private final Consumer<Boolean> liveGuideTapToggle;
+    private final MonitorOutputSessionController monitorSession;
+
+    private final LivePcmStreamRing livePadRing;
+    private final LivePcmStreamRing liveDrumsRing;
+    private final LivePcmStreamRing liveRealLoopsRing;
+    private final Consumer<Boolean> liveTapActiveListener;
+    private final Runnable onModelOutputStateListener;
+
     private final Path fixtureDirectory;
     private final List<Path> discoveredFixtures;
 
-    private final StripWidgets guitarWidgets;
-    private final StripWidgets guideWidgets;
+    private final Map<BusId, BusWidgets> busWidgets = new EnumMap<>(BusId.class);
+    private final Map<BusId, Boolean> busLiveTapFlags = new EnumMap<>(BusId.class);
 
-    // Routing bar controls
+    // Model Send routing controls
     private final JComboBox<DeviceChoice> deviceCombo = new JComboBox<>();
     private boolean syncingDeviceCombo = false;
-    private final JButton armButton = new JButton("DISARMED");
+    private final JButton armButton = new JButton("○ DISARMED");
     private final JLabel statusBannerLabel = new JLabel();
     private final JPanel statusBannerPanel = new JPanel(new BorderLayout(10, 0));
+
+    // Room Monitor routing controls
+    private final JComboBox<DeviceChoice> monitorDeviceCombo = new JComboBox<>();
+    private boolean syncingMonitorCombo = false;
+    private final JButton armMonitorButton = new JButton("Mon: Studio");
+    private final JToggleButton muteMonitorMasterButton = new JToggleButton("Mute Mon");
 
     // Master controls
     private final JLabel masterModeBadge = new JLabel("PREVIEW");
@@ -139,14 +158,22 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private final JLabel masterRightPeakLabel = new JLabel("-∞ dB");
     private final JLabel masterSumRmsLabel = new JLabel("-∞ dB");
     private final JButton masterMuteBtn = new JButton("MASTER MUTE");
-    private final StereoMeterCanvas masterMeterCanvas = new StereoMeterCanvas(215);
+    private final StereoMeterCanvas masterMeterCanvas = new StereoMeterCanvas(190);
 
     // Give Me Space controls
-    private final JPanel giveMeSpaceHoldSurface = new JPanel(new BorderLayout(10, 0));
+    private final JPanel giveMeSpaceHoldSurface = new JPanel(new BorderLayout(8, 0));
     private final JLabel giveMeSpaceTitleLabel = new JLabel("HOLD · GIVE ME SPACE");
+    private final JComboBox<GiveMeSpaceTarget> giveMeSpaceTargetCombo = new JComboBox<>(
+            new GiveMeSpaceTarget[]{
+                    GiveMeSpaceTarget.DRUMS_ONLY,
+                    GiveMeSpaceTarget.ALL_BACKING,
+                    GiveMeSpaceTarget.PAD_ONLY
+            }
+    );
+    private boolean syncingTargetCombo = false;
     private final JLabel giveMeSpaceOffsetReadout = new JLabel("0.0 dB");
     private final JProgressBar giveMeSpaceBar = new JProgressBar(0, 1000);
-    private final JLabel giveMeSpaceSavedNote = new JLabel("Saved Guide fader (0.0 dB) stays intact");
+    private final JLabel giveMeSpaceSavedNote = new JLabel("Model Send only · Room Monitor & saved faders stay intact");
     private final JSlider spaceOffsetSlider = new JSlider(-240, 0, -120);
     private final JLabel spaceOffsetValueLabel = new JLabel("-12.0 dB");
     private final JSlider spaceAttackSlider = new JSlider(50, 2500, 500);
@@ -156,7 +183,6 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
     private boolean buttonHeld = false;
     private boolean spaceKeyHeld = false;
-    private boolean liveStudioGuideActive = false;
 
     private final Timer uiRefreshTimer;
     private final KeyEventDispatcher keyDispatcher;
@@ -164,48 +190,107 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private Window attachedWindow;
     private boolean closed = false;
 
+    /** Backwards-compatible single-ring constructor used by existing tests. */
     public StudioMixerTabPanel(
             Path walkFixtureDirectory,
-            LivePcmStreamRing liveStudioGuideRing,
+            LivePcmStreamRing livePadRing,
             Consumer<Boolean> liveGuideTapToggle,
             boolean fakeAudioMode
     ) {
         this(
                 new MixEngine(),
                 fakeAudioMode ? new OfflineStubBackend() : new PortAudioFfmBackend(),
+                fakeAudioMode ? new OfflineStubBackend() : new PortAudioFfmBackend(),
                 walkFixtureDirectory,
-                liveStudioGuideRing,
+                livePadRing,
+                new LivePcmStreamRing(),
+                new LivePcmStreamRing(),
                 liveGuideTapToggle,
+                null,
+                null,
+                !fakeAudioMode
+        );
+    }
+
+    /** Full Milestone 4 constructor wiring Pad/Drums/RealLoops float taps and single-owner Room Monitor handoff. */
+    public StudioMixerTabPanel(
+            Path walkFixtureDirectory,
+            LivePcmStreamRing livePadRing,
+            LivePcmStreamRing liveDrumsRing,
+            LivePcmStreamRing liveRealLoopsRing,
+            Consumer<Boolean> liveTapActiveListener,
+            Consumer<Boolean> onMonitorOwnerActiveChanged,
+            Runnable onModelOutputStateListener,
+            boolean fakeAudioMode
+    ) {
+        this(
+                new MixEngine(),
+                fakeAudioMode ? new OfflineStubBackend() : new PortAudioFfmBackend(),
+                fakeAudioMode ? new OfflineStubBackend() : new PortAudioFfmBackend(),
+                walkFixtureDirectory,
+                livePadRing,
+                liveDrumsRing,
+                liveRealLoopsRing,
+                liveTapActiveListener,
+                onMonitorOwnerActiveChanged,
+                onModelOutputStateListener,
                 !fakeAudioMode
         );
     }
 
     public StudioMixerTabPanel(
             MixEngine engine,
-            AudioOutputBackend backend,
+            AudioOutputBackend modelBackend,
+            AudioOutputBackend monitorBackend,
             Path walkFixtureDirectory,
-            LivePcmStreamRing liveStudioGuideRing,
-            Consumer<Boolean> liveGuideTapToggle,
+            LivePcmStreamRing livePadRing,
+            LivePcmStreamRing liveDrumsRing,
+            LivePcmStreamRing liveRealLoopsRing,
+            Consumer<Boolean> liveTapActiveListener,
+            Consumer<Boolean> onMonitorOwnerActiveChanged,
+            Runnable onModelOutputStateListener,
             boolean enableLiveTimers
     ) {
-        super(new BorderLayout(10, 10));
+        super(new BorderLayout(8, 8));
         this.engine = Objects.requireNonNull(engine, "engine");
-        this.outputSession = new OutputSessionController(engine, backend, enableLiveTimers);
-        this.liveStudioGuideRing = liveStudioGuideRing != null ? liveStudioGuideRing : new LivePcmStreamRing();
-        this.liveGuideTapToggle = liveGuideTapToggle;
+        this.outputSession = new OutputSessionController(engine, modelBackend, enableLiveTimers);
+        this.monitorSession = new MonitorOutputSessionController(
+                engine,
+                monitorBackend,
+                outputSession::isArmed,
+                outputSession::selectedDeviceId,
+                () -> {
+                    AudioOutputDevice d = outputSession.selectedDevice();
+                    return d != null ? d.name() : null;
+                },
+                onMonitorOwnerActiveChanged
+        );
+        this.outputSession.setExternalClockActiveSupplier(this.monitorSession::isArmed);
+
+        this.livePadRing = livePadRing != null ? livePadRing : new LivePcmStreamRing();
+        this.liveDrumsRing = liveDrumsRing != null ? liveDrumsRing : new LivePcmStreamRing();
+        this.liveRealLoopsRing = liveRealLoopsRing != null ? liveRealLoopsRing : new LivePcmStreamRing();
+        this.liveTapActiveListener = liveTapActiveListener;
+        this.onModelOutputStateListener = onModelOutputStateListener;
         this.fixtureDirectory = walkFixtureDirectory;
         this.discoveredFixtures = discoverWavFixtures(walkFixtureDirectory);
 
+        for (BusId b : BusId.values()) {
+            busLiveTapFlags.put(b, false);
+        }
+
         setBackground(BG_ROOT);
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        this.guitarWidgets = new StripWidgets(StripId.GUITAR, ACCENT_GUITAR, false);
-        this.guideWidgets = new StripWidgets(StripId.GUIDE, ACCENT_GUIDE, true);
+        busWidgets.put(BusId.GUITAR, new BusWidgets(BusId.GUITAR, ACCENT_GUITAR, null));
+        busWidgets.put(BusId.PAD, new BusWidgets(BusId.PAD, ACCENT_PAD, "★ Live Groove Lab Pad Tap"));
+        busWidgets.put(BusId.DRUMS, new BusWidgets(BusId.DRUMS, ACCENT_DRUMS, "★ Live Groove Lab Kit Tap"));
+        busWidgets.put(BusId.REAL_LOOPS, new BusWidgets(BusId.REAL_LOOPS, ACCENT_LOOPS, "★ Live Real Loops Stem Tap"));
 
-        JPanel topStack = new JPanel(new BorderLayout(0, 8));
+        JPanel topStack = new JPanel(new BorderLayout(0, 6));
         topStack.setOpaque(false);
         topStack.add(buildHeaderRoutingBar(), BorderLayout.NORTH);
-        topStack.add(buildStatusBanner(), BorderLayout.SOUTH);
+        topStack.add(buildStatusAndMonitorBar(), BorderLayout.SOUTH);
         add(topStack, BorderLayout.NORTH);
 
         JPanel centerConsole = new JPanel(new GridBagLayout());
@@ -215,26 +300,31 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         gbc.fill = GridBagConstraints.BOTH;
         gbc.weighty = 1.0;
 
-        gbc.gridx = 0;
-        gbc.weightx = 0.37;
-        gbc.insets = new Insets(0, 0, 0, 10);
-        centerConsole.add(guitarWidgets.cardPanel, gbc);
+        BusId[] order = {BusId.GUITAR, BusId.PAD, BusId.DRUMS, BusId.REAL_LOOPS};
+        for (int i = 0; i < order.length; i++) {
+            gbc.gridx = i;
+            gbc.weightx = 0.195;
+            gbc.insets = new Insets(0, 0, 0, 8);
+            centerConsole.add(busWidgets.get(order[i]).cardPanel, gbc);
+        }
 
-        gbc.gridx = 1;
-        gbc.weightx = 0.37;
-        gbc.insets = new Insets(0, 0, 0, 10);
-        centerConsole.add(guideWidgets.cardPanel, gbc);
-
-        gbc.gridx = 2;
-        gbc.weightx = 0.26;
+        gbc.gridx = 4;
+        gbc.weightx = 0.22;
         gbc.insets = new Insets(0, 0, 0, 0);
         centerConsole.add(buildMasterColumn(), gbc);
 
         add(centerConsole, BorderLayout.CENTER);
         add(buildGiveMeSpaceBar(), BorderLayout.SOUTH);
 
-        this.outputSession.setOnStateChange(() -> SwingUtilities.invokeLater(this::syncOutputSessionUi));
-        rebuildDeviceCombo();
+        this.outputSession.setOnStateChange(() -> SwingUtilities.invokeLater(() -> {
+            syncOutputSessionUi();
+            if (this.onModelOutputStateListener != null) {
+                this.onModelOutputStateListener.run();
+            }
+        }));
+        this.monitorSession.setOnStateChange(() -> SwingUtilities.invokeLater(this::syncOutputSessionUi));
+
+        rebuildDeviceCombos();
         syncOutputSessionUi();
         refreshTelemetryUi();
 
@@ -282,96 +372,200 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         return outputSession;
     }
 
-    public LivePcmStreamRing liveStudioGuideRing() {
-        return liveStudioGuideRing;
+    public MonitorOutputSessionController monitorSession() {
+        return monitorSession;
     }
 
+    public LivePcmStreamRing livePadRing() {
+        return livePadRing;
+    }
+
+    public LivePcmStreamRing liveDrumsRing() {
+        return liveDrumsRing;
+    }
+
+    public LivePcmStreamRing liveRealLoopsRing() {
+        return liveRealLoopsRing;
+    }
+
+    /** Backwards-compatible alias for {@link #livePadRing()}. */
+    public LivePcmStreamRing liveStudioGuideRing() {
+        return livePadRing;
+    }
+
+    public String armedModelDeviceName() {
+        if (!outputSession.isArmed()) {
+            return null;
+        }
+        AudioOutputDevice dev = outputSession.selectedDevice();
+        return dev != null ? dev.name() : null;
+    }
+
+    public boolean isAnyLiveStudioTapActive() {
+        for (Boolean active : busLiveTapFlags.values()) {
+            if (Boolean.TRUE.equals(active)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Backwards-compatible alias checking if any live Studio tap is active. */
     public boolean isLiveStudioGuideActive() {
-        return liveStudioGuideActive;
+        return isAnyLiveStudioTapActive();
+    }
+
+    public boolean isBusLiveTapActive(BusId bus) {
+        return Boolean.TRUE.equals(busLiveTapFlags.get(bus));
     }
 
     public String stripErrorMessage(StripId strip) {
-        return (strip == StripId.GUITAR ? guitarWidgets : guideWidgets).errorMessage;
+        return busErrorMessage(strip.toBusId());
+    }
+
+    public String busErrorMessage(BusId bus) {
+        return busWidgets.get(bus).errorMessage;
     }
 
     public String stripSourceLabel(StripId strip) {
-        return (strip == StripId.GUITAR ? guitarWidgets : guideWidgets).sourceLabel.getText();
+        return busSourceLabel(strip.toBusId());
     }
 
-    // --------------------------------------------------------- Public Actions & Demo Loaders
+    public String busSourceLabel(BusId bus) {
+        return busWidgets.get(bus).sourceLabel.getText();
+    }
+
+    /** Receives raw float32 stem chunks directly from {@code WavSectionLooperEngine.FloatStemTap}. */
+    public void onStudioFloatStemChunk(
+            boolean grooveLabLiveBed,
+            float[] padOrLoopInterleaved,
+            float[] drumsInterleaved,
+            int frameCount,
+            double beat,
+            double bpm
+    ) {
+        engine.updateMusicalClock(beat, bpm, true);
+        if (grooveLabLiveBed) {
+            if (isBusLiveTapActive(BusId.PAD) && padOrLoopInterleaved != null) {
+                livePadRing.writeInterleaved(padOrLoopInterleaved, 0, frameCount);
+            }
+            if (isBusLiveTapActive(BusId.DRUMS) && drumsInterleaved != null) {
+                liveDrumsRing.writeInterleaved(drumsInterleaved, 0, frameCount);
+            }
+        } else {
+            if (isBusLiveTapActive(BusId.REAL_LOOPS) && padOrLoopInterleaved != null) {
+                liveRealLoopsRing.writeInterleaved(padOrLoopInterleaved, 0, frameCount);
+            }
+        }
+    }
+
+    // --------------------------------------------------------- Source Loading & Live Taps
 
     public void loadWav(Path path, StripId strip, boolean autoPlay) {
-        if (strip == StripId.GUIDE && liveStudioGuideActive) {
-            deactivateLiveStudioGuideTap();
-        }
-        StripWidgets w = strip == StripId.GUITAR ? guitarWidgets : guideWidgets;
+        loadWav(path, strip.toBusId(), autoPlay);
+    }
+
+    public void loadWav(Path path, BusId bus, boolean autoPlay) {
+        deactivateBusLiveTap(bus);
+        BusWidgets w = busWidgets.get(bus);
         try {
             StereoPcmBuffer buf = WavFileLoader.load(path);
-            engine.setSource(buf, strip, true);
+            engine.setSource(buf, bus, true);
             if (autoPlay) {
-                engine.play(strip);
+                engine.play(bus);
             }
             w.setLoadedMetadata(
                     path.getFileName().toString(),
-                    String.format(Locale.ROOT, "48.0 kHz · 2 ch PCM · %.1f s", buf.durationSeconds()),
+                    String.format(Locale.ROOT, "48k · 2 ch · %.1f s", buf.durationSeconds()),
                     null
             );
         } catch (WavLoadException ex) {
-            engine.clearSource(strip);
+            engine.clearSource(bus);
             String fileName = path == null ? "<missing>" : path.getFileName().toString();
-            w.setLoadedMetadata("Invalid / Missing WAV (Silent)", fileName, ex.getMessage());
+            w.setLoadedMetadata("Invalid / Missing WAV", fileName, ex.getMessage());
         }
         refreshTelemetryUi();
     }
 
     public void loadSimulatedSource(SimulatedAudioSources.Kind kind, StripId strip, boolean autoPlay) {
-        if (strip == StripId.GUIDE && liveStudioGuideActive) {
-            deactivateLiveStudioGuideTap();
-        }
+        loadSimulatedSource(kind, strip.toBusId(), autoPlay);
+    }
+
+    public void loadSimulatedSource(SimulatedAudioSources.Kind kind, BusId bus, boolean autoPlay) {
+        deactivateBusLiveTap(bus);
         StereoPcmBuffer buf = SimulatedAudioSources.makeBuffer(kind);
-        engine.setSource(buf, strip, true);
+        engine.setSource(buf, bus, true);
         if (autoPlay) {
-            engine.play(strip);
+            engine.play(bus);
         }
-        StripWidgets w = strip == StripId.GUITAR ? guitarWidgets : guideWidgets;
-        w.setLoadedMetadata(
+        busWidgets.get(bus).setLoadedMetadata(
                 kind.displayName(),
-                String.format(Locale.ROOT, "48.0 kHz · 2 ch Simulated · %.1f s loop", buf.durationSeconds()),
+                String.format(Locale.ROOT, "48k Sim · %.1f s loop", buf.durationSeconds()),
                 null
         );
         refreshTelemetryUi();
     }
 
-    public void activateLiveStudioGuideTap() {
-        liveStudioGuideActive = true;
-        liveStudioGuideRing.clear();
-        if (liveGuideTapToggle != null) {
-            liveGuideTapToggle.accept(true);
+    /** Activates the live float32 tap on a specific backing bus ({@code PAD}, {@code DRUMS}, or {@code REAL_LOOPS}). */
+    public void activateBusLiveTap(BusId bus) {
+        LivePcmStreamRing ring = switch (bus) {
+            case PAD -> livePadRing;
+            case DRUMS -> liveDrumsRing;
+            case REAL_LOOPS -> liveRealLoopsRing;
+            case GUITAR -> null;
+        };
+        if (ring == null) {
+            return;
         }
-        engine.setLiveStreamSource(liveStudioGuideRing, StripId.GUIDE);
-        engine.play(StripId.GUIDE);
-        guideWidgets.setLoadedMetadata(
-                "Live Studio Guide (Groove Lab / Real Loops)",
-                "48.0 kHz In-Memory Tap · Studio Room Monitor Independent",
-                null
-        );
+        ring.clear();
+        busLiveTapFlags.put(bus, true);
+        notifyLiveTapState();
+
+        engine.setLiveStreamSource(ring, bus);
+        engine.play(bus);
+
+        String label = switch (bus) {
+            case PAD -> "Live Groove Lab Pad";
+            case DRUMS -> "Live Groove Lab Kit";
+            case REAL_LOOPS -> "Live Real Loops Stem";
+            case GUITAR -> "Empty";
+        };
+        busWidgets.get(bus).setLoadedMetadata(label, "48.0 kHz Float32 Tap", null);
         refreshTelemetryUi();
     }
 
-    private void deactivateLiveStudioGuideTap() {
-        liveStudioGuideActive = false;
-        if (liveGuideTapToggle != null) {
-            liveGuideTapToggle.accept(false);
+    /** Activates live Studio taps across all three backing buses ({@code PAD}, {@code DRUMS}, {@code REAL_LOOPS}). */
+    public void activateAllLiveBackingTaps() {
+        activateBusLiveTap(BusId.PAD);
+        activateBusLiveTap(BusId.DRUMS);
+        activateBusLiveTap(BusId.REAL_LOOPS);
+    }
+
+    /** Backwards-compatible alias activating all backing taps so both Groove Lab and Real Loops route cleanly. */
+    public void activateLiveStudioGuideTap() {
+        activateAllLiveBackingTaps();
+    }
+
+    private void deactivateBusLiveTap(BusId bus) {
+        if (Boolean.TRUE.equals(busLiveTapFlags.put(bus, false))) {
+            notifyLiveTapState();
+        }
+    }
+
+    private void notifyLiveTapState() {
+        if (liveTapActiveListener != null) {
+            liveTapActiveListener.accept(isAnyLiveStudioTapActive());
         }
     }
 
     public void clearStripSource(StripId strip) {
-        if (strip == StripId.GUIDE && liveStudioGuideActive) {
-            deactivateLiveStudioGuideTap();
-        }
-        engine.clearSource(strip);
-        StripWidgets w = strip == StripId.GUITAR ? guitarWidgets : guideWidgets;
-        w.setLoadedMetadata("Empty (Silent)", "Select a 48 kHz stereo WAV or simulated source", null);
+        clearBusSource(strip.toBusId());
+    }
+
+    public void clearBusSource(BusId bus) {
+        deactivateBusLiveTap(bus);
+        engine.clearSource(bus);
+        busWidgets.get(bus).setLoadedMetadata("Empty (Silent)", "48 kHz WAV / Sim / Tap", null);
         refreshTelemetryUi();
     }
 
@@ -379,9 +573,15 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         if (fixtureDirectory != null) {
             Path half = fixtureDirectory.resolve("half.wav");
             Path pad = fixtureDirectory.resolve("pad.wav");
+            Path step = fixtureDirectory.resolve("step.wav");
             if (Files.isRegularFile(half) && Files.isRegularFile(pad)) {
-                loadWav(half, StripId.GUITAR, autoPlay);
-                loadWav(pad, StripId.GUIDE, autoPlay);
+                loadWav(half, BusId.GUITAR, autoPlay);
+                loadWav(pad, BusId.PAD, autoPlay);
+                if (Files.isRegularFile(step)) {
+                    loadWav(step, BusId.DRUMS, autoPlay);
+                } else {
+                    loadSimulatedSource(SimulatedAudioSources.Kind.DRUM_BACKBEAT, BusId.DRUMS, autoPlay);
+                }
                 return;
             }
         }
@@ -389,8 +589,21 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     }
 
     public void loadSimulatedPair(boolean autoPlay) {
-        loadSimulatedSource(SimulatedAudioSources.Kind.GUITAR_ARPEGGIO, StripId.GUITAR, autoPlay);
-        loadSimulatedSource(SimulatedAudioSources.Kind.GUIDE_HARMONIC_PAD, StripId.GUIDE, autoPlay);
+        loadSimulatedSource(SimulatedAudioSources.Kind.GUITAR_ARPEGGIO, BusId.GUITAR, autoPlay);
+        loadSimulatedSource(SimulatedAudioSources.Kind.GUIDE_HARMONIC_PAD, BusId.PAD, autoPlay);
+        loadSimulatedSource(SimulatedAudioSources.Kind.DRUM_BACKBEAT, BusId.DRUMS, autoPlay);
+    }
+
+    public void setGiveMeSpaceTarget(GiveMeSpaceTarget target) {
+        Objects.requireNonNull(target, "target");
+        syncingTargetCombo = true;
+        try {
+            giveMeSpaceTargetCombo.setSelectedItem(target);
+        } finally {
+            syncingTargetCombo = false;
+        }
+        engine.setGiveMeSpaceTarget(target);
+        refreshTelemetryUi();
     }
 
     public void setGiveMeSpaceButtonHeld(boolean held) {
@@ -427,8 +640,9 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     public void refreshTelemetryUi() {
         engine.flushPendingCommands();
         MixerTelemetrySnapshot snap = engine.latestTelemetry();
-        guitarWidgets.applyTelemetry(snap.guitar(), null);
-        guideWidgets.applyTelemetry(snap.guide(), snap.giveMeSpaceCurrentOffsetDb());
+        for (BusId bus : BusId.values()) {
+            busWidgets.get(bus).applyTelemetry(snap.bus(bus), snap.giveMeSpaceCurrentOffsetDb());
+        }
         applyMasterTelemetry(snap);
         applyGiveMeSpaceTelemetry(snap);
     }
@@ -436,10 +650,10 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     // --------------------------------------------------------- UI Construction
 
     private JPanel buildHeaderRoutingBar() {
-        JPanel bar = createCardPanel(new BorderLayout(12, 0));
+        JPanel bar = createCardPanel(new BorderLayout(10, 0));
         bar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_SUBTLE, 1, true),
-                BorderFactory.createEmptyBorder(8, 12, 8, 12)
+                BorderFactory.createEmptyBorder(7, 10, 7, 10)
         ));
 
         JPanel titleBox = new JPanel();
@@ -451,11 +665,11 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         JLabel title = new JLabel("STUDIO MIXER");
         title.setFont(FONT_TITLE);
         title.setForeground(TEXT_PRIMARY);
-        JLabel pill = createBadgeLabel("48 kHz STEREO · FFM PORTAUDIO", new Color(60, 68, 84), TEXT_PRIMARY);
+        JLabel pill = createBadgeLabel("4-BUS 48 kHz FLOAT32 · FFM", new Color(60, 68, 84), TEXT_PRIMARY);
         titleRow.add(title);
         titleRow.add(pill);
 
-        JLabel subtitle = new JLabel("Guitar + Guide → Master → BlackHole 2ch → Hello A2A  •  Mixer Monitor: OFF");
+        JLabel subtitle = new JLabel("Guitar + Pad + Drums + Real Loops → Model Master → BlackHole 2ch → Hello A2A");
         subtitle.setFont(FONT_SUB);
         subtitle.setForeground(TEXT_MUTED);
         titleRow.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -464,38 +678,45 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         titleBox.add(Box.createVerticalStrut(2));
         titleBox.add(subtitle);
 
-        JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        JPanel rightControls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
         rightControls.setOpaque(false);
+
+        JButton tapStudioBtn = new JButton("★ Tap Live Studio");
+        tapStudioBtn.setToolTipText("Route Groove Lab (Pad + Kit) and Real Loops directly into Pad, Drums, and Real Loops buses");
+        tapStudioBtn.addActionListener(e -> activateAllLiveBackingTaps());
+        rightControls.add(tapStudioBtn);
 
         if (!discoveredFixtures.isEmpty()) {
             JButton walkBtn = new JButton("Walk WAVs");
-            walkBtn.setToolTipText("Load half.wav on Guitar and pad.wav on Guide");
+            walkBtn.setToolTipText("Load half.wav (Guitar), pad.wav (Pad), and step.wav (Drums)");
             walkBtn.addActionListener(e -> loadWalkStandInPair(false));
             rightControls.add(walkBtn);
         }
 
-        JButton simBtn = new JButton("Sim Pair");
-        simBtn.setToolTipText("Load built-in 48 kHz simulated Guitar riff and Guide chord pad");
+        JButton simBtn = new JButton("Sim Ensemble");
+        simBtn.setToolTipText("Load 48 kHz simulated Guitar riff, Chord Pad, and Drum Backbeat");
         simBtn.addActionListener(e -> loadSimulatedPair(false));
         rightControls.add(simBtn);
 
-        JButton playAllBtn = new JButton("▶ Play All");
+        JButton playAllBtn = new JButton("▶ All");
         playAllBtn.addActionListener(e -> {
-            engine.play(StripId.GUITAR);
-            engine.play(StripId.GUIDE);
+            for (BusId b : BusId.values()) {
+                engine.play(b);
+            }
             refreshTelemetryUi();
         });
         rightControls.add(playAllBtn);
 
-        JButton stopAllBtn = new JButton("■ Stop All");
+        JButton stopAllBtn = new JButton("■ All");
         stopAllBtn.addActionListener(e -> {
-            engine.stop(StripId.GUITAR, true);
-            engine.stop(StripId.GUIDE, true);
+            for (BusId b : BusId.values()) {
+                engine.stop(b, true);
+            }
             refreshTelemetryUi();
         });
         rightControls.add(stopAllBtn);
 
-        deviceCombo.setPreferredSize(new Dimension(245, 28));
+        deviceCombo.setPreferredSize(new Dimension(220, 26));
         deviceCombo.addActionListener(e -> {
             if (syncingDeviceCombo) {
                 return;
@@ -507,10 +728,12 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         rightControls.add(deviceCombo);
 
         JButton refreshDevsBtn = new JButton("↻");
+        refreshDevsBtn.setMargin(new Insets(2, 6, 2, 6));
         refreshDevsBtn.setToolTipText("Refresh CoreAudio / PortAudio output devices (read-only)");
         refreshDevsBtn.addActionListener(e -> {
             outputSession.refreshDevices();
-            rebuildDeviceCombo();
+            monitorSession.refreshDevices();
+            rebuildDeviceCombos();
             syncOutputSessionUi();
         });
         rightControls.add(refreshDevsBtn);
@@ -532,59 +755,103 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         return bar;
     }
 
-    private JPanel buildStatusBanner() {
+    private JPanel buildStatusAndMonitorBar() {
         statusBannerPanel.setBackground(new Color(28, 38, 56));
         statusBannerPanel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(62, 110, 180), 1, true),
-                BorderFactory.createEmptyBorder(5, 12, 5, 12)
+                BorderFactory.createEmptyBorder(4, 10, 4, 10)
         ));
 
         statusBannerLabel.setFont(FONT_SUB);
         statusBannerLabel.setForeground(TEXT_PRIMARY);
         statusBannerPanel.add(statusBannerLabel, BorderLayout.CENTER);
 
-        JButton presetsBtn = new JButton("Balance Presets ▾");
-        presetsBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
+        JPanel rightGroup = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        rightGroup.setOpaque(false);
+
+        JLabel monLbl = new JLabel("Room Mon:");
+        monLbl.setFont(FONT_MONO_SMALL);
+        monLbl.setForeground(TEXT_MUTED);
+        rightGroup.add(monLbl);
+
+        monitorDeviceCombo.setPreferredSize(new Dimension(185, 24));
+        monitorDeviceCombo.addActionListener(e -> {
+            if (syncingMonitorCombo) {
+                return;
+            }
+            DeviceChoice chosen = (DeviceChoice) monitorDeviceCombo.getSelectedItem();
+            monitorSession.selectDevice(chosen == null ? null : chosen.deviceId());
+            syncOutputSessionUi();
+        });
+        rightGroup.add(monitorDeviceCombo);
+
+        armMonitorButton.setFont(FONT_MONO_SMALL);
+        armMonitorButton.setMargin(new Insets(2, 7, 2, 7));
+        armMonitorButton.setToolTipText("Arm independent Room Monitor (Studio's existing monitor stays active until armed)");
+        armMonitorButton.addActionListener(e -> {
+            if (monitorSession.isArmed()) {
+                monitorSession.disarm();
+            } else {
+                monitorSession.armMonitor();
+            }
+            syncOutputSessionUi();
+        });
+        rightGroup.add(armMonitorButton);
+
+        muteMonitorMasterButton.setFont(FONT_MONO_SMALL);
+        muteMonitorMasterButton.setMargin(new Insets(2, 7, 2, 7));
+        muteMonitorMasterButton.addActionListener(e -> {
+            engine.setMonitorMasterMuted(muteMonitorMasterButton.isSelected());
+            refreshTelemetryUi();
+        });
+        rightGroup.add(muteMonitorMasterButton);
+
+        JButton presetsBtn = new JButton("Presets ▾");
+        presetsBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        presetsBtn.setMargin(new Insets(2, 7, 2, 7));
         presetsBtn.addActionListener(e -> {
             JPopupMenu menu = new JPopupMenu();
-            JMenuItem unity = new JMenuItem("Unity Reference (Guitar 0 dB · Guide 0 dB · Master 0 dB)");
-            unity.addActionListener(ev -> applyBalancePreset(0.0, 0.0, 0.0));
-            JMenuItem safe = new JMenuItem("Headroom Safe (Guitar -3 dB · Guide -3 dB · Master 0 dB)");
-            safe.addActionListener(ev -> applyBalancePreset(-3.0, -3.0, 0.0));
-            JMenuItem gtr6 = new JMenuItem("Hypothesis +6 dB Guitar Over Guide (Guitar -3 dB · Guide -9 dB)");
-            gtr6.addActionListener(ev -> applyBalancePreset(-3.0, -9.0, 0.0));
+            JMenuItem unity = new JMenuItem("Unity Reference (All Buses 0 dB · Master 0 dB)");
+            unity.addActionListener(ev -> applyBalancePreset(0.0, 0.0, 0.0, 0.0, 0.0));
+            JMenuItem safe = new JMenuItem("Headroom Safe (All Buses -3 dB · Master 0 dB)");
+            safe.addActionListener(ev -> applyBalancePreset(-3.0, -3.0, -3.0, -3.0, 0.0));
+            JMenuItem gtr6 = new JMenuItem("Hypothesis +6 dB Guitar Over Backing (Guitar -3 dB · Pad/Drums/Loops -9 dB)");
+            gtr6.addActionListener(ev -> applyBalancePreset(-3.0, -9.0, -9.0, -9.0, 0.0));
             menu.add(unity);
             menu.add(safe);
             menu.add(gtr6);
             menu.show(presetsBtn, 0, presetsBtn.getHeight());
         });
-        statusBannerPanel.add(presetsBtn, BorderLayout.EAST);
+        rightGroup.add(presetsBtn);
+
+        statusBannerPanel.add(rightGroup, BorderLayout.EAST);
         return statusBannerPanel;
     }
 
-    private void applyBalancePreset(double gtrDb, double gdeDb, double mstDb) {
-        guitarWidgets.setTrimDbFromUi(gtrDb);
-        guideWidgets.setTrimDbFromUi(gdeDb);
+    private void applyBalancePreset(double gtrDb, double padDb, double drmDb, double loopDb, double mstDb) {
+        busWidgets.get(BusId.GUITAR).setTrimDbFromUi(gtrDb);
+        busWidgets.get(BusId.PAD).setTrimDbFromUi(padDb);
+        busWidgets.get(BusId.DRUMS).setTrimDbFromUi(drmDb);
+        busWidgets.get(BusId.REAL_LOOPS).setTrimDbFromUi(loopDb);
         setMasterTrimFromUi(mstDb);
         refreshTelemetryUi();
     }
 
     private JPanel buildMasterColumn() {
-        JPanel card = createCardPanel(new BorderLayout(0, 10));
+        JPanel card = createCardPanel(new BorderLayout(0, 8));
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_SUBTLE, 1, true),
-                BorderFactory.createEmptyBorder(10, 12, 10, 12)
+                BorderFactory.createEmptyBorder(9, 10, 9, 10)
         ));
 
-        // Header
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         JPanel titles = new JPanel(new GridLayout(2, 1));
         titles.setOpaque(false);
-        JLabel title = new JLabel("MASTER SUM");
+        JLabel title = new JLabel("MODEL MASTER");
         title.setFont(FONT_TITLE);
         title.setForeground(ACCENT_MASTER);
-        JLabel sub = new JLabel("Pre-Protection Stereo Bus → A2A");
+        JLabel sub = new JLabel("Float32 Sum → BlackHole 2ch");
         sub.setFont(FONT_SUB);
         sub.setForeground(TEXT_MUTED);
         titles.add(title);
@@ -593,20 +860,19 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
         masterModeBadge.setFont(FONT_MONO_SMALL);
         masterModeBadge.setOpaque(true);
-        masterModeBadge.setBorder(BorderFactory.createEmptyBorder(2, 7, 2, 7));
+        masterModeBadge.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
         JPanel badgeWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 2));
         badgeWrap.setOpaque(false);
         badgeWrap.add(masterModeBadge);
         header.add(badgeWrap, BorderLayout.EAST);
 
-        // Overload latch button + controls + stereo meter
-        JPanel body = new JPanel(new BorderLayout(10, 10));
+        JPanel body = new JPanel(new BorderLayout(8, 8));
         body.setOpaque(false);
 
         overloadLatchBtn.setHorizontalAlignment(SwingConstants.LEFT);
         overloadLatchBtn.setFont(FONT_MONO_SMALL);
         overloadLatchBtn.setFocusPainted(false);
-        overloadLatchBtn.setToolTipText("Click to clear latched pre-protection overload indicator");
+        overloadLatchBtn.setToolTipText("Pre-clamp overload latch (>= 0 dBFS) · Click to reset");
         overloadLatchBtn.addActionListener(e -> {
             engine.clearOverloadLatch();
             refreshTelemetryUi();
@@ -625,7 +891,6 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         masterTrimValueLabel.setFont(FONT_MONO_BOLD);
         masterTrimValueLabel.setForeground(TEXT_PRIMARY);
         masterTrimValueLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        masterTrimValueLabel.setToolTipText("Click to reset Master trim to 0.0 dB");
         masterTrimValueLabel.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -635,7 +900,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         trimHeader.add(trimTitle, BorderLayout.WEST);
         trimHeader.add(masterTrimValueLabel, BorderLayout.EAST);
         controlsCol.add(trimHeader);
-        controlsCol.add(Box.createVerticalStrut(4));
+        controlsCol.add(Box.createVerticalStrut(3));
 
         masterTrimSlider.setOpaque(false);
         masterTrimSlider.addChangeListener(e -> {
@@ -647,37 +912,34 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         });
         controlsCol.add(masterTrimSlider);
 
-        JPanel quickRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        JPanel quickRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 2));
         quickRow.setOpaque(false);
         for (int presetDb : new int[]{-12, -6, -3, 0}) {
             JButton b = new JButton(presetDb == 0 ? "0" : String.format(Locale.ROOT, "%+d", presetDb));
             b.setFont(FONT_MONO_SMALL);
-            b.setMargin(new Insets(1, 5, 1, 5));
+            b.setMargin(new Insets(1, 4, 1, 4));
             b.addActionListener(e -> setMasterTrimFromUi(presetDb));
             quickRow.add(b);
         }
         controlsCol.add(quickRow);
-        controlsCol.add(Box.createVerticalStrut(8));
+        controlsCol.add(Box.createVerticalStrut(6));
 
-        JPanel readouts = new JPanel(new GridLayout(3, 2, 6, 4));
+        JPanel readouts = new JPanel(new GridLayout(3, 2, 4, 3));
         readouts.setBackground(BG_INSET);
-        readouts.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        readouts.setBorder(BorderFactory.createEmptyBorder(6, 7, 6, 7));
         addReadoutRow(readouts, "L PEAK", masterLeftPeakLabel);
         addReadoutRow(readouts, "R PEAK", masterRightPeakLabel);
         addReadoutRow(readouts, "SUM RMS", masterSumRmsLabel);
         controlsCol.add(readouts);
         controlsCol.add(Box.createVerticalGlue());
-        controlsCol.add(Box.createVerticalStrut(10));
+        controlsCol.add(Box.createVerticalStrut(8));
 
-        // Large Master Mute
-        masterMuteBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        masterMuteBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         masterMuteBtn.setForeground(Color.WHITE);
         masterMuteBtn.setBackground(new Color(92, 30, 36));
         masterMuteBtn.setOpaque(true);
         masterMuteBtn.setFocusPainted(false);
-        masterMuteBtn.setPreferredSize(new Dimension(180, 54));
-        masterMuteBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
-        masterMuteBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        masterMuteBtn.setPreferredSize(new Dimension(160, 50));
         masterMuteBtn.addActionListener(e -> {
             boolean nextMuted = !engine.latestTelemetry().masterMuted();
             engine.setMasterMuted(nextMuted);
@@ -697,27 +959,26 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     }
 
     private JPanel buildGiveMeSpaceBar() {
-        JPanel bar = createCardPanel(new BorderLayout(16, 0));
+        JPanel bar = createCardPanel(new BorderLayout(12, 0));
         bar.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_SUBTLE, 1, true),
-                BorderFactory.createEmptyBorder(10, 12, 10, 12)
+                BorderFactory.createEmptyBorder(8, 10, 8, 10)
         ));
 
-        // Press-and-hold tactile button surface
-        giveMeSpaceHoldSurface.setPreferredSize(new Dimension(300, 54));
+        giveMeSpaceHoldSurface.setPreferredSize(new Dimension(265, 50));
         giveMeSpaceHoldSurface.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         giveMeSpaceHoldSurface.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(ACCENT_GUIDE, 1, true),
-                BorderFactory.createEmptyBorder(8, 14, 8, 14)
+                BorderFactory.createLineBorder(ACCENT_DRUMS, 1, true),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)
         ));
 
         JPanel holdTextCol = new JPanel(new GridLayout(2, 1));
         holdTextCol.setOpaque(false);
-        giveMeSpaceTitleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        giveMeSpaceTitleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
         giveMeSpaceTitleLabel.setForeground(Color.WHITE);
-        JLabel holdHint = new JLabel("Hold mouse or Spacebar · Release to recover Guide smoothly");
+        JLabel holdHint = new JLabel("Hold mouse or Spacebar · Smooth release");
         holdHint.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
-        holdHint.setForeground(new Color(220, 215, 245));
+        holdHint.setForeground(new Color(215, 242, 238));
         holdTextCol.add(giveMeSpaceTitleLabel);
         holdTextCol.add(holdHint);
         giveMeSpaceHoldSurface.add(holdTextCol, BorderLayout.CENTER);
@@ -739,12 +1000,35 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         });
         updateGiveMeSpaceButtonVisual();
 
-        // Center live offset meter
+        // Target selector + live offset progress bar
+        JPanel centerCol = new JPanel(new BorderLayout(10, 0));
+        centerCol.setOpaque(false);
+
+        JPanel targetBox = new JPanel(new BorderLayout(0, 3));
+        targetBox.setOpaque(false);
+        JLabel tgtLbl = new JLabel("Space Target (Model Only)");
+        tgtLbl.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        tgtLbl.setForeground(TEXT_MUTED);
+        giveMeSpaceTargetCombo.setSelectedItem(GiveMeSpaceTarget.DRUMS_ONLY);
+        giveMeSpaceTargetCombo.setPreferredSize(new Dimension(140, 26));
+        giveMeSpaceTargetCombo.addActionListener(e -> {
+            if (!syncingTargetCombo) {
+                GiveMeSpaceTarget t = (GiveMeSpaceTarget) giveMeSpaceTargetCombo.getSelectedItem();
+                if (t != null) {
+                    engine.setGiveMeSpaceTarget(t);
+                    refreshTelemetryUi();
+                }
+            }
+        });
+        targetBox.add(tgtLbl, BorderLayout.NORTH);
+        targetBox.add(giveMeSpaceTargetCombo, BorderLayout.CENTER);
+        centerCol.add(targetBox, BorderLayout.WEST);
+
         JPanel telemetryCol = new JPanel(new BorderLayout(0, 4));
         telemetryCol.setOpaque(false);
         JPanel offsetTop = new JPanel(new BorderLayout());
         offsetTop.setOpaque(false);
-        JLabel offLbl = new JLabel("Guide Duck Offset");
+        JLabel offLbl = new JLabel("Model Duck Offset");
         offLbl.setFont(FONT_SUB);
         offLbl.setForeground(TEXT_MUTED);
         giveMeSpaceOffsetReadout.setFont(FONT_MONO_BOLD);
@@ -752,9 +1036,9 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         offsetTop.add(offLbl, BorderLayout.WEST);
         offsetTop.add(giveMeSpaceOffsetReadout, BorderLayout.EAST);
 
-        giveMeSpaceBar.setForeground(ACCENT_GUIDE);
+        giveMeSpaceBar.setForeground(ACCENT_DRUMS);
         giveMeSpaceBar.setBackground(BG_INSET);
-        giveMeSpaceBar.setPreferredSize(new Dimension(180, 10));
+        giveMeSpaceBar.setPreferredSize(new Dimension(160, 10));
 
         giveMeSpaceSavedNote.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 10));
         giveMeSpaceSavedNote.setForeground(TEXT_MUTED);
@@ -762,11 +1046,11 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         telemetryCol.add(offsetTop, BorderLayout.NORTH);
         telemetryCol.add(giveMeSpaceBar, BorderLayout.CENTER);
         telemetryCol.add(giveMeSpaceSavedNote, BorderLayout.SOUTH);
+        centerCol.add(telemetryCol, BorderLayout.CENTER);
 
-        // Editable starting values (-12 dB, 500 ms, 1.00 s)
-        JPanel paramsRow = new JPanel(new GridLayout(1, 3, 12, 0));
+        JPanel paramsRow = new JPanel(new GridLayout(1, 3, 10, 0));
         paramsRow.setOpaque(false);
-        paramsRow.setPreferredSize(new Dimension(410, 50));
+        paramsRow.setPreferredSize(new Dimension(380, 48));
 
         spaceOffsetSlider.addChangeListener(e -> {
             double db = spaceOffsetSlider.getValue() / 10.0;
@@ -789,7 +1073,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         paramsRow.add(buildMiniSliderCol("Release", spaceReleaseValueLabel, spaceReleaseSlider));
 
         bar.add(giveMeSpaceHoldSurface, BorderLayout.WEST);
-        bar.add(telemetryCol, BorderLayout.CENTER);
+        bar.add(centerCol, BorderLayout.CENTER);
         bar.add(paramsRow, BorderLayout.EAST);
         return bar;
     }
@@ -812,74 +1096,88 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         return col;
     }
 
-    // --------------------------------------------------------- Strip Column Widget Group
+    // --------------------------------------------------------- Per-Bus Console Strip
 
-    private final class StripWidgets {
-        final StripId strip;
+    private final class BusWidgets {
+        final BusId bus;
         final Color accent;
-        final boolean allowLiveStudioTap;
+        final String liveTapMenuLabel;
         final JPanel cardPanel;
 
+        final JLabel spaceTargetBadge = new JLabel("SPACE");
         final JLabel statusBadge = new JLabel("SILENT");
         final JLabel sourceLabel = new JLabel("Empty (Silent)");
-        final JLabel detailLabel = new JLabel("Select a 48 kHz stereo WAV or simulated source");
+        final JLabel detailLabel = new JLabel("48 kHz WAV / Sim / Tap");
         final JLabel errorLabel = new JLabel();
         final JProgressBar progressBar = new JProgressBar(0, 1000);
         final JLabel positionLabel = new JLabel("0:00.0 / 0:00.0");
 
-        final JButton playBtn = new JButton("▶ Play");
-        final JButton stopBtn = new JButton("■ Stop");
+        final JButton playBtn = new JButton("▶");
+        final JButton stopBtn = new JButton("■");
         final JButton restartBtn = new JButton("|<");
-        final JToggleButton loopToggle = new JToggleButton("Loop", true);
+        final JToggleButton loopToggle = new JToggleButton("⟳", true);
 
         final JLabel trimValueLabel = new JLabel("0.0 dB");
         final JSlider trimSlider = new JSlider(-480, 120, 0);
         final JLabel effectiveSendLabel = new JLabel(" ");
+
+        final JSlider monitorTrimSlider = new JSlider(-480, 60, 0);
+        final JToggleButton monitorMuteToggle;
+
         final JLabel rmsValueLabel = new JLabel("-∞ dB");
         final JLabel peakValueLabel = new JLabel("-∞ dB");
         final JButton muteBtn = new JButton("MUTE");
-        final StereoMeterCanvas meterCanvas = new StereoMeterCanvas(165);
+        final JButton soloBtn = new JButton("S");
+        final StereoMeterCanvas meterCanvas = new StereoMeterCanvas(145);
 
         boolean syncingControls = false;
         String errorMessage = null;
-        String lastPaintSig = "";
 
-        StripWidgets(StripId strip, Color accent, boolean allowLiveStudioTap) {
-            this.strip = strip;
+        BusWidgets(BusId bus, Color accent, String liveTapMenuLabel) {
+            this.bus = bus;
             this.accent = accent;
-            this.allowLiveStudioTap = allowLiveStudioTap;
-            this.cardPanel = createCardPanel(new BorderLayout(0, 9));
+            this.liveTapMenuLabel = liveTapMenuLabel;
+            this.monitorMuteToggle = new JToggleButton("Mon", !bus.descriptor().defaultMonitorMuted());
+
+            this.cardPanel = createCardPanel(new BorderLayout(0, 7));
             this.cardPanel.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(BORDER_SUBTLE, 1, true),
-                    BorderFactory.createEmptyBorder(10, 12, 10, 12)
+                    BorderFactory.createEmptyBorder(8, 9, 8, 9)
             ));
-
             installWavDropHandler(this.cardPanel);
 
-            // 1. Header
-            JPanel header = new JPanel(new BorderLayout());
+            // Header
+            JPanel header = new JPanel(new BorderLayout(4, 0));
             header.setOpaque(false);
             JPanel titles = new JPanel(new GridLayout(2, 1));
             titles.setOpaque(false);
-            JLabel title = new JLabel(strip.title().toUpperCase(Locale.ROOT));
+            JLabel title = new JLabel(bus.title().toUpperCase(Locale.ROOT));
             title.setFont(FONT_TITLE);
             title.setForeground(accent);
-            JLabel sub = new JLabel(strip.subtitle());
+            JLabel sub = new JLabel(bus.subtitle());
             sub.setFont(FONT_SUB);
             sub.setForeground(TEXT_MUTED);
             titles.add(title);
             titles.add(sub);
             header.add(titles, BorderLayout.WEST);
 
-            statusBadge.setFont(FONT_MONO_SMALL);
-            statusBadge.setOpaque(true);
-            statusBadge.setBorder(BorderFactory.createEmptyBorder(2, 7, 2, 7));
-            JPanel badgeWrap = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 2));
-            badgeWrap.setOpaque(false);
-            badgeWrap.add(statusBadge);
-            header.add(badgeWrap, BorderLayout.EAST);
+            JPanel badges = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
+            badges.setOpaque(false);
+            spaceTargetBadge.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+            spaceTargetBadge.setOpaque(true);
+            spaceTargetBadge.setBackground(new Color(45, 212, 191, 45));
+            spaceTargetBadge.setForeground(ACCENT_DRUMS);
+            spaceTargetBadge.setBorder(BorderFactory.createEmptyBorder(2, 5, 2, 5));
+            spaceTargetBadge.setVisible(false);
 
-            // 2. Source card + transport
+            statusBadge.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+            statusBadge.setOpaque(true);
+            statusBadge.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
+            badges.add(spaceTargetBadge);
+            badges.add(statusBadge);
+            header.add(badges, BorderLayout.EAST);
+
+            // Source Card + Transport
             JPanel upperBox = new JPanel();
             upperBox.setOpaque(false);
             upperBox.setLayout(new BoxLayout(upperBox, BoxLayout.Y_AXIS));
@@ -888,11 +1186,11 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             sourceCard.setBackground(BG_INSET);
             sourceCard.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(BORDER_SUBTLE, 1, true),
-                    BorderFactory.createEmptyBorder(8, 9, 8, 9)
+                    BorderFactory.createEmptyBorder(6, 7, 6, 7)
             ));
             sourceCard.setLayout(new BoxLayout(sourceCard, BoxLayout.Y_AXIS));
 
-            sourceLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            sourceLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
             sourceLabel.setForeground(TEXT_PRIMARY);
             sourceLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
@@ -900,34 +1198,29 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             detailLabel.setForeground(TEXT_MUTED);
             detailLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-            errorLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+            errorLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 9));
             errorLabel.setForeground(new Color(255, 120, 120));
             errorLabel.setVisible(false);
             errorLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
             progressBar.setForeground(accent);
             progressBar.setBackground(new Color(38, 42, 52));
-            progressBar.setPreferredSize(new Dimension(100, 5));
-            progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 5));
+            progressBar.setPreferredSize(new Dimension(80, 4));
+            progressBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 4));
             progressBar.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-            JPanel posRow = new JPanel(new BorderLayout());
-            posRow.setOpaque(false);
-            posRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-            positionLabel.setFont(FONT_MONO_SMALL);
+            positionLabel.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
             positionLabel.setForeground(TEXT_MUTED);
-            JLabel dropHint = new JLabel("Drop 48k WAV");
-            dropHint.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 9));
-            dropHint.setForeground(new Color(115, 122, 138));
-            posRow.add(positionLabel, BorderLayout.WEST);
-            posRow.add(dropHint, BorderLayout.EAST);
+            positionLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-            JPanel pickerRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+            JPanel pickerRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
             pickerRow.setOpaque(false);
             pickerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
             JButton wavBtn = new JButton("WAV…");
-            wavBtn.addActionListener(e -> openWavFileChooser(strip));
+            wavBtn.setMargin(new Insets(2, 6, 2, 6));
+            wavBtn.addActionListener(e -> openWavFileChooser(bus));
             JButton sourcesMenuBtn = new JButton("Sources ▾");
+            sourcesMenuBtn.setMargin(new Insets(2, 6, 2, 6));
             sourcesMenuBtn.addActionListener(e -> showSourcesPopup(sourcesMenuBtn));
             pickerRow.add(wavBtn);
             pickerRow.add(sourcesMenuBtn);
@@ -936,30 +1229,36 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             sourceCard.add(Box.createVerticalStrut(2));
             sourceCard.add(detailLabel);
             sourceCard.add(errorLabel);
-            sourceCard.add(Box.createVerticalStrut(5));
+            sourceCard.add(Box.createVerticalStrut(4));
             sourceCard.add(progressBar);
-            sourceCard.add(Box.createVerticalStrut(3));
-            sourceCard.add(posRow);
-            sourceCard.add(Box.createVerticalStrut(6));
+            sourceCard.add(Box.createVerticalStrut(2));
+            sourceCard.add(positionLabel);
+            sourceCard.add(Box.createVerticalStrut(5));
             sourceCard.add(pickerRow);
 
-            JPanel transportRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 4));
+            JPanel transportRow = new JPanel(new GridLayout(1, 4, 3, 0));
             transportRow.setOpaque(false);
             transportRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            for (javax.swing.AbstractButton ab : new javax.swing.AbstractButton[]{playBtn, stopBtn, restartBtn, loopToggle}) {
+                ab.setMargin(new Insets(2, 4, 2, 4));
+            }
+            playBtn.setToolTipText("Play bus");
             playBtn.addActionListener(e -> {
-                engine.play(strip);
+                engine.play(bus);
                 refreshTelemetryUi();
             });
+            stopBtn.setToolTipText("Stop bus");
             stopBtn.addActionListener(e -> {
-                engine.stop(strip, true);
+                engine.stop(bus, true);
                 refreshTelemetryUi();
             });
-            restartBtn.setToolTipText("Restart strip from sample 0 without disturbing the other strip");
+            restartBtn.setToolTipText("Restart bus from sample 0");
             restartBtn.addActionListener(e -> {
-                engine.restart(strip, true);
+                engine.restart(bus, true);
                 refreshTelemetryUi();
             });
-            loopToggle.addActionListener(e -> engine.setLooping(loopToggle.isSelected(), strip));
+            loopToggle.setToolTipText("Loop bus continuously");
+            loopToggle.addActionListener(e -> engine.setLooping(loopToggle.isSelected(), bus));
             transportRow.add(playBtn);
             transportRow.add(stopBtn);
             transportRow.add(restartBtn);
@@ -970,8 +1269,8 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             upperBox.add(Box.createVerticalStrut(4));
             upperBox.add(transportRow);
 
-            // 3. Lower Fader + Meter section
-            JPanel lowerBody = new JPanel(new BorderLayout(10, 0));
+            // Lower Fader + Monitor Send + Meter
+            JPanel lowerBody = new JPanel(new BorderLayout(6, 0));
             lowerBody.setOpaque(false);
 
             JPanel faderCol = new JPanel();
@@ -980,13 +1279,12 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
             JPanel trimTop = new JPanel(new BorderLayout());
             trimTop.setOpaque(false);
-            JLabel trimTitle = new JLabel("TRIM");
+            JLabel trimTitle = new JLabel("MODEL SEND");
             trimTitle.setFont(FONT_MONO_SMALL);
             trimTitle.setForeground(TEXT_MUTED);
             trimValueLabel.setFont(FONT_MONO_BOLD);
             trimValueLabel.setForeground(TEXT_PRIMARY);
             trimValueLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            trimValueLabel.setToolTipText("Click to reset strip trim to 0.0 dB");
             trimValueLabel.addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
@@ -1002,62 +1300,95 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 if (!syncingControls) {
                     double db = trimSlider.getValue() / 10.0;
                     trimValueLabel.setText(AudioConstants.formatTrimDb(db));
-                    engine.setStripTrimDb(db, strip);
+                    engine.setBusTrimDb(db, bus);
                 }
             });
             faderCol.add(trimSlider);
 
-            JPanel quickTrims = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+            JPanel quickTrims = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
             quickTrims.setOpaque(false);
             for (int presetDb : new int[]{-12, -6, 0, 6}) {
                 JButton b = new JButton(presetDb == 0 ? "0" : String.format(Locale.ROOT, "%+d", presetDb));
-                b.setFont(FONT_MONO_SMALL);
-                b.setMargin(new Insets(1, 5, 1, 5));
+                b.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+                b.setMargin(new Insets(1, 3, 1, 3));
                 b.addActionListener(e -> setTrimDbFromUi(presetDb));
                 quickTrims.add(b);
             }
             faderCol.add(quickTrims);
 
-            if (allowLiveStudioTap) {
-                effectiveSendLabel.setFont(FONT_MONO_SMALL);
-                effectiveSendLabel.setForeground(ACCENT_GUIDE);
-                JPanel effRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 2));
-                effRow.setOpaque(false);
-                effRow.add(effectiveSendLabel);
-                faderCol.add(effRow);
-            }
+            effectiveSendLabel.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+            effectiveSendLabel.setForeground(ACCENT_DRUMS);
+            JPanel effWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 1, 1));
+            effWrap.setOpaque(false);
+            effWrap.add(effectiveSendLabel);
+            faderCol.add(effWrap);
+
+            // Compact Room Monitor Send row
+            JPanel monRow = new JPanel(new BorderLayout(4, 0));
+            monRow.setOpaque(false);
+            monitorMuteToggle.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+            monitorMuteToggle.setMargin(new Insets(1, 4, 1, 4));
+            monitorMuteToggle.setToolTipText(bus == BusId.GUITAR
+                    ? "Room Monitor send (OFF by default on Guitar so FM9 direct monitoring is never doubled)"
+                    : "Enable/mute this bus in Studio Mixer's independent Room Monitor");
+            monitorMuteToggle.addActionListener(e -> {
+                engine.setBusMonitorMuted(!monitorMuteToggle.isSelected(), bus);
+                refreshTelemetryUi();
+            });
+            monitorTrimSlider.setOpaque(false);
+            monitorTrimSlider.setToolTipText("Room Monitor send trim (independent of Model Send & Give Me Space)");
+            monitorTrimSlider.addChangeListener(e -> {
+                if (!syncingControls) {
+                    engine.setBusMonitorTrimDb(monitorTrimSlider.getValue() / 10.0, bus);
+                }
+            });
+            monRow.add(monitorMuteToggle, BorderLayout.WEST);
+            monRow.add(monitorTrimSlider, BorderLayout.CENTER);
+            faderCol.add(monRow);
 
             faderCol.add(Box.createVerticalGlue());
 
-            JPanel readouts = new JPanel(new GridLayout(2, 2, 6, 3));
+            JPanel readouts = new JPanel(new GridLayout(2, 2, 4, 2));
             readouts.setBackground(BG_INSET);
-            readouts.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+            readouts.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
             addReadoutRow(readouts, "RMS", rmsValueLabel);
             addReadoutRow(readouts, "PEAK", peakValueLabel);
             faderCol.add(readouts);
-            faderCol.add(Box.createVerticalStrut(8));
+            faderCol.add(Box.createVerticalStrut(6));
 
-            muteBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            JPanel muteSoloRow = new JPanel(new BorderLayout(4, 0));
+            muteSoloRow.setOpaque(false);
+            muteBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
             muteBtn.setForeground(Color.WHITE);
             muteBtn.setBackground(new Color(52, 56, 68));
             muteBtn.setOpaque(true);
             muteBtn.setFocusPainted(false);
             muteBtn.addActionListener(e -> {
-                StripTelemetry cur = strip == StripId.GUITAR
-                        ? engine.latestTelemetry().guitar()
-                        : engine.latestTelemetry().guide();
-                engine.setStripMuted(!cur.muted(), strip);
+                StripTelemetry cur = engine.latestTelemetry().bus(bus);
+                engine.setBusMuted(!cur.muted(), bus);
                 refreshTelemetryUi();
             });
-            JPanel muteWrap = new JPanel(new BorderLayout());
-            muteWrap.setOpaque(false);
-            muteWrap.add(muteBtn, BorderLayout.CENTER);
-            faderCol.add(muteWrap);
+
+            soloBtn.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
+            soloBtn.setForeground(Color.WHITE);
+            soloBtn.setBackground(new Color(52, 56, 68));
+            soloBtn.setOpaque(true);
+            soloBtn.setFocusPainted(false);
+            soloBtn.setMargin(new Insets(4, 8, 4, 8));
+            soloBtn.setToolTipText("Solo this bus on Model Send (leaves Room Monitor untouched)");
+            soloBtn.addActionListener(e -> {
+                StripTelemetry cur = engine.latestTelemetry().bus(bus);
+                engine.setBusSoloed(!cur.soloed(), bus);
+                refreshTelemetryUi();
+            });
+            muteSoloRow.add(muteBtn, BorderLayout.CENTER);
+            muteSoloRow.add(soloBtn, BorderLayout.EAST);
+            faderCol.add(muteSoloRow);
 
             lowerBody.add(faderCol, BorderLayout.CENTER);
             lowerBody.add(meterCanvas, BorderLayout.EAST);
 
-            JPanel contentStack = new JPanel(new BorderLayout(0, 8));
+            JPanel contentStack = new JPanel(new BorderLayout(0, 6));
             contentStack.setOpaque(false);
             contentStack.add(upperBox, BorderLayout.NORTH);
             contentStack.add(lowerBody, BorderLayout.CENTER);
@@ -1088,33 +1419,33 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             } finally {
                 syncingControls = false;
             }
-            engine.setStripTrimDb(clamped, strip);
+            engine.setBusTrimDb(clamped, bus);
         }
 
         private void showSourcesPopup(JComponent anchor) {
             JPopupMenu menu = new JPopupMenu();
-            if (allowLiveStudioTap) {
-                JMenuItem liveTap = new JMenuItem("★ Live Studio Guide (Groove Lab / Real Loops Tap)");
-                liveTap.addActionListener(e -> activateLiveStudioGuideTap());
+            if (liveTapMenuLabel != null) {
+                JMenuItem liveTap = new JMenuItem(liveTapMenuLabel);
+                liveTap.addActionListener(e -> activateBusLiveTap(bus));
                 menu.add(liveTap);
                 menu.addSeparator();
             }
             if (!discoveredFixtures.isEmpty()) {
                 for (Path wav : discoveredFixtures) {
                     JMenuItem item = new JMenuItem("WAV · " + wav.getFileName());
-                    item.addActionListener(e -> loadWav(wav, strip, false));
+                    item.addActionListener(e -> loadWav(wav, bus, false));
                     menu.add(item);
                 }
                 menu.addSeparator();
             }
             for (SimulatedAudioSources.Kind kind : SimulatedAudioSources.Kind.values()) {
                 JMenuItem simItem = new JMenuItem(kind.displayName());
-                simItem.addActionListener(e -> loadSimulatedSource(kind, strip, false));
+                simItem.addActionListener(e -> loadSimulatedSource(kind, bus, false));
                 menu.add(simItem);
             }
             menu.addSeparator();
             JMenuItem clear = new JMenuItem("Clear Source (Silent)");
-            clear.addActionListener(e -> clearStripSource(strip));
+            clear.addActionListener(e -> clearBusSource(bus));
             menu.add(clear);
             menu.show(anchor, 0, anchor.getHeight());
         }
@@ -1136,7 +1467,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                         List<File> files = (List<File>) support.getTransferable()
                                 .getTransferData(DataFlavor.javaFileListFlavor);
                         if (files != null && !files.isEmpty()) {
-                            loadWav(files.get(0).toPath(), strip, false);
+                            loadWav(files.get(0).toPath(), bus, false);
                             return true;
                         }
                     } catch (Exception ignored) {
@@ -1146,17 +1477,21 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             });
         }
 
-        void applyTelemetry(StripTelemetry t, Double spaceOffsetDb) {
+        void applyTelemetry(StripTelemetry t, double spaceOffsetDb) {
             boolean hasSource = t.liveStreamMode() || t.frameCount() > 0;
             playBtn.setEnabled(hasSource);
             stopBtn.setEnabled(hasSource);
             restartBtn.setEnabled(hasSource && !t.liveStreamMode());
             loopToggle.setEnabled(!t.liveStreamMode());
 
+            spaceTargetBadge.setVisible(t.targetedByGiveMeSpace());
+
             if (errorMessage != null) {
-                setBadge(statusBadge, "INVALID FILE", COLOR_RED);
+                setBadge(statusBadge, "ERROR", COLOR_RED);
             } else if (t.muted()) {
                 setBadge(statusBadge, "MUTED", COLOR_RED);
+            } else if (t.soloed()) {
+                setBadge(statusBadge, "SOLO", ACCENT_MASTER);
             } else if (t.liveStreamMode() && t.playing()) {
                 setBadge(statusBadge, "LIVE TAP", COLOR_GREEN);
             } else if (t.playing()) {
@@ -1170,7 +1505,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             if (t.liveStreamMode()) {
                 int fillPermille = Math.clamp((t.liveRingAvailableFrames() * 1000) / 4096, 0, 1000);
                 progressBar.setValue(fillPermille);
-                positionLabel.setText("Live buffer: " + t.liveRingAvailableFrames() + " fr");
+                positionLabel.setText("Live ring: " + t.liveRingAvailableFrames() + " fr");
             } else if (t.frameCount() > 0) {
                 int permille = Math.clamp((int) Math.round(1000.0 * t.playheadFrame() / (double) t.frameCount()), 0, 1000);
                 progressBar.setValue(permille);
@@ -1180,13 +1515,19 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 positionLabel.setText("0:00.0 / 0:00.0");
             }
 
-            if (allowLiveStudioTap && spaceOffsetDb != null) {
-                String eff = t.muted()
-                        ? "Effective Send: MUTED"
-                        : ("Effective Send: " + AudioConstants.formatTrimDb(t.trimDb() + spaceOffsetDb));
-                if (!eff.equals(effectiveSendLabel.getText())) {
-                    effectiveSendLabel.setText(eff);
-                }
+            String effTxt = " ";
+            if (t.targetedByGiveMeSpace()) {
+                effTxt = t.muted()
+                        ? "Send: MUTED"
+                        : ("Effective: " + AudioConstants.formatTrimDb(t.trimDb() + spaceOffsetDb));
+            }
+            if (!effTxt.equals(effectiveSendLabel.getText())) {
+                effectiveSendLabel.setText(effTxt);
+            }
+
+            boolean monOn = !t.monitorMuted();
+            if (monitorMuteToggle.isSelected() != monOn) {
+                monitorMuteToggle.setSelected(monOn);
             }
 
             String rmsTxt = AudioConstants.formatDb(t.ballisticMeter().combinedRmsDb());
@@ -1203,6 +1544,11 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             if (!wantMuteText.equals(muteBtn.getText())) {
                 muteBtn.setText(wantMuteText);
                 muteBtn.setBackground(t.muted() ? COLOR_RED : new Color(52, 56, 68));
+            }
+
+            Color wantSoloBg = t.soloed() ? new Color(190, 138, 22) : new Color(52, 56, 68);
+            if (!wantSoloBg.equals(soloBtn.getBackground())) {
+                soloBtn.setBackground(wantSoloBg);
             }
 
             meterCanvas.updateReading(t.ballisticMeter(), false, false);
@@ -1224,7 +1570,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         StereoMeterCanvas(int barHeight) {
             this.barHeight = barHeight;
             setOpaque(false);
-            Dimension d = new Dimension(66, barHeight + 30);
+            Dimension d = new Dimension(58, barHeight + 28);
             setPreferredSize(d);
             setMinimumSize(d);
         }
@@ -1263,11 +1609,10 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             Graphics2D g2 = (Graphics2D) g.create();
             try {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                int topY = 14;
-                int h = Math.max(80, getHeight() - 30);
+                int topY = 13;
+                int h = Math.max(70, getHeight() - 28);
 
-                // Scale ticks
-                g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+                g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 8));
                 drawTickLabel(g2, "+6", 6.0, topY, h, TEXT_MUTED);
                 drawTickLabel(g2, " 0", 0.0, topY, h, COLOR_RED);
                 drawTickLabel(g2, "-6", -6.0, topY, h, COLOR_AMBER);
@@ -1275,10 +1620,10 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 drawTickLabel(g2, "-36", -36.0, topY, h, TEXT_MUTED);
                 drawTickLabel(g2, "-60", -60.0, topY, h, TEXT_MUTED);
 
-                drawBar(g2, 26, topY, 14, h, "L",
+                drawBar(g2, 23, topY, 13, h, "L",
                         reading.rmsLeftDb(), reading.peakLeftDb(),
                         overloadL || reading.peakLeftDb() >= 0.0);
-                drawBar(g2, 45, topY, 14, h, "R",
+                drawBar(g2, 40, topY, 13, h, "R",
                         reading.rmsRightDb(), reading.peakRightDb(),
                         overloadR || reading.peakRightDb() >= 0.0);
             } finally {
@@ -1289,7 +1634,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         private static void drawTickLabel(Graphics2D g2, String txt, double db, int topY, int h, Color color) {
             int y = topY + h - Math.round(normalized(db) * h);
             g2.setColor(color);
-            g2.drawString(txt, 0, Math.clamp(y + 3, topY + 7, topY + h));
+            g2.drawString(txt, 0, Math.clamp(y + 3, topY + 6, topY + h));
         }
 
         private static void drawBar(
@@ -1297,16 +1642,14 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 double rmsDb, double peakDb, boolean overloaded
         ) {
             g2.setColor(overloaded ? COLOR_RED : new Color(64, 68, 80));
-            g2.fillOval(x + 3, 2, 8, 8);
+            g2.fillOval(x + 3, 2, 7, 7);
 
             g2.setColor(new Color(12, 13, 17));
             g2.fillRoundRect(x, topY, w, h, 4, 4);
 
             int rmsPx = Math.round(normalized(rmsDb) * h);
             if (rmsPx > 0) {
-                GradientPaint gp = new GradientPaint(
-                        x, topY + h, COLOR_GREEN,
-                        x, topY, COLOR_RED);
+                GradientPaint gp = new GradientPaint(x, topY + h, COLOR_GREEN, x, topY, COLOR_RED);
                 g2.setPaint(gp);
                 g2.fillRoundRect(x + 1, topY + h - rmsPx, w - 2, rmsPx, 3, 3);
             }
@@ -1319,7 +1662,6 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 g2.drawLine(x, clampedY, x + w, clampedY);
             }
 
-            // 0 dBFS clip line & -6 dBFS headroom line
             int zeroY = topY + h - Math.round(normalized(0.0) * h);
             g2.setColor(new Color(231, 76, 60, 185));
             g2.setStroke(new BasicStroke(1.0f));
@@ -1330,8 +1672,8 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             g2.drawLine(x, headroomY, x + w, headroomY);
 
             g2.setColor(TEXT_MUTED);
-            g2.setFont(FONT_MONO_SMALL);
-            g2.drawString(label, x + 4, topY + h + 13);
+            g2.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+            g2.drawString(label, x + 3, topY + h + 12);
         }
     }
 
@@ -1343,8 +1685,8 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         if (snap.isOverloadLatched()) {
             String ch = (snap.overloadLeftLatched() && snap.overloadRightLatched())
                     ? "L+R" : (snap.overloadLeftLatched() ? "L" : "R");
-            String txt = "OVERLOAD LATCHED (" + ch + ") · Peak "
-                    + AudioConstants.formatDb(snap.maxLatchedPeakDb()) + " · Click to Reset";
+            String txt = "OVERLOAD LATCHED (" + ch + ") · "
+                    + AudioConstants.formatDb(snap.maxLatchedPeakDb()) + " · Reset";
             if (!txt.equals(overloadLatchBtn.getText())) {
                 overloadLatchBtn.setText(txt);
                 overloadLatchBtn.setBackground(COLOR_RED);
@@ -1352,7 +1694,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             }
         } else {
             double margin = Math.min(60.0, snap.headroomMarginDb());
-            String txt = String.format(Locale.ROOT, "HEADROOM OK · Margin %.1f dB below 0 dBFS", margin);
+            String txt = String.format(Locale.ROOT, "HEADROOM OK · %.1f dB below 0 dBFS", margin);
             if (!txt.equals(overloadLatchBtn.getText())) {
                 overloadLatchBtn.setText(txt);
                 overloadLatchBtn.setBackground(BG_INSET);
@@ -1364,10 +1706,14 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         updateDbLabel(masterRightPeakLabel, m.peakRightDb());
         updateDbLabel(masterSumRmsLabel, m.combinedRmsDb());
 
-        String muteText = snap.masterMuted() ? "MASTER MUTED (CLICK TO UNMUTE)" : "MASTER MUTE";
+        String muteText = snap.masterMuted() ? "MASTER MUTED (UNMUTE)" : "MASTER MUTE";
         if (!muteText.equals(masterMuteBtn.getText())) {
             masterMuteBtn.setText(muteText);
             masterMuteBtn.setBackground(snap.masterMuted() ? COLOR_RED : new Color(92, 30, 36));
+        }
+
+        if (muteMonitorMasterButton.isSelected() != snap.monitorMasterMuted()) {
+            muteMonitorMasterButton.setSelected(snap.monitorMasterMuted());
         }
 
         masterMeterCanvas.updateReading(m, snap.overloadLeftLatched(), snap.overloadRightLatched());
@@ -1379,7 +1725,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         String offStr = AudioConstants.formatTrimDb(curOff);
         if (!offStr.equals(giveMeSpaceOffsetReadout.getText())) {
             giveMeSpaceOffsetReadout.setText(offStr);
-            giveMeSpaceOffsetReadout.setForeground(Math.abs(curOff) > 0.05 ? ACCENT_GUIDE : TEXT_PRIMARY);
+            giveMeSpaceOffsetReadout.setForeground(Math.abs(curOff) > 0.05 ? ACCENT_DRUMS : TEXT_PRIMARY);
         }
 
         int permille = targetOff < -0.01
@@ -1389,9 +1735,17 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             giveMeSpaceBar.setValue(permille);
         }
 
-        String note = snap.guide().muted()
-                ? "Guide is MUTED (stays silent during gesture)"
-                : ("Saved Guide fader (" + AudioConstants.formatTrimDb(snap.guide().trimDb()) + ") stays intact");
+        GiveMeSpaceTarget activeTgt = snap.giveMeSpaceTarget();
+        if (activeTgt != GiveMeSpaceTarget.CUSTOM_MASK && giveMeSpaceTargetCombo.getSelectedItem() != activeTgt) {
+            syncingTargetCombo = true;
+            try {
+                giveMeSpaceTargetCombo.setSelectedItem(activeTgt);
+            } finally {
+                syncingTargetCombo = false;
+            }
+        }
+
+        String note = "Target: " + activeTgt.label() + " · Model Send only · Room Monitor & faders intact";
         if (!note.equals(giveMeSpaceSavedNote.getText())) {
             giveMeSpaceSavedNote.setText(note);
         }
@@ -1400,7 +1754,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private void updateGiveMeSpaceButtonVisual() {
         boolean held = isGiveMeSpaceHeld();
         giveMeSpaceTitleLabel.setText(held ? "GIVING SPACE (HOLDING)" : "HOLD · GIVE ME SPACE");
-        giveMeSpaceHoldSurface.setBackground(held ? new Color(112, 64, 210) : new Color(45, 42, 64));
+        giveMeSpaceHoldSurface.setBackground(held ? new Color(24, 138, 124) : new Color(36, 52, 58));
         giveMeSpaceHoldSurface.repaint();
     }
 
@@ -1416,43 +1770,73 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         engine.setMasterTrimDb(clamped);
     }
 
-    private void rebuildDeviceCombo() {
+    private void rebuildDeviceCombos() {
         syncingDeviceCombo = true;
         try {
             DefaultComboBoxModel<DeviceChoice> model = new DefaultComboBoxModel<>();
             DeviceChoice offlineChoice = new DeviceChoice(null, "Offline Preview (No Hardware Out)");
             model.addElement(offlineChoice);
-
-            String currentSelectedId = outputSession.selectedDeviceId();
-            DeviceChoice selectedChoice = offlineChoice;
-
+            String curId = outputSession.selectedDeviceId();
+            DeviceChoice sel = offlineChoice;
             for (AudioOutputDevice dev : outputSession.devices()) {
-                DeviceChoice choice = new DeviceChoice(dev.id(), dev.summaryLabel());
-                model.addElement(choice);
-                if (Objects.equals(dev.id(), currentSelectedId)) {
-                    selectedChoice = choice;
+                DeviceChoice c = new DeviceChoice(dev.id(), dev.summaryLabel());
+                model.addElement(c);
+                if (Objects.equals(dev.id(), curId)) {
+                    sel = c;
                 }
             }
             deviceCombo.setModel(model);
-            deviceCombo.setSelectedItem(selectedChoice);
+            deviceCombo.setSelectedItem(sel);
         } finally {
             syncingDeviceCombo = false;
+        }
+
+        syncingMonitorCombo = true;
+        try {
+            DefaultComboBoxModel<DeviceChoice> monModel = new DefaultComboBoxModel<>();
+            DeviceChoice studioDefault = new DeviceChoice(null, "Keep Studio Built-In Monitor");
+            monModel.addElement(studioDefault);
+            String curMonId = monitorSession.selectedDeviceId();
+            DeviceChoice selMon = studioDefault;
+            for (AudioOutputDevice dev : monitorSession.devices()) {
+                if (dev.isBlackHoleFamily()) {
+                    continue;
+                }
+                DeviceChoice c = new DeviceChoice(dev.id(), dev.name());
+                monModel.addElement(c);
+                if (Objects.equals(dev.id(), curMonId)) {
+                    selMon = c;
+                }
+            }
+            monitorDeviceCombo.setModel(monModel);
+            monitorDeviceCombo.setSelectedItem(selMon);
+        } finally {
+            syncingMonitorCombo = false;
         }
     }
 
     private void syncOutputSessionUi() {
         boolean armed = outputSession.isArmed();
-        boolean err = outputSession.isErrorStatus();
+        boolean err = outputSession.isErrorStatus() || monitorSession.isErrorStatus();
         armButton.setText(armed ? "● ARMED" : "○ DISARMED");
         armButton.setBackground(armed ? new Color(32, 112, 64) : new Color(50, 54, 66));
         armButton.setForeground(Color.WHITE);
+
+        boolean monArmed = monitorSession.isArmed();
+        armMonitorButton.setText(monArmed ? "● Mon Armed" : "○ Arm Mon");
+        armMonitorButton.setBackground(monArmed ? new Color(32, 112, 64) : new Color(50, 54, 66));
+        armMonitorButton.setForeground(Color.WHITE);
 
         setBadge(masterModeBadge, armed ? "LIVE OUT" : "PREVIEW", armed ? COLOR_GREEN : ACCENT_GUITAR);
 
         AudioOutputDevice sel = outputSession.selectedDevice();
         boolean caution = sel != null && !sel.isBlackHole2ch();
 
-        statusBannerLabel.setText(outputSession.statusMessage());
+        String combinedMsg = monitorSession.isErrorStatus()
+                ? monitorSession.statusMessage()
+                : (outputSession.statusMessage() + (monArmed ? "  |  " + monitorSession.statusMessage() : ""));
+        statusBannerLabel.setText(combinedMsg);
+
         if (err) {
             statusBannerPanel.setBackground(new Color(68, 26, 30));
         } else if (caution) {
@@ -1464,15 +1848,15 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         }
     }
 
-    private void openWavFileChooser(StripId strip) {
+    private void openWavFileChooser(BusId bus) {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select 48 kHz Stereo PCM WAV for " + strip.title());
+        chooser.setDialogTitle("Select 48 kHz Stereo PCM WAV for " + bus.title());
         chooser.setFileFilter(new FileNameExtensionFilter("48 kHz Stereo WAV (*.wav)", "wav"));
         if (fixtureDirectory != null && Files.isDirectory(fixtureDirectory)) {
             chooser.setCurrentDirectory(fixtureDirectory.toFile());
         }
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION && chooser.getSelectedFile() != null) {
-            loadWav(chooser.getSelectedFile().toPath(), strip, false);
+            loadWav(chooser.getSelectedFile().toPath(), bus, false);
         }
     }
 
@@ -1539,7 +1923,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         l.setOpaque(true);
         l.setBackground(bg);
         l.setForeground(fg);
-        l.setBorder(BorderFactory.createEmptyBorder(2, 7, 2, 7));
+        l.setBorder(BorderFactory.createEmptyBorder(2, 6, 2, 6));
         return l;
     }
 
@@ -1590,21 +1974,24 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         closed = true;
         uiRefreshTimer.stop();
         handleFocusLost();
-        if (liveStudioGuideActive) {
-            deactivateLiveStudioGuideTap();
+        for (BusId b : BusId.values()) {
+            busLiveTapFlags.put(b, false);
         }
+        notifyLiveTapState();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);
         if (attachedWindow != null) {
             attachedWindow.removeWindowFocusListener(windowFocusListener);
             attachedWindow = null;
         }
+        monitorSession.close();
         outputSession.close();
     }
 
     /** Offline stub backend for {@code --fake-all}, screenshots, and unit tests. */
     private static final class OfflineStubBackend implements AudioOutputBackend {
         private static final List<AudioOutputDevice> SIM_DEVICES = List.of(
-                new AudioOutputDevice("BlackHole2ch_SIM", "BlackHole2ch_SIM", "BlackHole 2ch", 0, 2, 48_000.0, true)
+                new AudioOutputDevice("BlackHole2ch_SIM", "BlackHole2ch_SIM", "BlackHole 2ch", 0, 2, 48_000.0, true),
+                new AudioOutputDevice("Speakers_SIM", "Speakers_SIM", "MacBook Pro Speakers", 1, 2, 48_000.0, true)
         );
         private boolean running = false;
         private String activeId = null;
@@ -1616,6 +2003,12 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
         @Override
         public void startOutput(String deviceId, MixEngine engine, Consumer<String> onUnexpectedDisconnect) {
+            this.running = true;
+            this.activeId = deviceId;
+        }
+
+        @Override
+        public void startPullOutput(String deviceId, InterleavedAudioPuller puller, Consumer<String> onUnexpectedDisconnect) {
             this.running = true;
             this.activeId = deviceId;
         }

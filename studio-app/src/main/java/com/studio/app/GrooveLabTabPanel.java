@@ -135,6 +135,10 @@ public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
 
     private record Guide(GrooveEngine engine) implements LiveBed {
         @Override public void renderStereo(float[] stereo, int frames) { engine.renderStereo(stereo, frames); }
+        @Override public boolean renderSplitStems(float[] padStereo, float[] drumStereo, int frames) {
+            engine.renderStems(padStereo, drumStereo, frames);
+            return true;
+        }
         @Override public void rewind() { engine.rewind(); }
         @Override public double beat() { return engine.beat(); }
         @Override public double bpm() { return engine.bpm(); }

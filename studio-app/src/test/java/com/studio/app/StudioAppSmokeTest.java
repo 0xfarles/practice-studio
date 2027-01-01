@@ -671,7 +671,7 @@ class StudioAppSmokeTest {
     }
 
     @Test
-    void studioMixerTabMountsDisarmedTapsLiveRealLoopsGuideAndContinuesGuitarWhenGuideStops() throws Exception {
+    void studioMixerTabMountsDisarmedTapsLiveRealLoopsAndGrooveStemsAndPreservesSingleMonitorOwner() throws Exception {
         Path loopsDir = Files.createDirectories(tempDir.resolve("mixer_loops"));
         Path trackDir = Files.createDirectories(loopsDir.resolve("tap_track"));
         writeStereo48kWav(trackDir.resolve("bed.wav"), 4096, 0.30f);
@@ -697,9 +697,15 @@ class StudioAppSmokeTest {
                 }
                 """);
 
+        Path grooveKit = Files.createDirectories(tempDir.resolve("data/eval/jfugue/groove_v1"));
+        for (String voice : List.of("common", "am7", "d9", "hat", "snare", "kick")) {
+            writeStereo48kWav(grooveKit.resolve(voice + ".wav"), 4 * 48_000, 0.08f);
+        }
+
         Path walkDir = Files.createDirectories(tempDir.resolve("data/eval/elevated_poc/jfugue_walk_v1"));
         writeStereo48kWav(walkDir.resolve("half.wav"), 4096, 0.25f);
         writeStereo48kWav(walkDir.resolve("pad.wav"), 4096, 0.20f);
+        writeStereo48kWav(walkDir.resolve("step.wav"), 4096, 0.35f);
         Path config = tempDir.resolve("studio_mixer.json");
         Files.writeString(config, "{\"mrt3RepoDir\":\"" + tempDir + "\"}");
 
@@ -715,47 +721,87 @@ class StudioAppSmokeTest {
         StudioApp.StudioRuntime rt = holder[0];
         try {
             assertNotNull(rt.studioMixerTab());
-            assertFalse(rt.studioMixerTab().outputSession().isArmed(), "Studio Mixer must start disarmed");
+            assertFalse(rt.studioMixerTab().outputSession().isArmed(), "Model Send must start disarmed");
+            assertFalse(rt.studioMixerTab().monitorSession().isArmed(), "Room Monitor must start disarmed");
+            assertFalse(rt.realLooper().isExternalMonitorOwnerActive(), "Studio built-in monitor must remain active");
 
-            // 1. Exercise standalone Walk WAV stand-in pair + Give Me Space
+            // 1. Exercise 3-bus Walk WAVs (Guitar + Pad + Drums) with default DRUMS_ONLY Give Me Space
             SwingUtilities.invokeAndWait(() -> {
                 rt.studioMixerTab().loadWalkStandInPair(true);
                 rt.studioMixerTab().setGiveMeSpaceButtonHeld(true);
             });
             var walkRender = rt.studioMixerTab().engine().renderOffline(12_000);
+            assertEquals(com.studio.mixer.GiveMeSpaceTarget.DRUMS_ONLY, walkRender.snapshot().giveMeSpaceTarget());
             assertEquals(-6.0, walkRender.snapshot().giveMeSpaceCurrentOffsetDb(), 0.02);
-            assertTrue(walkRender.snapshot().masterWindowMeter().maxPeak() > 0.1f);
+            assertTrue(walkRender.snapshot().bus(com.studio.mixer.BusId.DRUMS).targetedByGiveMeSpace());
+            assertFalse(walkRender.snapshot().bus(com.studio.mixer.BusId.PAD).targetedByGiveMeSpace());
             SwingUtilities.invokeAndWait(() -> rt.studioMixerTab().handleFocusLost());
 
-            // 2. Switch Guide to Live Studio Guide Tap and start Real Loops track
-            SwingUtilities.invokeAndWait(() -> rt.studioMixerTab().activateLiveStudioGuideTap());
-            assertTrue(rt.studioMixerTab().isLiveStudioGuideActive());
+            // 2. Activate Live Studio Taps -> Real Loops feeds REAL_LOOPS bus in float32
+            SwingUtilities.invokeAndWait(() -> rt.studioMixerTab().activateAllLiveBackingTaps());
+            assertTrue(rt.studioMixerTab().isAnyLiveStudioTapActive());
 
             List<RealLoopTrack> tracks = rt.realLoopsRepo().scanTracks();
             assertEquals(1, tracks.size());
             rt.coordinator().loadRealLoopTrack(tracks.get(0), true);
 
-            // Wait briefly for the Real Loops pump thread to push frames into the in-memory guide ring
             long deadline = System.nanoTime() + 2_000_000_000L;
-            while (rt.studioMixerTab().liveStudioGuideRing().availableToRead() < 512
+            while (rt.studioMixerTab().liveRealLoopsRing().availableToRead() < 512
                     && System.nanoTime() < deadline) {
                 Thread.sleep(10L);
             }
-            assertTrue(rt.studioMixerTab().liveStudioGuideRing().availableToRead() >= 512,
-                    "Live Studio Guide tap must receive PCM frames in memory");
+            assertTrue(rt.studioMixerTab().liveRealLoopsRing().availableToRead() >= 512);
 
-            var liveMix = rt.studioMixerTab().engine().renderOffline(512);
-            assertTrue(liveMix.snapshot().guide().windowMeter().maxPeak() > 0.05f);
-            assertTrue(liveMix.snapshot().guitar().windowMeter().maxPeak() > 0.05f);
+            var liveLoopMix = rt.studioMixerTab().engine().renderOffline(512);
+            assertTrue(liveLoopMix.snapshot().bus(com.studio.mixer.BusId.REAL_LOOPS).windowMeter().maxPeak() > 0.05f);
+            assertTrue(liveLoopMix.snapshot().bus(com.studio.mixer.BusId.GUITAR).windowMeter().maxPeak() > 0.05f);
 
-            // 3. Stop Studio's guide -> Guitar continues flowing through Studio Mixer uninterrupted!
+            // 3. Single-owner Room Monitor handoff: arming Speakers_SIM hands monitor ownership to Studio Mixer;
+            //    disarming restores Studio's built-in monitor immediately
+            rt.studioMixerTab().monitorSession().selectDevice("Speakers_SIM");
+            assertTrue(rt.studioMixerTab().monitorSession().armMonitor());
+            assertTrue(rt.realLooper().isExternalMonitorOwnerActive());
+            rt.studioMixerTab().monitorSession().disarm();
+            assertFalse(rt.realLooper().isExternalMonitorOwnerActive());
+
+            // 4. Switch to Groove Lab live -> feeds separate single-pass float32 PAD and DRUMS rings!
+            var grooveReady = new java.util.concurrent.atomic.AtomicBoolean();
+            long grooveDeadline = System.nanoTime() + 5_000_000_000L;
+            while (!grooveReady.get() && System.nanoTime() < grooveDeadline) {
+                SwingUtilities.invokeAndWait(() ->
+                        grooveReady.set(button(rt.grooveLabTab(), "Play in Studio").isEnabled()));
+                if (!grooveReady.get()) Thread.sleep(10L);
+            }
+            assertTrue(grooveReady.get());
+            rt.studioMixerTab().livePadRing().clear();
+            rt.studioMixerTab().liveDrumsRing().clear();
+            SwingUtilities.invokeAndWait(() -> button(rt.grooveLabTab(), "Play in Studio").doClick(0));
+
+            long stemDeadline = System.nanoTime() + 2_000_000_000L;
+            while ((rt.studioMixerTab().livePadRing().availableToRead() < 512
+                    || rt.studioMixerTab().liveDrumsRing().availableToRead() < 512)
+                    && System.nanoTime() < stemDeadline) {
+                Thread.sleep(10L);
+            }
+            assertTrue(rt.studioMixerTab().livePadRing().availableToRead() >= 512);
+            assertTrue(rt.studioMixerTab().liveDrumsRing().availableToRead() >= 512);
+
+            rt.studioMixerTab().engine().resetMeasurementWindows();
+            var grooveMix = rt.studioMixerTab().engine().renderOffline(512);
+            assertTrue(grooveMix.snapshot().bus(com.studio.mixer.BusId.PAD).windowMeter().maxPeak() > 0.01f);
+            assertTrue(grooveMix.snapshot().bus(com.studio.mixer.BusId.DRUMS).windowMeter().maxPeak() > 0.01f);
+
+            // 5. Stop Studio's guide -> Guitar continues flowing through Studio Mixer uninterrupted!
             rt.coordinator().stop();
-            rt.studioMixerTab().liveStudioGuideRing().clear();
+            rt.studioMixerTab().livePadRing().clear();
+            rt.studioMixerTab().liveDrumsRing().clear();
+            rt.studioMixerTab().liveRealLoopsRing().clear();
             rt.studioMixerTab().engine().resetMeasurementWindows();
             var guitarOnlyAfterStop = rt.studioMixerTab().engine().renderOffline(512);
-            assertTrue(guitarOnlyAfterStop.snapshot().guitar().playing());
-            assertTrue(guitarOnlyAfterStop.snapshot().guitar().windowMeter().maxPeak() > 0.20f);
-            assertEquals(0.0f, guitarOnlyAfterStop.snapshot().guide().windowMeter().maxPeak(), 1e-6f);
+            assertTrue(guitarOnlyAfterStop.snapshot().bus(com.studio.mixer.BusId.GUITAR).playing());
+            assertTrue(guitarOnlyAfterStop.snapshot().bus(com.studio.mixer.BusId.GUITAR).windowMeter().maxPeak() > 0.20f);
+            assertEquals(0.0f, guitarOnlyAfterStop.snapshot().bus(com.studio.mixer.BusId.PAD).windowMeter().maxPeak(), 1e-6f);
+            assertEquals(0.0f, guitarOnlyAfterStop.snapshot().bus(com.studio.mixer.BusId.DRUMS).windowMeter().maxPeak(), 1e-6f);
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 rt.performancePanel().close();

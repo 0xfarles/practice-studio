@@ -2,25 +2,37 @@ package com.studio.mixer;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * Real-time 48 kHz stereo mixer engine for {@code Guitar + Guide -> Master Sum -> BlackHole 2ch}.
+ * Extensible N-bus real-time 48 kHz stereo mixer engine supporting independent <b>Model Send</b>
+ * and <b>Room Monitor</b> buses, separate <b>Model FX</b> vs. <b>Monitor FX</b> insert points,
+ * end-to-end 32-bit floating-point internal headroom, and targetable <i>Give me space</i> ducking.
  *
  * <ul>
- *   <li>Testable completely headlessly without a window, hardware output, FM9, Studio, or running model.</li>
- *   <li>Steady-state per-sample loop executes zero heap allocations, zero locks, zero file I/O, and zero logging.</li>
- *   <li>Supports both pre-decoded {@link StereoPcmBuffer} sources (with independent Play/Stop/Restart/Loop)
- *       and live in-memory {@link LivePcmStreamRing} feeds (e.g., Practice Studio Groove Lab / Real Loops).</li>
- *   <li>Measures the stereo sum and latches overload flags ({@code >= 0.0 dBFS}) <b>before</b> the
- *       {@code [-1.0, 1.0]} output boundary clamp, preserving dynamics completely below full scale.</li>
+ *   <li>Defaults to 4 Milestone 4 buses ({@link BusId#GUITAR}, {@link BusId#PAD}, {@link BusId#DRUMS},
+ *       {@link BusId#REAL_LOOPS}) and accepts custom {@link BusDescriptor} topologies (up to
+ *       {@value #MAX_BUSES} buses) for future per-piece percussion channels ({@code Hat}, {@code Snare}, {@code Kick}).</li>
+ *   <li>Steady-state per-sample render loop executes zero heap allocations, zero locks, zero file I/O, and zero logging.</li>
+ *   <li>Preserves unbounded 32-bit floating-point headroom across all buses, FX inserts, and master sums,
+ *       measuring pre-protection RMS/peaks and latching overload flags ({@code >= 0.0 dBFS}) strictly
+ *       before the final {@code [-1.0f, 1.0f]} output protection clamp.</li>
+ *   <li>Applies <i>Give me space</i> (default {@link GiveMeSpaceTarget#DRUMS_ONLY}) exclusively to the
+ *       Model Send so the player's Room Monitor mix stays rock-steady.</li>
  * </ul>
  */
 public final class MixEngine {
 
+    public static final int MAX_BUSES = 32;
+    private static final int MONITOR_DRIFT_HIGH_WATER_FRAMES = 2048; // ~42.6 ms @ 48 kHz
+
     public record OfflineRenderResult(
             float[] left,
             float[] right,
+            float[] monitorLeft,
+            float[] monitorRight,
             MixerTelemetrySnapshot snapshot
     ) {
     }
@@ -34,27 +46,39 @@ public final class MixEngine {
         STOP,
         RESTART,
         SET_LOOPING,
-        SET_STRIP_TRIM_DB,
-        SET_STRIP_MUTED,
+        SET_BUS_MODEL_TRIM_DB,
+        SET_BUS_MODEL_MUTED,
+        SET_BUS_MODEL_SOLOED,
+        SET_BUS_MONITOR_TRIM_DB,
+        SET_BUS_MONITOR_MUTED,
+        SET_BUS_MODEL_FX,
+        SET_BUS_MONITOR_FX,
         SET_MASTER_TRIM_DB,
         SET_MASTER_MUTED,
+        SET_MONITOR_MASTER_TRIM_DB,
+        SET_MONITOR_MASTER_MUTED,
         SET_GIVE_ME_SPACE_HELD,
+        SET_GIVE_ME_SPACE_TARGET,
         CONFIGURE_GIVE_ME_SPACE,
         CLEAR_OVERLOAD_LATCH,
+        CLEAR_MONITOR_OVERLOAD_LATCH,
         RESET_MEASUREMENT_WINDOWS
     }
 
     private static final class CommandSlot {
         CommandType type = CommandType.NONE;
-        StripId strip = StripId.GUITAR;
+        int busIndex = 0;
         boolean boolArg1;
         boolean boolArg2;
         double doubleArg1;
         double doubleArg2;
         double doubleArg3;
         int maskFlags;
+        long longArg1;
+        GiveMeSpaceTarget targetArg = GiveMeSpaceTarget.DRUMS_ONLY;
         StereoPcmBuffer bufferRef;
         LivePcmStreamRing ringRef;
+        BusProcessor processorRef;
     }
 
     private static final class PreallocatedCommandQueue {
@@ -74,7 +98,7 @@ public final class MixEngine {
         private final int capacity;
         private final int mask;
         private final CommandSlot[] slots;
-        private final Object producerLock = new Object(); // serializes UI callers only; never touched by RT consumer
+        private final Object producerLock = new Object();
 
         @SuppressWarnings("unused")
         private volatile long writeIndex = 0L;
@@ -125,33 +149,62 @@ public final class MixEngine {
         }
     }
 
-    private static final class RealTimeStripState {
+    private static final class RealTimeBusState {
+        final int busIndex;
+        final BusDescriptor descriptor;
+
         StereoPcmBuffer buffer = null;
         LivePcmStreamRing liveRing = null;
         int playheadFrame = 0;
         boolean playing = false;
         boolean looping = true;
 
-        double trimDb = 0.0;
-        boolean muted = false;
-        final SampleRampSmoother smoother = new SampleRampSmoother(1.0);
-        final RealTimeStereoMeter meter;
+        // Separate Model vs. Monitor insert processors
+        BusProcessor modelFx = BusProcessor.BYPASS;
+        BusProcessor monitorFx = BusProcessor.BYPASS;
 
-        RealTimeStripState(double sampleRate) {
-            this.meter = new RealTimeStereoMeter(sampleRate);
+        // Model Send gain & metering
+        double modelTrimDb = 0.0;
+        boolean modelMuted = false;
+        boolean modelSoloed = false;
+        final SampleRampSmoother modelSmoother = new SampleRampSmoother(1.0);
+        final RealTimeStereoMeter modelMeter;
+
+        // Independent Room Monitor Send gain & metering
+        double monitorTrimDb = 0.0;
+        boolean monitorMuted;
+        final SampleRampSmoother monitorSmoother;
+        final RealTimeStereoMeter monitorMeter;
+
+        RealTimeBusState(int busIndex, BusDescriptor descriptor, double sampleRate) {
+            this.busIndex = busIndex;
+            this.descriptor = descriptor;
+            this.modelMeter = new RealTimeStereoMeter(sampleRate);
+            this.monitorMuted = descriptor.defaultMonitorMuted();
+            this.monitorSmoother = new SampleRampSmoother(this.monitorMuted ? 0.0 : 1.0);
+            this.monitorMeter = new RealTimeStereoMeter(sampleRate);
         }
 
-        void updateTargetGain(int rampFrames) {
-            double target = muted ? 0.0 : AudioConstants.dbToLinear(trimDb);
-            smoother.setTarget(target, rampFrames);
+        void updateModelTargetGain(boolean anySoloActive, int rampFrames) {
+            boolean audible = !modelMuted && (!anySoloActive || modelSoloed);
+            double target = audible ? AudioConstants.dbToLinear(modelTrimDb) : 0.0;
+            modelSmoother.setTarget(target, rampFrames);
         }
 
-        StripTelemetry buildTelemetry(float extraGainFactor) {
+        void updateMonitorTargetGain(int rampFrames) {
+            double target = monitorMuted ? 0.0 : AudioConstants.dbToLinear(monitorTrimDb);
+            monitorSmoother.setTarget(target, rampFrames);
+        }
+
+        StripTelemetry buildTelemetry(boolean targetedBySpace, float spaceLinearGain) {
             boolean isLive = liveRing != null;
             long srcId = buffer != null ? buffer.sourceId() : (isLive ? -1L : 0L);
             int frames = buffer != null ? buffer.frameCount() : 0;
             int ringAvail = liveRing != null ? liveRing.availableToRead() : 0;
+            float extra = targetedBySpace ? spaceLinearGain : 1.0f;
             return new StripTelemetry(
+                    busIndex,
+                    descriptor.id(),
                     srcId,
                     isLive,
                     ringAvail,
@@ -159,57 +212,106 @@ public final class MixEngine {
                     playheadFrame,
                     playing,
                     looping,
-                    trimDb,
-                    muted,
-                    (float) smoother.currentGain() * extraGainFactor,
-                    meter.ballisticReading(),
-                    meter.windowReading()
+                    modelTrimDb,
+                    modelMuted,
+                    modelSoloed,
+                    targetedBySpace,
+                    (float) modelSmoother.currentGain() * extra,
+                    modelMeter.ballisticReading(),
+                    modelMeter.windowReading(),
+                    monitorTrimDb,
+                    monitorMuted,
+                    (float) monitorSmoother.currentGain(),
+                    monitorMeter.ballisticReading(),
+                    monitorMeter.windowReading()
             );
         }
     }
 
+    private final List<BusDescriptor> topology;
+    private final int busCount;
     private final int sampleRate;
     private final int trimSmoothingFrames;
-    private final PreallocatedCommandQueue commandQueue = new PreallocatedCommandQueue(512);
+    private final PreallocatedCommandQueue commandQueue = new PreallocatedCommandQueue(1024);
+    private final LivePcmStreamRing monitorOutputRing = new LivePcmStreamRing(16_384);
+
+    // Lock-free musical clock updated by Groove Lab / Real Loops without allocations
+    private volatile double clockBeat = 0.0;
+    private volatile double clockBpm = 120.0;
+    private volatile boolean clockActive = false;
 
     // Real-time thread exclusive state
-    private final RealTimeStripState guitarState;
-    private final RealTimeStripState guideState;
+    private final RealTimeBusState[] buses;
     private final float[] ringScratchLR = new float[2];
+    private final float[] modelFxScratchLR = new float[2];
+    private final float[] monitorFxScratchLR = new float[2];
+    private float[] monitorBlockScratch = new float[1024 * 2];
 
     private double masterTrimDb = 0.0;
     private boolean masterMuted = false;
     private final SampleRampSmoother masterSmoother = new SampleRampSmoother(1.0);
     private final RealTimeStereoMeter masterMeter;
 
+    private double monitorMasterTrimDb = -6.0;
+    private boolean monitorMasterMuted = false;
+    private final SampleRampSmoother monitorMasterSmoother = new SampleRampSmoother(AudioConstants.dbToLinear(-6.0));
+    private final RealTimeStereoMeter monitorMasterMeter;
+
     private final GiveMeSpaceEnvelope giveMeSpaceEnvelope;
+    private GiveMeSpaceTarget giveMeSpaceTarget = GiveMeSpaceTarget.DRUMS_ONLY;
+    private long customGiveMeSpaceMask = 0L;
+    private long activeGiveMeSpaceMask;
+
     private boolean overloadLeftLatched = false;
     private boolean overloadRightLatched = false;
     private float maxLatchedPeakLinear = 0.0f;
+    private boolean monitorOverloadLatched = false;
     private long totalRenderedFrames = 0L;
 
     private volatile MixerTelemetrySnapshot latestSnapshot;
 
     public MixEngine() {
-        this(AudioConstants.SAMPLE_RATE, AudioConstants.DEFAULT_TRIM_SMOOTHING_SECONDS);
+        this(BusDescriptor.DEFAULT_TOPOLOGY, AudioConstants.SAMPLE_RATE, AudioConstants.DEFAULT_TRIM_SMOOTHING_SECONDS);
     }
 
     public MixEngine(int sampleRate, double trimSmoothingSeconds) {
+        this(BusDescriptor.DEFAULT_TOPOLOGY, sampleRate, trimSmoothingSeconds);
+    }
+
+    public MixEngine(List<BusDescriptor> topology, int sampleRate, double trimSmoothingSeconds) {
+        Objects.requireNonNull(topology, "topology");
+        if (topology.isEmpty() || topology.size() > MAX_BUSES) {
+            throw new IllegalArgumentException("Topology must contain 1.." + MAX_BUSES + " buses (got " + topology.size() + ")");
+        }
         if (sampleRate != AudioConstants.SAMPLE_RATE) {
             throw new IllegalArgumentException("MixEngine operates strictly at 48,000 Hz (got " + sampleRate + ")");
         }
+        this.topology = List.copyOf(topology);
+        this.busCount = this.topology.size();
         this.sampleRate = sampleRate;
         this.trimSmoothingFrames = Math.max(1, (int) Math.round(trimSmoothingSeconds * sampleRate));
-        this.guitarState = new RealTimeStripState(sampleRate);
-        this.guideState = new RealTimeStripState(sampleRate);
+        this.buses = new RealTimeBusState[this.busCount];
+        for (int i = 0; i < this.busCount; i++) {
+            this.buses[i] = new RealTimeBusState(i, this.topology.get(i), sampleRate);
+        }
         this.masterMeter = new RealTimeStereoMeter(sampleRate);
+        this.monitorMasterMeter = new RealTimeStereoMeter(sampleRate);
         this.giveMeSpaceEnvelope = new GiveMeSpaceEnvelope(
                 AudioConstants.DEFAULT_GIVE_ME_SPACE_OFFSET_DB,
                 AudioConstants.DEFAULT_GIVE_ME_SPACE_ATTACK_SECONDS,
                 AudioConstants.DEFAULT_GIVE_ME_SPACE_RELEASE_SECONDS,
                 sampleRate
         );
+        this.activeGiveMeSpaceMask = this.giveMeSpaceTarget.resolveMask(this.topology, this.customGiveMeSpaceMask);
         publishTelemetry();
+    }
+
+    public List<BusDescriptor> topology() {
+        return topology;
+    }
+
+    public int busCount() {
+        return busCount;
     }
 
     public int sampleRate() {
@@ -220,16 +322,48 @@ public final class MixEngine {
         return trimSmoothingFrames;
     }
 
-    // --------------------------------------------------------- Control Thread API
-
-    public void setSource(StereoPcmBuffer buffer, StripId strip) {
-        setSource(buffer, strip, true);
+    public LivePcmStreamRing monitorOutputRing() {
+        return monitorOutputRing;
     }
 
-    public void setSource(StereoPcmBuffer buffer, StripId strip, boolean resetPlayhead) {
-        Objects.requireNonNull(strip, "strip");
+    public int findBusIndex(String busId) {
+        for (int i = 0; i < busCount; i++) {
+            if (topology.get(i).id().equalsIgnoreCase(busId)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int checkBusIndex(int busIndex) {
+        if (busIndex < 0 || busIndex >= busCount) {
+            throw new IndexOutOfBoundsException("busIndex " + busIndex + " out of bounds for " + busCount + " buses");
+        }
+        return busIndex;
+    }
+
+    // --------------------------------------------------------- Lock-Free Musical Clock Update
+
+    public void updateMusicalClock(double beat, double bpm, boolean active) {
+        this.clockBeat = beat;
+        this.clockBpm = bpm > 0.0 ? bpm : 120.0;
+        this.clockActive = active;
+    }
+
+    // --------------------------------------------------------- Multi-Bus Control API (Index & BusId)
+
+    public void setSource(StereoPcmBuffer buffer, BusId bus) {
+        setSource(buffer, bus.index(), true);
+    }
+
+    public void setSource(StereoPcmBuffer buffer, BusId bus, boolean resetPlayhead) {
+        setSource(buffer, bus.index(), resetPlayhead);
+    }
+
+    public void setSource(StereoPcmBuffer buffer, int busIndex, boolean resetPlayhead) {
+        checkBusIndex(busIndex);
         if (buffer == null) {
-            clearSource(strip);
+            clearSource(busIndex);
             return;
         }
         if (buffer.sampleRate() != sampleRate) {
@@ -237,110 +371,286 @@ public final class MixEngine {
         }
         commandQueue.push(slot -> {
             slot.type = CommandType.SET_BUFFER_SOURCE;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.bufferRef = buffer;
             slot.ringRef = null;
             slot.boolArg1 = resetPlayhead;
         });
     }
 
-    /** Connects a live lock-free 48 kHz stereo PCM ring buffer (such as Practice Studio's live guide feed). */
-    public void setLiveStreamSource(LivePcmStreamRing ring, StripId strip) {
-        Objects.requireNonNull(strip, "strip");
+    public void setLiveStreamSource(LivePcmStreamRing ring, BusId bus) {
+        setLiveStreamSource(ring, bus.index());
+    }
+
+    public void setLiveStreamSource(LivePcmStreamRing ring, int busIndex) {
+        checkBusIndex(busIndex);
         if (ring == null) {
-            clearSource(strip);
+            clearSource(busIndex);
             return;
         }
         commandQueue.push(slot -> {
             slot.type = CommandType.SET_LIVE_STREAM_SOURCE;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.ringRef = ring;
             slot.bufferRef = null;
         });
     }
 
-    public void clearSource(StripId strip) {
-        Objects.requireNonNull(strip, "strip");
+    public void clearSource(BusId bus) {
+        clearSource(bus.index());
+    }
+
+    public void clearSource(int busIndex) {
+        checkBusIndex(busIndex);
         commandQueue.push(slot -> {
             slot.type = CommandType.CLEAR_SOURCE;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.bufferRef = null;
             slot.ringRef = null;
         });
     }
 
-    public void play(StripId strip) {
-        Objects.requireNonNull(strip, "strip");
+    public void play(BusId bus) {
+        play(bus.index());
+    }
+
+    public void play(int busIndex) {
+        checkBusIndex(busIndex);
         commandQueue.push(slot -> {
             slot.type = CommandType.SET_PLAYING;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.boolArg1 = true;
         });
     }
 
-    public void stop(StripId strip) {
-        stop(strip, true);
+    public void stop(BusId bus) {
+        stop(bus.index(), true);
     }
 
-    public void stop(StripId strip, boolean resetToStart) {
-        Objects.requireNonNull(strip, "strip");
+    public void stop(BusId bus, boolean resetToStart) {
+        stop(bus.index(), resetToStart);
+    }
+
+    public void stop(int busIndex, boolean resetToStart) {
+        checkBusIndex(busIndex);
         commandQueue.push(slot -> {
             slot.type = CommandType.STOP;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.boolArg1 = resetToStart;
         });
     }
 
-    public void restart(StripId strip) {
-        restart(strip, true);
+    public void restart(BusId bus) {
+        restart(bus.index(), true);
     }
 
-    public void restart(StripId strip, boolean autoPlay) {
-        Objects.requireNonNull(strip, "strip");
+    public void restart(BusId bus, boolean autoPlay) {
+        restart(bus.index(), autoPlay);
+    }
+
+    public void restart(int busIndex, boolean autoPlay) {
+        checkBusIndex(busIndex);
         commandQueue.push(slot -> {
             slot.type = CommandType.RESTART;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.boolArg1 = autoPlay;
         });
     }
 
-    public void setLooping(boolean looping, StripId strip) {
-        Objects.requireNonNull(strip, "strip");
+    public void setLooping(boolean looping, BusId bus) {
+        setLooping(looping, bus.index());
+    }
+
+    public void setLooping(boolean looping, int busIndex) {
+        checkBusIndex(busIndex);
         commandQueue.push(slot -> {
             slot.type = CommandType.SET_LOOPING;
-            slot.strip = strip;
+            slot.busIndex = busIndex;
             slot.boolArg1 = looping;
         });
     }
 
-    public void setStripTrimDb(double db, StripId strip) {
-        setStripTrimDb(db, strip, false);
+    public void setBusTrimDb(double db, BusId bus) {
+        setBusTrimDb(db, bus.index(), false);
     }
 
-    public void setStripTrimDb(double db, StripId strip, boolean immediate) {
-        Objects.requireNonNull(strip, "strip");
+    public void setBusTrimDb(double db, BusId bus, boolean immediate) {
+        setBusTrimDb(db, bus.index(), immediate);
+    }
+
+    public void setBusTrimDb(double db, int busIndex, boolean immediate) {
+        checkBusIndex(busIndex);
         double clamped = Math.clamp(db, AudioConstants.MIN_TRIM_DB, AudioConstants.MAX_TRIM_DB);
         commandQueue.push(slot -> {
-            slot.type = CommandType.SET_STRIP_TRIM_DB;
-            slot.strip = strip;
+            slot.type = CommandType.SET_BUS_MODEL_TRIM_DB;
+            slot.busIndex = busIndex;
             slot.doubleArg1 = clamped;
             slot.boolArg1 = immediate;
         });
     }
 
-    public void setStripMuted(boolean muted, StripId strip) {
-        setStripMuted(muted, strip, false);
+    public void setBusMuted(boolean muted, BusId bus) {
+        setBusMuted(muted, bus.index(), false);
     }
 
-    public void setStripMuted(boolean muted, StripId strip, boolean immediate) {
-        Objects.requireNonNull(strip, "strip");
+    public void setBusMuted(boolean muted, BusId bus, boolean immediate) {
+        setBusMuted(muted, bus.index(), immediate);
+    }
+
+    public void setBusMuted(boolean muted, int busIndex, boolean immediate) {
+        checkBusIndex(busIndex);
         commandQueue.push(slot -> {
-            slot.type = CommandType.SET_STRIP_MUTED;
-            slot.strip = strip;
+            slot.type = CommandType.SET_BUS_MODEL_MUTED;
+            slot.busIndex = busIndex;
             slot.boolArg1 = muted;
             slot.boolArg2 = immediate;
         });
     }
+
+    public void setBusSoloed(boolean soloed, BusId bus) {
+        setBusSoloed(soloed, bus.index(), false);
+    }
+
+    public void setBusSoloed(boolean soloed, BusId bus, boolean immediate) {
+        setBusSoloed(soloed, bus.index(), immediate);
+    }
+
+    public void setBusSoloed(boolean soloed, int busIndex, boolean immediate) {
+        checkBusIndex(busIndex);
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_BUS_MODEL_SOLOED;
+            slot.busIndex = busIndex;
+            slot.boolArg1 = soloed;
+            slot.boolArg2 = immediate;
+        });
+    }
+
+    public void setBusMonitorTrimDb(double db, BusId bus) {
+        setBusMonitorTrimDb(db, bus.index(), false);
+    }
+
+    public void setBusMonitorTrimDb(double db, BusId bus, boolean immediate) {
+        setBusMonitorTrimDb(db, bus.index(), immediate);
+    }
+
+    public void setBusMonitorTrimDb(double db, int busIndex, boolean immediate) {
+        checkBusIndex(busIndex);
+        double clamped = Math.clamp(db, AudioConstants.MIN_TRIM_DB, AudioConstants.MAX_TRIM_DB);
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_BUS_MONITOR_TRIM_DB;
+            slot.busIndex = busIndex;
+            slot.doubleArg1 = clamped;
+            slot.boolArg1 = immediate;
+        });
+    }
+
+    public void setBusMonitorMuted(boolean muted, BusId bus) {
+        setBusMonitorMuted(muted, bus.index(), false);
+    }
+
+    public void setBusMonitorMuted(boolean muted, BusId bus, boolean immediate) {
+        setBusMonitorMuted(muted, bus.index(), immediate);
+    }
+
+    public void setBusMonitorMuted(boolean muted, int busIndex, boolean immediate) {
+        checkBusIndex(busIndex);
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_BUS_MONITOR_MUTED;
+            slot.busIndex = busIndex;
+            slot.boolArg1 = muted;
+            slot.boolArg2 = immediate;
+        });
+    }
+
+    /** Installs a Model-Send-only DSP insert processor (completely inaudible in Room Monitor). */
+    public void setModelBusProcessor(BusId bus, BusProcessor processor) {
+        setModelBusProcessor(bus.index(), processor);
+    }
+
+    public void setModelBusProcessor(int busIndex, BusProcessor processor) {
+        checkBusIndex(busIndex);
+        BusProcessor safe = processor != null ? processor : BusProcessor.BYPASS;
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_BUS_MODEL_FX;
+            slot.busIndex = busIndex;
+            slot.processorRef = safe;
+        });
+    }
+
+    /** Installs a Room-Monitor-only DSP insert processor (completely isolated from Model Send). */
+    public void setMonitorBusProcessor(BusId bus, BusProcessor processor) {
+        setMonitorBusProcessor(bus.index(), processor);
+    }
+
+    public void setMonitorBusProcessor(int busIndex, BusProcessor processor) {
+        checkBusIndex(busIndex);
+        BusProcessor safe = processor != null ? processor : BusProcessor.BYPASS;
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_BUS_MONITOR_FX;
+            slot.busIndex = busIndex;
+            slot.processorRef = safe;
+        });
+    }
+
+    // --------------------------------------------------------- Backwards-Compatible StripId Overloads
+
+    public void setSource(StereoPcmBuffer buffer, StripId strip) {
+        setSource(buffer, strip.busIndex(), true);
+    }
+
+    public void setSource(StereoPcmBuffer buffer, StripId strip, boolean resetPlayhead) {
+        setSource(buffer, strip.busIndex(), resetPlayhead);
+    }
+
+    public void setLiveStreamSource(LivePcmStreamRing ring, StripId strip) {
+        setLiveStreamSource(ring, strip.busIndex());
+    }
+
+    public void clearSource(StripId strip) {
+        clearSource(strip.busIndex());
+    }
+
+    public void play(StripId strip) {
+        play(strip.busIndex());
+    }
+
+    public void stop(StripId strip) {
+        stop(strip.busIndex(), true);
+    }
+
+    public void stop(StripId strip, boolean resetToStart) {
+        stop(strip.busIndex(), resetToStart);
+    }
+
+    public void restart(StripId strip) {
+        restart(strip.busIndex(), true);
+    }
+
+    public void restart(StripId strip, boolean autoPlay) {
+        restart(strip.busIndex(), autoPlay);
+    }
+
+    public void setLooping(boolean looping, StripId strip) {
+        setLooping(looping, strip.busIndex());
+    }
+
+    public void setStripTrimDb(double db, StripId strip) {
+        setBusTrimDb(db, strip.busIndex(), false);
+    }
+
+    public void setStripTrimDb(double db, StripId strip, boolean immediate) {
+        setBusTrimDb(db, strip.busIndex(), immediate);
+    }
+
+    public void setStripMuted(boolean muted, StripId strip) {
+        setBusMuted(muted, strip.busIndex(), false);
+    }
+
+    public void setStripMuted(boolean muted, StripId strip, boolean immediate) {
+        setBusMuted(muted, strip.busIndex(), immediate);
+    }
+
+    // --------------------------------------------------------- Master, Monitor Master & Give Me Space
 
     public void setMasterTrimDb(double db) {
         setMasterTrimDb(db, false);
@@ -367,6 +677,31 @@ public final class MixEngine {
         });
     }
 
+    public void setMonitorMasterTrimDb(double db) {
+        setMonitorMasterTrimDb(db, false);
+    }
+
+    public void setMonitorMasterTrimDb(double db, boolean immediate) {
+        double clamped = Math.clamp(db, AudioConstants.MIN_TRIM_DB, AudioConstants.MAX_TRIM_DB);
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_MONITOR_MASTER_TRIM_DB;
+            slot.doubleArg1 = clamped;
+            slot.boolArg1 = immediate;
+        });
+    }
+
+    public void setMonitorMasterMuted(boolean muted) {
+        setMonitorMasterMuted(muted, false);
+    }
+
+    public void setMonitorMasterMuted(boolean muted, boolean immediate) {
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_MONITOR_MASTER_MUTED;
+            slot.boolArg1 = muted;
+            slot.boolArg2 = immediate;
+        });
+    }
+
     public void setGiveMeSpaceHeld(boolean held) {
         commandQueue.push(slot -> {
             slot.type = CommandType.SET_GIVE_ME_SPACE_HELD;
@@ -374,7 +709,23 @@ public final class MixEngine {
         });
     }
 
-    /** Clears any held gesture (such as <i>Give me space</i>) on focus loss, smoothly releasing Guide to saved level. */
+    public void setGiveMeSpaceTarget(GiveMeSpaceTarget target) {
+        Objects.requireNonNull(target, "target");
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_GIVE_ME_SPACE_TARGET;
+            slot.targetArg = target;
+            slot.longArg1 = 0L;
+        });
+    }
+
+    public void setGiveMeSpaceCustomBusMask(long busBitMask) {
+        commandQueue.push(slot -> {
+            slot.type = CommandType.SET_GIVE_ME_SPACE_TARGET;
+            slot.targetArg = GiveMeSpaceTarget.CUSTOM_MASK;
+            slot.longArg1 = busBitMask;
+        });
+    }
+
     public void handleFocusLost() {
         setGiveMeSpaceHeld(false);
     }
@@ -394,6 +745,10 @@ public final class MixEngine {
 
     public void clearOverloadLatch() {
         commandQueue.push(slot -> slot.type = CommandType.CLEAR_OVERLOAD_LATCH);
+    }
+
+    public void clearMonitorOverloadLatch() {
+        commandQueue.push(slot -> slot.type = CommandType.CLEAR_MONITOR_OVERLOAD_LATCH);
     }
 
     public void resetMeasurementWindows() {
@@ -418,148 +773,255 @@ public final class MixEngine {
         if (frameCount == 0) {
             drainPendingCommands();
             publishTelemetry();
-            return new OfflineRenderResult(new float[0], new float[0], latestSnapshot);
+            return new OfflineRenderResult(new float[0], new float[0], new float[0], new float[0], latestSnapshot);
         }
-        float[] outL = new float[frameCount];
-        float[] outR = new float[frameCount];
-        processPlanar(outL, outR, frameCount);
-        return new OfflineRenderResult(outL, outR, latestSnapshot);
+        float[] outModelL = new float[frameCount];
+        float[] outModelR = new float[frameCount];
+        float[] outMonL = new float[frameCount];
+        float[] outMonR = new float[frameCount];
+        processPlanarDual(outModelL, outModelR, outMonL, outMonR, frameCount);
+        return new OfflineRenderResult(outModelL, outModelR, outMonL, outMonR, latestSnapshot);
     }
 
-    /** Real-time entry point writing planar float32 stereo channels (zero allocations in sample loop). */
     public void processPlanar(float[] outLeft, float[] outRight, int frameCount) {
+        processPlanarDual(outLeft, outRight, null, null, frameCount);
+    }
+
+    public void processPlanarDual(
+            float[] outModelLeft,
+            float[] outModelRight,
+            float[] outMonitorLeft,
+            float[] outMonitorRight,
+            int frameCount
+    ) {
         drainPendingCommands();
         if (frameCount <= 0) {
             publishTelemetry();
             return;
         }
         for (int frame = 0; frame < frameCount; frame++) {
-            renderOneSampleFrame(outLeft, frame, outRight, frame, false, null);
+            renderOneSampleFrame(
+                    frame,
+                    outModelLeft, frame, outModelRight, frame, false, null,
+                    outMonitorLeft, frame, outMonitorRight, frame, false, null
+            );
         }
         totalRenderedFrames += frameCount;
         publishTelemetry();
     }
 
-    /** Real-time entry point writing interleaved float32 stereo samples {@code [L0, R0, L1, R1, ...]} for PortAudio. */
-    public void processInterleaved(float[] outInterleaved, int frameCount) {
+    /**
+     * Primary real-time callback driven by the Model Send output clock (or offline preview clock).
+     * Writes interleaved Model Send floats and non-blockingly publishes Room Monitor frames to {@link #monitorOutputRing()}.
+     */
+    public void processInterleaved(float[] outModelInterleaved, int frameCount) {
         drainPendingCommands();
         if (frameCount <= 0) {
             publishTelemetry();
             return;
         }
-        for (int frame = 0; frame < frameCount; frame++) {
-            renderOneSampleFrame(null, frame * 2, null, frame * 2 + 1, true, outInterleaved);
+        if (monitorBlockScratch.length < frameCount * 2) {
+            monitorBlockScratch = new float[frameCount * 2];
         }
+        for (int frame = 0; frame < frameCount; frame++) {
+            int iL = frame * 2;
+            int iR = iL + 1;
+            renderOneSampleFrame(
+                    frame,
+                    null, iL, null, iR, true, outModelInterleaved,
+                    null, iL, null, iR, true, monitorBlockScratch
+            );
+        }
+        monitorOutputRing.writeInterleaved(monitorBlockScratch, 0, frameCount);
         totalRenderedFrames += frameCount;
         publishTelemetry();
+    }
+
+    /**
+     * Secondary Room Monitor output puller:
+     * <ul>
+     *   <li>When {@code driveEngineDirectly == false} (Model Send is armed and driving {@link MixEngine}),
+     *       drains {@code frameCount} frames from {@link #monitorOutputRing()} with bounded drift trimming.</li>
+     *   <li>When {@code driveEngineDirectly == true} (Model Send is disarmed while Room Monitor is armed),
+     *       drives {@link MixEngine} directly on the Room Monitor hardware clock.</li>
+     * </ul>
+     */
+    public void pullMonitorInterleaved(float[] outMonitorInterleaved, int frameCount, boolean driveEngineDirectly) {
+        if (driveEngineDirectly) {
+            drainPendingCommands();
+            if (frameCount <= 0) {
+                publishTelemetry();
+                return;
+            }
+            for (int frame = 0; frame < frameCount; frame++) {
+                int iL = frame * 2;
+                int iR = iL + 1;
+                renderOneSampleFrame(
+                        frame,
+                        null, 0, null, 0, false, null,
+                        null, iL, null, iR, true, outMonitorInterleaved
+                );
+            }
+            totalRenderedFrames += frameCount;
+            publishTelemetry();
+            return;
+        }
+
+        // Bounded drift guard when two separate clocks (e.g. BlackHole + Speakers) run concurrently
+        while (monitorOutputRing.availableToRead() > MONITOR_DRIFT_HIGH_WATER_FRAMES + frameCount) {
+            monitorOutputRing.pollFrame(ringScratchLR);
+        }
+        for (int frame = 0; frame < frameCount; frame++) {
+            monitorOutputRing.pollFrame(ringScratchLR);
+            outMonitorInterleaved[frame * 2] = ringScratchLR[0];
+            outMonitorInterleaved[frame * 2 + 1] = ringScratchLR[1];
+        }
     }
 
     private void renderOneSampleFrame(
-            float[] planarL,
-            int idxL,
-            float[] planarR,
-            int idxR,
-            boolean interleaved,
-            float[] interleavedOut
+            int frameInBlock,
+            float[] modelPlanarL, int modelIdxL, float[] modelPlanarR, int modelIdxR,
+            boolean modelInterleaved, float[] modelInterleavedOut,
+            float[] monPlanarL, int monIdxL, float[] monPlanarR, int monIdxR,
+            boolean monInterleaved, float[] monInterleavedOut
     ) {
-        // 1. Sample Guitar strip (silent if empty or stopped)
-        float gtrInL = 0.0f;
-        float gtrInR = 0.0f;
-        if (guitarState.playing) {
-            if (guitarState.liveRing != null) {
-                guitarState.liveRing.pollFrame(ringScratchLR);
-                gtrInL = ringScratchLR[0];
-                gtrInR = ringScratchLR[1];
-            } else if (guitarState.buffer != null) {
-                int len = guitarState.buffer.frameCount();
-                if (guitarState.playheadFrame < len) {
-                    int pos = guitarState.playheadFrame;
-                    gtrInL = guitarState.buffer.rawLeft()[pos];
-                    gtrInR = guitarState.buffer.rawRight()[pos];
-                    guitarState.playheadFrame = pos + 1;
-                    if (guitarState.playheadFrame >= len) {
-                        if (guitarState.looping) {
-                            guitarState.playheadFrame = 0;
-                        } else {
-                            guitarState.playing = false;
+        final long globalFrame = totalRenderedFrames + frameInBlock;
+        final double beatSnap = clockBeat;
+        final double bpmSnap = clockBpm;
+        final boolean clockOn = clockActive;
+
+        final float spaceGain = giveMeSpaceEnvelope.nextSample();
+        final long spaceMask = activeGiveMeSpaceMask;
+
+        float rawModelSumL = 0.0f;
+        float rawModelSumR = 0.0f;
+        float rawMonSumL = 0.0f;
+        float rawMonSumR = 0.0f;
+
+        for (int b = 0; b < busCount; b++) {
+            RealTimeBusState bus = buses[b];
+            float dryL = 0.0f;
+            float dryR = 0.0f;
+
+            if (bus.playing) {
+                if (bus.liveRing != null) {
+                    bus.liveRing.pollFrame(ringScratchLR);
+                    dryL = ringScratchLR[0];
+                    dryR = ringScratchLR[1];
+                } else if (bus.buffer != null) {
+                    int len = bus.buffer.frameCount();
+                    if (bus.playheadFrame < len) {
+                        int pos = bus.playheadFrame;
+                        dryL = bus.buffer.rawLeft()[pos];
+                        dryR = bus.buffer.rawRight()[pos];
+                        bus.playheadFrame = pos + 1;
+                        if (bus.playheadFrame >= len) {
+                            if (bus.looping) {
+                                bus.playheadFrame = 0;
+                            } else {
+                                bus.playing = false;
+                            }
                         }
+                    } else {
+                        bus.playing = false;
                     }
-                } else {
-                    guitarState.playing = false;
                 }
             }
+
+            // 1. Model Send branch: independent Model FX -> Model Trim/Mute/Solo -> Give Me Space (Model ONLY)
+            modelFxScratchLR[0] = dryL;
+            modelFxScratchLR[1] = dryR;
+            bus.modelFx.processSample(globalFrame, sampleRate, modelFxScratchLR, beatSnap, bpmSnap, clockOn);
+
+            float modelBaseGain = bus.modelSmoother.nextSample();
+            boolean targeted = ((spaceMask >>> b) & 1L) != 0L;
+            float modelEffGain = targeted ? (modelBaseGain * spaceGain) : modelBaseGain;
+            float mOutL = modelFxScratchLR[0] * modelEffGain;
+            float mOutR = modelFxScratchLR[1] * modelEffGain;
+            bus.modelMeter.observe(mOutL, mOutR);
+            rawModelSumL += mOutL;
+            rawModelSumR += mOutR;
+
+            // 2. Room Monitor branch: independent Monitor FX -> Monitor Trim/Mute (untouched by Model Solo/Space!)
+            monitorFxScratchLR[0] = dryL;
+            monitorFxScratchLR[1] = dryR;
+            bus.monitorFx.processSample(globalFrame, sampleRate, monitorFxScratchLR, beatSnap, bpmSnap, clockOn);
+
+            float monGain = bus.monitorSmoother.nextSample();
+            float rOutL = monitorFxScratchLR[0] * monGain;
+            float rOutR = monitorFxScratchLR[1] * monGain;
+            bus.monitorMeter.observe(rOutL, rOutR);
+            rawMonSumL += rOutL;
+            rawMonSumR += rOutR;
         }
-        float gtrGain = guitarState.smoother.nextSample();
-        float gtrOutL = gtrInL * gtrGain;
-        float gtrOutR = gtrInR * gtrGain;
-        guitarState.meter.observe(gtrOutL, gtrOutR);
 
-        // 2. Sample Guide strip (silent if empty or stopped) + Give Me Space offset
-        float gdeInL = 0.0f;
-        float gdeInR = 0.0f;
-        if (guideState.playing) {
-            if (guideState.liveRing != null) {
-                guideState.liveRing.pollFrame(ringScratchLR);
-                gdeInL = ringScratchLR[0];
-                gdeInR = ringScratchLR[1];
-            } else if (guideState.buffer != null) {
-                int len = guideState.buffer.frameCount();
-                if (guideState.playheadFrame < len) {
-                    int pos = guideState.playheadFrame;
-                    gdeInL = guideState.buffer.rawLeft()[pos];
-                    gdeInR = guideState.buffer.rawRight()[pos];
-                    guideState.playheadFrame = pos + 1;
-                    if (guideState.playheadFrame >= len) {
-                        if (guideState.looping) {
-                            guideState.playheadFrame = 0;
-                        } else {
-                            guideState.playing = false;
-                        }
-                    }
-                } else {
-                    guideState.playing = false;
-                }
-            }
-        }
-        float gdeBaseGain = guideState.smoother.nextSample();
-        float spaceGain = giveMeSpaceEnvelope.nextSample();
-        float gdeEffectiveGain = gdeBaseGain * spaceGain;
-        float gdeOutL = gdeInL * gdeEffectiveGain;
-        float gdeOutR = gdeInR * gdeEffectiveGain;
-        guideState.meter.observe(gdeOutL, gdeOutR);
+        // 3. Model Master Sum: preserve float headroom internally; measure & latch BEFORE final +/-1.0 clamp
+        float mstModelGain = masterSmoother.nextSample();
+        float unclippedModelL = rawModelSumL * mstModelGain;
+        float unclippedModelR = rawModelSumR * mstModelGain;
+        float safeRawModelL = Float.isFinite(unclippedModelL) ? unclippedModelL : 0.0f;
+        float safeRawModelR = Float.isFinite(unclippedModelR) ? unclippedModelR : 0.0f;
 
-        // 3. Master sum & smoothed master trim/mute
-        float mstGain = masterSmoother.nextSample();
-        float rawSumL = (gtrOutL + gdeOutL) * mstGain;
-        float rawSumR = (gtrOutR + gdeOutR) * mstGain;
-
-        // 4. Measure stereo sum & latch overload BEFORE any clipping protection
-        float safeRawL = Float.isFinite(rawSumL) ? rawSumL : 0.0f;
-        float safeRawR = Float.isFinite(rawSumR) ? rawSumR : 0.0f;
-        masterMeter.observe(safeRawL, safeRawR);
-
-        float absL = Math.abs(safeRawL);
-        float absR = Math.abs(safeRawR);
-        if (absL >= 1.0f) {
+        masterMeter.observe(safeRawModelL, safeRawModelR);
+        float absML = Math.abs(safeRawModelL);
+        float absMR = Math.abs(safeRawModelR);
+        if (absML >= 1.0f) {
             overloadLeftLatched = true;
         }
-        if (absR >= 1.0f) {
+        if (absMR >= 1.0f) {
             overloadRightLatched = true;
         }
-        float peakLR = Math.max(absL, absR);
-        if (peakLR >= 1.0f && peakLR > maxLatchedPeakLinear) {
-            maxLatchedPeakLinear = peakLR;
+        float peakModelLR = Math.max(absML, absMR);
+        if (peakModelLR >= 1.0f && peakModelLR > maxLatchedPeakLinear) {
+            maxLatchedPeakLinear = peakModelLR;
         }
 
-        // 5. Linear pass-through below full scale (preserving dynamics); hard boundary clamp at +/- 1.0f
-        float clampedL = Math.clamp(safeRawL, -1.0f, 1.0f);
-        float clampedR = Math.clamp(safeRawR, -1.0f, 1.0f);
-        if (interleaved) {
-            interleavedOut[idxL] = clampedL;
-            interleavedOut[idxR] = clampedR;
-        } else {
-            planarL[idxL] = clampedL;
-            planarR[idxR] = clampedR;
+        float clampedModelL = Math.clamp(safeRawModelL, -1.0f, 1.0f);
+        float clampedModelR = Math.clamp(safeRawModelR, -1.0f, 1.0f);
+        if (modelInterleaved && modelInterleavedOut != null) {
+            modelInterleavedOut[modelIdxL] = clampedModelL;
+            modelInterleavedOut[modelIdxR] = clampedModelR;
+        } else if (modelPlanarL != null && modelPlanarR != null) {
+            modelPlanarL[modelIdxL] = clampedModelL;
+            modelPlanarR[modelIdxR] = clampedModelR;
+        }
+
+        // 4. Room Monitor Master Sum: preserve float headroom internally; clamp ONLY at final output
+        float mstMonGain = monitorMasterSmoother.nextSample();
+        float unclippedMonL = rawMonSumL * mstMonGain;
+        float unclippedMonR = rawMonSumR * mstMonGain;
+        float safeRawMonL = Float.isFinite(unclippedMonL) ? unclippedMonL : 0.0f;
+        float safeRawMonR = Float.isFinite(unclippedMonR) ? unclippedMonR : 0.0f;
+
+        monitorMasterMeter.observe(safeRawMonL, safeRawMonR);
+        if (Math.max(Math.abs(safeRawMonL), Math.abs(safeRawMonR)) >= 1.0f) {
+            monitorOverloadLatched = true;
+        }
+
+        float clampedMonL = Math.clamp(safeRawMonL, -1.0f, 1.0f);
+        float clampedMonR = Math.clamp(safeRawMonR, -1.0f, 1.0f);
+        if (monInterleaved && monInterleavedOut != null) {
+            monInterleavedOut[monIdxL] = clampedMonL;
+            monInterleavedOut[monIdxR] = clampedMonR;
+        } else if (monPlanarL != null && monPlanarR != null) {
+            monPlanarL[monIdxL] = clampedMonL;
+            monPlanarR[monIdxR] = clampedMonR;
+        }
+    }
+
+    private boolean isAnyBusSoloed() {
+        for (int i = 0; i < busCount; i++) {
+            if (buses[i].modelSoloed) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void refreshAllModelTargetGains(int rampFrames) {
+        boolean anySolo = isAnyBusSoloed();
+        for (int i = 0; i < busCount; i++) {
+            buses[i].updateModelTargetGain(anySolo, rampFrames);
         }
     }
 
@@ -572,73 +1034,94 @@ public final class MixEngine {
             slot.type = CommandType.NONE;
             slot.bufferRef = null;
             slot.ringRef = null;
+            slot.processorRef = null;
             r++;
             commandQueue.advanceRead(r);
         }
     }
 
     private void applyCommandSlot(CommandSlot slot) {
-        RealTimeStripState stripState = slot.strip == StripId.GUITAR ? guitarState : guideState;
+        RealTimeBusState bus = (slot.busIndex >= 0 && slot.busIndex < busCount) ? buses[slot.busIndex] : buses[0];
         switch (slot.type) {
             case SET_BUFFER_SOURCE -> {
-                stripState.liveRing = null;
-                stripState.buffer = slot.bufferRef;
-                if (slot.boolArg1 || stripState.buffer == null || stripState.playheadFrame >= stripState.buffer.frameCount()) {
-                    stripState.playheadFrame = 0;
+                bus.liveRing = null;
+                bus.buffer = slot.bufferRef;
+                if (slot.boolArg1 || bus.buffer == null || bus.playheadFrame >= bus.buffer.frameCount()) {
+                    bus.playheadFrame = 0;
                 }
             }
             case SET_LIVE_STREAM_SOURCE -> {
-                stripState.buffer = null;
-                stripState.liveRing = slot.ringRef;
-                stripState.playheadFrame = 0;
-                stripState.playing = (slot.ringRef != null);
+                bus.buffer = null;
+                bus.liveRing = slot.ringRef;
+                bus.playheadFrame = 0;
+                bus.playing = (slot.ringRef != null);
             }
             case CLEAR_SOURCE -> {
-                stripState.buffer = null;
-                stripState.liveRing = null;
-                stripState.playheadFrame = 0;
-                stripState.playing = false;
+                bus.buffer = null;
+                bus.liveRing = null;
+                bus.playheadFrame = 0;
+                bus.playing = false;
             }
             case SET_PLAYING -> {
-                if (stripState.liveRing != null) {
-                    stripState.playing = slot.boolArg1;
-                } else if (stripState.buffer != null && stripState.buffer.frameCount() > 0) {
-                    if (slot.boolArg1 && stripState.playheadFrame >= stripState.buffer.frameCount()) {
-                        stripState.playheadFrame = 0;
+                if (bus.liveRing != null) {
+                    bus.playing = slot.boolArg1;
+                } else if (bus.buffer != null && bus.buffer.frameCount() > 0) {
+                    if (slot.boolArg1 && bus.playheadFrame >= bus.buffer.frameCount()) {
+                        bus.playheadFrame = 0;
                     }
-                    stripState.playing = slot.boolArg1;
+                    bus.playing = slot.boolArg1;
                 } else {
-                    stripState.playing = false;
+                    bus.playing = false;
                 }
             }
             case STOP -> {
-                stripState.playing = false;
+                bus.playing = false;
                 if (slot.boolArg1) {
-                    stripState.playheadFrame = 0;
+                    bus.playheadFrame = 0;
                 }
-                if (stripState.liveRing != null) {
-                    stripState.liveRing.clear();
+                if (bus.liveRing != null) {
+                    bus.liveRing.clear();
                 }
             }
             case RESTART -> {
-                stripState.playheadFrame = 0;
-                if (stripState.liveRing != null) {
-                    stripState.liveRing.clear();
+                bus.playheadFrame = 0;
+                if (bus.liveRing != null) {
+                    bus.liveRing.clear();
                     if (slot.boolArg1) {
-                        stripState.playing = true;
+                        bus.playing = true;
                     }
-                } else if (slot.boolArg1 && stripState.buffer != null && stripState.buffer.frameCount() > 0) {
-                    stripState.playing = true;
+                } else if (slot.boolArg1 && bus.buffer != null && bus.buffer.frameCount() > 0) {
+                    bus.playing = true;
                 }
             }
-            case SET_LOOPING -> stripState.looping = slot.boolArg1;
-            case SET_STRIP_TRIM_DB -> {
-                stripState.trimDb = slot.doubleArg1;
-                stripState.updateTargetGain(slot.boolArg1 ? 0 : trimSmoothingFrames);
+            case SET_LOOPING -> bus.looping = slot.boolArg1;
+            case SET_BUS_MODEL_TRIM_DB -> {
+                bus.modelTrimDb = slot.doubleArg1;
+                bus.updateModelTargetGain(isAnyBusSoloed(), slot.boolArg1 ? 0 : trimSmoothingFrames);
             }
-            case SET_STRIP_MUTED -> {
-                stripState.muted = slot.boolArg1;
-                stripState.updateTargetGain(slot.boolArg2 ? 0 : trimSmoothingFrames);
+            case SET_BUS_MODEL_MUTED -> {
+                bus.modelMuted = slot.boolArg1;
+                bus.updateModelTargetGain(isAnyBusSoloed(), slot.boolArg2 ? 0 : trimSmoothingFrames);
+            }
+            case SET_BUS_MODEL_SOLOED -> {
+                bus.modelSoloed = slot.boolArg1;
+                refreshAllModelTargetGains(slot.boolArg2 ? 0 : trimSmoothingFrames);
+            }
+            case SET_BUS_MONITOR_TRIM_DB -> {
+                bus.monitorTrimDb = slot.doubleArg1;
+                bus.updateMonitorTargetGain(slot.boolArg1 ? 0 : trimSmoothingFrames);
+            }
+            case SET_BUS_MONITOR_MUTED -> {
+                bus.monitorMuted = slot.boolArg1;
+                bus.updateMonitorTargetGain(slot.boolArg2 ? 0 : trimSmoothingFrames);
+            }
+            case SET_BUS_MODEL_FX -> {
+                bus.modelFx = slot.processorRef != null ? slot.processorRef : BusProcessor.BYPASS;
+                bus.modelFx.reset();
+            }
+            case SET_BUS_MONITOR_FX -> {
+                bus.monitorFx = slot.processorRef != null ? slot.processorRef : BusProcessor.BYPASS;
+                bus.monitorFx.reset();
             }
             case SET_MASTER_TRIM_DB -> {
                 masterTrimDb = slot.doubleArg1;
@@ -650,7 +1133,22 @@ public final class MixEngine {
                 double target = masterMuted ? 0.0 : AudioConstants.dbToLinear(masterTrimDb);
                 masterSmoother.setTarget(target, slot.boolArg2 ? 0 : trimSmoothingFrames);
             }
+            case SET_MONITOR_MASTER_TRIM_DB -> {
+                monitorMasterTrimDb = slot.doubleArg1;
+                double target = monitorMasterMuted ? 0.0 : AudioConstants.dbToLinear(monitorMasterTrimDb);
+                monitorMasterSmoother.setTarget(target, slot.boolArg1 ? 0 : trimSmoothingFrames);
+            }
+            case SET_MONITOR_MASTER_MUTED -> {
+                monitorMasterMuted = slot.boolArg1;
+                double target = monitorMasterMuted ? 0.0 : AudioConstants.dbToLinear(monitorMasterTrimDb);
+                monitorMasterSmoother.setTarget(target, slot.boolArg2 ? 0 : trimSmoothingFrames);
+            }
             case SET_GIVE_ME_SPACE_HELD -> giveMeSpaceEnvelope.setHeld(slot.boolArg1);
+            case SET_GIVE_ME_SPACE_TARGET -> {
+                giveMeSpaceTarget = slot.targetArg;
+                customGiveMeSpaceMask = slot.longArg1;
+                activeGiveMeSpaceMask = giveMeSpaceTarget.resolveMask(topology, customGiveMeSpaceMask);
+            }
             case CONFIGURE_GIVE_ME_SPACE -> {
                 Double off = (slot.maskFlags & 1) != 0 ? slot.doubleArg1 : null;
                 Double atk = (slot.maskFlags & 2) != 0 ? slot.doubleArg2 : null;
@@ -662,10 +1160,14 @@ public final class MixEngine {
                 overloadRightLatched = false;
                 maxLatchedPeakLinear = 0.0f;
             }
+            case CLEAR_MONITOR_OVERLOAD_LATCH -> monitorOverloadLatched = false;
             case RESET_MEASUREMENT_WINDOWS -> {
-                guitarState.meter.resetWindow();
-                guideState.meter.resetWindow();
+                for (int i = 0; i < busCount; i++) {
+                    buses[i].modelMeter.resetWindow();
+                    buses[i].monitorMeter.resetWindow();
+                }
                 masterMeter.resetWindow();
+                monitorMasterMeter.resetWindow();
             }
             case NONE -> {
             }
@@ -673,9 +1175,15 @@ public final class MixEngine {
     }
 
     private void publishTelemetry() {
+        List<StripTelemetry> busSnaps = new ArrayList<>(busCount);
+        float spaceLin = (float) giveMeSpaceEnvelope.currentLinearGain();
+        long mask = activeGiveMeSpaceMask;
+        for (int i = 0; i < busCount; i++) {
+            boolean targeted = ((mask >>> i) & 1L) != 0L;
+            busSnaps.add(buses[i].buildTelemetry(targeted, spaceLin));
+        }
         this.latestSnapshot = new MixerTelemetrySnapshot(
-                guitarState.buildTelemetry(1.0f),
-                guideState.buildTelemetry((float) giveMeSpaceEnvelope.currentLinearGain()),
+                List.copyOf(busSnaps),
                 masterTrimDb,
                 masterMuted,
                 (float) masterSmoother.currentGain(),
@@ -684,11 +1192,20 @@ public final class MixEngine {
                 overloadLeftLatched,
                 overloadRightLatched,
                 maxLatchedPeakLinear,
+                monitorMasterTrimDb,
+                monitorMasterMuted,
+                (float) monitorMasterSmoother.currentGain(),
+                monitorMasterMeter.ballisticReading(),
+                monitorMasterMeter.windowReading(),
+                monitorOverloadLatched,
                 giveMeSpaceEnvelope.isHeld(),
+                giveMeSpaceTarget,
+                mask,
                 giveMeSpaceEnvelope.offsetDb(),
                 giveMeSpaceEnvelope.currentOffsetDb(),
                 giveMeSpaceEnvelope.attackSeconds(),
                 giveMeSpaceEnvelope.releaseSeconds(),
+                new MusicalClockSnapshot(clockBeat, clockBpm, clockActive),
                 totalRenderedFrames
         );
     }

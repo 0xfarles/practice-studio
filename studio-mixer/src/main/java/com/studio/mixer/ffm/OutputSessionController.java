@@ -7,6 +7,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import com.studio.mixer.MixEngine;
 
@@ -35,6 +36,7 @@ public final class OutputSessionController implements AutoCloseable {
     private String statusMessage;
     private boolean errorStatus = false;
     private volatile Runnable onStateChange;
+    private volatile BooleanSupplier externalClockActive = () -> false;
     private boolean closed = false;
 
     private ScheduledExecutorService offlineExecutor;
@@ -76,6 +78,11 @@ public final class OutputSessionController implements AutoCloseable {
 
     public void setOnStateChange(Runnable listener) {
         this.onStateChange = listener;
+    }
+
+    /** Suppresses the 10 ms preview timer whenever an armed Room Monitor hardware clock is driving {@link MixEngine}. */
+    public void setExternalClockActiveSupplier(BooleanSupplier supplier) {
+        this.externalClockActive = supplier != null ? supplier : () -> false;
     }
 
     public List<AudioOutputDevice> devices() {
@@ -278,7 +285,7 @@ public final class OutputSessionController implements AutoCloseable {
         }
         // 10 ms period = 480 frames @ 48,000 Hz
         offlineTask = offlineExecutor.scheduleAtFixedRate(() -> {
-            if (!isArmed()) {
+            if (!isArmed() && !externalClockActive.getAsBoolean()) {
                 engine.processInterleaved(offlineScratch, 480);
             }
         }, 10L, 10L, TimeUnit.MILLISECONDS);

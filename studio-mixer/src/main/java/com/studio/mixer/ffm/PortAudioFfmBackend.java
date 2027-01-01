@@ -289,8 +289,18 @@ public final class PortAudioFfmBackend implements AudioOutputBackend {
             MixEngine engine,
             Consumer<String> onUnexpectedDisconnect
     ) throws IOException {
-        Objects.requireNonNull(deviceId, "deviceId");
         Objects.requireNonNull(engine, "engine");
+        startPullOutput(deviceId, engine::processInterleaved, onUnexpectedDisconnect);
+    }
+
+    @Override
+    public void startPullOutput(
+            String deviceId,
+            InterleavedAudioPuller puller,
+            Consumer<String> onUnexpectedDisconnect
+    ) throws IOException {
+        Objects.requireNonNull(deviceId, "deviceId");
+        Objects.requireNonNull(puller, "puller");
         stopOutput();
 
         if (!ensurePortAudioInitialized()) {
@@ -380,7 +390,7 @@ public final class PortAudioFfmBackend implements AudioOutputBackend {
                 final String watchedName = target.name();
 
                 this.writerThread = new Thread(
-                        () -> runBlockingWriteLoop(stream, nativeAudioBuf, engine, watchedName, onUnexpectedDisconnect),
+                        () -> runBlockingWriteLoop(stream, nativeAudioBuf, puller, watchedName, onUnexpectedDisconnect),
                         "studio-mixer-pa-out");
                 this.writerThread.setDaemon(true);
                 this.writerThread.setPriority(Thread.MAX_PRIORITY);
@@ -410,7 +420,7 @@ public final class PortAudioFfmBackend implements AudioOutputBackend {
     private void runBlockingWriteLoop(
             MemorySegment stream,
             MemorySegment nativeAudioBuf,
-            MixEngine engine,
+            InterleavedAudioPuller puller,
             String deviceName,
             Consumer<String> onUnexpectedDisconnect
     ) {
@@ -419,7 +429,7 @@ public final class PortAudioFfmBackend implements AudioOutputBackend {
         final int floatCount = scratchInterleaved.length;
 
         while (running) {
-            engine.processInterleaved(scratchInterleaved, FRAMES_PER_BLOCK);
+            puller.fillInterleaved(scratchInterleaved, FRAMES_PER_BLOCK);
             try {
                 MemorySegment.copy(scratchInterleaved, 0, nativeAudioBuf, ValueLayout.JAVA_FLOAT, 0L, floatCount);
                 int err = (int) MH_PA_WRITE_STREAM.invokeExact(stream, nativeAudioBuf, (long) FRAMES_PER_BLOCK);
