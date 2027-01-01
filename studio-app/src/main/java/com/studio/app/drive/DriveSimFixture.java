@@ -20,6 +20,7 @@ import com.javabot.cp.api.FakeChordPulseApi;
 import com.mrt3.control.api.FakeMrtApi;
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.StudioApp;
+import com.studio.fm9.FakeFm9ToneService;
 import com.studio.app.StudioApp.StudioRuntime;
 import com.studio.drive.DriveEngine;
 import com.studio.events.StudioSettings;
@@ -39,6 +40,8 @@ import com.studio.roulette.FakeMusicCoCaBridge;
  */
 public final class DriveSimFixture implements AutoCloseable {
 
+    private DriveEngine engine;
+    private boolean closed;
     private final Path root;
     private final boolean deleteRootOnClose;
     private final StudioRuntime runtime;
@@ -60,7 +63,13 @@ public final class DriveSimFixture implements AutoCloseable {
      */
     public static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose)
             throws Exception {
+        root = root.toAbsolutePath().normalize();
         Files.createDirectories(root);
+        try (var existing = Files.list(root)) {
+            if (Files.isSymbolicLink(root) || existing.findAny().isPresent()) {
+                throw new IOException("Simulator needs an empty private directory");
+            }
+        }
         Path companion = Files.createDirectories(root.resolve("companion"));
         Path realLoops = Files.createDirectories(root.resolve("real_loops"));
         Path settingsFile = root.resolve("settings.json");
@@ -72,7 +81,9 @@ public final class DriveSimFixture implements AutoCloseable {
         try {
             assembleOnEdt(root, realLoops, settingsFile, installTheme, runtimeHolder, tabsHolder);
         } catch (Exception | Error e) {
-            // Do not leave a half-built simulator directory behind.
+            if (runtimeHolder[0] != null) {
+                runtimeHolder[0].shutdownAll().run();
+            }
             if (deleteRootOnClose) {
                 deleteRecursively(root);
             }
@@ -92,6 +103,7 @@ public final class DriveSimFixture implements AutoCloseable {
                     new FakeChordPulseApi(),
                     new FakeMrtApi(),
                     new FakeMusicCoCaBridge(),
+                    new FakeFm9ToneService(),
                     new LlmClientHandle(null),
                     null,
                     null,
@@ -104,11 +116,11 @@ public final class DriveSimFixture implements AutoCloseable {
                     "SIM",
                     true,
                     true,
-                    null);
+                    null, root);
+            runtimeHolder[0] = rt;
             JTabbedPane offscreen = rt.buildOffscreenTabs();
             rt.switchToPerfHook().set(() -> offscreen.setSelectedComponent(rt.performancePanel()));
             rt.switchToFm9RigHook().set(() -> offscreen.setSelectedComponent(rt.fm9RigTab()));
-            runtimeHolder[0] = rt;
             tabsHolder[0] = offscreen;
         });
     }
@@ -127,16 +139,23 @@ public final class DriveSimFixture implements AutoCloseable {
     }
 
     /** Creates a Drive engine over this fixture's offscreen tabs. */
-    public DriveEngine newEngine(Path fixturesDir, String appDisplayName) {
-        return StudioDriveHost.simEngine(runtime, tabs, "offscreen", fixturesDir, appDisplayName);
+    public synchronized DriveEngine newEngine(Path fixturesDir, String appDisplayName) {
+        if (closed || engine != null) {
+            throw new IllegalStateException("Simulator clock is closed or already claimed");
+        }
+        engine = StudioDriveHost.simEngine(this, fixturesDir, appDisplayName);
+        return engine;
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        if (closed) return;
+        if (engine != null) engine.close();
         runtime.shutdownAll().run();
         if (deleteRootOnClose) {
             deleteRecursively(root);
         }
+        closed = true;
     }
 
     private static void deleteRecursively(Path dir) {
@@ -152,7 +171,7 @@ public final class DriveSimFixture implements AutoCloseable {
                 }
             });
         } catch (IOException | UncheckedIOException e) {
-            // Leftover simulator data is harmless; it lives only under the run's own directory.
+            throw new IllegalStateException("Could not remove simulator data", e);
         }
     }
 }

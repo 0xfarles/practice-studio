@@ -1145,6 +1145,10 @@ public final class PromptRoulettePanel extends JPanel implements AutoCloseable {
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
 
+    public boolean awaitWorker(long timeoutMs) throws InterruptedException {
+        return ioWorker.awaitTermination(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
     @Override
     public void close() {
         closed = true;

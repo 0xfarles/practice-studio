@@ -752,6 +752,11 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
 
+    public boolean awaitWorker(long timeoutMs) throws InterruptedException {
+        return ioWorker.awaitTermination(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                && previewEngine.pumpStopped();
+    }
+
     @Override
     public void close() {
         closed = true;

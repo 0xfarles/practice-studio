@@ -21,7 +21,7 @@ class DrivePhysicalHoldTest {
                 panel[0] = new StudioMixerTabPanel(dir, new LivePcmStreamRing(), on -> {}, true));
         var mixer = panel[0];
         try (var engine = new DriveEngine(new DriveEngine.Config().roots(List.of(mixer))
-                .adapters(List.of(new MixerDriveAdapter(mixer, mixer.engine(), true))))) {
+                .adapters(List.of(new MixerDriveAdapter(mixer))))) {
             var client = engine.connect("agent");
             SwingUtilities.invokeAndWait(() -> mixer.setGiveMeSpaceButtonHeld(true));
             var target = Map.<String, Object>of("target", "mixer.space.hold");

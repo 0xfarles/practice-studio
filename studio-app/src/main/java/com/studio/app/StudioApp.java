@@ -379,6 +379,35 @@ public final class StudioApp {
             boolean fakeAudioMode,
             MrtBridgeServer ownedBridge
     ) {
+        Path dataRoot = fakeAudioMode
+                ? Path.of(System.getProperty("java.io.tmpdir"), "studio-sim-" + java.util.UUID.randomUUID())
+                : StudioSettings.defaultDataDir();
+        return assembleCockpit(settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle,
+                settingsStore, jamEventStore, corpus, favorites, dbPath, candidateDbs, presetsDir,
+                realLoopsRepo, bridgeNote, demoLadders, fakeAudioMode, ownedBridge, dataRoot);
+    }
+
+    public static StudioRuntime assembleCockpit(
+            StudioSettings settings,
+            ChordPulseApi cpApi,
+            MrtApi mrtApi,
+            MusicCoCaBridge musicCoCa,
+            Fm9ToneService fm9Service,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            ProgressionCorpus corpus,
+            FavoritesStore favorites,
+            Path dbPath,
+            List<Path> candidateDbs,
+            Path presetsDir,
+            RealLoopLibraryRepository realLoopsRepo,
+            String bridgeNote,
+            boolean demoLadders,
+            boolean fakeAudioMode,
+            MrtBridgeServer ownedBridge,
+            Path dataRoot
+    ) {
         StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
         StudioSessionGate sessionGate = new StudioSessionGate(
                 SwingUtilities::invokeLater, SwingUtilities::isEventDispatchThread);
@@ -518,10 +547,7 @@ public final class StudioApp {
                 coordinator::activeSectionSummary,
                 Fm9MusicalSyncConfig.fromSettings(settings)
         );
-        Fm9FxProfileStore fm9FxProfileStore = fakeAudioMode
-                ? new Fm9FxProfileStore(Path.of(System.getProperty("java.io.tmpdir"),
-                        "practice-studio-sim-fm9-fx-profiles"))
-                : Fm9FxProfileStore.defaultStore();
+        Fm9FxProfileStore fm9FxProfileStore = new Fm9FxProfileStore(dataRoot.resolve("fm9-fx-profiles"));
         Fm9WorkbenchController fm9Controller = new Fm9WorkbenchController(
                 effectiveFm9,
                 fm9TempoSync,
@@ -614,11 +640,8 @@ public final class StudioApp {
         pcmSink.setArmedMixerDeviceNameSupplier(studioMixerTab::armedModelDeviceName);
         realLooper.setFloatStemTap(studioMixerTab::onStudioFloatStemChunk);
 
-        Path profileRoot = fakeAudioMode
-                ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
-                : StudioSettings.defaultDataDir();
         StudioProfileManager profileManager = new StudioProfileManager(
-                new StudioProfileStore(profileRoot),
+                new StudioProfileStore(dataRoot),
                 voicingService,
                 fretboardViewService,
                 coordinator,
@@ -644,7 +667,10 @@ public final class StudioApp {
         JamDeckBridgeTab jamDeckTab = new JamDeckBridgeTab(
                 jamDeckPanel, coordinator, mrtDriver, () -> switchToPerf.get().run());
 
-        Runnable shutdownAll = () -> {
+        Runnable shutdownAll = new CockpitShutdown(() -> {
+            perfPanel.close();
+            roulettePanel.close();
+            realLoopsTab.close();
             realLooper.setFloatStemTap(null);
             studioMixerTab.close();
             grooveLabTab.close();
@@ -674,7 +700,7 @@ public final class StudioApp {
                 ownedBridge.close();
             }
             bus.close();
-        };
+        }, roulettePanel, realLoopsTab, realLooper);
 
         return new StudioRuntime(
                 bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor,
@@ -1025,10 +1051,6 @@ public final class StudioApp {
                 if (menuHolder[0] != null) {
                     menuHolder[0].close();
                 }
-                rt.performancePanel().close();
-                rt.roulettePanel().close();
-                rt.realLoopsTab().close();
-                rt.fm9RigTab().close();
                 rt.shutdownAll().run();
             }
         });

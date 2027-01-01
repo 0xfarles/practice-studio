@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +32,7 @@ import com.studio.drive.scenario.Scenario;
 import com.studio.drive.scenario.ScenarioParser;
 import com.studio.mixer.BusId;
 import com.studio.mixer.LivePcmStreamRing;
-import com.studio.mixer.MixEngine;
 import com.studio.mixer.SimulatedAudioSources;
-import com.studio.mixer.ffm.AudioOutputBackend;
-import com.studio.mixer.ffm.AudioOutputDevice;
 import com.studio.mixer.ui.StudioMixerTabPanel;
 
 /**
@@ -156,15 +152,12 @@ class DriveHonestyTest {
     }
 
     private RunReport runOnDecoy(Scenario scenario) throws Exception {
-        MixEngine decoy = new MixEngine();
-        MixEngine observed = new MixEngine();
+        StudioMixerTabPanel[] observed = new StudioMixerTabPanel[1];
         StudioMixerTabPanel[] panelHolder = new StudioMixerTabPanel[1];
         JTabbedPane[] tabsHolder = new JTabbedPane[1];
         SwingUtilities.invokeAndWait(() -> {
-            AudioOutputBackend noDevices = new NoDevicesBackend();
-            StudioMixerTabPanel panel = new StudioMixerTabPanel(decoy, noDevices, noDevices, tempDir,
-                    new LivePcmStreamRing(), new LivePcmStreamRing(), new LivePcmStreamRing(),
-                    on -> { }, on -> { }, () -> { }, false);
+            StudioMixerTabPanel panel = new StudioMixerTabPanel(tempDir, new LivePcmStreamRing(), on -> {}, true);
+            observed[0] = new StudioMixerTabPanel(tempDir, new LivePcmStreamRing(), on -> {}, true);
             JTabbedPane tabs = new JTabbedPane();
             DriveIds.tag(tabs, "studio.tabs");
             tabs.addTab("Elsewhere", DriveIds.tagOption(new JPanel(), "performance"));
@@ -175,12 +168,11 @@ class DriveHonestyTest {
         StudioMixerTabPanel panel = panelHolder[0];
 
         // The fixture reaches both engines, so the measured one has real audio to be wrong about.
-        MixerDriveAdapter adapter = new MixerDriveAdapter(panel, observed, true) {
+        MixerDriveAdapter adapter = new MixerDriveAdapter(observed[0]) {
             @Override
             protected void loadSource(SimulatedAudioSources.Kind kind, BusId bus) {
                 super.loadSource(kind, bus);
-                observed.setSource(SimulatedAudioSources.makeBuffer(kind), bus, true);
-                observed.play(bus);
+                panel.loadSimulatedSource(kind, bus, true);
             }
         };
         try (DriveEngine engine = new DriveEngine(new DriveEngine.Config()
@@ -191,34 +183,7 @@ class DriveHonestyTest {
             return engine.run(scenario, Map.of());
         } finally {
             SwingUtilities.invokeAndWait(panel::close);
-        }
-    }
-
-    /** An output backend with no devices, so the panel can be built without touching audio hardware. */
-    private static final class NoDevicesBackend implements AudioOutputBackend {
-        @Override
-        public List<AudioOutputDevice> availableOutputDevices() {
-            return List.of();
-        }
-
-        @Override
-        public void startOutput(String deviceId, MixEngine engine, Consumer<String> onUnexpectedDisconnect)
-                throws IOException {
-            throw new IOException("No audio devices exist in this test");
-        }
-
-        @Override
-        public void stopOutput() {
-        }
-
-        @Override
-        public boolean isRunningHardwareOutput() {
-            return false;
-        }
-
-        @Override
-        public String activeDeviceId() {
-            return null;
+            SwingUtilities.invokeAndWait(observed[0]::close);
         }
     }
 }

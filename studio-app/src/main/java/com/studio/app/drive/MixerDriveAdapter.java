@@ -23,12 +23,7 @@ import com.studio.mixer.ui.StudioMixerTabPanel;
  * Connects the mixer to Drive: engine state for assertions, the audio clock and output PCM in
  * simulator mode, and the mixer's fixture setup operation.
  *
- * <p>State and audio are read from {@code observedEngine}. In the application that is the panel's
- * own engine. Keeping the two as separate arguments is what lets a test wire the real panel to one
- * engine and measure another, to show that a broken link from the UI to the engine is caught.
- *
- * <p>The adapter never drains the engine's command queue and never advances it outside
- * {@link AudioProbe#advance}, which exists only when Drive owns the clock.
+ * <p>Only a panel assembled with offline stub outputs and no preview clock is eligible.
  */
 public class MixerDriveAdapter implements DriveAdapter {
 
@@ -44,14 +39,84 @@ public class MixerDriveAdapter implements DriveAdapter {
     private final MixEngine observedEngine;
     private final AudioProbe probe;
 
-    /**
-     * @param driveOwnsClock true only where nothing else advances {@code observedEngine}: the
-     *                       simulator, whose mixer has no clock thread and no armed output
-     */
-    public MixerDriveAdapter(StudioMixerTabPanel panel, MixEngine observedEngine, boolean driveOwnsClock) {
+    private long origin;
+    private final Set<BusId> loaded = java.util.EnumSet.noneOf(BusId.class);
+
+    MixerDriveAdapter(StudioMixerTabPanel panel) {
         this.panel = panel;
-        this.observedEngine = observedEngine;
-        this.probe = driveOwnsClock ? new OfflineProbe() : null;
+        this.observedEngine = panel.engine();
+        requireOffline();
+        this.probe = new OfflineProbe();
+    }
+
+    private void requireOffline() {
+        if (!panel.isOfflineSimulation() || panel.outputSession().isArmed() || panel.monitorSession().isArmed()) {
+            throw new DriveException(DriveError.NOT_PERMITTED, "Mixer has no exclusive simulation clock");
+        }
+    }
+
+    @Override
+    public void resetFixture() {
+        requireOffline();
+        if (panel.isGiveMeSpaceHeld()) {
+            throw new DriveException(DriveError.NOT_PERMITTED, "Release physical input before loading a fixture");
+        }
+        loaded.clear();
+        var engine = observedEngine;
+        panel.refreshTelemetryUi();
+        panel.resetSimulationControls();
+        for (BusId bus : BusId.values()) {
+            panel.clearBusSource(bus);
+            engine.stop(bus, true);
+            engine.setLooping(true, bus);
+            engine.setBusTrimDb(0, bus, true);
+            engine.setBusMuted(false, bus, true);
+            engine.setBusSoloed(false, bus, true);
+            engine.setBusMonitorTrimDb(0, bus, true);
+            engine.setBusMonitorMuted(bus.descriptor().defaultMonitorMuted(), bus, true);
+            engine.setModelBusProcessor(bus, null);
+            engine.setMonitorBusProcessor(bus, null);
+        }
+        engine.setMasterMuted(false, true);
+        engine.setMasterTrimDb(0, true);
+        engine.setMonitorMasterMuted(false, true);
+        engine.setMonitorMasterTrimDb(-6, true);
+        engine.setGiveMeSpaceHeld(false);
+        engine.setGiveMeSpaceCustomBusMask(0);
+        engine.setGiveMeSpaceTarget(com.studio.mixer.GiveMeSpaceTarget.DRUMS_ONLY);
+        engine.configureGiveMeSpace(-12.0, 0.5, 1.0);
+        engine.updateMusicalClock(0, 120, false);
+        panel.refreshTelemetryUi();
+        // Release from any previous depth in silence, before starting the new source clock.
+        if (engine.latestTelemetry().giveMeSpaceCurrentOffsetDb() != 0) {
+            engine.renderOffline(engine.sampleRate());
+        }
+        engine.clearOverloadLatch();
+        engine.clearMonitorOverloadLatch();
+        engine.resetMeasurementWindows();
+        panel.refreshTelemetryUi();
+        origin = engine.latestTelemetry().totalRenderedFrames();
+    }
+
+    @Override
+    public void validateFixture() {
+        requireOffline();
+        var t = observedEngine.latestTelemetry();
+        if (t.masterMuted() || t.monitorMasterMuted() || t.masterTrimDb() != 0 || t.monitorMasterTrimDb() != -6
+                || t.giveMeSpaceHeld() || t.giveMeSpaceCurrentOffsetDb() != 0 || t.giveMeSpaceTargetOffsetDb() != -12
+                || t.giveMeSpaceAttackSeconds() != 0.5 || t.giveMeSpaceReleaseSeconds() != 1
+                || t.giveMeSpaceTarget() != com.studio.mixer.GiveMeSpaceTarget.DRUMS_ONLY) {
+            throw new DriveException(DriveError.FIXTURE_MISMATCH, "Unexpected mixer baseline");
+        }
+        for (BusId bus : BusId.values()) {
+            var strip = t.bus(bus);
+            if (strip.playing() != loaded.contains(bus) || (strip.frameCount() > 0) != loaded.contains(bus)
+                    || strip.playheadFrame() != 0 || !strip.looping() || strip.liveStreamMode()
+                    || strip.trimDb() != 0 || strip.monitorTrimDb() != 0 || strip.muted() || strip.soloed()
+                    || strip.monitorMuted() != bus.descriptor().defaultMonitorMuted()) {
+                throw new DriveException(DriveError.FIXTURE_MISMATCH, "Unexpected baseline on " + bus.id());
+            }
+        }
     }
 
     @Override
@@ -70,7 +135,7 @@ public class MixerDriveAdapter implements DriveAdapter {
         state.put("mixer.space.currentOffsetDb", round(t.giveMeSpaceCurrentOffsetDb()));
         state.put("mixer.space.attackMs", round(t.giveMeSpaceAttackSeconds() * 1000.0));
         state.put("mixer.space.releaseMs", round(t.giveMeSpaceReleaseSeconds() * 1000.0));
-        state.put("mixer.clock.frames", t.totalRenderedFrames());
+        state.put("mixer.clock.frames", t.totalRenderedFrames() - origin);
         state.put("mixer.master.muted", t.masterMuted());
         List<BusDescriptor> topology = observedEngine.topology();
         for (int i = 0; i < topology.size(); i++) {
@@ -103,7 +168,11 @@ public class MixerDriveAdapter implements DriveAdapter {
         if (!SETUP_SOURCE.equals(op)) {
             throw new DriveException(DriveError.INVALID_SCENARIO, "Unsupported setup operation: " + op);
         }
-        loadSource(kindNamed(String.valueOf(args.get("kind"))), busNamed(String.valueOf(args.get("bus"))));
+        BusId bus = busNamed(String.valueOf(args.get("bus")));
+        if (!loaded.add(bus)) {
+            throw new DriveException(DriveError.FIXTURE_MISMATCH, "Duplicate source for " + bus.id());
+        }
+        loadSource(kindNamed(String.valueOf(args.get("kind"))), bus);
     }
 
     /**
@@ -189,15 +258,12 @@ public class MixerDriveAdapter implements DriveAdapter {
 
         @Override
         public long framePosition() {
-            return observedEngine.latestTelemetry().totalRenderedFrames();
+            return observedEngine.latestTelemetry().totalRenderedFrames() - origin;
         }
 
         @Override
         public Map<String, float[]> advance(int frames) {
-            if (panel.outputSession().isArmed() || panel.monitorSession().isArmed()) {
-                throw new DriveException(DriveError.NOT_PERMITTED,
-                        "An output is armed, so a device clock owns this engine. Drive will not advance it.");
-            }
+            requireOffline();
             MixEngine.OfflineRenderResult rendered = observedEngine.renderOffline(frames);
             Map<String, float[]> taps = new LinkedHashMap<>();
             taps.put(TAP_MODEL_LEFT, rendered.left());

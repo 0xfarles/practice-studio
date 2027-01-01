@@ -37,6 +37,10 @@ public interface DriveAdapter {
         return Map.of();
     }
 
+    /** Fixture lifecycle, on the EDT. A failed load invalidates the previous generation. */
+    default void resetFixture() {}
+    default void validateFixture() {}
+
     /** Applies one setup operation named in {@link #setupOps()}. */
     default void applySetup(String op, Map<String, Object> args) {
         throw new DriveException(DriveError.INVALID_SCENARIO, "Unsupported setup operation: " + op);

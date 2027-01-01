@@ -205,6 +205,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private boolean spaceKeyHeld = false;
 
     private final Timer uiRefreshTimer;
+    private final boolean offlineSimulation;
     private final KeyEventDispatcher keyDispatcher;
     private final WindowFocusListener windowFocusListener;
     private Window attachedWindow;
@@ -273,6 +274,8 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     ) {
         super(new BorderLayout(8, 8));
         this.engine = Objects.requireNonNull(engine, "engine");
+        this.offlineSimulation = !enableLiveTimers && modelBackend instanceof OfflineStubBackend
+                && monitorBackend instanceof OfflineStubBackend;
         this.outputSession = new OutputSessionController(engine, modelBackend, enableLiveTimers);
         this.monitorSession = new MonitorOutputSessionController(
                 engine,
@@ -680,6 +683,26 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             updateGiveMeSpaceButtonVisual();
         }
         engine.handleFocusLost();
+    }
+
+    public boolean isOfflineSimulation() {
+        return offlineSimulation && !closed;
+    }
+
+    /** Synchronize controls which normally only write their value to the engine. */
+    public void resetSimulationControls() {
+        if (!isOfflineSimulation() || isGiveMeSpaceHeld()) {
+            throw new IllegalStateException("The simulated mixer must be idle");
+        }
+        masterTrimSlider.setValue(0);
+        spaceOffsetSlider.setValue(-120);
+        spaceAttackSlider.setValue(500);
+        spaceReleaseSlider.setValue(1000);
+        for (BusWidgets widgets : busWidgets.values()) {
+            widgets.trimSlider.setValue(0);
+            widgets.monitorTrimSlider.setValue(0);
+            widgets.loopToggle.setSelected(true);
+        }
     }
 
     public void refreshTelemetryUi() {

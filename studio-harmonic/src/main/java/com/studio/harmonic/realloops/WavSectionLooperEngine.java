@@ -2011,6 +2011,10 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         return (short) Math.round(clamped * 32767.0f);
     }
 
+    public boolean pumpStopped() {
+        return pumpThread == null || !pumpThread.isAlive();
+    }
+
     @Override
     public void close() {
         synchronized (stateLock) {

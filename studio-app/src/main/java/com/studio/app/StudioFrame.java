@@ -19,7 +19,6 @@ import com.javabot.ui.WindowPlacement;
 import com.javabot.workbench.settings.AppSettingsStore;
 import com.studio.app.profile.StudioProfileManager;
 import com.studio.events.StudioEventBus;
-import com.studio.events.StudioSettings;
 import com.studio.fm9.ui.Fm9RigTabPanel;
 import com.studio.harmonic.StudioHarmonicCoordinator;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
@@ -133,7 +132,7 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
             setMinimumSize(new Dimension(1020, Math.min(680, usable.height - 28)));
             WindowPlacement.bind(
                     this,
-                    WindowBoundsStore.at(StudioSettings.defaultDataDir()),
+                    WindowBoundsStore.at(profileManager.store().profilesDir().getParent()),
                     "studio-main",
                     w,
                     h
@@ -210,12 +209,6 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         closed = true;
         renderClock.stop();
         menuBar.close();
-        performancePanel.close();
-        roulettePanel.close();
-        realLoopsTab.close();
-        if (fm9RigTab != null) {
-            fm9RigTab.close();
-        }
         if (onShutdown != null) {
             onShutdown.run();
         }

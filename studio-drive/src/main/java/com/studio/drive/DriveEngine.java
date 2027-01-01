@@ -2,8 +2,6 @@ package com.studio.drive;
 
 import java.awt.Component;
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,7 +13,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.stream.Stream;
 
 import com.studio.drive.audio.AudioProbe;
 import com.studio.drive.audio.Capture;
@@ -145,7 +142,7 @@ public final class DriveEngine implements AutoCloseable {
     private final Set<ClientContext> clients = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile Long lastFrame;
     private volatile ClientContext activeClient;
-    private final Map<String, String> loadedFixtures = new LinkedHashMap<>();
+    private final FixtureLoader fixtures;
     private volatile boolean cleanStart = true;
     private volatile boolean closed;
     private int runCounter;
@@ -172,6 +169,7 @@ public final class DriveEngine implements AutoCloseable {
                 }
             }
         });
+        this.fixtures = new FixtureLoader(cfg.fixturesDir, cfg.adapters, edt);
         this.holds = new HoldCoordinator(driver, edt, cfg.adapters, this::record);
         this.probe = edt.call("resolve audio probe", () -> {
             for (DriveAdapter adapter : cfg.adapters) {
@@ -319,10 +317,10 @@ public final class DriveEngine implements AutoCloseable {
             held.add(h.toMap());
         }
         status.put("holds", held);
-        status.put("fixturesAvailable", availableFixtures());
-        synchronized (loadedFixtures) {
-            status.put("fixturesLoaded", new ArrayList<>(loadedFixtures.keySet()));
-        }
+        status.put("fixturesAvailable", fixtures.availableFixtures());
+        status.put("fixtureGeneration", fixtures.generation());
+        Fixture loaded = fixtures.loaded();
+        status.put("fixturesLoaded", loaded == null ? List.of() : List.of(loaded.name()));
         Long frame = lastFrame;
         if (frame != null) {
             status.put("frame", frame);
@@ -451,6 +449,7 @@ public final class DriveEngine implements AutoCloseable {
         }
         // The instance stops being a clean start once something reached the application, or might have.
         boolean applied = stages.containsKey("dispatched")
+                || (kind == ScenarioOps.Kind.AUDIO && Boolean.TRUE.equals(entry.get("ok")))
                 || (kind == ScenarioOps.Kind.DOMAIN && Boolean.TRUE.equals(entry.get("ok")))
                 || (entry.get("error") instanceof Map<?, ?> err
                         && EdtExecutor.OUTCOME_IN_FLIGHT.equals(err.get("outcome")));
@@ -461,6 +460,7 @@ public final class DriveEngine implements AutoCloseable {
         if (frame != null) {
             entry.put("frame", frame);
         }
+        entry.put("fixtureGeneration", fixtures.generation());
         entry.put("wallMs", (System.nanoTime() - started) / 1_000_000L);
         record(entry);
         return entry;
@@ -542,53 +542,24 @@ public final class DriveEngine implements AutoCloseable {
     }
 
     private void executeSetup(Step step, Context ctx, Map<String, Object> entry) {
-        if (ScenarioOps.SETUP_FIXTURE.equals(step.op())) {
-            Fixture fixture = readFixture(step.string("name"));
-            edt.call("setup.fixture " + fixture.name(), () -> {
-                for (Step op : fixture.ops()) {
-                    applyAdapterSetup(op);
-                }
-                return null;
-            });
-            synchronized (loadedFixtures) {
-                loadedFixtures.put(fixture.name(), fixture.sha256());
-            }
-            if (ctx.report != null) {
-                ctx.report.addFixture(fixture.name(), fixture.sha256());
-            }
-            Map<String, Object> detail = new LinkedHashMap<>();
-            detail.put("fixture", fixture.name());
-            detail.put("sha256", fixture.sha256());
-            detail.put("ops", fixture.ops().size());
-            if (fixture.description() != null) {
-                detail.put("description", fixture.description());
-            }
-            entry.put("detail", detail);
-            return;
-        }
-        edt.call(step.op(), () -> {
-            applyAdapterSetup(step);
-            return null;
+        requireNoForeignHolds();
+        Fixture fixture = fixtures.load(step.string("name"), () -> {
+            clients.forEach(c -> c.captures.clear());
+            ctx.captures.clear();
+            cleanStart = false;
         });
-    }
-
-    /** Must run on the event dispatch thread. */
-    private void applyAdapterSetup(Step op) {
-        for (DriveAdapter adapter : cfg.adapters) {
-            Set<String> allowed = adapter.setupOps().get(op.op());
-            if (allowed != null) {
-                for (String key : op.args().keySet()) {
-                    if (!allowed.contains(key)) {
-                        throw new DriveException(DriveError.INVALID_SCENARIO,
-                                "Setup operation '" + op.op() + "' has unknown field '" + key + "'");
-                    }
-                }
-                adapter.applySetup(op.op(), op.args());
-                return;
-            }
+        if (ctx.report != null) {
+            ctx.report.addFixture(fixture.name(), fixture.sha256());
         }
-        throw new DriveException(DriveError.INVALID_SCENARIO, "No adapter provides setup operation '" + op.op() + "'",
-                Map.of("op", op.op()));
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("fixture", fixture.name());
+        detail.put("sha256", fixture.sha256());
+        detail.put("ops", fixture.ops().size());
+        if (fixture.description() != null) {
+            detail.put("description", fixture.description());
+        }
+        detail.put("generation", fixtures.generation());
+        entry.put("detail", detail);
     }
 
     private void executeAudio(Step step, Context ctx, Map<String, Object> entry) {
@@ -858,45 +829,6 @@ public final class DriveEngine implements AutoCloseable {
         if ("drive".equals(scenario.requiredClock()) && probe == null) {
             throw new DriveException(DriveError.NO_AUDIO_PROBE,
                     "Scenario requires a Drive-owned audio clock, and none is available");
-        }
-    }
-
-    private Fixture readFixture(String name) {
-        if (!ScenarioParser.isValidName(name)) {
-            throw new DriveException(DriveError.INVALID_VALUE, "Not a valid fixture name: " + name);
-        }
-        if (cfg.fixturesDir == null) {
-            throw new DriveException(DriveError.FIXTURE_MISMATCH, "No fixture directory is configured");
-        }
-        Path file = cfg.fixturesDir.resolve(name + ".json");
-        if (!Files.isRegularFile(file)) {
-            throw new DriveException(DriveError.FIXTURE_MISMATCH, "No fixture named '" + name + "'",
-                    Map.of("available", availableFixtures()));
-        }
-        try {
-            Fixture fixture = ScenarioParser.parseFixture(file);
-            if (!fixture.name().equals(name)) {
-                throw new DriveException(DriveError.INVALID_SCENARIO,
-                        "Fixture file " + name + ".json declares the name '" + fixture.name() + "'");
-            }
-            return fixture;
-        } catch (IOException e) {
-            throw new DriveException(DriveError.FIXTURE_MISMATCH, "Fixture '" + name + "' could not be read");
-        }
-    }
-
-    private List<String> availableFixtures() {
-        if (cfg.fixturesDir == null || !Files.isDirectory(cfg.fixturesDir)) {
-            return List.of();
-        }
-        try (Stream<Path> files = Files.list(cfg.fixturesDir)) {
-            return files.map(p -> p.getFileName().toString())
-                    .filter(n -> n.endsWith(".json"))
-                    .map(n -> n.substring(0, n.length() - ".json".length()))
-                    .sorted()
-                    .toList();
-        } catch (IOException e) {
-            return List.of();
         }
     }
 

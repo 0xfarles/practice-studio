@@ -110,6 +110,9 @@ public final class ScenarioOps {
                 throw step.invalid("'expect' is not allowed on setup operations");
             }
             if (!SETUP_FIXTURE.equals(op)) {
+                if (block != Block.FIXTURE) {
+                    throw step.invalid("adapter operations belong in fixture files");
+                }
                 return;
             }
         } else if (block.allowsDomain()) {
