@@ -35,8 +35,10 @@ public final class DriveSimLauncher {
         try {
             sim = open(request, true);
             startup.complete(sim);
+            sim.afterDisposal(() -> retire(hook));
         } catch (Exception | Error failure) {
             startup.complete(null);
+            retire(hook);
             throw failure;
         }
         System.out.println("[DRIVE SIM] " + request.name() + " ready, pid=" + ProcessHandle.current().pid()
@@ -44,8 +46,14 @@ public final class DriveSimLauncher {
         if (request.scenario() == null) return 0;
         try (sim) {
             return request.replay(sim.engine());
-        } finally {
+        }
+    }
+
+    private static void retire(Thread hook) {
+        try {
             Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException shuttingDown) {
+            // TERM already started. The hook and any concurrent caller share disposal.
         }
     }
 }

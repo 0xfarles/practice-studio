@@ -992,4 +992,25 @@ class DriveWindowIT {
             assertStopped(sim);
         }
     }
+
+    @Test
+    void persistentEntryReleasesEachClosedWindowAndUnwindsFailedOpens() throws Exception {
+        var initial = workers();
+        var request = DriveScenarioMain.parse(new String[]{"--drive=sim", "--drive-name", "persistent",
+                "--drive-home", dir.toString(), "--fixtures", FIXTURES.toString()}, true);
+        Path invalid = Files.writeString(dir.resolve("file"), "preserve");
+        var bad = DriveScenarioMain.parse(new String[]{"--drive=sim", "--drive-home", invalid.toString()}, true);
+        for (int i = 0; i < 4; i++) {
+            assertThrows(java.io.IOException.class, () -> DriveSimLauncher.run(bad));
+            assertEquals(0, DriveSimLauncher.run(request));
+            var frame = edt(() -> Stream.of(java.awt.Window.getWindows()).filter(java.awt.Window::isShowing)
+                    .filter(com.studio.app.StudioFrame.class::isInstance).map(com.studio.app.StudioFrame.class::cast)
+                    .filter(w -> w.getTitle().endsWith("persistent")).findFirst().orElseThrow());
+            if (i % 2 == 0) frame.dispose();
+            else frame.close();
+            noLeaks(null, initial);
+            assertNoRoots();
+        }
+        assertEquals("preserve", Files.readString(invalid));
+    }
 }
