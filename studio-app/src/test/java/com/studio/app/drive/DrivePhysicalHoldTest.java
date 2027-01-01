@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,6 +38,51 @@ class DrivePhysicalHoldTest {
             assertTrue(mixer.isGiveMeSpaceHeld());
         } finally {
             SwingUtilities.invokeAndWait(mixer::close);
+        }
+    }
+
+    @Test
+    void timedOutMixerReleaseRestoresTheActualPcm(@TempDir Path dir) throws Exception {
+        try (var sim = DriveSimFixture.assemble(dir.resolve("app"), false, true)) {
+            var mixer = sim.runtime().studioMixerTab();
+            var gate = new CountDownLatch(1);
+            try (var engine = new DriveEngine(new DriveEngine.Config()
+                    .roots(List.of(sim.offscreenTabs())).fixturesDir(DriveTestSupport.FIXTURES)
+                    .adapters(List.of(new MixerDriveAdapter(mixer))).leases(650, 5000).edtTimeoutMs(150))) {
+                var client = engine.connect("recovery");
+                assertEquals(true, engine.loadFixture("mixer.separated-stems", client).get("ok"));
+                var target = Map.<String, Object>of("target", "mixer.space.hold");
+                var advance = Step.of("audio.advance", Map.of("frames", 48000));
+                var baseline = engine.sequence(List.of(
+                        Step.of("ui.select", Map.of("target", "studio.tabs", "option", "mixer")),
+                        Step.of("measure.capture", Map.of("as", "baseline", "frames", 48000))), client);
+                assertEquals("completed_unverified", baseline.result());
+                assertEquals(true, engine.step(Step.of("ui.press", target), client).get("ok"));
+                engine.step(advance, client);
+                assertEquals(-12.0, engine.observe().get("mixer.space.currentOffsetDb"));
+                SwingUtilities.invokeLater(() -> {
+                    try {
+                        gate.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+                try {
+                    assertEquals("pending", engine.step(Step.of("ui.release", target), client).get("cleanup"));
+                    assertEquals(true, engine.status().get("degraded"));
+                } finally {
+                    gate.countDown();
+                }
+                SwingUtilities.invokeAndWait(() -> assertFalse(mixer.isGiveMeSpaceHeld()));
+                var recovered = engine.sequence(List.of(advance,
+                        Step.of("measure.capture", Map.of("as", "after", "frames", 48000)),
+                        Step.of("assert.unchanged", Map.of("from", "baseline", "to", "after",
+                                "taps", List.of("model.left", "model.right", "monitor.left", "monitor.right"),
+                                "match", "bitExact"))), client);
+                assertTrue(recovered.passed(), () -> String.valueOf(recovered.failure()));
+                assertEquals(baseline.captures().get("baseline").id(), recovered.captures().get("baseline").id());
+                assertEquals(0.0, engine.observe().get("mixer.space.currentOffsetDb"));
+            }
         }
     }
 }

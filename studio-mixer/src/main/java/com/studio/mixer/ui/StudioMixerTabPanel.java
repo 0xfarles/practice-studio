@@ -630,10 +630,16 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     }
 
     public void setGiveMeSpaceButtonHeld(boolean held) {
-        if (this.buttonHeld == held) {
-            return;
+        setGiveMeSpaceButtonHeld(held, false);
+    }
+
+    private void setGiveMeSpaceButtonHeld(boolean held, boolean automated) {
+        if ((automated ? automatedHold : buttonHeld) == held) return;
+        if (automated) {
+            automatedHold = held;
+        } else {
+            buttonHeld = held;
         }
-        this.buttonHeld = held;
         engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
         updateGiveMeSpaceButtonVisual();
     }
@@ -656,23 +662,12 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     }
 
     public void releaseAutomatedHold() {
-        setAutomatedHold(false);
-    }
-
-    private void setAutomatedHold(boolean held) {
-        if (automatedHold != held) {
-            automatedHold = held;
-            engine.setGiveMeSpaceHeld(isGiveMeSpaceHeld());
-            updateGiveMeSpaceButtonVisual();
-        }
+        setGiveMeSpaceButtonHeld(false, true);
     }
 
     private void onHoldEvent(MouseEvent event, boolean held) {
-        if (giveMeSpaceHoldSurface.getClientProperty("studio.drive.mouseEvent") == event) {
-            setAutomatedHold(held);
-        } else {
-            setGiveMeSpaceButtonHeld(held);
-        }
+        boolean automated = giveMeSpaceHoldSurface.getClientProperty("studio.drive.mouseEvent") == event;
+        setGiveMeSpaceButtonHeld(held, automated);
     }
 
     public void handleFocusLost() {
