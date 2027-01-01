@@ -72,7 +72,7 @@ final class ExecutionBudget {
                 }
             }
             case "assert.ui", "assert.state", "await" -> validatePredicate(step);
-            case "assert.changeDb", "assert.unchanged", "assert.nonSilent" -> {
+            case "assert.gainRamp", "assert.changeDb", "assert.unchanged", "assert.nonSilent" -> {
                 for (String key : new String[]{"capture", "from", "to"}) {
                     if (step.has(key) && !names.contains(step.string(key))) {
                         throw new DriveException(DriveError.INVALID_SCENARIO, "Unknown capture " + step.string(key));
@@ -82,6 +82,13 @@ final class ExecutionBudget {
                 if (step.has("tap")) step.string("tap");
                 for (String key : new String[]{"minRmsDb", "expectDb", "maxResidualDb", "toleranceDb"}) {
                     if (step.has(key)) step.number(key);
+                }
+                if (step.op().equals("assert.gainRamp")) {
+                    int ramp = step.integer("rampFrames");
+                    if (ramp < 1 || ramp > DriveEngine.MAX_ADVANCE_FRAMES || Math.abs(step.number("startDb")) > 200
+                            || Math.abs(step.number("endDb")) > 200 || step.number("maxError") < 0) {
+                        throw invalid("Invalid gain trajectory");
+                    }
                 }
                 if (step.has("toleranceDb") && step.number("toleranceDb") < 0) throw invalid("Negative tolerance");
             }

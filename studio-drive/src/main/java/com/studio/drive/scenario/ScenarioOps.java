@@ -60,6 +60,8 @@ public final class ScenarioOps {
         SPECS.put("assert.ui", new Spec(Kind.ASSERT, Set.of("target"), Set.of("text", "value", "enabled")));
         SPECS.put("assert.state", new Spec(Kind.ASSERT, Set.of("path", "equals"), Set.of()));
         SPECS.put("assert.nonSilent", new Spec(Kind.ASSERT, Set.of("capture", "taps", "minRmsDb"), Set.of()));
+        SPECS.put("assert.gainRamp", new Spec(Kind.ASSERT,
+                Set.of("from", "to", "tap", "startDb", "endDb", "rampFrames", "maxError"), Set.of()));
         SPECS.put("assert.changeDb",
                 new Spec(Kind.ASSERT, Set.of("from", "to", "tap", "expectDb", "toleranceDb"), Set.of()));
         SPECS.put("assert.unchanged",

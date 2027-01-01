@@ -109,6 +109,44 @@ final class AssertionEvaluator {
                 ok = failing.isEmpty();
                 message = "Taps below " + floor + " dB RMS: " + failing;
             }
+            case "assert.gainRamp" -> {
+                Capture reference = requireCapture(ctx, step.string("from"));
+                Capture actual = requireCapture(ctx, step.string("to"));
+                String tap = step.string("tap");
+                int ramp = step.integer("rampFrames");
+                double start = step.number("startDb");
+                double end = step.number("endDb");
+                double tolerance = step.number("maxError");
+                if (reference.frames() != actual.frames() || reference.sampleRate() != actual.sampleRate()
+                        || actual.startFrame() <= reference.startFrame()
+                        || (actual.startFrame() - reference.startFrame()) % reference.frames() != 0
+                        || ramp > actual.frames()) {
+                    throw new DriveException(DriveError.INVALID_VALUE, "Expected complete phase-aligned loop windows");
+                }
+                float[] baseline = requireTap(reference, tap);
+                float[] measured = requireTap(actual, tap);
+                // The first sample has taken one step, and sample ramp-1 reaches the endpoint.
+                // Evaluate in closed form so the reference shares no implementation with the mixer.
+                double worst = 0;
+                int index = 0;
+                for (int i = 0; i < measured.length; i++) {
+                    double progress = Math.min(1.0, (i + 1.0) / ramp);
+                    double db = start + (end - start) * progress;
+                    double expected = baseline[i] * Math.pow(10.0, db / 20.0);
+                    double error = Math.abs(measured[i] - expected);
+                    if (error > worst) {
+                        worst = error;
+                        index = i;
+                    }
+                }
+                boolean audible = PcmStats.rms(baseline) > 0;
+                detail = Map.of("tap", tap, "rampFrames", ramp, "startDb", start, "endDb", end,
+                        "maxError", tolerance, "maxAbsoluteError", worst, "worstFrame", actual.startFrame() + index,
+                        "audibleReference", audible);
+                ok = audible && worst <= tolerance;
+                message = audible ? "Gain mismatch on " + tap + " at sample " + index + " (error " + worst + ")"
+                        : "Silent gain reference on " + tap;
+            }
             case "assert.changeDb" -> {
                 Capture from = requireCapture(ctx, step.string("from"));
                 Capture to = requireCapture(ctx, step.string("to"));

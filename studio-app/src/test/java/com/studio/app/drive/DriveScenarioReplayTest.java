@@ -87,7 +87,11 @@ class DriveScenarioReplayTest {
 
         assertEquals(5, report.counts().get("ui"), "open tab, two target changes, press, release");
         assertEquals(2, report.counts().get("domain"), "the fixture's two setup operations, counted apart");
-        assertEquals(12, report.counts().get("assert"));
+        assertEquals(18, report.counts().get("assert"));
+        for (String window : List.of("attack", "held", "release")) {
+            var checked = detail(report, window + "-gain");
+            assertTrue(((Number) checked.get("maxAbsoluteError")).doubleValue() <= 1e-7);
+        }
 
         // The press reached the hold surface's own mouse listener.
         Map<String, Object> press = stages(report, "press");
@@ -114,7 +118,7 @@ class DriveScenarioReplayTest {
     void twoCleanRunsProduceIdenticalAudio() throws Exception {
         Map<String, String> first = captureHashes(run(scenario(GIVE_ME_SPACE), Map.of(), null, null));
         Map<String, String> second = captureHashes(run(scenario(GIVE_ME_SPACE), Map.of(), null, null));
-        assertEquals(12, first.size(), "three captures of four taps");
+        assertEquals(24, first.size(), "six captures of four taps");
         assertEquals(first, second);
     }
 
