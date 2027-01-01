@@ -33,4 +33,22 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <!-- Exercise the existing unavailable-backend path without enumerating host audio devices. -->
+    <profiles>
+        <profile>
+            <id>drive-simulation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>--illegal-native-access=deny</argLine>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
