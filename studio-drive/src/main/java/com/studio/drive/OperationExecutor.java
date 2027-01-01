@@ -225,6 +225,11 @@ final class OperationExecutor {
         }
         stages.put("accepted", true);
         stages.put("dispatched", dispatched);
+        if (ctx.report != null && !holds.owned(ctx.client).isEmpty()) {
+            // Hierarchy watchers defer safety release until the tree mutation returns.
+            // Let those callbacks run before testing recovery on the next command.
+            edt.call("settle UI safety callbacks", () -> null);
+        }
     }
 
     private void executeSetup(Step step, Context ctx, Map<String, Object> entry) {

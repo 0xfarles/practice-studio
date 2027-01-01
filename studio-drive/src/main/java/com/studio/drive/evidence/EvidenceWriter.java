@@ -87,14 +87,16 @@ public final class EvidenceWriter {
         List<Map<String, Object>> artifacts = new ArrayList<>();
 
         StringBuilder lines = new StringBuilder();
-        for (Map<String, Object> step : report.steps()) {
-            lines.append(COMPACT.writeValueAsString(redactor.redact(step))).append('\n');
-        }
+        var events = new ArrayList<>(report.steps());
         for (Map<String, Object> step : report.cleanup()) {
             Map<String, Object> line = new LinkedHashMap<>();
             line.put("phase", "cleanup");
-            line.putAll(redactor.redact(step));
-            lines.append(COMPACT.writeValueAsString(line)).append('\n');
+            line.putAll(step);
+            events.add(line);
+        }
+        events.sort(java.util.Comparator.comparingLong(e -> (long) e.getOrDefault("startNanos", Long.MAX_VALUE)));
+        for (var event : events) {
+            lines.append(COMPACT.writeValueAsString(redactor.redact(event))).append('\n');
         }
         writeText(dir, "steps.jsonl", lines.toString(), "application/jsonl; drive-steps", artifacts);
 

@@ -736,4 +736,63 @@ class DriveWindowIT {
             assertEquals(true, e.observe().get("mixer.master.muted"));
         }
     }
+
+    @Test
+    void savedPassingSequenceIncludesAutomaticReleaseInOrderButDoesNotReplayIt() throws Exception {
+        try (var sim = open("evidence"); var a = sim.engine().connect("A")) {
+            var e = sim.engine();
+            assertEquals(true, e.loadFixture("mixer.separated-stems", a).get("ok"));
+            apply(sim, a, select("mixer"));
+            var report = e.sequence(com.studio.drive.scenario.ScenarioParser.parseSequence("""
+                    [{"op":"ui.press","target":"mixer.space.hold"},{"op":"audio.advance","frames":48000},
+                     {"op":"ui.select","target":"studio.tabs","option":"performance"},
+                     {"op":"audio.advance","frames":48000},
+                     {"op":"assert.state","path":"mixer.space.held","equals":false}]
+                    """, "sequence"), a);
+            assertTrue(report.passed(), () -> String.valueOf(report.failure()));
+            assertEquals(1, report.cleanup().size());
+            var release = report.cleanup().getFirst();
+            assertEquals("surface_hidden", release.get("reason"));
+            assertEquals("cleanup_complete", release.get("event"));
+            assertEquals("released", release.get("cleanup"));
+            assertEquals(report.steps().getFirst().get("operationId"), release.get("pressOperationId"));
+            assertEquals(report.runId(), release.get("runId"));
+            assertEquals(a.id(), release.get("clientId"));
+            assertThrows(UnsupportedOperationException.class, () -> release.clear());
+            var path = dir.resolve("published");
+            com.studio.drive.evidence.EvidenceWriter.write(path, report, e.redactor(),
+                    new com.studio.drive.evidence.EvidenceWriter.Options(false, "test", null));
+            var events = Files.readAllLines(path.resolve("steps.jsonl"));
+            assertEquals(6, events.size());
+            assertTrue(events.get(3).contains(release.get("operationId").toString()));
+            assertFalse(Files.readString(path.resolve("commands.json")).contains("ui.release"));
+        }
+    }
+
+    @Test
+    void focusAndDisconnectCompletionsSurviveRunFinalization() throws Exception {
+        for (boolean disconnect : List.of(false, true)) {
+            try (var sim = open("auto"); var a = sim.engine().connect("A")) {
+                var e = sim.engine();
+                apply(sim, a, select("mixer"));
+                edt(() -> {
+                    mute(sim).addActionListener(event -> {
+                        if (disconnect) a.close();
+                        else for (var listener : sim.frame().getWindowFocusListeners()) {
+                            listener.windowLostFocus(new WindowEvent(sim.frame(), WindowEvent.WINDOW_LOST_FOCUS));
+                        }
+                    });
+                    return null;
+                });
+                var report = e.sequence(List.of(PRESS,
+                        Step.of("ui.click", Map.of("target", "mixer.master.model.mute")),
+                        ADVANCE, ADVANCE), a);
+                assertEquals(1, report.cleanup().size(), report.cleanup()::toString);
+                var completion = report.cleanup().getFirst();
+                assertEquals(disconnect ? "disconnect" : "focus_lost", completion.get("reason"));
+                assertEquals("released", completion.get("cleanup"));
+                assertEquals(report.steps().getFirst().get("operationId"), completion.get("pressOperationId"));
+            }
+        }
+    }
 }

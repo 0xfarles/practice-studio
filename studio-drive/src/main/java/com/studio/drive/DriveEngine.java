@@ -191,11 +191,11 @@ public final class DriveEngine implements AutoCloseable {
                 checkRequirements(scenario);
             } catch (DriveException e) {
                 report.fail(RunReport.ERROR, "(requirements)", e.toMap());
-                report.finish(audio.frame);
+                journal.finish(report, audio.frame);
                 return report;
             }
             ScenarioRunner.run(scenario, params, executorFor(ctx), report);
-            report.finish(audio.frame);
+            journal.finish(report, audio.frame);
             return report;
         });
     }
@@ -216,20 +216,20 @@ public final class DriveEngine implements AutoCloseable {
             if (steps.size() > MAX_SEQUENCE_STEPS) {
                 report.fail(RunReport.ERROR, "(sequence)", new DriveException(DriveError.NOT_PERMITTED,
                         "A sequence may contain at most " + MAX_SEQUENCE_STEPS + " steps").toMap());
-                report.finish(audio.frame);
+                journal.finish(report, audio.frame);
                 return report;
             }
             try {
                 operations.requireNoForeignHolds();
             } catch (DriveException e) {
                 report.fail(RunReport.ERROR, "(requirements)", e.toMap());
-                report.finish(audio.frame);
+                journal.finish(report, audio.frame);
                 return report;
             }
             Context ctx = new Context(client, report, cfg.timeoutMs, true);
             ScenarioRunner.runSequence(List.copyOf(steps), executorFor(ctx), report);
             if (!client.disconnected) client.captures.putAll(report.captures());
-            report.finish(audio.frame);
+            journal.finish(report, audio.frame);
             return report;
         });
     }

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import com.studio.drive.evidence.Redactor;
+import com.studio.drive.scenario.RunReport;
 import com.studio.drive.scenario.ScenarioOps;
 import com.studio.drive.scenario.Step;
 import com.studio.drive.ui.EdtExecutor;
@@ -63,6 +64,17 @@ final class ExecutionJournal implements EdtExecutor.Listener {
         if (events.size() == 2000) events.removeFirst();
         events.add(snapshot);
         return snapshot;
+    }
+
+    // One serialized run (at most 128 commands) fits in the journal. Freeze under
+    // the same lock as completion so a genuinely late event stays journal-only.
+    synchronized void finish(RunReport report, Long frame) {
+        for (var event : events) {
+            if (report.runId().equals(event.get("runId")) && "cleanup_complete".equals(event.get("event"))) {
+                report.includeRelease(event);
+            }
+        }
+        report.finish(frame);
     }
 
     synchronized List<Map<String, Object>> events() {

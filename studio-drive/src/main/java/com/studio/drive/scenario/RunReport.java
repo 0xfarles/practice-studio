@@ -106,6 +106,33 @@ public final class RunReport {
         cleanup.add(Snapshots.copy(entry));
     }
 
+    /** Merge safety completions separately from replayable commands. */
+    public void includeRelease(Map<String, Object> event) {
+        checkOpen();
+        if (!runId.equals(event.get("runId")) || !clientId.equals(event.get("clientId"))) {
+            throw new IllegalArgumentException("Unrelated release");
+        }
+        String reason = String.valueOf(event.get("reason"));
+        // Successful explicit releases and releaseOwnedHolds already carry the
+        // dispatch result (nested for releaseOwnedHolds). Keep a late completion
+        // separately if its command still reported pending.
+        if ("explicit".equals(reason) || "release_owned".equals(reason)) {
+            if (java.util.stream.Stream.concat(steps.stream(), cleanup.stream()).anyMatch(command ->
+                    event.get("operationId").equals(command.get("operationId"))
+                    && containsRelease(command, event.get("hold")))) return;
+        }
+        cleanup.removeIf(old -> event.get("operationId").equals(old.get("operationId"))
+                && event.get("hold").equals(old.get("hold")));
+        addCleanup(event);
+    }
+
+    private static boolean containsRelease(Map<?, ?> command, Object hold) {
+        if (hold.equals(command.get("hold"))) return !"pending".equals(command.get("cleanup"));
+        return command.get("detail") instanceof Map<?, ?> detail
+                && detail.get("released") instanceof List<?> releases
+                && releases.stream().anyMatch(r -> r instanceof Map<?, ?> m && containsRelease(m, hold));
+    }
+
     public void addCapture(Capture capture) {
         checkOpen();
         if (captures.putIfAbsent(capture.name(), capture) != null) {
