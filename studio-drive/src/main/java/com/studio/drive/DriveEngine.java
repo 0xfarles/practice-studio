@@ -311,12 +311,16 @@ public final class DriveEngine implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
-        operations.closed = true;
-        var current = scenarioClient;
-        if (current != null) current.disconnected = true;
-        clients.forEach(c -> c.disconnected = true);
-        clients.clear();
+    public void close() {
+        synchronized (this) {
+            operations.closed = true;
+            edt.stop();
+            var current = scenarioClient;
+            if (current != null) current.disconnected = true;
+            clients.forEach(c -> c.disconnected = true);
+            clients.clear();
+        }
+        // A window may be closing on the EDT while another caller awaits a release.
         holds.close();
     }
 
@@ -397,6 +401,7 @@ public final class DriveEngine implements AutoCloseable {
             throw new DriveException(DriveError.BUSY, "Another Drive operation is still running");
         }
         try {
+            if (operations.closed) throw new DriveException(DriveError.NOT_PERMITTED, "Drive has been shut down");
             edt.deadline(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(cfg.timeoutMs));
             return body.get();
         } finally {

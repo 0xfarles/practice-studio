@@ -99,6 +99,18 @@ class EdtExecutorTest {
     }
 
     @Test
+    void shutdownCancelsApplicationWorkButStillDeliversCleanup() {
+        var calls = new AtomicInteger();
+        SwingUtilities.invokeLater(edt::stop);
+        DriveException cancelled = assertThrows(DriveException.class,
+                () -> edt.call("press", calls::incrementAndGet));
+        assertEquals(DriveError.CANCELLED, cancelled.error());
+        assertEquals(0, calls.get());
+        assertTrue(edt.cleanup("release", calls::incrementAndGet, 1000));
+        assertEquals(1, calls.get());
+    }
+
+    @Test
     void cleanupIsAllowedToRunLate() throws Exception {
         CountDownLatch unblock = new CountDownLatch(1);
         SwingUtilities.invokeLater(() -> await(unblock));

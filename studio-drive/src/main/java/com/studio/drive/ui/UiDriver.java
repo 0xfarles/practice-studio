@@ -3,10 +3,15 @@ package com.studio.drive.ui;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
+import java.awt.Frame;
 import java.awt.Window;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,15 +49,29 @@ public final class UiDriver {
 
     /** Looks at the real windows of this JVM. */
     public static final ModalProbe REAL_WINDOWS = target -> {
+        Window owner = SwingUtilities.getWindowAncestor(target);
         for (Window w : Window.getWindows()) {
-            if (w instanceof Dialog d && d.isShowing() && d.isModal()
-                    && !SwingUtilities.isDescendingFrom(target, d)) {
+            if (w instanceof Dialog d && d.isShowing() && d.isModal() && !ownedBy(owner, d)) {
+                if (d.getModalityType() == Dialog.ModalityType.DOCUMENT_MODAL
+                        && document(owner) != document(d)) continue;
                 String title = d.getTitle();
                 return title == null || title.isBlank() ? "(untitled dialog)" : title;
             }
         }
         return null;
     };
+
+    private static Window document(Window window) {
+        while (window != null && window.getOwner() != null) window = window.getOwner();
+        return window;
+    }
+
+    private static boolean ownedBy(Window window, Dialog dialog) {
+        for (; window != null; window = window.getOwner()) {
+            if (window == dialog) return true;
+        }
+        return false;
+    }
 
     private final List<Component> roots;
     private final ModalProbe modalProbe;
@@ -203,6 +222,28 @@ public final class UiDriver {
         return press(id, ignored -> {});
     }
 
+    /** Watch the original press surface until release. Never dispatch inside a tree mutation. */
+    public Runnable watchHold(JComponent component, java.util.function.Consumer<String> onLoss) {
+        Window window = SwingUtilities.getWindowAncestor(component);
+        if (window == null) return () -> {};
+        var focus = new WindowAdapter() {
+            @Override public void windowLostFocus(WindowEvent e) {
+                SwingUtilities.invokeLater(() -> onLoss.accept("focus_lost"));
+            }
+        };
+        HierarchyListener visibility = event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !component.isShowing()) {
+                SwingUtilities.invokeLater(() -> onLoss.accept("surface_hidden"));
+            }
+        };
+        window.addWindowFocusListener(focus);
+        component.addHierarchyListener(visibility);
+        return () -> {
+            window.removeWindowFocusListener(focus);
+            component.removeHierarchyListener(visibility);
+        };
+    }
+
     public Map<String, Object> press(String id, java.util.function.Consumer<JComponent> beforeDispatch) {
         JComponent c = resolveActionable(id);
         int listeners = requireHold(id, c);
@@ -324,8 +365,8 @@ public final class UiDriver {
             return "Control is not attached to the application's component tree";
         }
         Window window = SwingUtilities.getWindowAncestor(c);
-        if (window != null && window.isShowing()
-                && (!c.isShowing() || c.getWidth() <= 0 || c.getHeight() <= 0)) {
+        if (window != null && (!c.isShowing() || c.getWidth() <= 0 || c.getHeight() <= 0
+                || window instanceof Frame frame && (frame.getExtendedState() & Frame.ICONIFIED) != 0)) {
             return "Control is not showing on screen";
         }
         return null;

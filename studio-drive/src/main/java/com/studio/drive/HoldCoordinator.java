@@ -29,6 +29,7 @@ final class HoldCoordinator implements AutoCloseable {
         final String pressId;
         private volatile State state = State.PRESSING;
         private volatile JComponent component;
+        private Runnable stopWatching;
         private long expiry;
         private ScheduledFuture<?> timer;
 
@@ -110,6 +111,8 @@ final class HoldCoordinator implements AutoCloseable {
                     }
                     hold.component = component;
                 }
+                // Capture this exact hold. A queued window event must never release a later press.
+                hold.stopWatching = driver.watchHold(component, reason -> release(hold, "window", reason));
             }));
             synchronized (this) {
                 if (hold.state != State.PRESSING) {
@@ -199,6 +202,10 @@ final class HoldCoordinator implements AutoCloseable {
                           CompletableFuture<Map<String, Object>> completion) {
         boolean released = false;
         try {
+            if (hold.stopWatching != null) {
+                hold.stopWatching.run();
+                hold.stopWatching = null;
+            }
             if (hold.component != null) {
                 result.put("dispatched", driver.release(hold.target, hold.component));
                 for (var adapter : adapters) {
@@ -229,7 +236,9 @@ final class HoldCoordinator implements AutoCloseable {
         synchronized (this) {
             result.put("event", "cleanup_complete");
             completion.complete(journal.record(result));
-            if ("lease_expired".equals(result.get("reason")) || !released) {
+            String reason = (String) result.get("reason");
+            if ("lease_expired".equals(reason) || "focus_lost".equals(reason) || "surface_hidden".equals(reason)
+                    || !released) {
                 hold.client.notice("Hold " + hold.id + " on " + hold.target + " (" + result.get("reason") + ") "
                         + (released ? "was released automatically." : "could not be released. Recovery required."));
             }

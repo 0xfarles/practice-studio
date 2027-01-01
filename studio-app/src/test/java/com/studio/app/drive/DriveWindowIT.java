@@ -3,13 +3,33 @@ package com.studio.app.drive;
 import static com.studio.app.drive.DriveTestSupport.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
@@ -17,6 +37,12 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.studio.app.StudioApp;
+import com.studio.drive.ClientContext;
+import com.studio.drive.DriveException;
+import com.studio.drive.DriveIds;
+import com.studio.drive.scenario.Step;
+import com.studio.events.StudioSettings;
+import com.studio.fm9.automation.Fm9SceneRemoteConfig;
 
 /** Opt in with -Dtest=DriveWindowIT in a graphical session. A missing display must fail. */
 @Timeout(60)
@@ -25,7 +51,9 @@ class DriveWindowIT {
 
     private DriveSimFixture open(String name) throws Exception {
         assertFalse(GraphicsEnvironment.isHeadless(), "The window tier needs a graphical session");
-        return DriveSimFixture.window(dir.resolve(name), false, FIXTURES, name);
+        var request = DriveScenarioMain.parse(new String[]{"--drive=sim", "--drive-name", name,
+                "--drive-home", dir.toString(), "--fixtures", FIXTURES.toString()}, true);
+        return DriveSimLauncher.open(request, false);
     }
 
     private static <T> T edt(Callable<T> task) throws Exception {
@@ -60,6 +88,365 @@ class DriveWindowIT {
             assertEquals(24, captureHashes(first).size());
             assertEquals(captureHashes(first), captureHashes(depth));
         }
-        assertFalse(Files.exists(dir.resolve("rename")));
+        assertNoRoots();
+    }
+
+    private static final String HOLD = "mixer.space.hold";
+    private static final Step PRESS = Step.of("ui.press", Map.of("target", HOLD));
+    private static final Step RELEASE = Step.of("ui.release", Map.of("target", HOLD));
+    private static final Step ADVANCE = Step.of("audio.advance", Map.of("frames", 48000));
+
+    private static Step select(String tab) {
+        return Step.of("ui.select", Map.of("target", "studio.tabs", "option", tab));
+    }
+
+    private static Map<String, Object> apply(DriveSimFixture sim, ClientContext client, Step step) {
+        var result = sim.engine().step(step, client);
+        assertEquals(true, result.get("ok"), result::toString);
+        return result;
+    }
+
+    private static void refused(String code, Map<String, Object> result) {
+        assertEquals(false, result.get("ok"), result::toString);
+        assertEquals(code, ((Map<?, ?>) result.get("error")).get("code"));
+        assertFalse(((Map<?, ?>) result.get("stages")).containsKey("dispatched"));
+    }
+
+    private static Stream<Component> descendants(Component parent) {
+        return parent instanceof Container container
+                ? Stream.concat(Stream.of(parent), Stream.of(container.getComponents()).flatMap(DriveWindowIT::descendants))
+                : Stream.of(parent);
+    }
+
+    private static JComponent hold(DriveSimFixture sim) {
+        return (JComponent) descendants(sim.frame()).filter(c -> HOLD.equals(DriveIds.idOf(c))).findFirst().orElseThrow();
+    }
+
+    private void assertNoRoots() throws Exception {
+        try (var files = Files.list(dir.resolve("sim-data"))) {
+            assertEquals(List.of(), files.toList());
+        }
+    }
+
+    @Test
+    void concurrentWindowsKeepStoresControlsAndManualClocksPrivate() throws Exception {
+        var sentinel = Files.writeString(dir.resolve("sentinel"), "preserve");
+        var home = System.getProperty("user.home");
+        var defaults = StudioSettings.defaultDataDir();
+        try (var one = open("same"); var two = open("same")) {
+            assertNotEquals(one.root(), two.root());
+            assertNotEquals(one.engine().status().get("instanceId"), two.engine().status().get("instanceId"));
+            for (var sim : List.of(one, two)) {
+                var rt = sim.runtime();
+                assertEquals(dir.resolve("sim-data"), sim.root().getParent());
+                assertEquals(sim.root(), rt.profileManager().store().profilesDir().getParent());
+                assertEquals(sim.root(), rt.fm9Controller().fxProfileStore().profilesDir().getParent());
+                assertEquals(List.of(sim.root().resolve("real_loops")), rt.realLoopsRepo().scanRoots());
+                assertNull(rt.settingsStore());
+                edt(() -> {
+                    var menu = sim.frame().studioMenuBar();
+                    assertFalse(menu.getMenu(0).getItem(3).isEnabled());
+                    assertFalse(menu.getMenu(0).getItem(4).isEnabled());
+                    assertEquals("empty.sqlite", rt.roulettePanel().captureFilterState().dbFileName());
+                    assertTrue(rt.studioMixerTab().isOfflineSimulation());
+                    var unsafe = descendants(rt.studioMixerTab()).filter(JButton.class::isInstance)
+                            .map(JButton.class::cast).filter(b -> List.of("WAV…", "○ DISARMED", "○ Arm Mon")
+                                    .contains(String.valueOf(b.getText()))).toList();
+                    assertEquals(6, unsafe.size());
+                    assertTrue(unsafe.stream().noneMatch(Component::isEnabled));
+                    sim.frame().setSize(1152, 720);
+                    return null;
+                });
+                assertEquals(false, sim.engine().observe().get("mixer.output.armed"));
+                assertEquals(false, sim.engine().observe().get("mixer.monitor.armed"));
+            }
+            one.runtime().realLoopsRepo().toggleFavorite("private");
+            assertFalse(two.runtime().realLoopsRepo().isFavorite("private"));
+            edt(() -> {
+                var remote = one.runtime().fm9Controller().footswitchRemote();
+                remote.setConfig(remote.config());
+                return null;
+            });
+            assertTrue(Files.exists(one.root().resolve(Fm9SceneRemoteConfig.DEFAULT_FILE_NAME)));
+            assertFalse(Files.exists(two.root().resolve(Fm9SceneRemoteConfig.DEFAULT_FILE_NAME)));
+            one.close();
+            assertFalse(Files.exists(one.root()));
+            assertTrue(edt(() -> two.frame().isShowing()));
+            assertEquals(0L, two.engine().status().get("frame"));
+            assertTrue(two.engine().run(scenario(GIVE_ME_SPACE), Map.of()).passed());
+        }
+        // Allow the production placement debounce and outstanding window events to fire.
+        var barrier = new CountDownLatch(1);
+        edt(() -> {
+            var timer = new javax.swing.Timer(650, e -> barrier.countDown());
+            timer.setRepeats(false);
+            timer.start();
+            return null;
+        });
+        assertTrue(barrier.await(3, TimeUnit.SECONDS));
+        assertNoRoots();
+        assertEquals("preserve", Files.readString(sentinel));
+        assertEquals(home, System.getProperty("user.home"));
+        assertEquals(defaults, StudioSettings.defaultDataDir());
+    }
+
+    @Test
+    void tabChangeReleasesOwnershipAndActualSignalAndHiddenFrameRefusesInput() throws Exception {
+        try (var sim = open("tabs"); var client = sim.engine().connect("test")) {
+            var engine = sim.engine();
+            refused("not_visible", engine.step(PRESS, client));
+            assertEquals(true, engine.loadFixture("mixer.separated-stems", client).get("ok"));
+            apply(sim, client, select("mixer"));
+            apply(sim, client, Step.of("measure.capture", Map.of("as", "base", "frames", 48000)));
+            var press = apply(sim, client, PRESS);
+            apply(sim, client, ADVANCE);
+            assertEquals(-12.0, engine.observe().get("mixer.space.currentOffsetDb"));
+            edt(() -> {
+                sim.frame().selectPerformanceTab();
+                return null;
+            });
+            assertFalse(edt(() -> sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+            assertEquals(List.of(), engine.status().get("holds"));
+            assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && press.get("operationId").equals(e.get("pressOperationId"))));
+            assertFalse(client.drainNotices().isEmpty());
+            var recovered = engine.sequence(List.of(ADVANCE,
+                    Step.of("measure.capture", Map.of("as", "after", "frames", 48000)),
+                    Step.of("assert.unchanged", Map.of("from", "base", "to", "after",
+                            "taps", List.of("model.left", "model.right", "monitor.left", "monitor.right"),
+                            "match", "bitExact"))), client);
+            assertTrue(recovered.passed(), () -> String.valueOf(recovered.failure()));
+            edt(() -> {
+                sim.frame().setVisible(false);
+                return null;
+            });
+            refused("not_visible", engine.step(select("mixer"), client));
+        }
+    }
+
+    @Test
+    void realDocumentModalBlocksOnlyItsOwnerAndAllowsSafetyCleanup() throws Exception {
+        try (var other = open("other"); var sim = open("modal");
+             var a = sim.engine().connect("a"); var b = other.engine().connect("b")) {
+            apply(sim, a, select("mixer"));
+            apply(sim, a, PRESS);
+            var opened = new CountDownLatch(1);
+            var dialog = edt(() -> {
+                var d = new JDialog(sim.frame(), "Blocking", Dialog.ModalityType.DOCUMENT_MODAL);
+                d.setSize(220, 120);
+                d.addWindowListener(new WindowAdapter() {
+                    @Override public void windowOpened(WindowEvent event) { opened.countDown(); }
+                });
+                SwingUtilities.invokeLater(() -> d.setVisible(true));
+                return d;
+            });
+            try {
+                assertTrue(opened.await(4, TimeUnit.SECONDS));
+                assertTrue(edt(dialog::isShowing));
+                refused("blocked_by_modal", sim.engine().step(select("performance"), a));
+                apply(sim, a, Step.of("ui.releaseOwnedHolds", Map.of()));
+                refused("blocked_by_modal", sim.engine().step(PRESS, a));
+                assertFalse(edt(() -> sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+                assertEquals(List.of(), sim.engine().status().get("holds"));
+                apply(other, b, select("mixer"));
+                edt(() -> {
+                    // Both panels have JVM-wide dispatchers. Neither owns the dialog's key input.
+                    var event = new KeyEvent(dialog.getRootPane(), KeyEvent.KEY_PRESSED,
+                            System.currentTimeMillis(), 0, KeyEvent.VK_SPACE, ' ');
+                    KeyboardFocusManager.getCurrentKeyboardFocusManager().dispatchEvent(event);
+                    assertFalse(sim.runtime().studioMixerTab().isGiveMeSpaceHeld());
+                    assertFalse(other.runtime().studioMixerTab().isGiveMeSpaceHeld());
+                    return null;
+                });
+            } finally {
+                edt(() -> { dialog.dispose(); return null; });
+            }
+            apply(sim, a, PRESS);
+            apply(sim, a, RELEASE);
+        }
+    }
+
+    @Test
+    void focusLossRetiresTheOwnerAndPreservesOrdinaryMouseInputOnExplicitRelease() throws Exception {
+        try (var sim = open("focus"); var client = sim.engine().connect("test")) {
+            apply(sim, client, select("mixer"));
+            var panel = sim.runtime().studioMixerTab();
+            edt(() -> {
+                mouse(sim, MouseEvent.MOUSE_PRESSED);
+                assertTrue(panel.isGiveMeSpaceHeld());
+                assertFalse(panel.isAutomatedHoldActive());
+                return null;
+            });
+            apply(sim, client, PRESS);
+            apply(sim, client, RELEASE);
+            edt(() -> {
+                assertTrue(panel.isGiveMeSpaceHeld());
+                mouse(sim, MouseEvent.MOUSE_RELEASED);
+                assertFalse(panel.isGiveMeSpaceHeld());
+                return null;
+            });
+            apply(sim, client, PRESS);
+            edt(() -> {
+                assertTrue(panel.isAutomatedHoldActive());
+                var frame = sim.frame();
+                var loss = new WindowEvent(frame, WindowEvent.WINDOW_LOST_FOCUS);
+                for (var listener : frame.getWindowFocusListeners()) listener.windowLostFocus(loss);
+                assertFalse(panel.isGiveMeSpaceHeld());
+                return null;
+            });
+            edt(() -> null);
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+            assertFalse(client.drainNotices().isEmpty());
+            apply(sim, client, PRESS);
+            apply(sim, client, RELEASE);
+        }
+    }
+
+    private static void mouse(DriveSimFixture sim, int id) {
+        var c = hold(sim);
+        c.dispatchEvent(new MouseEvent(c, id, System.currentTimeMillis(), 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+    }
+
+    @Test
+    void componentReplacementNeverReleasesTheNewListenerOrStrandsTheOldHold() throws Exception {
+        try (var sim = open("replace"); var client = sim.engine().connect("test")) {
+            apply(sim, client, select("mixer"));
+            var pressed = apply(sim, client, PRESS);
+            var releases = new AtomicInteger();
+            edt(() -> {
+                var original = hold(sim);
+                var parent = original.getParent();
+                var replacement = DriveIds.tagHold(new JPanel(), HOLD);
+                replacement.addMouseListener(new MouseAdapter() {
+                    @Override public void mouseReleased(MouseEvent e) { releases.incrementAndGet(); }
+                });
+                parent.remove(original);
+                parent.add(replacement, BorderLayout.WEST);
+                parent.validate();
+                return null;
+            });
+            client.close();
+            edt(() -> null);
+            assertEquals(0, releases.get());
+            assertFalse(edt(() -> sim.runtime().studioMixerTab().isAutomatedHoldActive()));
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+            assertTrue(sim.engine().journal().stream().anyMatch(e -> "domain_fallback".equals(e.get("cleanup"))
+                    && pressed.get("operationId").equals(e.get("pressOperationId"))
+                    && "stale_target".equals(((Map<?, ?>) e.get("error")).get("code"))));
+        }
+    }
+
+    @Test
+    void hiddenDisabledAndZeroSizeControlsCannotBePressed() throws Exception {
+        try (var sim = open("visibility"); var client = sim.engine().connect("test")) {
+            apply(sim, client, select("mixer"));
+            edt(() -> {
+                var target = hold(sim);
+                target.setEnabled(false);
+                refused("disabled", sim.engine().step(PRESS, client));
+                target.setEnabled(true);
+                target.setSize(0, 0);
+                refused("not_visible", sim.engine().step(PRESS, client));
+                assertFalse(sim.runtime().studioMixerTab().isGiveMeSpaceHeld());
+                return null;
+            });
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+        }
+    }
+
+    @Test
+    void leaseReleasesThroughTheListenerAndOnlyNotifiesItsOwner() throws Exception {
+        try (var sim = open("lease"); var client = sim.engine().connect("same");
+             var other = sim.engine().connect("same")) {
+            apply(sim, client, select("mixer"));
+            var released = new CountDownLatch(1);
+            edt(() -> {
+                hold(sim).addMouseListener(new MouseAdapter() {
+                    @Override public void mouseReleased(MouseEvent e) { released.countDown(); }
+                });
+                return null;
+            });
+            apply(sim, client, Step.of("ui.press", Map.of("target", HOLD, "holdMs", 400)));
+            refused("hold_not_owned", sim.engine().step(RELEASE, other));
+            assertTrue(released.await(3, TimeUnit.SECONDS));
+            assertFalse(edt(() -> sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+            assertTrue(client.drainNotices().stream().anyMatch(n -> n.contains("lease_expired")));
+            assertEquals(List.of(), other.drainNotices());
+        }
+    }
+
+    @Test
+    void closingAnActiveSequenceCancelsItsWaitAndReleasesThePress() throws Exception {
+        try (var sim = open("cancel"); var client = sim.engine().connect("test")) {
+            apply(sim, client, select("mixer"));
+            var pressed = new CountDownLatch(1);
+            edt(() -> {
+                hold(sim).addMouseListener(new MouseAdapter() {
+                    @Override public void mousePressed(MouseEvent e) { pressed.countDown(); }
+                });
+                return null;
+            });
+            var run = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                    sim.engine().sequence(List.of(PRESS, Step.of("await", Map.of("target", "mixer.space.status",
+                            "text", "never", "timeoutMs", 5000))), client));
+            assertTrue(pressed.await(3, TimeUnit.SECONDS));
+            sim.close();
+            var report = run.get(3, TimeUnit.SECONDS);
+            assertEquals("error", report.result());
+            assertTrue(Set.of("cancelled", "not_permitted").contains(report.failureCode()), report.failure()::toString);
+            assertEquals(List.of(), sim.engine().status().get("holds"));
+            assertFalse(edt(() -> sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+            assertNoRoots();
+        }
+    }
+
+    private static Set<Thread> workers() {
+        return Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName()
+                .matches("roulette-io|real-loops-io|studio-.*|fm9-.*|mrt-.*")).collect(Collectors.toSet());
+    }
+
+    @Test
+    void twentyReplaysCloseFromWindowAndCallerWithoutSurvivingPeersWorkersOrHolds() throws Exception {
+        var initial = workers();
+        var normal = scenario(GIVE_ME_SPACE);
+        Map<String, String> hashes = null;
+        for (int i = 0; i < 20; i++) {
+            try (var sim = open("cycle")) {
+                var engine = sim.engine();
+                var report = engine.run(normal, Map.of());
+                assertTrue(report.passed(), () -> report.failedStep() + " " + report.failure());
+                if (hashes == null) hashes = captureHashes(report);
+                assertEquals(hashes, captureHashes(report));
+                var client = engine.connect("closing");
+                apply(sim, client, PRESS);
+                if (i % 2 == 0) {
+                    var closed = new CountDownLatch(1);
+                    edt(() -> {
+                        sim.frame().addWindowListener(new WindowAdapter() {
+                            @Override public void windowClosed(WindowEvent e) { closed.countDown(); }
+                        });
+                        sim.frame().dispatchEvent(new WindowEvent(sim.frame(), WindowEvent.WINDOW_CLOSING));
+                        return null;
+                    });
+                    assertTrue(closed.await(4, TimeUnit.SECONDS));
+                    assertFalse(Files.exists(sim.root()));
+                }
+                sim.close();
+                assertFalse(edt(() -> sim.frame().isDisplayable()));
+                assertFalse(edt(() -> sim.runtime().studioMixerTab().isGiveMeSpaceHeld()));
+                assertThrows(DriveException.class, () -> engine.connect("closed"));
+                assertEquals(List.of(), engine.status().get("holds"));
+                assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                        && client.id().equals(e.get("clientId")) && "released".equals(e.get("cleanup"))));
+                assertThrows(DriveException.class, engine::observe);
+                assertNoRoots();
+                var survivors = workers();
+                survivors.removeAll(initial);
+                for (Thread worker : survivors) worker.join(500);
+                survivors.removeIf(t -> !t.isAlive());
+                assertTrue(survivors.isEmpty(), survivors::toString);
+            }
+        }
     }
 }

@@ -60,6 +60,7 @@ public final class EdtExecutor {
     }
 
     private final Listener listener;
+    private volatile boolean stopped;
     private volatile CompletableFuture<?> inFlight;
     private volatile String inFlightLabel;
 
@@ -70,6 +71,15 @@ public final class EdtExecutor {
 
     public long defaultTimeoutMs() {
         return defaultTimeoutMs;
+    }
+
+    /** Cancel queued and future application work. Safety cleanup remains available. */
+    public void stop() {
+        stopped = true;
+    }
+
+    private void checkRunning() {
+        if (stopped) throw new DriveException(DriveError.CANCELLED, "Drive has been shut down");
     }
 
     /** True while a task that outlived its timeout is still running on the dispatch thread. */
@@ -93,6 +103,7 @@ public final class EdtExecutor {
      *         earlier task is still in flight, or whatever the task itself threw
      */
     public <T> T call(String label, Callable<T> task, long timeoutMs) {
+        checkRunning();
         if (deadline.get() != null) {
             long remaining = deadline.get() - System.nanoTime();
             if (remaining <= 0) throw new DriveException(DriveError.DEADLINE, "Execution deadline exceeded");
@@ -120,6 +131,7 @@ public final class EdtExecutor {
                 return;
             }
             try {
+                checkRunning();
                 future.complete(task.call());
             } catch (Throwable t) {
                 future.completeExceptionally(t);
