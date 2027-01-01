@@ -67,7 +67,6 @@ public final class DriveSimFixture implements AutoCloseable {
 
     private static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
                                              Path fixturesDir, String title) throws Exception {
-        if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
         root = root.toAbsolutePath().normalize();
         Files.createDirectories(root);
         try (var existing = Files.list(root)) {
@@ -79,6 +78,7 @@ public final class DriveSimFixture implements AutoCloseable {
         Files.createFile(root.resolve(".sim-owner"));
         var sim = new DriveSimFixture(root, deleteRootOnClose);
         try {
+            if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
             StudioSettings settings = sim.prepareStores();
             // Join even on interruption. An abandoned EDT task could install a runtime after cleanup.
             CompletableFuture.runAsync(() -> sim.mount(settings, installTheme, fixturesDir, title), task -> {
@@ -89,7 +89,8 @@ public final class DriveSimFixture implements AutoCloseable {
             return sim;
         } catch (Exception | Error e) {
             try {
-                sim.close();
+                if (sim.runtime == null && deleteRootOnClose) deleteRecursively(root);
+                else sim.close();
             } catch (RuntimeException cleanup) {
                 e.addSuppressed(cleanup);
             }

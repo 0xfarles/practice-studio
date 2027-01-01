@@ -203,7 +203,11 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
     }
 
     @Override
-    public synchronized void close() {
+    public void close() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            new CockpitShutdown(this::close).run();
+            return;
+        }
         if (closed) {
             return;
         }

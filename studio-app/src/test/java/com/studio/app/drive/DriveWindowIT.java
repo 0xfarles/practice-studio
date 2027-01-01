@@ -407,6 +407,24 @@ class DriveWindowIT {
     }
 
     @Test
+    void cancelledInstallationAndInterruptedFrameCloseLeaveNoPrivateData() throws Exception {
+        try {
+            Thread.currentThread().interrupt();
+            assertThrows(InterruptedException.class, () -> open("cancelled"));
+            assertNoRoots();
+            try (var sim = open("interrupt")) {
+                Thread.currentThread().interrupt();
+                sim.frame().close();
+                assertTrue(Thread.interrupted());
+                assertFalse(edt(() -> sim.frame().isDisplayable()));
+                assertNoRoots();
+            }
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void twentyReplaysCloseFromWindowAndCallerWithoutSurvivingPeersWorkersOrHolds() throws Exception {
         var initial = workers();
         var normal = scenario(GIVE_ME_SPACE);

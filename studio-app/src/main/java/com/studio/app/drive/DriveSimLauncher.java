@@ -1,6 +1,8 @@
 package com.studio.app.drive;
 
 import java.awt.GraphicsEnvironment;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /** Isolated application entry point. No bridge, endpoint, device or production bootstrap. */
 public final class DriveSimLauncher {
@@ -21,12 +23,20 @@ public final class DriveSimLauncher {
     }
 
     static int run(DriveScenarioMain.Request request) throws Exception {
-        var sim = open(request, true);
-        var hook = new Thread(sim::close, "studio-drive-shutdown");
+        // TERM can arrive between claiming the directory and showing the frame. Join installation
+        // before cleanup so no queued Swing task can recreate a retired simulator.
+        var startup = new CompletableFuture<DriveSimFixture>();
+        var hook = new Thread(() -> {
+            var installed = startup.orTimeout(6, TimeUnit.SECONDS).join();
+            if (installed != null) installed.close();
+        }, "studio-drive-shutdown");
+        Runtime.getRuntime().addShutdownHook(hook);
+        DriveSimFixture sim;
         try {
-            Runtime.getRuntime().addShutdownHook(hook);
-        } catch (RuntimeException failure) {
-            sim.close();
+            sim = open(request, true);
+            startup.complete(sim);
+        } catch (Exception | Error failure) {
+            startup.complete(null);
             throw failure;
         }
         System.out.println("[DRIVE SIM] " + request.name() + " ready, pid=" + ProcessHandle.current().pid()
