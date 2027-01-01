@@ -1,4 +1,5 @@
-"""Independent offline audit of Phase 1.1 Give Me Space CLI runs made with --keep-audio."""
+"""Independent offline audit of Give Me Space CLI runs made with --keep-audio."""
+import argparse
 import hashlib
 import json
 import math
@@ -38,11 +39,11 @@ def stereo(data):
     return [b"".join(channel) for channel in zip(*struct.iter_unpack("<4s4s", chunks[b"data"]))]
 
 
-def audit(directory):
+def audit(directory, surface):
     manifest = json.loads((directory / "manifest.json").read_bytes())
     run_id = manifest["runId"]
     name = manifest["scenario"]["name"]
-    check(manifest["mode"] == "sim" and manifest["surface"] == "offscreen"
+    check(manifest["mode"] == "sim" and manifest["surface"] == surface
           and manifest["hardware"] == "none" and manifest["audio"] == "simulated", "evidence class")
     check(manifest["clock"]["mode"] == "drive" and manifest["clock"]["sampleRate"] == RATE, "clock")
     check(name in {"mixer.give-me-space.drums-only", "mixer.give-me-space.depth",
@@ -52,6 +53,8 @@ def audit(directory):
                                            else name.replace(".", "-") + ".json")
     check(manifest["scenario"]["sha256"] == sha(scenario.read_bytes()), "scenario hash")
     files = {str(p.relative_to(directory)) for p in directory.rglob("*") if p.is_file()}
+    check(manifest["screenshotPolicy"] == "omitted" and not any(f.endswith(".png") for f in files),
+          "screenshot policy")
     listed = {"manifest.json"}
     operations = {}
     for line in (directory / "steps.jsonl").read_text().splitlines():
@@ -92,6 +95,20 @@ def audit(directory):
 
     fixture = ROOT / "drive/fixtures/mixer.separated-stems.json"
     check(manifest["fixtures"] == {"mixer.separated-stems": sha(fixture.read_bytes())}, "fixture hash")
+    for when in ("before", "after"):
+        state = json.loads((directory / f"state-{when}.json").read_bytes())
+        check(state["mixer.output.armed"] is False and state["mixer.monitor.armed"] is False, "armed output")
+    tree = json.loads((directory / "tree-after.json").read_bytes())
+    check(any(n["id"] == "mixer.space.hold" and n["visible"] for n in tree), "hidden hold surface")
+    presses = [e for e in operations.values() if e["op"] == "ui.press"]
+    check(len(presses) == 1 and presses[0]["target"] == "mixer.space.hold"
+          and presses[0]["stages"]["dispatched"]["listeners"] > 0, "hold dispatch")
+    releases = [e for e in operations.values() if e["op"] == "ui.release"]
+    for event in operations.values():
+        if event["op"] == "ui.releaseOwnedHolds":
+            releases.extend(event["detail"]["released"])
+    check(len(releases) == 1 and releases[0]["ok"] and releases[0]["cleanup"] == "released"
+          and releases[0]["pressOperationId"] == presses[0]["operationId"], "unconfirmed release")
     baseline = {}
     for tap in TAPS:
         samples = struct.unpack("<48000f", raw["baseline", tap])
@@ -100,7 +117,13 @@ def audit(directory):
         baseline[tap] = samples
     if negative:
         changed = [tap for tap in TAPS[1:] if raw["baseline", tap] != raw["held", tap]]
-        check(manifest["failedStep"] == "rest-intact" and changed == ["model.right"], "wrong bus")
+        check(manifest["result"] == "failed" and manifest["failure"]["code"] == "assertion_failed"
+              and manifest["failedStep"] == "rest-intact" and changed == ["model.right"], "wrong bus")
+        check([e["step"] for e in operations.values() if not e["ok"]] == ["rest-intact"], "unexpected failure")
+        for tap in TAPS[:2]:
+            held = struct.unpack("<48000f", raw["held", tap])
+            check(all(abs(y - x * 10 ** (-12 / 20)) <= 1e-7 for x, y in zip(baseline[tap], held)),
+                  "wrong-bus gain " + tap)
         print(run_id, "wrong bus confirmed", changed)
         return manifest, hashes
 
@@ -129,17 +152,32 @@ def audit(directory):
     return manifest, hashes
 
 
-def main(paths):
-    check(paths, "Pass one or more retained evidence directories")
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--surface", choices=("offscreen", "window"), default="offscreen")
+    parser.add_argument("--compare-offscreen", type=Path,
+                        help="also audit same-named directories here and require identical WAV bytes")
+    parser.add_argument("paths", type=Path, nargs="+")
+    args = parser.parse_args(argv)
+    if args.compare_offscreen and args.surface != "window":
+        parser.error("--compare-offscreen requires --surface window")
     ids = set()
     repeats = {}
-    for path in paths:
-        manifest, hashes = audit(Path(path))
+
+    def verify(path, surface):
+        manifest, hashes = audit(path, surface)
         check(manifest["runId"] not in ids, "reused run ID")
         ids.add(manifest["runId"])
         key = (manifest["scenario"]["name"], json.dumps(manifest["params"], sort_keys=True))
         check(repeats.setdefault(key, hashes) == hashes, "different WAV bytes for repeated scenario")
-    print(f"Verified {len(ids)} distinct runs and {len(ids) - len(repeats)} repetitions")
+        return key, manifest["result"], hashes
+
+    for path in args.paths:
+        result = verify(path, args.surface)
+        if args.compare_offscreen:
+            reference = verify(args.compare_offscreen / path.name, "offscreen")
+            check(result == reference, f"surface mismatch for {path.name}")
+    print(f"Verified {len(ids)} distinct runs across {len(repeats)} scenario and parameter combinations")
 
 
 if __name__ == "__main__":
