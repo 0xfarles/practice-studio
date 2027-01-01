@@ -30,6 +30,8 @@ final class HoldCoordinator implements AutoCloseable {
         private volatile State state = State.PRESSING;
         private volatile JComponent component;
         private Runnable stopWatching;
+        private boolean dispatchingPress;
+        private Release pending;
         private long expiry;
         private ScheduledFuture<?> timer;
 
@@ -56,6 +58,17 @@ final class HoldCoordinator implements AutoCloseable {
                 map.put("remainingLeaseMs", Math.max(0, TimeUnit.NANOSECONDS.toMillis(expiry - System.nanoTime())));
             }
             return map;
+        }
+    }
+
+    /** One attempt per hold, shared by the initiator, queued task and any EDT shutdown. */
+    private static final class Release {
+        final Map<String, Object> event;
+        final CompletableFuture<Map<String, Object>> result = new CompletableFuture<>();
+        boolean started;
+
+        Release(Map<String, Object> event) {
+            this.event = event;
         }
     }
 
@@ -104,16 +117,29 @@ final class HoldCoordinator implements AutoCloseable {
             active.put(target, hold);
         }
         try {
-            var dispatched = edt.call("ui.press " + target, () -> driver.press(target, component -> {
-                synchronized (this) {
-                    if (hold.state != State.PRESSING || client.disconnected || closed) {
-                        throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
+            var dispatched = edt.call("ui.press " + target, () -> {
+                try {
+                    return driver.press(target, component -> {
+                        synchronized (this) {
+                            if (hold.state != State.PRESSING || client.disconnected || closed) {
+                                throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
+                            }
+                            hold.component = component;
+                            hold.dispatchingPress = true;
+                        }
+                        hold.stopWatching = driver.watchHold(component, reason -> release(hold, "window", reason));
+                    });
+                } finally {
+                    // A nested event loop can run disconnect/close before the real listener.
+                    // Retain ownership through the whole dispatch, including its exceptional exit.
+                    Release deferred;
+                    synchronized (this) {
+                        hold.dispatchingPress = false;
+                        deferred = hold.pending;
                     }
-                    hold.component = component;
+                    if (deferred != null) dispatchIfReady(hold, deferred);
                 }
-                // Capture this exact hold. A queued window event must never release a later press.
-                hold.stopWatching = driver.watchHold(component, reason -> release(hold, "window", reason));
-            }));
+            });
             synchronized (this) {
                 if (hold.state != State.PRESSING) {
                     throw new DriveException(DriveError.NOT_PERMITTED, "Press cancelled");
@@ -166,28 +192,34 @@ final class HoldCoordinator implements AutoCloseable {
         event.put("path", "ui");
         event.put("hold", hold.id);
         event.put("reason", reason);
+        Release attempt;
+        boolean first;
         synchronized (this) {
             if (hold.state == State.RELEASED) {
                 return Map.of("ok", true, "cleanup", "released");
             }
-            if (hold.state == State.RELEASE_PENDING) {
-                return journal.record(pending(event));
+            first = hold.state != State.RELEASE_PENDING;
+            if (first) {
+                hold.state = State.RELEASE_PENDING;
+                hold.pending = new Release(event);
             }
-            hold.state = State.RELEASE_PENDING;
+            attempt = hold.pending;
         }
-        // Separate snapshots so a late callback can never mutate the caller's result.
-        var completionEvent = new LinkedHashMap<>(event);
-        var result = new CompletableFuture<Map<String, Object>>();
-        boolean done = edt.cleanup("release " + hold.target,
-                () -> complete(hold, completionEvent, result), edt.defaultTimeoutMs());
-        if (!done) {
-            synchronized (this) {
-                // A callback may have completed between the timeout and this check.
-                if (result.isDone()) return result.join();
-                return journal.record(pending(event));
-            }
+        if (first || javax.swing.SwingUtilities.isEventDispatchThread()) {
+            edt.cleanup("release " + hold.target, () -> dispatchIfReady(hold, attempt), edt.defaultTimeoutMs());
         }
-        return result.join();
+        synchronized (this) {
+            if (attempt.result.isDone()) return attempt.result.join();
+            return journal.record(pending(new LinkedHashMap<>(attempt.event)));
+        }
+    }
+
+    private void dispatchIfReady(Hold hold, Release attempt) {
+        synchronized (this) {
+            if (hold.pending != attempt || attempt.started || hold.dispatchingPress) return;
+            attempt.started = true;
+        }
+        complete(hold, new LinkedHashMap<>(attempt.event), attempt.result);
     }
 
     private Map<String, Object> pending(Map<String, Object> entry) {
@@ -235,7 +267,7 @@ final class HoldCoordinator implements AutoCloseable {
         }
         synchronized (this) {
             result.put("event", "cleanup_complete");
-            completion.complete(journal.record(result));
+            var recorded = journal.record(result);
             String reason = (String) result.get("reason");
             if ("lease_expired".equals(reason) || "focus_lost".equals(reason) || "surface_hidden".equals(reason)
                     || !released) {
@@ -247,6 +279,7 @@ final class HoldCoordinator implements AutoCloseable {
             } else {
                 hold.state = State.RECOVERY_FAILED;
             }
+            completion.complete(recorded);
         }
     }
 

@@ -542,4 +542,103 @@ class DriveWindowIT {
             assertEquals(false, e.observe().get("mixer.space.held"));
         }
     }
+
+    @Test
+    void disconnectInSecondaryLoopCannotRetireOuterPress() throws Exception {
+        try (var sim = open("nested"); var a = sim.engine().connect("same"); var b = sim.engine().connect("same")) {
+            var e = sim.engine();
+            assertEquals(true, e.loadFixture("mixer.separated-stems", a).get("ok"));
+            apply(sim, a, select("mixer"));
+            var base = e.sequence(List.of(Step.of("measure.capture",
+                    Map.of("as", "base", "frames", 48000))), a).captures().get("base");
+            var releases = new AtomicInteger();
+            var during = new java.util.concurrent.atomic.AtomicReference<Object>();
+            edt(() -> {
+                var c = hold(sim);
+                var original = c.getMouseListeners();
+                for (var listener : original) c.removeMouseListener(listener);
+                c.addMouseListener(new MouseAdapter() {
+                    @Override public void mousePressed(MouseEvent event) {
+                        var loop = c.getToolkit().getSystemEventQueue().createSecondaryLoop();
+                        SwingUtilities.invokeLater(() -> {
+                            try {
+                                a.close();
+                                during.set(e.status().get("holds"));
+                            } finally {
+                                loop.exit();
+                            }
+                        });
+                        loop.enter();
+                    }
+                    @Override public void mouseReleased(MouseEvent event) { releases.incrementAndGet(); }
+                });
+                for (var listener : original) c.addMouseListener(listener);
+                return null;
+            });
+            var press = e.step(PRESS, a);
+            assertEquals(false, press.get("ok"));
+            assertTrue(during.get().toString().contains("RELEASE_PENDING"));
+            assertEquals(1, releases.get());
+            var completed = e.journal().stream().filter(x -> "cleanup_complete".equals(x.get("event"))).toList();
+            assertEquals(1, completed.size());
+            assertEquals("disconnect", completed.getFirst().get("reason"));
+            assertEquals(press.get("operationId"), completed.getFirst().get("pressOperationId"));
+            assertEquals(List.of(), e.status().get("holds"));
+            var mixer = sim.runtime().studioMixerTab();
+            assertTrue(edt(() -> !mixer.isGiveMeSpaceHeld() && !mixer.isAutomatedHoldActive()
+                    && mixer.confirmOfflineHold()));
+            var late = e.sequence(List.of(ADVANCE, ADVANCE, Step.of("measure.capture",
+                    Map.of("as", "late", "frames", 48000))), b).captures().get("late");
+            base.taps().keySet().forEach(t -> assertArrayEquals(base.tap(t), late.tap(t)));
+            assertEquals(false, e.observe().get("mixer.space.held"));
+            assertEquals(true, e.loadFixture("mixer.separated-stems", b).get("ok"));
+        }
+    }
+
+    @Test
+    void closeAheadOfDisconnectCompletesTheSameReleaseBeforeDisposal() throws Exception {
+        try (var sim = open("queued"); var client = sim.engine().connect("owner")) {
+            var e = sim.engine();
+            apply(sim, client, select("mixer"));
+            var press = apply(sim, client, PRESS);
+            var releases = new AtomicInteger();
+            var live = new java.util.concurrent.atomic.AtomicBoolean();
+            var close = new FutureTask<Void>(() -> {
+                sim.close();
+                assertEquals(List.of(), e.status().get("holds"));
+                assertEquals(1, releases.get());
+                assertTrue(live.get());
+                assertFalse(Files.exists(sim.root()));
+                return null;
+            });
+            var disconnect = edt(() -> {
+                hold(sim).addMouseListener(new MouseAdapter() {
+                    @Override public void mouseReleased(MouseEvent event) {
+                        live.set(sim.frame().isDisplayable() && Files.exists(sim.root()));
+                        releases.incrementAndGet();
+                    }
+                });
+                SwingUtilities.invokeLater(close);
+                var t = Thread.startVirtualThread(client::close);
+                awaitQueued(t, "cleanup");
+                assertTrue(e.status().get("holds").toString().contains("RELEASE_PENDING"));
+                return t;
+            });
+            close.get(8, TimeUnit.SECONDS);
+            assertTrue(disconnect.join(java.time.Duration.ofSeconds(3)));
+            edt(() -> null);
+            assertEquals(1, releases.get());
+            assertEquals(1, e.journal().stream().filter(x -> "cleanup_complete".equals(x.get("event"))
+                    && press.get("operationId").equals(x.get("pressOperationId"))).count());
+        }
+    }
+
+    private static void awaitQueued(Thread thread, String method) {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (Stream.of(thread.getStackTrace()).noneMatch(el -> el.getClassName().endsWith("EdtExecutor")
+                && el.getMethodName().equals(method)) || thread.getState() != Thread.State.TIMED_WAITING) {
+            assertTrue(thread.isAlive() && System.nanoTime() < until, "EDT task was not queued");
+            Thread.yield();
+        }
+    }
 }
