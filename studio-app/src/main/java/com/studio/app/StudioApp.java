@@ -39,6 +39,7 @@ import com.mrt3.control.ui.MrtConsolePanel;
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.chords.ChordVoicingService;
 import com.studio.app.chords.VoicingOption;
+import com.studio.app.drive.DriveSimLauncher;
 import com.studio.app.fretboard.FretboardViewService;
 import com.studio.app.profile.StudioProfileManager;
 import com.studio.app.profile.StudioProfileStore;
@@ -90,6 +91,7 @@ import com.studio.roulette.PromptRoulettePanel;
  *
  * <p>CLI flags:
  * <ul>
+ *   <li>{@code --drive=sim} — isolated, visible Studio Drive simulation</li>
  *   <li>{@code --fake-all} — offline simulation of ChordPulse, MRT3, MusicCoCa sidecar, Real Loops audio, &amp; LLM</li>
  *   <li>{@code --fake-cp} — simulate ChordPulse API only</li>
  *   <li>{@code --fake-mrt} — simulate MRT3 &amp; MusicCoCa sidecar only</li>
@@ -112,6 +114,12 @@ public final class StudioApp {
 
     public static void main(String[] args) throws Exception {
         List<String> flags = splitArgs(args);
+        // Reserve the entire option family, including misspellings and unsupported modes.
+        // Nothing on the normal path (even settings or bridge discovery) is safe as a fallback.
+        if (flags.stream().anyMatch(flag -> flag.startsWith("--drive"))) {
+            DriveSimLauncher.main(flags.toArray(String[]::new));
+            return;
+        }
         boolean fakeAll = flags.contains("--fake-all");
         boolean fakeCp = fakeAll || flags.contains("--fake-cp");
         boolean fakeMrt = fakeAll || flags.contains("--fake-mrt");
