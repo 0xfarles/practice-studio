@@ -26,17 +26,19 @@ final class HoldCoordinator implements AutoCloseable {
         final ClientContext client;
         final long leaseMs;
         final String runId;
+        final String pressId;
         private volatile State state = State.PRESSING;
         private volatile JComponent component;
         private long expiry;
         private ScheduledFuture<?> timer;
 
-        Hold(String id, String target, ClientContext client, long leaseMs, String runId) {
+        Hold(String id, String target, ClientContext client, long leaseMs, String runId, String pressId) {
             this.id = id;
             this.target = target;
             this.client = client;
             this.leaseMs = leaseMs;
             this.runId = runId;
+            this.pressId = pressId;
         }
 
         Map<String, Object> toMap() {
@@ -97,7 +99,7 @@ final class HoldCoordinator implements AutoCloseable {
             if (closed || client.disconnected || active.containsKey(target)) {
                 throw new DriveException(DriveError.NOT_PERMITTED, "Cannot acquire hold on " + target);
             }
-            hold = new Hold("h" + ++next, target, client, leaseMs, runId);
+            hold = new Hold("h" + ++next, target, client, leaseMs, runId, (String) entry.get("operationId"));
             active.put(target, hold);
         }
         try {
@@ -144,7 +146,15 @@ final class HoldCoordinator implements AutoCloseable {
     }
 
     Map<String, Object> release(Hold hold, String actor, String reason) {
+        return release(hold, actor, reason, java.util.UUID.randomUUID().toString());
+    }
+
+    Map<String, Object> release(Hold hold, String actor, String reason, String operationId) {
         var event = new LinkedHashMap<String, Object>();
+        event.put("operationId", operationId);
+        event.put("pressOperationId", hold.pressId);
+        event.put("startNanos", System.nanoTime());
+        event.put("block", "CLEANUP");
         event.put("op", "ui.release");
         event.put("actor", actor);
         event.put("clientId", hold.client.id);

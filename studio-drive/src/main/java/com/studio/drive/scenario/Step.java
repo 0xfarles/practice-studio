@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.studio.drive.Snapshots;
 import com.studio.drive.DriveError;
 import com.studio.drive.DriveException;
 
@@ -16,8 +17,17 @@ import com.studio.drive.DriveException;
 public record Step(String id, String op, Map<String, Object> args, Map<String, Object> expect) {
 
     public Step {
-        args = args == null ? Map.of() : new LinkedHashMap<>(args);
-        expect = expect == null ? null : new LinkedHashMap<>(expect);
+        args = args == null ? Map.of() : Snapshots.copy(args);
+        expect = expect == null ? null : Snapshots.copy(expect);
+    }
+
+    public Map<String, Object> command() {
+        var command = new LinkedHashMap<String, Object>();
+        if (id != null) command.put("id", id);
+        command.put("op", op);
+        command.putAll(args);
+        if (expect != null) command.put("expect", expect);
+        return Snapshots.copy(command);
     }
 
     public static Step of(String op, Map<String, Object> args) {
@@ -42,7 +52,7 @@ public record Step(String id, String op, Map<String, Object> args, Map<String, O
 
     public double number(String key) {
         Object v = args.get(key);
-        if (v instanceof Number n) {
+        if (v instanceof Number n && Double.isFinite(n.doubleValue())) {
             return n.doubleValue();
         }
         throw invalid("'" + key + "' must be a number");

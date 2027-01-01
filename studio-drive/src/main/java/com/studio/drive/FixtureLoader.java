@@ -71,12 +71,14 @@ final class FixtureLoader {
             throw new DriveException(DriveError.FIXTURE_MISMATCH, "No fixture directory is configured");
         }
         Path file = directory.resolve(name + ".json");
-        if (!Files.isRegularFile(file)) {
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw new DriveException(DriveError.FIXTURE_MISMATCH, "No fixture named '" + name + "'",
                     Map.of("available", availableFixtures()));
         }
         try {
+            if (Files.size(file) > 1_048_576) throw new DriveException(DriveError.NOT_PERMITTED, "Fixture too large");
             Fixture fixture = ScenarioParser.parseFixture(file);
+            if (fixture.ops().size() > 32) throw new DriveException(DriveError.NOT_PERMITTED, "Too many setup operations");
             if (!fixture.name().equals(name)) {
                 throw new DriveException(DriveError.INVALID_SCENARIO,
                         "Fixture file " + name + ".json declares the name '" + fixture.name() + "'");

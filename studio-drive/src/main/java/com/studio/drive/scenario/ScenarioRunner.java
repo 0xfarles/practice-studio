@@ -1,6 +1,5 @@
 package com.studio.drive.scenario;
 
-import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Map;
 
@@ -27,8 +26,8 @@ public final class ScenarioRunner {
         /** Current control tree and state, for before, after and failure evidence. */
         Map<String, Object> snapshot();
 
-        /** The application's own components painted to an image, or null if unavailable. */
-        BufferedImage image();
+        /** Check resolved inputs and reserve aggregate resources before any operation runs. */
+        void validate(Step step, ScenarioOps.Block block);
 
         /** Releases every hold this run still owns. Returns one entry per release. */
         List<Map<String, Object>> releaseOwnedHolds();
@@ -46,6 +45,9 @@ public final class ScenarioRunner {
             return;
         }
         report.params(params);
+        if (!validate(scenario.setup(), ScenarioOps.Block.SETUP, params, executor, report)
+                || !validate(scenario.steps(), ScenarioOps.Block.STEPS, params, executor, report)
+                || !validate(scenario.cleanup(), ScenarioOps.Block.CLEANUP, params, executor, report)) return;
         report.snapshots(safeSnapshot(executor), null);
         try {
             if (runBlock(scenario.setup(), ScenarioOps.Block.SETUP, params, executor, report)) {
@@ -58,6 +60,7 @@ public final class ScenarioRunner {
     }
 
     public static void runSequence(List<Step> steps, Executor executor, RunReport report) {
+        if (!validate(steps, ScenarioOps.Block.SEQUENCE, Map.of(), executor, report)) return;
         report.snapshots(safeSnapshot(executor), null);
         try {
             runBlock(steps, ScenarioOps.Block.SEQUENCE, Map.of(), executor, report);
@@ -65,6 +68,19 @@ public final class ScenarioRunner {
             cleanup(List.of(), Map.of(), executor, report);
             report.snapshots(null, safeSnapshot(executor));
         }
+    }
+
+    private static boolean validate(List<Step> steps, ScenarioOps.Block block, Map<String, Object> params,
+                                    Executor executor, RunReport report) {
+        for (Step raw : steps) {
+            try {
+                executor.validate(raw.resolve(params), block);
+            } catch (DriveException e) {
+                report.fail(RunReport.ERROR, raw.id(), e.toMap());
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Runs steps in order. Returns false as soon as one fails. */
@@ -148,14 +164,7 @@ public final class ScenarioRunner {
     }
 
     private static void captureFailure(Executor executor, RunReport report) {
-        Map<String, Object> state = safeSnapshot(executor);
-        BufferedImage image = null;
-        try {
-            image = executor.image();
-        } catch (RuntimeException ignored) {
-            // Evidence is best effort; the failure itself is already recorded.
-        }
-        report.failureSnapshot(state, image);
+        report.failureSnapshot(safeSnapshot(executor), null);
     }
 
     private static Map<String, Object> safeSnapshot(Executor executor) {

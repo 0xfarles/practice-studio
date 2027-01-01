@@ -82,14 +82,22 @@ public final class UiDriver {
     }
 
     public UiNode describe(String id) {
-        List<JComponent> found = index().get(id);
-        if (found == null) {
-            throw unknown(id);
+        JComponent c = resolve(id);
+        String hidden = hiddenReason(c);
+        if (hidden != null) {
+            throw new DriveException(DriveError.NOT_VISIBLE, hidden, Map.of("target", id));
         }
-        return describe(found.get(0), found.size());
+        return describe(c, 1);
     }
 
     // ------------------------------------------------------------------ actions
+
+    public void validateSelect(String id, String option) {
+        JComponent c = resolve(id);
+        var choices = describe(c, 1).choices();
+        if (choices == null) throw unsupported(id, "select", c);
+        if (!choices.contains(option)) throw unknownOption(id, option, choices);
+    }
 
     public Map<String, Object> select(String id, String option) {
         JComponent c = resolveActionable(id);
@@ -152,6 +160,24 @@ public final class UiDriver {
     /** Sets a numeric control to {@code value} in real units. The value must lie on the control's grid. */
     public Map<String, Object> set(String id, double value) {
         JComponent c = resolveActionable(id);
+        int rounded = validateSet(id, value, c);
+        JSlider slider = (JSlider) c;
+        double scale = DriveIds.scaleOf(slider);
+        int before = slider.getValue();
+        slider.setValue(rounded);
+        Map<String, Object> dispatched = new LinkedHashMap<>();
+        dispatched.put("listeners", slider.getChangeListeners().length);
+        dispatched.put("changed", before != slider.getValue());
+        dispatched.put("value", scaled(slider.getValue(), scale));
+        return dispatched;
+    }
+
+    /** Validate static constraints without requiring the tab to already be selected. */
+    public void validateSet(String id, double value) {
+        validateSet(id, value, resolve(id));
+    }
+
+    private int validateSet(String id, double value, JComponent c) {
         if (!(c instanceof JSlider slider)) {
             throw unsupported(id, "set", c);
         }
@@ -170,13 +196,7 @@ public final class UiDriver {
                     Map.of("target", id, "min", scaled(slider.getMinimum(), scale),
                             "max", scaled(slider.getMaximum(), scale)));
         }
-        int before = slider.getValue();
-        slider.setValue((int) rounded);
-        Map<String, Object> dispatched = new LinkedHashMap<>();
-        dispatched.put("listeners", slider.getChangeListeners().length);
-        dispatched.put("changed", before != slider.getValue());
-        dispatched.put("value", scaled(slider.getValue(), scale));
-        return dispatched;
+        return (int) rounded;
     }
 
     public Map<String, Object> press(String id) {

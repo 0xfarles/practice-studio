@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.studio.drive.audio.Capture;
+import com.studio.drive.Snapshots;
 
 /**
  * Everything one run did and found: every step with its stages, the captures it took, and the
@@ -51,6 +52,23 @@ public final class RunReport {
     private Map<String, Object> atFailure;
     private BufferedImage failureImage;
     private long durationMs;
+    private boolean finished;
+    private String instanceId;
+    private String clientId;
+    private long generation;
+    private Long startFrame;
+
+    private void checkOpen() {
+        if (finished) throw new UnsupportedOperationException("Run report already finalized");
+    }
+
+    public void origin(String instanceId, String clientId, long generation, Long frame) {
+        checkOpen();
+        this.instanceId = instanceId;
+        this.clientId = clientId;
+        this.generation = generation;
+        this.startFrame = frame;
+    }
 
     public RunReport(String runId, String name, String sourceSha256, String actor) {
         this.runId = runId;
@@ -65,6 +83,7 @@ public final class RunReport {
     // ------------------------------------------------------------------ recording
 
     public void environment(String mode, String surface, String clock, Integer sampleRate) {
+        checkOpen();
         this.mode = mode;
         this.surface = surface;
         this.clock = clock;
@@ -72,49 +91,61 @@ public final class RunReport {
     }
 
     public void params(Map<String, Object> resolved) {
-        this.params = new LinkedHashMap<>(resolved);
+        checkOpen();
+        this.params = Snapshots.copy(resolved);
     }
 
     public void addStep(Map<String, Object> entry) {
-        steps.add(entry);
+        checkOpen();
+        steps.add(Snapshots.copy(entry));
         count(entry);
     }
 
     public void addCleanup(Map<String, Object> entry) {
-        cleanup.add(entry);
+        checkOpen();
+        cleanup.add(Snapshots.copy(entry));
     }
 
     public void addCapture(Capture capture) {
-        captures.put(capture.name(), capture);
+        checkOpen();
+        if (captures.putIfAbsent(capture.name(), capture) != null) {
+            throw new IllegalArgumentException("Duplicate capture");
+        }
     }
 
     public void addFixture(String fixtureName, String sha256) {
+        checkOpen();
         fixtures.put(fixtureName, sha256);
     }
 
     public void snapshots(Map<String, Object> before, Map<String, Object> after) {
+        checkOpen();
         if (before != null) {
-            this.before = before;
+            this.before = Snapshots.copy(before);
         }
         if (after != null) {
-            this.after = after;
+            this.after = Snapshots.copy(after);
         }
     }
 
     public void failureSnapshot(Map<String, Object> state, BufferedImage image) {
-        this.atFailure = state;
-        this.failureImage = image;
+        checkOpen();
+        this.atFailure = Snapshots.copy(state);
+        this.failureImage = copyImage(image);
     }
 
     public void fail(String verdict, String stepId, Map<String, Object> error) {
+        checkOpen();
         if (this.result == null) {
             this.result = verdict;
             this.failedStep = stepId;
-            this.failure = error;
+            this.failure = Snapshots.copy(error);
         }
     }
 
     public void finish(Long endFrame) {
+        checkOpen();
+        finished = true;
         this.endFrame = endFrame;
         this.durationMs = (System.nanoTime() - startedNanos) / 1_000_000L;
         if (result == null) {
@@ -167,11 +198,11 @@ public final class RunReport {
     }
 
     public List<Map<String, Object>> steps() {
-        return steps;
+        return List.copyOf(steps);
     }
 
     public List<Map<String, Object>> cleanup() {
-        return cleanup;
+        return List.copyOf(cleanup);
     }
 
     /** The recorded entry for step {@code id}, or null if it did not run. */
@@ -185,11 +216,11 @@ public final class RunReport {
     }
 
     public Map<String, Capture> captures() {
-        return captures;
+        return java.util.Collections.unmodifiableMap(captures);
     }
 
     public Map<String, Integer> counts() {
-        return counts;
+        return java.util.Collections.unmodifiableMap(counts);
     }
 
     public Map<String, Object> params() {
@@ -209,7 +240,12 @@ public final class RunReport {
     }
 
     public BufferedImage failureImage() {
-        return failureImage;
+        return copyImage(failureImage);
+    }
+
+    private static BufferedImage copyImage(BufferedImage image) {
+        if (image == null) return null;
+        return new BufferedImage(image.getColorModel(), image.copyData(null), image.isAlphaPremultiplied(), null);
     }
 
     public long durationMs() {
@@ -221,6 +257,11 @@ public final class RunReport {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("drive", Scenario.VERSION);
         m.put("runId", runId);
+        m.put("instanceId", instanceId);
+        m.put("clientId", clientId);
+        m.put("startingFixtureGeneration", generation);
+        m.put("screenshotPolicy", "omitted");
+        if (startFrame != null) m.put("startFrame", startFrame);
         Map<String, Object> scenario = new LinkedHashMap<>();
         scenario.put("name", name);
         if (sourceSha256 != null) {
@@ -258,6 +299,6 @@ public final class RunReport {
             caps.put(c.name(), c.summary());
         }
         m.put("captures", caps);
-        return m;
+        return Snapshots.copy(m);
     }
 }

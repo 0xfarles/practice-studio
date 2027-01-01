@@ -1,10 +1,8 @@
 package com.studio.drive;
 
 import java.awt.Component;
-import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,20 +12,16 @@ import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
-import com.studio.drive.audio.AudioProbe;
-import com.studio.drive.audio.Capture;
-import com.studio.drive.audio.PcmStats;
+import com.studio.drive.OperationExecutor.Context;
 import com.studio.drive.evidence.Redactor;
 import com.studio.drive.scenario.Fixture;
 import com.studio.drive.scenario.RunReport;
 import com.studio.drive.scenario.Scenario;
 import com.studio.drive.scenario.ScenarioOps;
-import com.studio.drive.scenario.ScenarioParser;
 import com.studio.drive.scenario.ScenarioRunner;
 import com.studio.drive.scenario.Step;
 import com.studio.drive.ui.EdtExecutor;
 import com.studio.drive.HoldCoordinator.Hold;
-import com.studio.drive.ui.UiCapture;
 import com.studio.drive.ui.UiDriver;
 import com.studio.drive.ui.UiNode;
 
@@ -49,21 +43,19 @@ public final class DriveEngine implements AutoCloseable {
     public static final int MAX_SEQUENCE_STEPS = 32;
 
     private static final String MODE_SIM = "sim";
-    private static final int MAX_INTERACTIVE_CAPTURES = 16;
-    private static final int MAX_JOURNAL_ENTRIES = 2000;
     private static final long LOCK_WAIT_MS = 5_000;
-    private static final long AWAIT_POLL_MS = 25;
 
     /** Settings for one engine. Only {@link #roots} is required. */
     public static final class Config {
         private List<Component> roots = List.of();
-        private List<DriveAdapter> adapters = List.of();
+        List<DriveAdapter> adapters = List.of();
         private Path fixturesDir;
         private String surface = "offscreen";
         private String appDisplayName = "";
+        private long timeoutMs = 30_000;
         private long edtTimeoutMs = 2_000;
-        private long defaultLeaseMs = 5_000;
-        private long maxLeaseMs = 60_000;
+        long defaultLeaseMs = 5_000;
+        long maxLeaseMs = 60_000;
         private UiDriver.ModalProbe modalProbe = UiDriver.REAL_WINDOWS;
 
         /** Top-level components Drive may look inside. Nothing outside them is reachable. */
@@ -95,6 +87,12 @@ public final class DriveEngine implements AutoCloseable {
             return this;
         }
 
+        public Config timeoutMs(long timeoutMs) {
+            if (timeoutMs < 1 || timeoutMs > 30000) throw new IllegalArgumentException("Invalid execution timeout");
+            this.timeoutMs = timeoutMs;
+            return this;
+        }
+
         public Config edtTimeoutMs(long edtTimeoutMs) {
             this.edtTimeoutMs = edtTimeoutMs;
             return this;
@@ -112,80 +110,34 @@ public final class DriveEngine implements AutoCloseable {
         }
     }
 
-    /** Who owns holds and captures for a group of steps. */
-    private static final class Context {
-        final ClientContext client;
-        final boolean leasedHolds;
-        final RunReport report;
-        final Map<String, Capture> captures;
-
-        Context(ClientContext client, RunReport report) {
-            this.client = client;
-            this.leasedHolds = report == null;
-            this.report = report;
-            this.captures = leasedHolds ? client.captures : new LinkedHashMap<>();
-        }
-
-        String runId() {
-            return report == null ? client.id : report.runId();
-        }
-    }
-
     private final Config cfg;
     private final UiDriver driver;
     private final EdtExecutor edt;
     private final HoldCoordinator holds;
-    private final AudioProbe probe;
     private final Redactor redactor = new Redactor();
     private final ReentrantLock opLock = new ReentrantLock();
-    private final List<Map<String, Object>> journal = Collections.synchronizedList(new ArrayList<>());
+    private final ExecutionJournal journal = new ExecutionJournal(redactor);
     private final Set<ClientContext> clients = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private volatile Long lastFrame;
-    private volatile ClientContext activeClient;
     private final FixtureLoader fixtures;
-    private volatile boolean cleanStart = true;
-    private volatile boolean closed;
-    private int runCounter;
+    private final OperationExecutor operations;
+    private final CaptureStore audio;
+    private volatile ClientContext scenarioClient;
 
     public DriveEngine(Config config) {
         this.cfg = Objects.requireNonNull(config, "config");
-        if (cfg.roots.isEmpty()) {
-            throw new IllegalArgumentException("At least one root component is required");
-        }
-        this.driver = new UiDriver(cfg.roots, cfg.modalProbe);
-        this.edt = new EdtExecutor(cfg.edtTimeoutMs, new EdtExecutor.Listener() {
-            @Override
-            public void droppedAfterTimeout(String label) {
-                record(systemEntry("dropped_after_timeout", label, null));
-            }
-
-            @Override
-            public void lateCompletion(String label, Throwable failure) {
-                record(systemEntry("late_completion", label,
-                        failure == null ? null : String.valueOf(failure.getMessage())));
-                ClientContext client = activeClient;
-                if (client != null) {
-                    client.notice("'" + label + "' finished after its caller had been given a timeout.");
-                }
-            }
-        });
-        this.fixtures = new FixtureLoader(cfg.fixturesDir, cfg.adapters, edt);
-        this.holds = new HoldCoordinator(driver, edt, cfg.adapters, this::record);
-        this.probe = edt.call("resolve audio probe", () -> {
-            for (DriveAdapter adapter : cfg.adapters) {
-                AudioProbe p = adapter.audioProbe();
-                if (p != null) {
-                    return p;
-                }
-            }
-            return null;
-        });
+        if (cfg.roots.isEmpty()) throw new IllegalArgumentException("A root component is required");
+        driver = new UiDriver(cfg.roots, cfg.modalProbe);
+        edt = new EdtExecutor(cfg.edtTimeoutMs, journal);
+        fixtures = new FixtureLoader(cfg.fixturesDir, cfg.adapters, edt);
+        holds = new HoldCoordinator(driver, edt, cfg.adapters, journal::record);
+        audio = new CaptureStore(edt, cfg.adapters);
+        operations = new OperationExecutor(cfg, driver, edt, holds, audio, fixtures, journal, redactor, clients);
     }
 
     // ------------------------------------------------------------------ public API
 
     public synchronized ClientContext connect(String actor) {
-        if (closed || actor == null || actor.isBlank()) {
+        if (operations.closed || clients.size() >= 32 || actor == null || actor.isBlank()) {
             throw new DriveException(DriveError.NOT_PERMITTED, "A running engine and an actor are required");
         }
         ClientContext client = new ClientContext(this, actor);
@@ -200,40 +152,46 @@ public final class DriveEngine implements AutoCloseable {
         }
     }
 
-    private Context interactive(ClientContext client) {
-        if (!clients.contains(client)) {
+    private void requireClient(ClientContext client) {
+        if (client == null || !clients.contains(client)) {
             throw new DriveException(DriveError.NOT_PERMITTED, "Unknown or disconnected client");
         }
-        return new Context(client, null);
+    }
+
+    private Context interactive(ClientContext client) {
+        requireClient(client);
+        return new Context(client, null, cfg.timeoutMs, true);
     }
 
     /** Executes one interactive step. A press made this way takes a wall-clock lease. */
     public Map<String, Object> step(Step step, ClientContext client) {
-        return locked(() -> execute(step, ScenarioOps.Block.INTERACTIVE, interactive(client)));
+        return locked(() -> operations.execute(step, ScenarioOps.Block.INTERACTIVE, interactive(client)));
     }
 
     public Map<String, Object> loadFixture(String name, ClientContext client) {
         Step step = Step.of(ScenarioOps.SETUP_FIXTURE, Map.of("name", name));
-        return locked(() -> execute(step, ScenarioOps.Block.SETUP, interactive(client)));
+        return locked(() -> operations.execute(step, ScenarioOps.Block.SETUP, interactive(client)));
     }
 
     /** Runs a scenario from start to cleanup and returns the full report. */
     public RunReport run(Scenario scenario, Map<String, ?> params) {
         return locked(() -> {
-            String runId = nextRunId(scenario.name());
+            String runId = scenario.name() + "-" + java.util.UUID.randomUUID();
             RunReport report = new RunReport(runId, scenario.name(), scenario.sha256(), "scenario");
-            report.environment(MODE_SIM, cfg.surface, clockMode(), probe == null ? null : probe.sampleRate());
+            report.environment(MODE_SIM, cfg.surface, clockMode(), audio.sampleRate);
+            Context ctx = new Context(new ClientContext(this, "scenario"), report, cfg.timeoutMs, false);
+            scenarioClient = ctx.client;
+            report.origin(journal.instanceId, ctx.client.id, fixtures.generation(), audio.frame);
             try {
-                requireNoForeignHolds();
+                operations.requireNoForeignHolds();
                 checkRequirements(scenario);
             } catch (DriveException e) {
                 report.fail(RunReport.ERROR, "(requirements)", e.toMap());
-                report.finish(lastFrame);
+                report.finish(audio.frame);
                 return report;
             }
-            Context ctx = new Context(new ClientContext(this, "scenario"), report);
             ScenarioRunner.run(scenario, params, executorFor(ctx), report);
-            report.finish(lastFrame);
+            report.finish(audio.frame);
             return report;
         });
     }
@@ -245,31 +203,29 @@ public final class DriveEngine implements AutoCloseable {
      */
     public RunReport sequence(List<Step> steps, ClientContext client) {
         return locked(() -> {
-            interactive(client);
-            String runId = nextRunId("sequence");
+            requireClient(client);
+            String runId = "sequence-" + java.util.UUID.randomUUID();
             RunReport report = new RunReport(runId, "sequence", null, client.actor);
-            report.environment(MODE_SIM, cfg.surface, clockMode(), probe == null ? null : probe.sampleRate());
+            report.environment(MODE_SIM, cfg.surface, clockMode(), audio.sampleRate);
+            report.origin(journal.instanceId, client.id, fixtures.generation(), audio.frame);
+            if (fixtures.loaded() != null) report.addFixture(fixtures.loaded().name(), fixtures.loaded().sha256());
             if (steps.size() > MAX_SEQUENCE_STEPS) {
                 report.fail(RunReport.ERROR, "(sequence)", new DriveException(DriveError.NOT_PERMITTED,
                         "A sequence may contain at most " + MAX_SEQUENCE_STEPS + " steps").toMap());
-                report.finish(lastFrame);
+                report.finish(audio.frame);
                 return report;
             }
             try {
-                requireNoForeignHolds();
+                operations.requireNoForeignHolds();
             } catch (DriveException e) {
                 report.fail(RunReport.ERROR, "(requirements)", e.toMap());
-                report.finish(lastFrame);
+                report.finish(audio.frame);
                 return report;
             }
-            Context ctx = new Context(client, report);
-            // Earlier interactive captures stay comparable, and this run's captures remain available after.
-            ctx.captures.putAll(client.captures);
-            ScenarioRunner.runSequence(steps, executorFor(ctx), report);
-            for (Capture c : report.captures().values()) {
-                rememberInteractive(client, c);
-            }
-            report.finish(lastFrame);
+            Context ctx = new Context(client, report, cfg.timeoutMs, true);
+            ScenarioRunner.runSequence(List.copyOf(steps), executorFor(ctx), report);
+            if (!client.disconnected) client.captures.putAll(report.captures());
+            report.finish(audio.frame);
             return report;
         });
     }
@@ -282,7 +238,7 @@ public final class DriveEngine implements AutoCloseable {
     /** Current adapter state, limited to paths starting with one of {@code prefixes} if any are given. */
     public Map<String, Object> observe(String... prefixes) {
         return locked(() -> {
-            Map<String, Object> all = observeUnlocked();
+            Map<String, Object> all = operations.observeUnlocked();
             if (prefixes == null || prefixes.length == 0) {
                 return all;
             }
@@ -307,7 +263,8 @@ public final class DriveEngine implements AutoCloseable {
         if (!cfg.appDisplayName.isBlank()) {
             status.put("app", Map.of("displayName", cfg.appDisplayName));
         }
-        status.put("cleanStart", cleanStart);
+        status.put("cleanStart", operations.cleanStart);
+        status.put("instanceId", journal.instanceId);
         status.put("degraded", edt.degraded() || holds.recovering());
         if (edt.degraded()) {
             status.put("inFlight", edt.inFlightLabel());
@@ -321,7 +278,7 @@ public final class DriveEngine implements AutoCloseable {
         status.put("fixtureGeneration", fixtures.generation());
         Fixture loaded = fixtures.loaded();
         status.put("fixturesLoaded", loaded == null ? List.of() : List.of(loaded.name()));
-        Long frame = lastFrame;
+        Long frame = audio.frame;
         if (frame != null) {
             status.put("frame", frame);
         }
@@ -334,15 +291,7 @@ public final class DriveEngine implements AutoCloseable {
 
     /** A copy of the journal: every step and system event, oldest first. */
     public List<Map<String, Object>> journal() {
-        synchronized (journal) {
-            return new ArrayList<>(journal);
-        }
-    }
-
-    /** Paints the first root to an image without reading the screen. */
-    public BufferedImage captureImage() {
-        return locked(() -> edt.call("capture image", () -> UiCapture.paint(cfg.roots.get(0)),
-                Math.max(cfg.edtTimeoutMs, 10_000)));
+        return journal.events();
     }
 
     public Redactor redactor() {
@@ -359,7 +308,9 @@ public final class DriveEngine implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        closed = true;
+        operations.closed = true;
+        var current = scenarioClient;
+        if (current != null) current.disconnected = true;
         clients.forEach(c -> c.disconnected = true);
         clients.clear();
         holds.close();
@@ -369,21 +320,20 @@ public final class DriveEngine implements AutoCloseable {
         return new ScenarioRunner.Executor() {
             @Override
             public Map<String, Object> execute(Step step, ScenarioOps.Block block) {
-                return DriveEngine.this.execute(step, block, ctx);
+                return operations.execute(step, block, ctx);
             }
 
             @Override
             public Map<String, Object> snapshot() {
                 Map<String, Object> snap = new LinkedHashMap<>();
                 snap.put("tree", treeUnlocked(null));
-                snap.put("state", observeUnlocked());
+                snap.put("state", operations.observeUnlocked());
                 return snap;
             }
 
             @Override
-            public BufferedImage image() {
-                return edt.call("capture image", () -> UiCapture.paint(cfg.roots.get(0)),
-                        Math.max(cfg.edtTimeoutMs, 10_000));
+            public void validate(Step step, ScenarioOps.Block block) {
+                operations.validate(step, block, ctx);
             }
 
             @Override
@@ -391,406 +341,11 @@ public final class DriveEngine implements AutoCloseable {
                 List<Map<String, Object>> entries = new ArrayList<>();
                 for (Hold hold : holds.owned(ctx.client)) {
                     Map<String, Object> entry = holds.release(hold, ctx.client.actor, "run_end");
-                    entries.add(entry);
+                    entries.add(journal.record(entry));
                 }
                 return entries;
             }
         };
-    }
-
-    private Map<String, Object> execute(Step step, ScenarioOps.Block block, Context ctx) {
-        long started = System.nanoTime();
-        activeClient = ctx.client;
-        Map<String, Object> entry = new LinkedHashMap<>();
-        if (step.id() != null) {
-            entry.put("step", step.id());
-        }
-        entry.put("op", String.valueOf(step.op()));
-        ScenarioOps.Kind kind = ScenarioOps.kindOf(step.op());
-        entry.put("path", kind == null ? "unknown" : kind.key());
-        entry.put("actor", ctx.client.actor);
-        if (step.get("target") instanceof String target) {
-            entry.put("target", target);
-        }
-        Map<String, Object> stages = new LinkedHashMap<>();
-        try {
-            if (closed || ctx.client.disconnected) {
-                throw new DriveException(DriveError.NOT_PERMITTED, "Drive has been shut down");
-            }
-            ScenarioOps.validate(step, block);
-            if (holds.recovering() && !step.op().equals("ui.release") && !step.op().equals("ui.releaseOwnedHolds")) {
-                throw new DriveException(DriveError.BUSY, "A hold still requires recovery");
-            }
-            switch (kind) {
-                case UI -> executeUi(step, ctx, ctx.client.actor, entry, stages);
-                case DOMAIN -> executeSetup(step, ctx, entry);
-                case AUDIO -> executeAudio(step, ctx, entry);
-                case WAIT -> executeAwait(step, entry, stages);
-                case ASSERT -> executeAssert(step, ctx, entry, stages);
-                default -> throw new DriveException(DriveError.INVALID_SCENARIO, "Unknown operation " + step.op());
-            }
-            entry.put("ok", true);
-        } catch (DriveException e) {
-            entry.put("ok", false);
-            entry.put("error", redactor.redact(e.toMap()));
-            if (kind == ScenarioOps.Kind.UI && !stages.containsKey("accepted")) {
-                stages.put("accepted", false);
-            }
-            if (kind == ScenarioOps.Kind.ASSERT) {
-                stages.put("verified", false);
-            }
-        } catch (RuntimeException e) {
-            entry.put("ok", false);
-            entry.put("error", redactor.redact(new DriveException(DriveError.INTERNAL_ERROR,
-                    e.getClass().getSimpleName() + ": " + e.getMessage()).toMap()));
-        }
-        if (!stages.isEmpty()) {
-            entry.put("stages", stages);
-        }
-        // The instance stops being a clean start once something reached the application, or might have.
-        boolean applied = stages.containsKey("dispatched")
-                || (kind == ScenarioOps.Kind.AUDIO && Boolean.TRUE.equals(entry.get("ok")))
-                || (kind == ScenarioOps.Kind.DOMAIN && Boolean.TRUE.equals(entry.get("ok")))
-                || (entry.get("error") instanceof Map<?, ?> err
-                        && EdtExecutor.OUTCOME_IN_FLIGHT.equals(err.get("outcome")));
-        if (applied) {
-            cleanStart = false;
-        }
-        Long frame = framePositionQuietly();
-        if (frame != null) {
-            entry.put("frame", frame);
-        }
-        entry.put("fixtureGeneration", fixtures.generation());
-        entry.put("wallMs", (System.nanoTime() - started) / 1_000_000L);
-        record(entry);
-        return entry;
-    }
-
-    private void executeUi(Step step, Context ctx, String actor, Map<String, Object> entry,
-                           Map<String, Object> stages) {
-        String op = step.op();
-        if (op.equals("ui.releaseOwnedHolds")) {
-            List<Map<String, Object>> released = new ArrayList<>();
-            boolean allOk = true;
-            for (Hold hold : holds.owned(ctx.client)) {
-                Map<String, Object> r = holds.release(hold, actor, "release_owned");
-                released.add(r);
-                allOk &= Boolean.TRUE.equals(r.get("ok"));
-            }
-            stages.put("accepted", true);
-            entry.put("detail", Map.of("released", released));
-            if (!allOk) {
-                throw new DriveException(DriveError.INTERNAL_ERROR, "Not every owned hold could be released");
-            }
-            return;
-        }
-
-        String target = step.string("target");
-        Map<String, Object> dispatched;
-        switch (op) {
-            case "ui.select" -> dispatched = edt.call(op + " " + target,
-                    () -> driver.select(target, step.string("option")));
-            case "ui.click" -> dispatched = edt.call(op + " " + target, () -> driver.click(target));
-            case "ui.set" -> dispatched = edt.call(op + " " + target,
-                    () -> driver.set(target, step.number("value")));
-            case "ui.press" -> {
-                long leaseMs = 0;
-                if (ctx.leasedHolds) {
-                    leaseMs = step.has("holdMs") ? step.integer("holdMs") : cfg.defaultLeaseMs;
-                    if (leaseMs <= 0 || leaseMs > cfg.maxLeaseMs) {
-                        throw new DriveException(DriveError.INVALID_VALUE,
-                                "'holdMs' must be between 1 and " + cfg.maxLeaseMs,
-                                Map.of("maxHoldMs", cfg.maxLeaseMs));
-                    }
-                } else if (step.has("holdMs")) {
-                    throw new DriveException(DriveError.INVALID_SCENARIO,
-                            "'holdMs' applies only to interactive presses. Inside a scenario or sequence "
-                                    + "a hold lasts for the frames the steps advance.");
-                }
-                dispatched = holds.press(target, ctx.client, leaseMs, ctx.runId(), entry);
-            }
-            case "ui.release" -> {
-                Hold hold = holds.require(target, ctx.client);
-                Map<String, Object> released = holds.release(hold, actor, "explicit");
-                if (!Boolean.TRUE.equals(released.get("ok"))) {
-                    if (released.containsKey("cleanup")) {
-                        entry.put("cleanup", released.get("cleanup"));
-                    }
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> error = (Map<String, Object>) released.get("error");
-                    throw rethrow(error);
-                }
-                @SuppressWarnings("unchecked")
-                Map<String, Object> d = (Map<String, Object>) released.get("dispatched");
-                dispatched = d;
-            }
-            default -> throw new DriveException(DriveError.INVALID_SCENARIO, "Unknown UI operation " + op);
-        }
-        stages.put("accepted", true);
-        stages.put("dispatched", dispatched);
-        if (step.expect() != null) {
-            Map<String, Object> observed = evaluate(step.expect());
-            boolean ok = Boolean.TRUE.equals(observed.get("ok"));
-            stages.put("observed", ok);
-            if (!ok) {
-                throw new DriveException(DriveError.NOT_OBSERVED,
-                        "The action was dispatched but its expected effect was not observed", observed);
-            }
-        } else {
-            stages.put("observed", null);
-        }
-    }
-
-    private void executeSetup(Step step, Context ctx, Map<String, Object> entry) {
-        requireNoForeignHolds();
-        Fixture fixture = fixtures.load(step.string("name"), () -> {
-            clients.forEach(c -> c.captures.clear());
-            ctx.captures.clear();
-            cleanStart = false;
-        });
-        if (ctx.report != null) {
-            ctx.report.addFixture(fixture.name(), fixture.sha256());
-        }
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("fixture", fixture.name());
-        detail.put("sha256", fixture.sha256());
-        detail.put("ops", fixture.ops().size());
-        if (fixture.description() != null) {
-            detail.put("description", fixture.description());
-        }
-        detail.put("generation", fixtures.generation());
-        entry.put("detail", detail);
-    }
-
-    private void executeAudio(Step step, Context ctx, Map<String, Object> entry) {
-        if (probe == null) {
-            throw new DriveException(DriveError.NO_AUDIO_PROBE,
-                    "No audio clock is available for Drive to advance in this mode");
-        }
-        int frames = step.integer("frames");
-        if (frames <= 0 || frames > MAX_ADVANCE_FRAMES) {
-            throw new DriveException(DriveError.INVALID_VALUE,
-                    "'frames' must be between 1 and " + MAX_ADVANCE_FRAMES, Map.of("frames", frames));
-        }
-        boolean capture = step.op().equals("measure.capture");
-        String name = capture ? step.string("as") : null;
-        if (capture && !ScenarioParser.isValidName(name)) {
-            throw new DriveException(DriveError.INVALID_VALUE, "'as' must be a simple lower-case name");
-        }
-        long timeout = cfg.edtTimeoutMs + (frames / 4_800L) * 10L;
-        Capture rendered = edt.call(step.op(), () -> {
-            long start = probe.framePosition();
-            Map<String, float[]> taps = probe.advance(frames);
-            for (DriveAdapter adapter : cfg.adapters) {
-                adapter.afterAdvance();
-            }
-            return new Capture(name == null ? "" : name, start, frames, probe.sampleRate(), taps);
-        }, timeout);
-
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("startFrame", rendered.startFrame());
-        detail.put("frames", frames);
-        if (capture) {
-            ctx.captures.put(name, rendered);
-            if (ctx.report != null) {
-                ctx.report.addCapture(rendered);
-            } else {
-                rememberInteractive(ctx.client, rendered);
-            }
-            detail.put("capture", name);
-            detail.put("taps", rendered.summary().get("taps"));
-        }
-        entry.put("detail", detail);
-    }
-
-    private void executeAwait(Step step, Map<String, Object> entry, Map<String, Object> stages) {
-        int timeoutMs = step.integer("timeoutMs");
-        if (timeoutMs < 0 || timeoutMs > 60_000) {
-            throw new DriveException(DriveError.INVALID_VALUE, "'timeoutMs' must be between 0 and 60000");
-        }
-        Map<String, Object> predicate = new LinkedHashMap<>(step.args());
-        predicate.remove("timeoutMs");
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-        long started = System.nanoTime();
-        Map<String, Object> last;
-        while (true) {
-            if (closed || activeClient.disconnected) {
-                throw new DriveException(DriveError.NOT_PERMITTED, "Operation cancelled");
-            }
-            last = evaluate(predicate);
-            if (Boolean.TRUE.equals(last.get("ok"))) {
-                stages.put("observed", true);
-                entry.put("detail", Map.of("waitedMs", (System.nanoTime() - started) / 1_000_000L));
-                return;
-            }
-            if (System.nanoTime() >= deadline) {
-                stages.put("observed", false);
-                throw new DriveException(DriveError.AWAIT_TIMEOUT,
-                        "The condition did not become true within " + timeoutMs + " ms", last);
-            }
-            try {
-                Thread.sleep(AWAIT_POLL_MS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new DriveException(DriveError.INTERNAL_ERROR, "Interrupted while waiting");
-            }
-        }
-    }
-
-    private void executeAssert(Step step, Context ctx, Map<String, Object> entry, Map<String, Object> stages) {
-        Map<String, Object> detail;
-        boolean ok;
-        String message;
-        switch (step.op()) {
-            case "assert.ui", "assert.state" -> {
-                detail = evaluate(step.args());
-                ok = Boolean.TRUE.equals(detail.get("ok"));
-                message = "Expected " + detail.get("expected") + " but found " + detail.get("actual");
-            }
-            case "assert.nonSilent" -> {
-                Capture capture = requireCapture(ctx, step.string("capture"));
-                double floor = step.number("minRmsDb");
-                Map<String, Object> perTap = new LinkedHashMap<>();
-                List<String> failing = new ArrayList<>();
-                for (String tap : step.strings("taps")) {
-                    double rmsDb = PcmStats.toDb(PcmStats.rms(requireTap(capture, tap)));
-                    perTap.put(tap, PcmStats.round(rmsDb, 3));
-                    if (rmsDb < floor) {
-                        failing.add(tap);
-                    }
-                }
-                detail = new LinkedHashMap<>();
-                detail.put("rmsDb", perTap);
-                detail.put("minRmsDb", floor);
-                detail.put("failingTaps", failing);
-                ok = failing.isEmpty();
-                message = "Taps below " + floor + " dB RMS: " + failing;
-            }
-            case "assert.changeDb" -> {
-                Capture from = requireCapture(ctx, step.string("from"));
-                Capture to = requireCapture(ctx, step.string("to"));
-                String tap = step.string("tap");
-                double expect = step.number("expectDb");
-                double tolerance = step.number("toleranceDb");
-                double measured = PcmStats.changeDb(requireTap(from, tap), requireTap(to, tap));
-                detail = new LinkedHashMap<>();
-                detail.put("tap", tap);
-                detail.put("expectDb", expect);
-                detail.put("toleranceDb", tolerance);
-                detail.put("measuredDb", Double.isNaN(measured) ? null : PcmStats.round(measured, 4));
-                ok = !Double.isNaN(measured) && Math.abs(measured - expect) <= tolerance;
-                message = Double.isNaN(measured)
-                        ? "The reference capture is silent on " + tap
-                        : "Expected a change of " + expect + " dB on " + tap + " but measured "
-                                + PcmStats.round(measured, 2) + " dB";
-            }
-            case "assert.unchanged" -> {
-                Capture from = requireCapture(ctx, step.string("from"));
-                Capture to = requireCapture(ctx, step.string("to"));
-                boolean bitExact = step.has("match");
-                Double maxResidual = bitExact ? null : step.number("maxResidualDb");
-                Map<String, Object> perTap = new LinkedHashMap<>();
-                List<String> failing = new ArrayList<>();
-                for (String tap : step.strings("taps")) {
-                    float[] a = requireTap(from, tap);
-                    float[] b = requireTap(to, tap);
-                    Map<String, Object> t = new LinkedHashMap<>();
-                    boolean same = PcmStats.bitExact(a, b);
-                    double residual = PcmStats.residualDb(a, b);
-                    double change = PcmStats.changeDb(a, b);
-                    t.put("bitExact", same);
-                    t.put("residualDb", Double.isNaN(residual) ? null : PcmStats.round(residual, 2));
-                    t.put("changeDb", Double.isNaN(change) ? null : PcmStats.round(change, 4));
-                    boolean tapOk = bitExact ? same : same || (!Double.isNaN(residual) && residual <= maxResidual);
-                    t.put("ok", tapOk);
-                    perTap.put(tap, t);
-                    if (!tapOk) {
-                        failing.add(tap);
-                    }
-                }
-                detail = new LinkedHashMap<>();
-                detail.put("match", bitExact ? "bitExact" : "maxResidualDb " + maxResidual);
-                detail.put("taps", perTap);
-                detail.put("failingTaps", failing);
-                ok = failing.isEmpty();
-                message = "Taps that changed: " + failing;
-            }
-            default -> throw new DriveException(DriveError.INVALID_SCENARIO, "Unknown assertion " + step.op());
-        }
-        entry.put("detail", detail);
-        if (!ok) {
-            throw new DriveException(DriveError.ASSERTION_FAILED, message, detail);
-        }
-        stages.put("verified", true);
-    }
-
-    // ------------------------------------------------------------------ predicates and state
-
-    /** Evaluates a control or state predicate. Returns ok, expected and actual. */
-    private Map<String, Object> evaluate(Map<String, Object> predicate) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        if (predicate.get("target") instanceof String target) {
-            UiNode node = edt.call("inspect " + target, () -> driver.describe(target));
-            Map<String, Object> expected = new LinkedHashMap<>();
-            Map<String, Object> actual = new LinkedHashMap<>();
-            boolean ok = true;
-            if (predicate.containsKey("text")) {
-                expected.put("text", predicate.get("text"));
-                actual.put("text", redactor.redact(node.text()));
-                ok &= valuesEqual(predicate.get("text"), node.text());
-            }
-            if (predicate.containsKey("value")) {
-                expected.put("value", predicate.get("value"));
-                actual.put("value", node.value());
-                ok &= valuesEqual(predicate.get("value"), node.value());
-            }
-            if (predicate.containsKey("enabled")) {
-                expected.put("enabled", predicate.get("enabled"));
-                actual.put("enabled", node.enabled());
-                ok &= valuesEqual(predicate.get("enabled"), node.enabled());
-            }
-            out.put("ok", ok);
-            out.put("target", target);
-            out.put("expected", expected);
-            out.put("actual", actual);
-            return out;
-        }
-        String path = String.valueOf(predicate.get("path"));
-        Map<String, Object> state = observeUnlocked();
-        Object actual = state.get(path);
-        out.put("ok", state.containsKey(path) && valuesEqual(predicate.get("equals"), actual));
-        out.put("path", path);
-        out.put("expected", predicate.get("equals"));
-        out.put("actual", state.containsKey(path) ? actual : "(no such state path)");
-        return out;
-    }
-
-    static boolean valuesEqual(Object expected, Object actual) {
-        if (expected instanceof Number a && actual instanceof Number b) {
-            return Math.abs(a.doubleValue() - b.doubleValue()) <= 1e-9;
-        }
-        if (expected instanceof List<?> a && actual instanceof List<?> b) {
-            if (a.size() != b.size()) {
-                return false;
-            }
-            for (int i = 0; i < a.size(); i++) {
-                if (!valuesEqual(a.get(i), b.get(i))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return Objects.equals(expected, actual);
-    }
-
-    private Map<String, Object> observeUnlocked() {
-        return edt.call("observe", () -> {
-            Map<String, Object> all = new TreeMap<>();
-            for (DriveAdapter adapter : cfg.adapters) {
-                all.putAll(adapter.observe());
-            }
-            return all;
-        });
     }
 
     private List<Map<String, Object>> treeUnlocked(String scope) {
@@ -807,111 +362,23 @@ public final class DriveEngine implements AutoCloseable {
         });
     }
 
-    // ------------------------------------------------------------------ holds
-
-    private void requireNoForeignHolds() {
-        List<Hold> existing = holds.owned(null);
-        if (!existing.isEmpty()) {
-            throw new DriveException(DriveError.NOT_PERMITTED,
-                    "Release interactive holds before starting a run: " + existing.get(0).target,
-                    Map.of("target", existing.get(0).target));
-        }
-    }
-
-    // ------------------------------------------------------------------ helpers
-
     private void checkRequirements(Scenario scenario) {
         if (scenario.requiredMode() != null && !MODE_SIM.equals(scenario.requiredMode())) {
             throw new DriveException(DriveError.NOT_PERMITTED,
                     "Scenario requires mode '" + scenario.requiredMode() + "' but this instance runs in '"
                             + MODE_SIM + "'");
         }
-        if ("drive".equals(scenario.requiredClock()) && probe == null) {
+        if ("wall".equals(scenario.requiredClock()) && audio.sampleRate != null) {
+            throw new DriveException(DriveError.NOT_PERMITTED, "Scenario requires a wall clock");
+        }
+        if ("drive".equals(scenario.requiredClock()) && audio.sampleRate == null) {
             throw new DriveException(DriveError.NO_AUDIO_PROBE,
                     "Scenario requires a Drive-owned audio clock, and none is available");
         }
     }
 
-    private Capture requireCapture(Context ctx, String name) {
-        Capture capture = ctx.captures.get(name);
-        if (capture == null) {
-            throw new DriveException(DriveError.INVALID_SCENARIO, "No capture named '" + name + "' has been taken",
-                    Map.of("captures", List.copyOf(ctx.captures.keySet())));
-        }
-        return capture;
-    }
-
-    private float[] requireTap(Capture capture, String tap) {
-        float[] samples = capture.tap(tap);
-        if (samples == null) {
-            throw new DriveException(DriveError.INVALID_SCENARIO, "Capture has no tap '" + tap + "'",
-                    Map.of("taps", List.copyOf(capture.taps().keySet())));
-        }
-        return samples;
-    }
-
-    private void rememberInteractive(ClientContext client, Capture capture) {
-        client.captures.remove(capture.name());
-        client.captures.put(capture.name(), capture);
-        while (client.captures.size() > MAX_INTERACTIVE_CAPTURES) {
-            String oldest = client.captures.keySet().iterator().next();
-            client.captures.remove(oldest);
-        }
-    }
-
     private String clockMode() {
-        return probe == null ? "wall" : "drive";
-    }
-
-    private Long framePosition() {
-        return probe == null ? null : edt.call("frame position", probe::framePosition);
-    }
-
-    private Long framePositionQuietly() {
-        try {
-            lastFrame = framePosition();
-            return lastFrame;
-        } catch (DriveException e) {
-            return null;
-        }
-    }
-
-    private String nextRunId(String name) {
-        runCounter++;
-        return name + "-" + runCounter;
-    }
-
-    private static DriveException rethrow(Map<String, Object> error) {
-        Object code = error == null ? null : error.get("code");
-        for (DriveError e : DriveError.values()) {
-            if (e.code().equals(code)) {
-                Map<String, Object> details = new LinkedHashMap<>(error);
-                details.remove("code");
-                details.remove("message");
-                return new DriveException(e, String.valueOf(error.get("message")), details);
-            }
-        }
-        return new DriveException(DriveError.INTERNAL_ERROR, "Release failed");
-    }
-
-    private Map<String, Object> systemEntry(String event, String label, String message) {
-        Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("event", event);
-        entry.put("label", label);
-        entry.put("actor", "system");
-        if (message != null) {
-            entry.put("message", redactor.redact(message));
-        }
-        return entry;
-    }
-
-    private void record(Map<String, Object> entry) {
-        synchronized (journal) {
-            journal.add(entry);
-            while (journal.size() > MAX_JOURNAL_ENTRIES) {
-                journal.remove(0);
-            }
-        }
+        return audio.sampleRate == null ? "wall" : "drive";
     }
 
     private <T> T locked(java.util.function.Supplier<T> body) {
@@ -926,8 +393,12 @@ public final class DriveEngine implements AutoCloseable {
             throw new DriveException(DriveError.BUSY, "Another Drive operation is still running");
         }
         try {
+            edt.deadline(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(cfg.timeoutMs));
             return body.get();
         } finally {
+            scenarioClient = null;
+            edt.deadline(null);
+            journal.clear();
             opLock.unlock();
         }
     }

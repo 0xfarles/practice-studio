@@ -15,8 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import javax.imageio.ImageIO;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.studio.drive.audio.Capture;
@@ -32,7 +30,7 @@ import com.studio.drive.scenario.RunReport;
  * tree-before.json     tagged controls before the run, and -after
  * state-before.json    adapter state before the run, and -after
  * *-at-failure.json    the same, captured at the moment of failure
- * failure.png          the application's own components at the moment of failure
+ * Pixels are excluded. Custom Swing painters can draw secrets outside any tagged control.
  * audio/*.wav          48 kHz float32 captures, only on failure or when asked to keep audio
  * </pre>
  *
@@ -53,7 +51,39 @@ public final class EvidenceWriter {
 
     /** Writes the evidence for {@code report} into {@code dir}, creating it, and returns the manifest path. */
     public static Path write(Path dir, RunReport report, Redactor redactor, Options options) throws IOException {
-        Files.createDirectories(dir);
+        Path destination = dir.toAbsolutePath().normalize();
+        Path parent = Files.createDirectories(destination.getParent());
+        Path lock = parent.resolve("." + destination.getFileName() + ".publishing");
+        Files.createFile(lock);
+        try {
+            rejectExisting(destination);
+            Path staging = Files.createTempDirectory(parent, ".drive-stage-");
+            try {
+                stage(staging, report, redactor, options);
+                rejectExisting(destination);
+                Files.move(staging, destination, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                if (Files.exists(staging)) {
+                    try (var paths = Files.walk(staging)) {
+                        for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                            Files.deleteIfExists(path);
+                        }
+                    }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(lock);
+        }
+        return dir.resolve("manifest.json");
+    }
+
+    private static void rejectExisting(Path destination) throws IOException {
+        if (Files.exists(destination, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw new java.nio.file.FileAlreadyExistsException(destination.toString());
+        }
+    }
+
+    private static void stage(Path dir, RunReport report, Redactor redactor, Options options) throws IOException {
         List<Map<String, Object>> artifacts = new ArrayList<>();
 
         StringBuilder lines = new StringBuilder();
@@ -72,10 +102,9 @@ public final class EvidenceWriter {
         writeSnapshot(dir, "after", report.after(), redactor, artifacts);
         writeSnapshot(dir, "at-failure", report.atFailure(), redactor, artifacts);
 
-        if (report.failureImage() != null) {
-            Path png = dir.resolve("failure.png");
-            ImageIO.write(report.failureImage(), "png", png.toFile());
-            artifacts.add(artifact("failure.image", "image/png", dir, png, null));
+        if ("sequence".equals(report.name()) && report.steps().stream().allMatch(s -> s.containsKey("command"))) {
+            var commands = report.steps().stream().map(s -> s.get("command")).toList();
+            writeText(dir, "commands.json", PRETTY.writeValueAsString(commands), "application/json; drive-sequence", artifacts);
         }
 
         if (options.keepAudio() || !report.passed()) {
@@ -97,7 +126,7 @@ public final class EvidenceWriter {
         manifest.put("artifacts", artifacts);
         Path manifestFile = dir.resolve("manifest.json");
         Files.writeString(manifestFile, PRETTY.writeValueAsString(redactor.redact(manifest)), StandardCharsets.UTF_8);
-        return manifestFile;
+
     }
 
     private static void writeSnapshot(Path dir, String when, Map<String, Object> snapshot, Redactor redactor,
@@ -133,8 +162,12 @@ public final class EvidenceWriter {
         }
         for (Map.Entry<String, Map<String, float[]>> g : groups.entrySet()) {
             Map<String, float[]> channels = g.getValue();
+            if (!com.studio.drive.scenario.ScenarioParser.isValidName(capture.name())) {
+                throw new IOException("Invalid capture name");
+            }
             String fileName = capture.name() + "." + g.getKey() + ".wav";
             Path file = dir.resolve("audio").resolve(fileName);
+            rejectExisting(file);
             String layout;
             if (channels.size() == 2 && channels.containsKey("left") && channels.containsKey("right")) {
                 WavFloatWriter.write(file, capture.sampleRate(), channels.get("left"), channels.get("right"));
@@ -145,6 +178,10 @@ public final class EvidenceWriter {
             }
             Map<String, Object> extra = new LinkedHashMap<>();
             extra.put("capture", capture.name());
+            extra.put("captureId", capture.id());
+            extra.put("operationId", capture.operationId());
+            extra.put("step", capture.step());
+            extra.put("fixtureGeneration", capture.generation());
             extra.put("tap", g.getKey());
             extra.put("frames", capture.frames());
             extra.put("startFrame", capture.startFrame());

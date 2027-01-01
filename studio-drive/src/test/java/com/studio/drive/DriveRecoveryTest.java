@@ -220,4 +220,28 @@ class DriveRecoveryTest {
             assertTrue(other.drainNotices().isEmpty());
         }
     }
+
+    @Test
+    void lateSequenceCleanupCorrelatesWithTheTimedOutPress() throws Exception {
+        try (var engine = new DriveEngine(app.config(dir).edtTimeoutMs(150))) {
+            app.blockPress = gate;
+            var client = engine.connect("agent");
+            RunReport report;
+            try {
+                report = engine.sequence(List.of(press), client);
+                assertEquals("edt_timeout", report.failureCode());
+                assertEquals("pending", report.steps().getFirst().get("cleanup"));
+                assertEquals("pending", report.cleanup().getFirst().get("cleanup"));
+            } finally {
+                gate.countDown();
+            }
+            ToyApp.flushEdt();
+            var operation = report.steps().getFirst().get("operationId");
+            assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && operation.equals(e.get("pressOperationId")) && report.runId().equals(e.get("runId"))));
+            assertTrue(engine.journal().stream().anyMatch(e -> "late_completion".equals(e.get("event"))
+                    && operation.equals(e.get("operationId")) && client.id().equals(e.get("clientId"))));
+            assertFalse(app.engine.held);
+        }
+    }
 }

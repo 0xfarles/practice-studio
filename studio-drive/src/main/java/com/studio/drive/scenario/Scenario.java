@@ -24,6 +24,13 @@ public record Scenario(
         List<Step> cleanup,
         String sha256
 ) {
+    public Scenario {
+        params = Map.copyOf(params);
+        setup = List.copyOf(setup);
+        steps = List.copyOf(steps);
+        cleanup = List.copyOf(cleanup);
+    }
+
     /** The only scenario format version this build reads. */
     public static final int VERSION = 1;
 

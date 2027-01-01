@@ -35,6 +35,7 @@ public final class PcmStats {
     }
 
     public static double toDb(double linear) {
+        if (!Double.isFinite(linear)) throw new IllegalArgumentException("Non-finite PCM level");
         if (!(linear > 0.0)) {
             return SILENCE_FLOOR_DB;
         }

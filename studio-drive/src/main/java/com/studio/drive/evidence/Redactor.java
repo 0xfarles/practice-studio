@@ -32,17 +32,22 @@ public final class Redactor {
         if (home.length() > 1) {
             out = out.replace(home, "~");
         }
+        out = out.replaceAll("/(?:Users|home)/[^/\\s]+", "~")
+                .replaceAll("(?i)bearer\\s+[^\\s]+", "[redacted]")
+                .replaceAll("(?i)(password|token|api[_-]?key)\\s*[=:]\\s*[^\\s]+", "[redacted]");
         if (out.length() > MAX_TEXT) {
             out = out.substring(0, MAX_TEXT) + "…";
         }
         return out;
     }
 
-    /** Returns a deep copy with every string value redacted. Keys are left as they are. */
+    /** Returns a deep copy with every string value redacted. Credential fields are suppressed. */
     public Map<String, Object> redact(Map<String, ?> map) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (Map.Entry<String, ?> e : map.entrySet()) {
-            out.put(e.getKey(), redactValue(e.getValue()));
+            String key = e.getKey();
+            out.put(redact(key), key.matches("(?i)(password|token|authorization|api[_-]?key|secret)")
+                    ? "[redacted]" : redactValue(e.getValue()));
         }
         return out;
     }

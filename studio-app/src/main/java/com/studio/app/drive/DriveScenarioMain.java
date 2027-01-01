@@ -2,14 +2,10 @@ package com.studio.app.drive;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import com.studio.drive.DriveEngine;
 import com.studio.drive.DriveException;
@@ -59,7 +55,6 @@ public final class DriveScenarioMain {
             }
             code = EXIT_ERROR;
         }
-        // The simulated application starts worker threads; do not wait on them.
         System.exit(code);
     }
 
@@ -113,18 +108,15 @@ public final class DriveScenarioMain {
         }
 
         Scenario scenario = ScenarioParser.parse(scenarioFile);
-        String stamp = ZonedDateTime.now(ZoneOffset.UTC).format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
-        String suffix = UUID.randomUUID().toString().substring(0, 6);
-        String runName = stamp + "-" + scenario.name() + "-" + suffix;
-        if (evidenceDir == null) {
-            evidenceDir = driveHome.resolve("runs").resolve(runName);
-        }
-        Path simRoot = driveHome.resolve("sim-data").resolve(runName);
+        Path simRoot = Files.createTempDirectory(Files.createDirectories(driveHome.resolve("sim-data")), "sim-");
 
         RunReport report;
         try (DriveSimFixture fixture = DriveSimFixture.assemble(simRoot, true, true);
              DriveEngine engine = fixture.newEngine(fixturesDir, null)) {
             report = engine.run(scenario, params);
+            if (evidenceDir == null) {
+                evidenceDir = driveHome.resolve("runs").resolve(report.runId());
+            }
             EvidenceWriter.write(evidenceDir, report, engine.redactor(),
                     new EvidenceWriter.Options(keepAudio, System.getProperty("studio.drive.git"), null));
         }

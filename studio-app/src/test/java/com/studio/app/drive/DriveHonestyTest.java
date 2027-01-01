@@ -122,7 +122,8 @@ class DriveHonestyTest {
         assertFalse(report.cleanup().isEmpty());
         assertFalse(heldAfter[0], "the panel's own hold flag is clear, so the release went through its listener");
         assertEquals(true, ((Map<?, ?>) report.atFailure().get("state")).get("mixer.space.held"));
-        assertTrue(report.failureImage() != null, "the application was painted at the moment of failure");
+        assertNull(report.failureImage(), "sensitive free-form pixels are excluded from evidence");
+        assertTrue(report.atFailure().containsKey("tree"));
     }
 
     // ------------------------------------------------------------------ no audio

@@ -172,6 +172,10 @@ public final class ScenarioOps {
         if (onControl == onState) {
             throw step.invalid("a predicate needs exactly one of 'target' or 'path'");
         }
+        if ((onControl && predicate.containsKey("equals")) || (onState &&
+                (predicate.containsKey("text") || predicate.containsKey("enabled") || predicate.containsKey("value")))) {
+            throw step.invalid("cannot mix UI and state predicate fields");
+        }
         if (onControl && !predicate.containsKey("text") && !predicate.containsKey("value")
                 && !predicate.containsKey("enabled")) {
             throw step.invalid("a control predicate needs one of 'text', 'value' or 'enabled'");

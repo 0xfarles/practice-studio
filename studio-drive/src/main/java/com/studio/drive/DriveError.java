@@ -23,6 +23,8 @@ public enum DriveError {
     INVALID_SCENARIO("invalid_scenario"),
     FIXTURE_MISMATCH("fixture_mismatch"),
     BUSY("busy"),
+    DEADLINE("deadline_exceeded"),
+    CANCELLED("cancelled"),
     INTERNAL_ERROR("internal_error");
 
     private final String code;

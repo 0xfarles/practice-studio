@@ -35,6 +35,8 @@ public final class EdtExecutor {
 
     /** Receives events that happen after a caller has already been given a timeout. */
     public interface Listener {
+        default Listener forTask() { return this; }
+
         /** A task that timed out before starting was reached by the dispatch thread and skipped. */
         void droppedAfterTimeout(String label);
 
@@ -50,6 +52,13 @@ public final class EdtExecutor {
     private static final int CANCELLED = 2;
 
     private final long defaultTimeoutMs;
+    private final ThreadLocal<Long> deadline = new ThreadLocal<>();
+
+    public void deadline(Long nanos) {
+        if (nanos == null) deadline.remove();
+        else deadline.set(nanos);
+    }
+
     private final Listener listener;
     private volatile CompletableFuture<?> inFlight;
     private volatile String inFlightLabel;
@@ -84,6 +93,11 @@ public final class EdtExecutor {
      *         earlier task is still in flight, or whatever the task itself threw
      */
     public <T> T call(String label, Callable<T> task, long timeoutMs) {
+        if (deadline.get() != null) {
+            long remaining = deadline.get() - System.nanoTime();
+            if (remaining <= 0) throw new DriveException(DriveError.DEADLINE, "Execution deadline exceeded");
+            timeoutMs = Math.min(timeoutMs, Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining)));
+        }
         if (degraded()) {
             throw new DriveException(DriveError.BUSY,
                     "An earlier action is still running on the UI thread: " + inFlightLabel,
@@ -97,11 +111,12 @@ public final class EdtExecutor {
             }
         }
 
+        Listener taskListener = listener.forTask();
         AtomicInteger state = new AtomicInteger(PENDING);
         CompletableFuture<T> future = new CompletableFuture<>();
         SwingUtilities.invokeLater(() -> {
             if (!state.compareAndSet(PENDING, RUNNING)) {
-                listener.droppedAfterTimeout(label);
+                taskListener.droppedAfterTimeout(label);
                 return;
             }
             try {
@@ -125,7 +140,7 @@ public final class EdtExecutor {
             }
             inFlightLabel = label;
             inFlight = future;
-            future.whenComplete((value, failure) -> listener.lateCompletion(label, failure));
+            future.whenComplete((value, failure) -> taskListener.lateCompletion(label, failure));
             throw new DriveException(DriveError.EDT_TIMEOUT,
                     "'" + label + "' started on the UI thread but did not finish within " + timeoutMs
                             + " ms. Its result is not known yet.",
@@ -138,6 +153,7 @@ public final class EdtExecutor {
             if (!state.compareAndSet(PENDING, CANCELLED) && !future.isDone()) {
                 inFlightLabel = label;
                 inFlight = future;
+                future.whenComplete((value, failure) -> taskListener.lateCompletion(label, failure));
             }
             throw new DriveException(DriveError.INTERNAL_ERROR, "Interrupted while waiting for the UI thread");
         }

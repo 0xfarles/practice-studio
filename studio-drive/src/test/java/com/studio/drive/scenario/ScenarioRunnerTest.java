@@ -231,7 +231,8 @@ class ScenarioRunnerTest {
             assertEquals("set-depth", report.failedStep());
             assertEquals("invalid_value", report.failureCode());
             assertEquals(-12.0, app.engine.depthDb, 1e-12, "nothing was dispatched");
-            assertEquals(false, stages(report, "set-depth").get("accepted"));
+            assertTrue(report.steps().isEmpty(), "preflight refuses setup too");
+            assertFalse(app.engine.playing);
         }
     }
 
@@ -252,6 +253,8 @@ class ScenarioRunnerTest {
 
             RunReport first = engine.sequence(pressMeasureRelease, client);
             Thread.sleep(350);
+            client.close();
+            client = engine.connect("agent");
             RunReport second = engine.sequence(pressMeasureRelease, client);
 
             assertEquals(RunReport.COMPLETED_UNVERIFIED, first.result(), "no assertions were stated");

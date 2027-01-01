@@ -104,7 +104,7 @@ class EvidenceWriterTest {
         assertEquals("a-ducked", manifest.get("failedStep").asText());
         assertEquals("assertion_failed", manifest.get("failure").get("code").asText());
         assertTrue(Files.exists(out.resolve("audio/held.a.wav")), "audio is kept when a run fails");
-        assertTrue(Files.exists(out.resolve("failure.png")));
+        assertFalse(Files.exists(out.resolve("failure.png")));
         assertTrue(MAPPER.readTree(out.resolve("state-at-failure.json").toFile()).get("toy.held").asBoolean());
         assertTrue(Files.readString(out.resolve("steps.jsonl")).contains("\"phase\":\"cleanup\""));
     }
