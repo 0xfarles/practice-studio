@@ -112,6 +112,25 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
     private static final Font FONT_MONO_BOLD = new Font(Font.MONOSPACED, Font.BOLD, 11);
     private static final Font FONT_MONO_SMALL = new Font(Font.MONOSPACED, Font.BOLD, 10);
 
+    // Stable automation identifiers read by Studio Drive. They are plain client properties, so this
+    // module needs no dependency on it. An ID is a contract: it is never display text, and a control
+    // without one cannot be operated by automation (arming, device selection, file dialogs, presets).
+    private static final String DRIVE_ID = "studio.drive.id";
+    private static final String DRIVE_ROLE = "studio.drive.role";
+    private static final String DRIVE_UNIT = "studio.drive.unit";
+    private static final String DRIVE_SCALE = "studio.drive.scale";
+
+    private static void driveId(JComponent component, String id) {
+        component.putClientProperty(DRIVE_ID, id);
+    }
+
+    /** Tags a slider whose integer steps are {@code scale} of {@code unit} apart. */
+    private static void driveNumeric(JComponent component, String id, String unit, double scale) {
+        component.putClientProperty(DRIVE_ID, id);
+        component.putClientProperty(DRIVE_UNIT, unit);
+        component.putClientProperty(DRIVE_SCALE, scale);
+    }
+
     private record DeviceChoice(String deviceId, String label) {
         @Override
         public String toString() {
@@ -934,6 +953,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         controlsCol.add(Box.createVerticalGlue());
         controlsCol.add(Box.createVerticalStrut(8));
 
+        driveId(masterMuteBtn, "mixer.master.model.mute");
         masterMuteBtn.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         masterMuteBtn.setForeground(Color.WHITE);
         masterMuteBtn.setBackground(new Color(92, 30, 36));
@@ -964,6 +984,16 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 BorderFactory.createLineBorder(BORDER_SUBTLE, 1, true),
                 BorderFactory.createEmptyBorder(8, 10, 8, 10)
         ));
+
+        driveId(giveMeSpaceHoldSurface, "mixer.space.hold");
+        giveMeSpaceHoldSurface.putClientProperty(DRIVE_ROLE, "hold");
+        driveId(giveMeSpaceTitleLabel, "mixer.space.status");
+        driveId(giveMeSpaceTargetCombo, "mixer.space.target");
+        driveId(giveMeSpaceOffsetReadout, "mixer.space.readout");
+        driveId(giveMeSpaceSavedNote, "mixer.space.note");
+        driveNumeric(spaceOffsetSlider, "mixer.space.depth", "dB", 0.1);
+        driveNumeric(spaceAttackSlider, "mixer.space.attack", "ms", 1.0);
+        driveNumeric(spaceReleaseSlider, "mixer.space.release", "ms", 1.0);
 
         giveMeSpaceHoldSurface.setPreferredSize(new Dimension(265, 50));
         giveMeSpaceHoldSurface.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -1138,6 +1168,13 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             this.accent = accent;
             this.liveTapMenuLabel = liveTapMenuLabel;
             this.monitorMuteToggle = new JToggleButton("Mon", !bus.descriptor().defaultMonitorMuted());
+
+            String busScope = "mixer.bus." + bus.id();
+            driveId(playBtn, busScope + ".transport.play");
+            driveId(stopBtn, busScope + ".transport.stop");
+            driveId(muteBtn, busScope + ".model.mute");
+            driveId(soloBtn, busScope + ".model.solo");
+            driveId(monitorMuteToggle, busScope + ".monitor.mute");
 
             this.cardPanel = createCardPanel(new BorderLayout(0, 7));
             this.cardPanel.setBorder(BorderFactory.createCompoundBorder(

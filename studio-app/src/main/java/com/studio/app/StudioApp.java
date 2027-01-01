@@ -294,9 +294,35 @@ public final class StudioApp {
                     settingsStore, bus, shutdownAll);
             frame.tabs().addTab("Groove Lab", grooveLabTab);
             frame.tabs().addTab("Studio Mixer", studioMixerTab);
+            StudioTabKeys.key(grooveLabTab, StudioTabKeys.GROOVE);
+            StudioTabKeys.key(studioMixerTab, StudioTabKeys.MIXER);
             switchToPerfHook.set(frame::selectPerformanceTab);
             switchToFm9RigHook.set(frame::selectFm9RigTab);
             return frame;
+        }
+
+        /**
+         * Builds the seven main tabs without a window, in the same order and with the same titles
+         * and stable keys as {@link #buildFrame}. Used for offscreen rendering and automation.
+         */
+        public JTabbedPane buildOffscreenTabs() {
+            JTabbedPane tabs = new JTabbedPane();
+            tabs.addTab("Performance", performancePanel);
+            tabs.addTab("Prompt Roulette", roulettePanel);
+            tabs.addTab("Real Loops", realLoopsTab);
+            tabs.addTab("Jam Deck", jamDeckTab);
+            tabs.addTab("FM9 Rig", fm9RigTab);
+            tabs.addTab("Groove Lab", grooveLabTab);
+            tabs.addTab("Studio Mixer", studioMixerTab);
+            StudioTabKeys.tagTabs(tabs);
+            StudioTabKeys.key(performancePanel, StudioTabKeys.PERFORMANCE);
+            StudioTabKeys.key(roulettePanel, StudioTabKeys.ROULETTE);
+            StudioTabKeys.key(realLoopsTab, StudioTabKeys.REAL_LOOPS);
+            StudioTabKeys.key(jamDeckTab, StudioTabKeys.JAM_DECK);
+            StudioTabKeys.key(fm9RigTab, StudioTabKeys.FM9_RIG);
+            StudioTabKeys.key(grooveLabTab, StudioTabKeys.GROOVE);
+            StudioTabKeys.key(studioMixerTab, StudioTabKeys.MIXER);
+            return tabs;
         }
 
         public void startBackgroundPolling() {
@@ -815,14 +841,7 @@ public final class StudioApp {
                         bridgeNote, demoLadders, fakeAudioMode, null);
                 rtHolder[0] = rt;
 
-                JTabbedPane tabs = new JTabbedPane();
-                tabs.addTab("Performance", rt.performancePanel());
-                tabs.addTab("Prompt Roulette", rt.roulettePanel());
-                tabs.addTab("Real Loops", rt.realLoopsTab());
-                tabs.addTab("Jam Deck", rt.jamDeckTab());
-                tabs.addTab("FM9 Rig", rt.fm9RigTab());
-                tabs.addTab("Groove Lab", rt.grooveLabTab());
-                tabs.addTab("Studio Mixer", rt.studioMixerTab());
+                JTabbedPane tabs = rt.buildOffscreenTabs();
                 rt.switchToFm9RigHook().set(() -> tabs.setSelectedIndex(4));
                 if ("roulette".equalsIgnoreCase(tabArg)) {
                     tabs.setSelectedIndex(1);

@@ -102,6 +102,12 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         if (fm9RigTab != null) {
             tabs.addTab("FM9 Rig", fm9RigTab);
         }
+        StudioTabKeys.tagTabs(tabs);
+        StudioTabKeys.key(performancePanel, StudioTabKeys.PERFORMANCE);
+        StudioTabKeys.key(roulettePanel, StudioTabKeys.ROULETTE);
+        StudioTabKeys.key(realLoopsTab, StudioTabKeys.REAL_LOOPS);
+        StudioTabKeys.key(jamDeckTab, StudioTabKeys.JAM_DECK);
+        StudioTabKeys.key(fm9RigTab, StudioTabKeys.FM9_RIG);
 
         // Stop in-tab Real Loops audition cleanly whenever user switches away from the Real Loops tab
         tabs.addChangeListener(e -> {

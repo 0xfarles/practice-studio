@@ -40,6 +40,10 @@
             <artifactId>studio-mixer</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.studio</groupId>
+            <artifactId>studio-drive</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.mrt3</groupId>
             <artifactId>mrt-core</artifactId>
         </dependency>
