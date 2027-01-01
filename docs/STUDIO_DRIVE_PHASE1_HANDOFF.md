@@ -1,5 +1,7 @@
 # Studio Drive — Phase 1 implementation handoff
 
+> Historical snapshot at `b661331`. See the [independent review](STUDIO_DRIVE_PHASE1_REVIEW.md) and [Phase 1.1 handoff](STUDIO_DRIVE_PHASE1_1_HANDOFF.md) for current contracts, verification commands and Phase 2 readiness.
+
 **Date:** January 1, 2027
 **Branch:** `studio-drive`, four commits on top of `main` at `f0180c4`. Nothing is pushed. `main` is untouched.
 **Status:** Phase 1 (commits 0–3 of `docs/STUDIO_DRIVE_PLAN.md`) is complete. Work is stopped here for an independent architecture and implementation review. Commit 4 has not been started.
