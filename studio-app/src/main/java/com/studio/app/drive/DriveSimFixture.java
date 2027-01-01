@@ -4,11 +4,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Stream;
 
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
@@ -40,6 +38,7 @@ import com.studio.roulette.FakeMusicCoCaBridge;
  * or in the application's own frame.
  */
 public final class DriveSimFixture implements AutoCloseable {
+    private final SimulatorDirectory storage;
     private final Path root;
     private final boolean deleteRootOnClose;
     private final CockpitShutdown shutdown = new CockpitShutdown(this::shutdownOnEdt);
@@ -49,8 +48,9 @@ public final class DriveSimFixture implements AutoCloseable {
     private DriveEngine engine;
     private boolean closing;
 
-    private DriveSimFixture(Path root, boolean deleteRootOnClose) {
-        this.root = root;
+    private DriveSimFixture(SimulatorDirectory storage, boolean deleteRootOnClose) {
+        this.storage = storage;
+        this.root = storage.path;
         this.deleteRootOnClose = deleteRootOnClose;
     }
 
@@ -67,16 +67,8 @@ public final class DriveSimFixture implements AutoCloseable {
 
     private static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
                                              Path fixturesDir, String title) throws Exception {
-        root = root.toAbsolutePath().normalize();
-        Files.createDirectories(root);
-        try (var existing = Files.list(root)) {
-            if (Files.isSymbolicLink(root) || existing.findAny().isPresent()) {
-                throw new IOException("Simulator needs an empty private directory");
-            }
-        }
-        // Never delete anything unless the exclusive claim succeeded.
-        Files.createFile(root.resolve(".sim-owner"));
-        var sim = new DriveSimFixture(root, deleteRootOnClose);
+        if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
+        var sim = new DriveSimFixture(SimulatorDirectory.claim(root), deleteRootOnClose);
         try {
             if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
             StudioSettings settings = sim.prepareStores();
@@ -89,8 +81,7 @@ public final class DriveSimFixture implements AutoCloseable {
             return sim;
         } catch (Exception | Error e) {
             try {
-                if (sim.runtime == null && deleteRootOnClose) deleteRecursively(root);
-                else sim.close();
+                sim.close();
             } catch (RuntimeException cleanup) {
                 e.addSuppressed(cleanup);
             }
@@ -102,13 +93,14 @@ public final class DriveSimFixture implements AutoCloseable {
         Path companion = Files.createDirectory(root.resolve("companion"));
         Path loops = Files.createDirectory(root.resolve("real_loops"));
         Path file = root.resolve("settings.json");
-        new ObjectMapper().writeValue(file.toFile(), Map.of(
+        Files.write(file, new ObjectMapper().writeValueAsBytes(Map.of(
                 "mrt3RepoDir", companion.toString(),
                 "realLoopsDir", loops.toString(),
                 "promptIndexDbPath", root.resolve("empty.sqlite").toString(),
                 "a2aPresetsDir", root.resolve("presets").toString(),
                 "helloA2aAppPath", "",
-                "jamDeckCorpusPath", root.resolve("corpus").toString()));
+                "jamDeckCorpusPath", root.resolve("corpus").toString())), java.nio.file.StandardOpenOption.CREATE_NEW);
+        storage.verify();
         var settings = StudioSettings.loadOrDefault(file);
         if (!companion.toString().equals(settings.mrt3RepoDir())) {
             throw new IOException("Private simulator settings could not be loaded");
@@ -180,35 +172,22 @@ public final class DriveSimFixture implements AutoCloseable {
         synchronized (this) {
             closing = true;
         }
-        try {
-            if (engine != null) engine.close();
-        } finally {
+        try (storage) {
             try {
-                if (frame != null) {
-                    frame.close();
-                    frame.dispose();
-                }
+                if (engine != null) engine.close();
             } finally {
-                if (runtime != null) runtime.shutdownAll().run();
-            }
-        }
-        if (deleteRootOnClose) deleteRecursively(root);
-    }
-
-    private static void deleteRecursively(Path dir) {
-        if (!Files.exists(dir)) {
-            return;
-        }
-        try (Stream<Path> paths = Files.walk(dir)) {
-            paths.sorted(Comparator.reverseOrder()).forEach(p -> {
                 try {
-                    Files.deleteIfExists(p);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
+                    if (frame != null) {
+                        frame.close();
+                        frame.dispose();
+                    }
+                } finally {
+                    if (runtime != null) runtime.shutdownAll().run();
                 }
-            });
-        } catch (IOException | UncheckedIOException e) {
-            throw new IllegalStateException("Could not remove simulator data", e);
+            }
+            if (deleteRootOnClose) storage.remove();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Incomplete simulator storage cleanup", e);
         }
     }
 }

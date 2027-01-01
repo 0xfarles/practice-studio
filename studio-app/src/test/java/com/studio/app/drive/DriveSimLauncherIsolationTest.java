@@ -45,4 +45,72 @@ class DriveSimLauncherIsolationTest {
             assertEquals(List.of(sentinel), files.toList());
         }
     }
+
+    @Test
+    void noLinkedAncestorAtCreationEvenIfSimDataDoesNotExist() throws Exception {
+        Path foreign = Files.createDirectory(dir.resolve("foreign"));
+        Path link = Files.createSymbolicLink(dir.resolve("home"), foreign);
+        var request = DriveScenarioMain.parse(new String[]{"--drive=sim", "--drive-home", link.toString()}, true);
+        assertThrows(IOException.class, request::newRoot);
+        assertThrows(IOException.class, () -> DriveSimFixture.assemble(link.resolve("app"), false, true));
+        try (var contents = Files.list(foreign)) { assertEquals(0, contents.count()); }
+    }
+
+    @Test
+    void refuseReplacementOfDirectoryOrAncestorAndPreserveForeignData() throws Exception {
+        for (String kind : List.of("leaf", "link", "ancestor", "redirect")) {
+            Path parent = Files.createDirectory(dir.resolve(kind));
+            Path root = parent.resolve("sim");
+            var fixture = DriveSimFixture.assemble(root, false, true);
+            Path moved = dir.resolve("original-" + kind);
+            boolean ancestor = kind.equals("ancestor") || kind.equals("redirect");
+            Path swapped = ancestor ? parent : root;
+            Files.move(swapped, moved);
+            if (kind.equals("link") || kind.equals("redirect")) {
+                Files.createSymbolicLink(swapped, Files.createDirectory(dir.resolve("outside-" + kind)));
+            } else {
+                Files.createDirectory(swapped);
+            }
+            if (ancestor) Files.createDirectory(root);
+            Path original = ancestor ? moved.resolve("sim") : moved;
+            Files.copy(original.resolve(".sim-owner"), root.resolve(".sim-owner"));
+            var sentinel = Files.writeString(root.resolve("foreign"), "preserve");
+            assertThrows(IllegalStateException.class, fixture::close);
+            assertThrows(IllegalStateException.class, fixture::close);
+            assertEquals("preserve", Files.readString(sentinel));
+            assertTrue(Files.isRegularFile(original.resolve(".sim-owner")));
+        }
+    }
+
+    @Test
+    void ownershipRequiresOriginalRegularFileAndContents() throws Exception {
+        for (String kind : List.of("missing", "altered", "copy", "link", "directory")) {
+            Path root = dir.resolve(kind);
+            var fixture = DriveSimFixture.assemble(root, false, true);
+            Path marker = root.resolve(".sim-owner");
+            var original = Files.readString(marker);
+            var external = Files.writeString(dir.resolve(kind + "-control"), original);
+            if (!kind.equals("altered")) Files.delete(marker);
+            switch (kind) {
+                case "altered" -> Files.writeString(marker, "x".repeat(original.length()));
+                case "copy" -> Files.writeString(marker, original);
+                case "link" -> Files.createSymbolicLink(marker, external);
+                case "directory" -> Files.createDirectory(marker);
+            }
+            assertThrows(IllegalStateException.class, fixture::close);
+            assertTrue(Files.exists(root.resolve("settings.json")));
+            assertEquals(original, Files.readString(external));
+        }
+    }
+
+    @Test
+    void innerLinksAreUnlinkedWithoutWalkingTheirTargets() throws Exception {
+        var sentinel = Files.writeString(dir.resolve("sentinel"), "preserve");
+        Path root = dir.resolve("private");
+        try (var fixture = DriveSimFixture.assemble(root, false, true)) {
+            Files.createSymbolicLink(root.resolve("companion").resolve("inner"), dir);
+        }
+        assertFalse(Files.exists(root));
+        assertEquals("preserve", Files.readString(sentinel));
+    }
 }

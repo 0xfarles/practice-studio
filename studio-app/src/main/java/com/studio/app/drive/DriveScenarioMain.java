@@ -128,9 +128,7 @@ public final class DriveScenarioMain {
     record Request(Path home, Path fixturesDir, String name, Scenario scenario, Map<String, String> params,
                    boolean keepAudio, Path evidenceDir) {
         Path newRoot() throws IOException {
-            Path data = Files.createDirectories(home.resolve("sim-data"));
-            if (Files.isSymbolicLink(data)) throw new IOException("Expected a private sim-data directory");
-            return Files.createTempDirectory(data, "sim-");
+            return SimulatorDirectory.newRoot(home);
         }
 
         int replay(DriveEngine engine) throws IOException {
