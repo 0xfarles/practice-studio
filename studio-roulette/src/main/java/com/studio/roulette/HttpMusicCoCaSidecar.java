@@ -184,6 +184,19 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
         }
     }
 
+    /** Set timing for future switches on the same sidecar that serves Prompt Roulette. */
+    public boolean setPromptGlide(int seconds) throws IOException, InterruptedException {
+        String launchError = ensureRunning();
+        if (launchError != null) throw new IOException(launchError);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("span_sec", seconds == 0 ? null : seconds);
+        var reply = postJson("/api/prompt_glide", body, Duration.ofSeconds(3));
+        if (reply.statusCode() != 200) return false;
+        JsonNode json = MAPPER.readTree(reply.body());
+        JsonNode span = json.path("span_sec");
+        return json.path("ok").asBoolean() && (seconds == 0 ? span.isNull() : span.asDouble() == seconds);
+    }
+
     @Override
     public SendResult sendToA2a(SendRequest request) {
         String launchError = ensureRunning();
@@ -281,6 +294,7 @@ public final class HttpMusicCoCaSidecar implements MusicCoCaBridge {
 
     private String ensureRunning() {
         synchronized (processLock) {
+            if (closed) return "MusicCoCa sidecar closed";
             if (autoLaunch && managedProcess != null && managedProcess.isAlive()
                     && !Objects.equals(launchedDbPath, indexDbPath)) {
                 stopManagedProcessLocked("db-switch");

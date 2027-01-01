@@ -33,6 +33,10 @@ class HttpMusicCoCaSidecarContractTest {
         stub.createContext("/api/send_a2a", ex -> respond(ex, 200, "application/json",
                 "{\"ok\":true,\"preset_id\":\"roulette_live\",\"title\":\"Arcadia\",\"delivered\":true,"
                         + "\"verified_applied\":true,\"sent_live\":true,\"tokens\":[1,2,3,4],\"message\":\"live\"}"));
+        stub.createContext("/api/prompt_glide", ex -> {
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            respond(ex, 200, "application/json", "{\"ok\":true," + body.substring(1));
+        });
         stub.createContext("/api/build_ladder", ex -> respond(ex, 200, "application/json",
                 "{\"ok\":true,\"ladder_id\":\"goose_arcadia\",\"ladder_title\":\"Goose: Arcadia\",\"message\":\"built\"}"));
         stub.start();
@@ -40,6 +44,8 @@ class HttpMusicCoCaSidecarContractTest {
             int port = stub.getAddress().getPort();
             try (HttpMusicCoCaSidecar client = new HttpMusicCoCaSidecar("http://127.0.0.1:" + port)) {
                 assertTrue(client.isReachable());
+                assertTrue(client.setPromptGlide(8));
+                assertTrue(client.setPromptGlide(0));
                 MusicCoCaBridge.SendResult send = client.sendToA2a(
                         new MusicCoCaBridge.SendRequest("t1", 30.0, 10.0, 0.0, "groove", "", false, true));
                 assertTrue(send.ok());

@@ -3,8 +3,8 @@ set -euo pipefail
 
 export PATH="/opt/homebrew/bin:$PATH"
 
-echo "Installing com.mrt3:{mrt-core,mrt-ui}..."
-(cd /Users/farles/git/mrt3-goose/clients/java && mvn -q install -DskipTests)
+echo "Installing com.mrt3:{mrt-core,mrt-ui,guide-lab}..."
+(cd /Users/farles/git/mrt3-goose/clients/java && mvn -q install -DskipTests && mvn -q -f guide-lab/pom.xml install -DskipTests)
 
 echo "Installing com.jamdeck:{jam-core,jam-ui}..."
 (cd /Users/farles/git/jam-deck && mvn -q install -DskipTests)

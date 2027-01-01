@@ -41,6 +41,74 @@ class WavSectionLooperEngineTest {
     Path tempDir;
 
     @Test
+    void liveClockDrivesChordsAndBothBusesUntilAFileTakesOver() throws Exception {
+        Path file = tempDir.resolve("pad.wav");
+        var section = new RealLoopSection("A", "Live", 4, "", null, null, file, true, List.of(
+                new RealLoopChord(0, 0, 8, "Am7", RealLoopChordParser.parseChord("Am7", null, 0, 0, 8)),
+                new RealLoopChord(2, 0, 8, "D9", RealLoopChordParser.parseChord("D9", null, 2, 0, 8))));
+        var track = new RealLoopTrack("live", "Live", "", "", "A", "Dorian", 120, 4,
+                List.of(), StemMixMode.KEYS_ONLY, "", tempDir, null, List.of(section));
+        var source = new RealLoopAudioDecoder.LiveBed() {
+            int frames;
+            public void renderStereo(float[] stereo, int count) {
+                Arrays.fill(stereo, 0.25f);
+                frames += count;
+            }
+            public void rewind() { frames = 0; }
+            public double beat() { return frames / 32_000.0; }
+            public double bpm() { return 90; }
+            public double targetBpm() { return 88; }
+        };
+        var devices = List.of("Send", "Room");
+        var primary = new FakePcmAudioSink(System::nanoTime, false, devices);
+        var room = new FakePcmAudioSink(System::nanoTime, false, devices);
+        var monitor = new MonitorBusPumper(room, "Send", "Room", 0, false, false);
+        var chords = new ArrayList<StudioEvent.ChordChangedEvent>();
+        var ticks = new ArrayList<StudioEvent.BeatTickEvent>();
+        try (var bus = new StudioEventBus(Runnable::run);
+             var looper = new WavSectionLooperEngine(primary, monitor, null, bus, System::nanoTime,
+                     new AudiationController(), "Send", StemMixMode.KEYS_ONLY, 0, true, false)) {
+            looper.setEventsSuppressed(false);
+            bus.subscribe(StudioEvent.ChordChangedEvent.class, DeliveryMode.SYNC, chords::add);
+            bus.subscribe(StudioEvent.BeatTickEvent.class, DeliveryMode.SYNC, ticks::add);
+            looper.loadPreDecodedTrack(track, List.of(LoadedSectionAudio.live(section, source)), true);
+            assertTrue(looper.isLiveBed());
+            assertEquals(88, looper.requestTargetBpm(132));
+            looper.queueSection(0);
+            assertNull(looper.queuedSectionIndex());
+            for (int i = 0; i < 499; i++) {
+                looper.pumpOneChunkForTest();
+                monitor.pumpOneChunkForTest();
+                if (i == 100) {
+                    assertTrue(room.lastChunkPeak() > 0.2);
+                    looper.setMonitorMuted(true);
+                }
+            }
+            looper.pollPlayheadTick();
+            assertEquals("Am7", chords.getLast().current().symbol());
+            assertEquals(0, room.lastChunkPeak(), 1e-4);
+            assertTrue(primary.lastChunkPeak() > 0.2);
+            looper.pumpOneChunkForTest(); // 500 × 512 = 8 beats at 90 BPM
+            looper.pollPlayheadTick();
+            assertEquals("D9", chords.getLast().current().symbol());
+            assertEquals(2, ticks.getLast().barIndex());
+            assertEquals(90, looper.currentBpm());
+            looper.stop();
+            assertEquals(0, looper.pumpOneChunkForTest());
+            assertEquals(8, source.beat());
+            looper.playFromStart();
+            assertEquals(0, source.beat());
+            assertEquals("Am7", chords.getLast().current().symbol());
+            looper.loadPreDecodedTrack(track, List.of(
+                    new LoadedSectionAudio(section, 4096, null, constantStereo(4096, 0.1f))), true);
+            looper.pumpOneChunkForTest();
+            assertFalse(looper.isLiveBed());
+            assertEquals(120, looper.currentBpm());
+            assertEquals(0, source.beat());
+        }
+    }
+
+    @Test
     void loopsIndefinitelySwitchesQueuedSectionOnExactBeat1AndMixesStemsLive() throws Exception {
         // Short synthetic 2-section track: 1 bar = 4 beats = 4096 frames (8 chunks of 512)
         int secFrames = 4096;

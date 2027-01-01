@@ -41,6 +41,20 @@
 
 ## Feature Tour
 
+### Groove Lab (⌘6)
+
+Open **Groove Lab** to edit two 16-step drum patterns over a sustained Am7 → D9 pad. **Play in Studio** switches the transport to the live guide. Check the A2A send device and level in **Performance**. **Mute room** silences the monitor copy while the guide keeps reaching the send. Use **To B**, **Hold** and **Fade out** to test how long the new feel lasts without the kit. **Walk** moves the tempo by one BPM over the selected number of bars. Groove Lab owns tempo until another source takes over.
+
+Run `./scripts/run-studio.sh --tab groove` to open the editor directly or `./scripts/run-fake.sh --tab groove` for simulated audio. Run `./scripts/install-upstreams.sh` after updating the companion Java sources. Studio reads the prepared stereo kit from `data/eval/jfugue/groove_v1` in the configured MRT3 repo. See the [kit build instructions](../mrt3-goose/clients/java/guide-lab/README.md) for a fresh checkout. The kit plays in Java. The optional prompt glide uses Studio's Roulette sidecar. Patterns and the active guide are session-only. Profiles use the ChordPulse arrangement when the guide is selected.
+
+### Studio Mixer (⌘7 · `studio-mixer`)
+
+Open **Studio Mixer** (`⌘7` or `./scripts/run-studio.sh --tab mixer`) to balance **Guitar** and **Guide** into **`BlackHole 2ch` → Hello A2A** at 48 kHz stereo while keeping your own room/headphone monitoring independent:
+
+- **Independent 48 kHz Stereo Sources + In-Memory Live Guide Tap:** Load 48 kHz stereo PCM WAVs (e.g., `Walk WAVs` `half.wav` + `pad.wav`) or built-in 48 kHz simulated calibration/musical sources on either strip with independent `Play`, `Stop`, `Restart (|<)`, and `Loop` — or select **`★ Live Studio Guide (Groove Lab / Real Loops Tap)`** on the Guide strip to tap Practice Studio's live guide directly in memory (preventing duplicate writes to `BlackHole 2ch`, leaving Studio's `Monitor` / `Mute room` independent, and keeping Guitar flowing when the guide stops).
+- **Pre-Protection Sum, Headroom & Disarmed-by-Default Java 25 FFM Output:** Uses pure Java 25 Panama FFM over `CoreAudio.framework` (read-only device UID, alive, and nominal sample-rate checks) and `libportaudio.dylib` (blocking 48 kHz float32 output stream with zero JVM upcalls on CoreAudio's real-time thread). Starts **Disarmed** on launch, never mutates system audio defaults or hardware sample rates, never auto-substitutes built-in speakers or microphones, and measures stereo peaks + a **latched overload indicator** (`>= 0 dBFS`) before the output boundary clamp alongside a large **Master Mute**.
+- **Give Me Space:** Hold click on **`HOLD · GIVE ME SPACE`** (or hold **`Spacebar`** while the tab is active) to apply a smooth temporary dB offset to Guide (`-12.0 dB` over `500 ms` ease-down and `1.00 s` release by default; all editable live). Releasing early reverses continuously from the instantaneous gain; losing window/tab focus releases automatically; and the saved Guide fader and mute remain intact.
+
 ### 1. Real Loops — Demixed Studio Harmony, Live AI Rhythm Section
 
 Instead of MIDI cheese, **Real Loops** plays verified 48 kHz stereo `guitar` + `keys` stems (`drums` and `bass` removed upstream) locked to exact bar boundaries so the AI band locks onto authentic harmonic voicings and pocket feel.
@@ -150,7 +164,7 @@ graph TD
     end
 
     subgraph Upstreams["Companion Libraries (~/.m2)"]
-        MRT["com.mrt3:{mrt-core,mrt-ui}\nMrtBridgeServer, GlideEngine, MrtConsolePanel"]
+        MRT["com.mrt3:{mrt-core,mrt-ui,guide-lab}\nMrtBridgeServer, GlideEngine, MrtConsolePanel"]
         JAM["com.jamdeck:{jam-core,jam-ui}\nTriadSolver, ProgressionCorpus"]
         JBOT["com.javabot:{javabot-core,javabot-cp,javabot-jamhunter}\nLlmClientHandle & RepairLoop, ChordPulse HTTP, VoicingSolver"]
     end
@@ -175,7 +189,8 @@ graph TD
 | `studio-harmonic` | `StudioHarmonicCoordinator`, `WavSectionLooperEngine` (48 kHz Dual-Bus + `MonitorBusPumper` + joint 4-ch `LoopStretchManager`), `HarmonicBridgeService`, `JamDeckToCpsAdapter`, `AudiationController` |
 | `studio-roulette` | `PromptIndexRepository` (SQLite WAL + `Near BPM`), 48 kHz WAV auditioning with `Keys Boost`, `HttpMusicCoCaSidecar` client, `PromptRoulettePanel` |
 | `studio-fm9` | `Fm9UnifiedCatalog` (`38` FW 13.00 blocks + routing/DSP metadata), 32-bit `Fm9SysexProtocol`, `CoreMidiFm9Transport` (Panama FFM) & stateful `6×14` `SimFm9MidiTransport`, `Fm9GridModel`, `Fm9GridLayoutSolver`, `Fm9TopologyDiffEngine`, `Fm9TopologyValidator`, `Fm9DeviceClient`, `NativeFm9ToneEngine`, `Fm9TempoSyncConductor`, `Fm9WorkbenchController`, `Fm9GridCanvas`, `Fm9BlockInspectorPanel`, `Fm9RigTabPanel`, `Fm9ToneDrawer` |
-| `studio-app` | `StudioFrame` (5 tabs incl. `FM9 Rig`), `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard`), `ChordVoicingService`, `FretboardViewService`, `StudioProfileManager`, `AiProgressionDrawer` |
+| `studio-mixer` | Zero-alloc 48 kHz stereo `MixEngine`, `WavFileLoader`, `SimulatedAudioSources`, lock-free `LivePcmStreamRing`, `GiveMeSpaceEnvelope`, Java 25 FFM `CoreAudioFfmProbe` & `PortAudioFfmBackend`, `OutputSessionController`, `StudioMixerTabPanel` (`⌘7`) |
+| `studio-app` | `StudioFrame` (7 tabs incl. `FM9 Rig`, `Groove Lab`, `Studio Mixer`), `PerformanceCockpitPanel`, `HarmonicHeroPanel`, `LowerStageDeckPanel` (`Chords` + `Fretboard`), `ChordVoicingService`, `FretboardViewService`, `StudioProfileManager`, `AiProgressionDrawer`, `StudioGuideTapSink` |
 | **USB CoreMIDI** | Direct in-process Java 25 Panama FFM `CoreMIDI.framework` SysEx link to **Fractal Audio FM9** (volatile edit buffer only) |
 | **Port `62422`** | Single-owner `MrtBridgeServer` connecting Practice Studio and **Hello A2A** |
 | **Port `8766`** | Managed Python MusicCoCa encoder & 768-d SLERP sidecar (`prompt_roulette.py serve`) |
@@ -197,7 +212,7 @@ graph TD
 | `[` / `]` | Queue previous / next section |
 | `Alt + G` | Toggle **Ghost Mute** (Real Loops monitor mute while A2A Send stays hot) or **Ghost Anchor** (ChordPulse) |
 | `⌘S` / `⌘O` | Save / Load full **Studio Profile Snapshot** |
-| `⌘1` – `⌘5` | Switch tabs (`Performance`, `Prompt Roulette`, `Real Loops`, `Jam Deck`, `FM9 Rig`) |
+| `⌘1` – `⌘7` | Switch tabs (`Performance`, `Prompt Roulette`, `Real Loops`, `Jam Deck`, `FM9 Rig`, `Groove Lab`, `Studio Mixer`) |
 | `⌘'` | Toggle right-docked **FM9 Tone Control** drawer (`Enter`: Plan Tone, `⌘Enter`: Confirm & Send reviewed plan) |
 | `Space` (FM9 Grid) | Toggle Bypass / Engage on the selected block in the `FM9 Rig` `6×14` grid canvas (auto-arms `Undo`; `Live Grid` view only, and not while a plan is staged) |
 | `⌘\` | Toggle collapsible **AI Jam Architect** drawer (`⌘Enter` inside drawer builds sections) |
@@ -225,7 +240,7 @@ graph TD
 ### Prerequisites
 - **Java 25+** and **Maven 3.9+** (`brew install maven`)
 - **Optional (recommended for Real Loops live BPM stretch):** `brew install rubberband` (`rubberband-r3` pitch-preserved stretching; falls back cleanly to `ffmpeg` if absent)
-- **Companion model & audio pipeline:** [`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose) (provides `com.mrt3:{mrt-core,mrt-ui}`, fine-tuned MLX checkpoints, Real Loops bundles, and Prompt Roulette SQLite banks)
+- **Companion model & audio pipeline:** [`0xfarles/mrt3-goose`](https://github.com/0xfarles/mrt3-goose) (provides `com.mrt3:{mrt-core,mrt-ui,guide-lab}`, fine-tuned MLX checkpoints, Real Loops bundles, and Prompt Roulette SQLite banks)
 
 ### Build, Test & Launch
 

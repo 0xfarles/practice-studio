@@ -170,6 +170,15 @@ public final class StudioMenuBar extends JMenuBar implements AutoCloseable {
         fm9RigTabItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_5, menuMask));
         fm9RigTabItem.addActionListener(e -> selectTab(tabs, 4));
         viewMenu.add(fm9RigTabItem);
+        JMenuItem grooveTabItem = new JMenuItem("Groove Lab");
+        grooveTabItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_6, menuMask));
+        grooveTabItem.addActionListener(e -> selectTab(tabs, 5));
+        viewMenu.add(grooveTabItem);
+
+        JMenuItem mixerTabItem = new JMenuItem("Studio Mixer");
+        mixerTabItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_7, menuMask));
+        mixerTabItem.addActionListener(e -> selectTab(tabs, 6));
+        viewMenu.add(mixerTabItem);
 
         viewMenu.addSeparator();
 

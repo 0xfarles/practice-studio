@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import javax.swing.JButton;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
@@ -603,6 +604,177 @@ class StudioAppSmokeTest {
             });
             rt.shutdownAll().run();
         }
+    }
+
+    @Test
+    void grooveLabSwitchesOnlyOnPlayAndCannotStopAnotherSource() throws Exception {
+        Path kit = Files.createDirectories(tempDir.resolve("data/eval/jfugue/groove_v1"));
+        for (String voice : List.of("common", "am7", "d9", "hat", "snare", "kick")) {
+            writeStereo48kWav(kit.resolve(voice + ".wav"), 4 * 48_000, 0.02f);
+        }
+        Path config = tempDir.resolve("studio.json");
+        Files.writeString(config, "{\"mrt3RepoDir\":\"" + tempDir + "\"}");
+        var cp = new FakeChordPulseApi();
+        var holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                StudioSettings.loadOrDefault(config), cp, new FakeMrtApi(), new FakeMusicCoCaBridge(),
+                new LlmClientHandle(null), null, null, ProgressionCorpus.loadBuiltInFallback(),
+                new FavoritesStore(tempDir.resolve("favorites.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets"),
+                new RealLoopLibraryRepository(tempDir.resolve("loops"), List.of(), tempDir.resolve("fav.json")),
+                "SIM", true, true, null));
+        var rt = holder[0];
+        var panel = rt.grooveLabTab();
+        try {
+            SwingUtilities.invokeAndWait(() -> rt.jamDeckTab().pushCurrentVampToChordPulse(true));
+            rt.coordinator().awaitChordPulseIdle();
+            var ready = new java.util.concurrent.atomic.AtomicBoolean();
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (!ready.get() && System.nanoTime() < deadline) {
+                SwingUtilities.invokeAndWait(() -> ready.set(button(panel, "Play in Studio").isEnabled()));
+                if (!ready.get()) Thread.sleep(10);
+            }
+            assertTrue(ready.get(), "Stereo kit must load in the background");
+            assertFalse(rt.coordinator().isRealLoopsActive());
+            assertTrue(cp.status().isPlaying());
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(button(panel, "Apply to Roulette") == null);
+                button(panel, "Play in Studio").doClick(0);
+                button(panel, "To B").doClick(0);
+                button(panel, "Mute room").doClick(0);
+            });
+            rt.coordinator().awaitChordPulseIdle();
+            assertFalse(cp.status().isPlaying());
+            assertTrue(rt.realLooper().isLiveBed());
+            assertTrue(rt.realLooper().isPlaying());
+            assertTrue(rt.realLooper().isMonitorMuted());
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("Am7", rt.performancePanel().heroPanel().displayedSymbol());
+                button(panel, "Stop").doClick(0);
+                assertFalse(rt.realLooper().isPlaying());
+                button(panel, "Restart").doClick(0);
+                assertTrue(rt.realLooper().isPlaying());
+                rt.jamDeckTab().pushCurrentVampToChordPulse(true);
+                button(panel, "Stop").doClick(0);
+            });
+            rt.coordinator().awaitChordPulseIdle();
+            assertFalse(rt.realLooper().isPlaying());
+            assertTrue(cp.status().isPlaying());
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+                rt.shutdownAll().run();
+            });
+        }
+    }
+
+    @Test
+    void studioMixerTabMountsDisarmedTapsLiveRealLoopsGuideAndContinuesGuitarWhenGuideStops() throws Exception {
+        Path loopsDir = Files.createDirectories(tempDir.resolve("mixer_loops"));
+        Path trackDir = Files.createDirectories(loopsDir.resolve("tap_track"));
+        writeStereo48kWav(trackDir.resolve("bed.wav"), 4096, 0.30f);
+        Files.writeString(trackDir.resolve("track.json"), """
+                {
+                  "schemaVersion": 1,
+                  "id": "tap_track",
+                  "title": "Mixer Tap Groove",
+                  "source": "Test",
+                  "key": "A",
+                  "mode": "Dorian",
+                  "bpm": 120.0,
+                  "beatsPerBar": 4,
+                  "tags": ["groove"],
+                  "defaultStemMix": "keys_only",
+                  "sections": [
+                    {
+                      "id": "A", "name": "Groove", "bars": 4, "recommendedRung": "groove",
+                      "stems": {"other": "bed.wav"},
+                      "chords": [{"bar": 0, "beat": 0, "beats": 16, "symbol": "Am7"}]
+                    }
+                  ]
+                }
+                """);
+
+        Path walkDir = Files.createDirectories(tempDir.resolve("data/eval/elevated_poc/jfugue_walk_v1"));
+        writeStereo48kWav(walkDir.resolve("half.wav"), 4096, 0.25f);
+        writeStereo48kWav(walkDir.resolve("pad.wav"), 4096, 0.20f);
+        Path config = tempDir.resolve("studio_mixer.json");
+        Files.writeString(config, "{\"mrt3RepoDir\":\"" + tempDir + "\"}");
+
+        StudioApp.StudioRuntime[] holder = new StudioApp.StudioRuntime[1];
+        SwingUtilities.invokeAndWait(() -> holder[0] = StudioApp.assembleCockpit(
+                StudioSettings.loadOrDefault(config), new FakeChordPulseApi(), new FakeMrtApi(),
+                new FakeMusicCoCaBridge(), new LlmClientHandle(null), null, null,
+                ProgressionCorpus.loadBuiltInFallback(), new FavoritesStore(tempDir.resolve("favs_m.json")),
+                tempDir.resolve("empty.sqlite"), List.of(), tempDir.resolve("presets"),
+                new RealLoopLibraryRepository(loopsDir, List.of(), tempDir.resolve("rl_favs_m.json")),
+                "SIM", true, true, null));
+
+        StudioApp.StudioRuntime rt = holder[0];
+        try {
+            assertNotNull(rt.studioMixerTab());
+            assertFalse(rt.studioMixerTab().outputSession().isArmed(), "Studio Mixer must start disarmed");
+
+            // 1. Exercise standalone Walk WAV stand-in pair + Give Me Space
+            SwingUtilities.invokeAndWait(() -> {
+                rt.studioMixerTab().loadWalkStandInPair(true);
+                rt.studioMixerTab().setGiveMeSpaceButtonHeld(true);
+            });
+            var walkRender = rt.studioMixerTab().engine().renderOffline(12_000);
+            assertEquals(-6.0, walkRender.snapshot().giveMeSpaceCurrentOffsetDb(), 0.02);
+            assertTrue(walkRender.snapshot().masterWindowMeter().maxPeak() > 0.1f);
+            SwingUtilities.invokeAndWait(() -> rt.studioMixerTab().handleFocusLost());
+
+            // 2. Switch Guide to Live Studio Guide Tap and start Real Loops track
+            SwingUtilities.invokeAndWait(() -> rt.studioMixerTab().activateLiveStudioGuideTap());
+            assertTrue(rt.studioMixerTab().isLiveStudioGuideActive());
+
+            List<RealLoopTrack> tracks = rt.realLoopsRepo().scanTracks();
+            assertEquals(1, tracks.size());
+            rt.coordinator().loadRealLoopTrack(tracks.get(0), true);
+
+            // Wait briefly for the Real Loops pump thread to push frames into the in-memory guide ring
+            long deadline = System.nanoTime() + 2_000_000_000L;
+            while (rt.studioMixerTab().liveStudioGuideRing().availableToRead() < 512
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10L);
+            }
+            assertTrue(rt.studioMixerTab().liveStudioGuideRing().availableToRead() >= 512,
+                    "Live Studio Guide tap must receive PCM frames in memory");
+
+            var liveMix = rt.studioMixerTab().engine().renderOffline(512);
+            assertTrue(liveMix.snapshot().guide().windowMeter().maxPeak() > 0.05f);
+            assertTrue(liveMix.snapshot().guitar().windowMeter().maxPeak() > 0.05f);
+
+            // 3. Stop Studio's guide -> Guitar continues flowing through Studio Mixer uninterrupted!
+            rt.coordinator().stop();
+            rt.studioMixerTab().liveStudioGuideRing().clear();
+            rt.studioMixerTab().engine().resetMeasurementWindows();
+            var guitarOnlyAfterStop = rt.studioMixerTab().engine().renderOffline(512);
+            assertTrue(guitarOnlyAfterStop.snapshot().guitar().playing());
+            assertTrue(guitarOnlyAfterStop.snapshot().guitar().windowMeter().maxPeak() > 0.20f);
+            assertEquals(0.0f, guitarOnlyAfterStop.snapshot().guide().windowMeter().maxPeak(), 1e-6f);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                rt.performancePanel().close();
+                rt.roulettePanel().close();
+                rt.realLoopsTab().close();
+                rt.shutdownAll().run();
+            });
+        }
+    }
+
+    private static JButton button(java.awt.Container root, String text) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JButton b && text.equals(b.getText())) return b;
+            if (child instanceof java.awt.Container container) {
+                var found = button(container, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void writeStereo48kWav(Path file, int frames, float val) throws IOException {

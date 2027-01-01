@@ -77,6 +77,8 @@ import com.studio.harmonic.realloops.RealLoopModels.RealLoopTrack;
 import com.studio.harmonic.realloops.RealLoopsBpmMode;
 import com.studio.harmonic.realloops.StemMixMode;
 import com.studio.harmonic.realloops.WavSectionLooperEngine;
+import com.studio.mixer.LivePcmStreamRing;
+import com.studio.mixer.ui.StudioMixerTabPanel;
 import com.studio.roulette.FakeMusicCoCaBridge;
 import com.studio.roulette.HttpMusicCoCaSidecar;
 import com.studio.roulette.MusicCoCaBridge;
@@ -246,6 +248,8 @@ public final class StudioApp {
                     ? "Personal Guitar Practice Studio (v2) [SIMULATOR]"
                     : "Personal Guitar Practice Studio (v2)";
             StudioFrame frame = runtime.buildFrame(title);
+            if ("groove".equalsIgnoreCase(tabArg)) frame.tabs().setSelectedComponent(runtime.grooveLabTab());
+            else if ("mixer".equalsIgnoreCase(tabArg)) frame.tabs().setSelectedComponent(runtime.studioMixerTab());
             runtime.startBackgroundPolling();
             frame.setVisible(true);
         });
@@ -275,6 +279,8 @@ public final class StudioApp {
             PerformanceCockpitPanel performancePanel,
             PromptRoulettePanel roulettePanel,
             RealLoopsTabPanel realLoopsTab,
+            GrooveLabTabPanel grooveLabTab,
+            StudioMixerTabPanel studioMixerTab,
             JamDeckBridgeTab jamDeckTab,
             Fm9RigTabPanel fm9RigTab,
             AtomicReference<Runnable> switchToPerfHook,
@@ -286,6 +292,8 @@ public final class StudioApp {
                     title, performancePanel, roulettePanel, realLoopsTab, jamDeckTab, fm9RigTab,
                     coordinator, tempoConductor, profileManager, realLoopsRepo, llmHandle,
                     settingsStore, bus, shutdownAll);
+            frame.tabs().addTab("Groove Lab", grooveLabTab);
+            frame.tabs().addTab("Studio Mixer", studioMixerTab);
             switchToPerfHook.set(frame::selectPerformanceTab);
             switchToFm9RigHook.set(frame::selectFm9RigTab);
             return frame;
@@ -365,7 +373,9 @@ public final class StudioApp {
                 settings.preSwellLadderOnQueue()
         );
 
-        PcmAudioSink pcmSink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
+        PcmAudioSink rawPrimarySink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
+        LivePcmStreamRing mixerLiveGuideRing = new LivePcmStreamRing();
+        StudioGuideTapSink pcmSink = new StudioGuideTapSink(rawPrimarySink, mixerLiveGuideRing, fakeAudioMode);
         PcmAudioSink monitorSink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
         MonitorBusPumper monitorBus = new MonitorBusPumper(
                 monitorSink,
@@ -557,6 +567,19 @@ public final class StudioApp {
         RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
                 realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode, sessionGate);
 
+        GrooveLabTabPanel grooveLabTab = new GrooveLabTabPanel(
+                Path.of(settings.mrt3RepoDir()).resolve("data/eval/jfugue/groove_v1"),
+                coordinator, () -> switchToPerf.get().run(), sessionGate, fakeAudioMode,
+                !fakeAudioMode && musicCoCa instanceof HttpMusicCoCaSidecar sidecar
+                        ? sidecar::setPromptGlide : null);
+
+        StudioMixerTabPanel studioMixerTab = new StudioMixerTabPanel(
+                Path.of(settings.mrt3RepoDir()).resolve("data/eval/elevated_poc/jfugue_walk_v1"),
+                mixerLiveGuideRing,
+                pcmSink::setInterceptToMixer,
+                fakeAudioMode
+        );
+
         Path profileRoot = fakeAudioMode
                 ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
                 : StudioSettings.defaultDataDir();
@@ -588,6 +611,8 @@ public final class StudioApp {
                 jamDeckPanel, coordinator, mrtDriver, () -> switchToPerf.get().run());
 
         Runnable shutdownAll = () -> {
+            studioMixerTab.close();
+            grooveLabTab.close();
             profileManager.close();
             voicingService.close();
             tempoConductor.close();
@@ -622,7 +647,7 @@ public final class StudioApp {
                 realLoopsRepo, mrtDriver, glideEngine, ladderConductor,
                 fm9TempoSync, fm9MusicalSync, fm9Controller,
                 effectiveHandle, settingsStore,
-                mrtConsole, perfPanel, roulettePanel, realLoopsTab, jamDeckTab, fm9RigTab,
+                mrtConsole, perfPanel, roulettePanel, realLoopsTab, grooveLabTab, studioMixerTab, jamDeckTab, fm9RigTab,
                 switchToPerf, switchToFm9Rig, shutdownAll);
     }
 
@@ -787,6 +812,8 @@ public final class StudioApp {
                 tabs.addTab("Real Loops", rt.realLoopsTab());
                 tabs.addTab("Jam Deck", rt.jamDeckTab());
                 tabs.addTab("FM9 Rig", rt.fm9RigTab());
+                tabs.addTab("Groove Lab", rt.grooveLabTab());
+                tabs.addTab("Studio Mixer", rt.studioMixerTab());
                 rt.switchToFm9RigHook().set(() -> tabs.setSelectedIndex(4));
                 if ("roulette".equalsIgnoreCase(tabArg)) {
                     tabs.setSelectedIndex(1);
@@ -796,6 +823,15 @@ public final class StudioApp {
                     tabs.setSelectedIndex(3);
                 } else if ("fm9rig".equalsIgnoreCase(tabArg)) {
                     tabs.setSelectedIndex(4);
+                } else if ("groove".equalsIgnoreCase(tabArg)) {
+                    tabs.setSelectedComponent(rt.grooveLabTab());
+                } else if ("mixer".equalsIgnoreCase(tabArg)) {
+                    tabs.setSelectedComponent(rt.studioMixerTab());
+                    rt.studioMixerTab().loadWalkStandInPair(true);
+                    rt.studioMixerTab().engine().renderOffline(48_000);
+                    rt.studioMixerTab().setGiveMeSpaceButtonHeld(true);
+                    rt.studioMixerTab().engine().renderOffline(12_000);
+                    rt.studioMixerTab().refreshTelemetryUi();
                 }
 
                 StudioMenuBar menuBar = new StudioMenuBar(
@@ -864,7 +900,8 @@ public final class StudioApp {
                     rt.coordinator().loadArrangement(arr.title(), arr.sections(), false);
                     rt.fm9Controller().setSyncKeyEnabled(true);
                     rt.fm9RigTab().selectSyncFxProfilesTab();
-                } else if (!"realloops".equalsIgnoreCase(tabArg) && !"fm9rig".equalsIgnoreCase(tabArg)) {
+                } else if (!"realloops".equalsIgnoreCase(tabArg) && !"fm9rig".equalsIgnoreCase(tabArg)
+                        && !"groove".equalsIgnoreCase(tabArg) && !"mixer".equalsIgnoreCase(tabArg)) {
                     JamArrangementSpec spec = JamArrangementCodec.parse(DemoJamArchitectLlm.demoArrangementJson());
                     JamArrangementCodec.CompiledArrangement arr = JamArrangementCodec.compile(
                             spec, rt.coordinator().currentStyleId(), rt.coordinator().styleCatalog());
@@ -919,7 +956,8 @@ public final class StudioApp {
         rt.mrtDriver().awaitIdle();
         Thread.sleep(450L);
         if (!"jamdeck".equalsIgnoreCase(tabArg) && !"roulette".equalsIgnoreCase(tabArg)
-                && !"realloops".equalsIgnoreCase(tabArg) && !"fm9rig".equalsIgnoreCase(tabArg)) {
+                && !"realloops".equalsIgnoreCase(tabArg) && !"fm9rig".equalsIgnoreCase(tabArg)
+                        && !"groove".equalsIgnoreCase(tabArg) && !"mixer".equalsIgnoreCase(tabArg)) {
             SwingUtilities.invokeAndWait(() -> {
                 rt.coordinator().pollPlayheadTick();
                 rt.coordinator().queueSection(1);

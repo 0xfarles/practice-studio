@@ -943,6 +943,11 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
             syncingControls = false;
         }
 
+        if (coordinator.realLooper().isLiveBed()) {
+            styleStatusPill(false, true, String.format("Groove Lab · %.2f BPM", ev.activeBpm()));
+            tempoStatusPill.setToolTipText("Change the destination and pace in Groove Lab");
+            return;
+        }
         boolean hasError = ev.statusNote().startsWith("Stretch error");
         boolean frozen = ev.statusNote().toLowerCase().contains("frozen");
         String backend = ev.stretcherBackend().isBlank() ? "off" : ev.stretcherBackend();
@@ -988,15 +993,20 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
     private void syncBpmSpinnerBoundsAndValue(double nativeBpm, double targetBpm) {
         syncingControls = true;
         try {
-            double minBpm = PaddedWrapStretcher.minAllowedBpm(nativeBpm);
-            double maxBpm = PaddedWrapStretcher.maxAllowedBpm(nativeBpm);
+            boolean live = coordinator.realLooper().isLiveBed();
+            realBpmSpinner.setEnabled(!live);
+            bpmModeCombo.setEnabled(!live);
+            realBpmSpinner.setToolTipText(live ? "Set tempo in Groove Lab" : "Live stretched BPM (±15% of native)");
+            double minBpm = live ? 60 : PaddedWrapStretcher.minAllowedBpm(nativeBpm);
+            double maxBpm = live ? 180 : PaddedWrapStretcher.maxAllowedBpm(nativeBpm);
+            if (live) targetBpm = coordinator.realLooper().activeBpm();
             double clamped = Math.clamp(targetBpm, minBpm, maxBpm);
             realBpmModel.setMinimum(minBpm);
             realBpmModel.setMaximum(maxBpm);
             if (Math.abs(((Number) realBpmModel.getValue()).doubleValue() - clamped) > 0.05) {
                 realBpmModel.setValue(clamped);
             }
-            resetBpmBtn.setEnabled(Math.abs(clamped - nativeBpm) >= 0.05);
+            resetBpmBtn.setEnabled(!live && Math.abs(clamped - nativeBpm) >= 0.05);
             resetBpmBtn.setToolTipText(String.format("Reset to native %.1f BPM (zero DSP)", nativeBpm));
         } finally {
             syncingControls = false;

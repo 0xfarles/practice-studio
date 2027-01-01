@@ -36,12 +36,21 @@
             <artifactId>studio-fm9</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.studio</groupId>
+            <artifactId>studio-mixer</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.mrt3</groupId>
             <artifactId>mrt-core</artifactId>
         </dependency>
         <dependency>
             <groupId>com.mrt3</groupId>
             <artifactId>mrt-ui</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mrt3</groupId>
+            <artifactId>guide-lab</artifactId>
+            <version>${mrt3.version}</version>
         </dependency>
         <dependency>
             <groupId>com.jamdeck</groupId>

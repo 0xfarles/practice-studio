@@ -345,8 +345,10 @@ public final class StudioProfileManager implements AutoCloseable {
 
         ChordViewProfileSnapshot chordSnap = voicingService.captureSnapshot();
 
-        boolean realActive = coordinator.isRealLoopsActive();
-        RealLoopTrack loadedLoop = coordinator.realLooper().loadedTrack();
+        // Groove Lab is session-only and has no restorable file manifest.
+        boolean live = coordinator.realLooper().isLiveBed();
+        boolean realActive = coordinator.isRealLoopsActive() && !live;
+        RealLoopTrack loadedLoop = live ? null : coordinator.realLooper().loadedTrack();
         String loopId = loadedLoop == null ? "" : loadedLoop.id();
         String loopTitle = loadedLoop == null ? "" : loadedLoop.title();
         int activeSec = realActive

@@ -118,6 +118,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     private double activeBpm = 120.0;
     private long tempoRequestSeq;
     private boolean stretching;
+    private double lastLiveBpm, lastLiveTarget;
     private String bpmModeName = RealLoopsBpmMode.LOCKED.wireKey();
     private String tempoStatusNote = "";
 
@@ -285,6 +286,13 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     public boolean isPlaying() {
         synchronized (stateLock) {
             return playing;
+        }
+    }
+
+    public boolean isLiveBed() {
+        synchronized (stateLock) {
+            LoadedSectionAudio current = activeLoadedLocked();
+            return current != null && current.liveBed() != null;
         }
     }
 
@@ -464,6 +472,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 if (loadedTrack == null || nativeSections.isEmpty()) {
                     return 120.0;
                 }
+                if (isLiveBed()) return targetBpm; // The renderer owns tempo and pitch.
                 track = loadedTrack;
                 natives = nativeSections;
                 curSec = Math.max(0, activeSectionIndex);
@@ -645,6 +654,10 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         if (decodedSections.isEmpty()) {
             throw new IllegalArgumentException("Track has no decoded sections");
         }
+        if (decodedSections.stream().anyMatch(section -> section.liveBed() != null)
+                && (decodedSections.size() != 1 || track.sections().size() != 1)) {
+            throw new IllegalArgumentException("A live bed owns a single continuous section");
+        }
         int startIdx = Math.clamp(initialSectionIndex, 0, decodedSections.size() - 1);
 
         pauseSinkLocked(true);
@@ -684,6 +697,13 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 this.epochs.clear();
 
                 LoadedSectionAudio initial = activeSections[startIdx];
+                if (initial.liveBed() != null) {
+                    initial.liveBed().rewind();
+                    activeBpm = initial.liveBed().bpm();
+                    targetBpm = initial.liveBed().targetBpm();
+                }
+                lastLiveBpm = activeBpm;
+                lastLiveTarget = targetBpm;
                 this.stemMixMode = track.defaultStemMix().resolveAvailable(
                         initial.guitarPcm() != null && !initial.section().singleBed(),
                         initial.otherPcm() != null);
@@ -870,6 +890,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             if (activeSections.length == 0 || activeSectionIndex < 0) {
                 return;
             }
+            var live = activeSections[activeSectionIndex].liveBed();
+            if (live != null) live.rewind();
             sectionFramePos = 0;
             xfadeTotal = 0;
             xfadePos = 0;
@@ -928,7 +950,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 return;
             }
             LoadedSectionAudio active = activeSections[activeSectionIndex];
-            captureDryCrossfadeTailLocked(active, sectionFramePos, BOUNDARY_XFADE_FRAMES);
+            if (active.liveBed() != null) active.liveBed().rewind();
+            else captureDryCrossfadeTailLocked(active, sectionFramePos, BOUNDARY_XFADE_FRAMES);
             sectionFramePos = 0;
             recordEpochLocked(writtenLineFrames, activeSectionIndex, 0,
                     active.frameCount(), activeSectionBpms[activeSectionIndex]);
@@ -945,6 +968,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 return;
             }
             LoadedSectionAudio active = activeSections[activeSectionIndex];
+            if (active.liveBed() != null) return;
             int totalBeats = active.section().bars() * loadedTrack.beatsPerBar();
             double framesPerBeat = active.frameCount() / (double) Math.max(1, totalBeats);
             int deltaFrames = (int) Math.round(deltaBeats * framesPerBeat);
@@ -969,7 +993,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         long now = nanoClock.getAsLong();
 
         synchronized (stateLock) {
-            if (loadedTrack == null || sectionIndex < 0 || sectionIndex >= activeSections.length) {
+            if (loadedTrack == null || sectionIndex < 0 || sectionIndex >= activeSections.length || isLiveBed()) {
                 return;
             }
             if (!playing) {
@@ -1078,7 +1102,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
         StudioEvent.HarmonicEngineChangedEvent engEv;
         StudioEvent.LoopTempoStateEvent tempoEv;
         synchronized (stateLock) {
-            if (loadedTrack == null || sectionIndex < 0 || sectionIndex >= activeSections.length) {
+            if (loadedTrack == null || sectionIndex < 0 || sectionIndex >= activeSections.length || isLiveBed()) {
                 return;
             }
             int prevIdx = activeSectionIndex;
@@ -1184,6 +1208,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
     // --------------------------------------------------- 60 Hz UI Playhead Tick
 
     public void pollPlayheadTick() {
+        StudioEvent.LoopTempoStateEvent liveTempo = null;
         long now = nanoClock.getAsLong();
         StudioEvent.BeatTickEvent beatEv = null;
         StudioEvent.AudiationVisibilityEvent audEv = null;
@@ -1211,6 +1236,20 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
 
             int audFrame = audibleSectionFrameLocked(ep, audLine);
             double curBeat = Math.max(0.0, Math.min(totalBeats - 1e-6, audFrame / framesPerBeat));
+            if (secAudio.liveBed() != null) {
+                // The renderer is ahead of the speaker by the buffered frames. Approximate their
+                // duration in beats at the current fractional tempo, including during a slow walk.
+                long ahead = playing && sinkOpen ? Math.max(0L, writtenLineFrames - audLine) : 0L;
+                audibleBpm = activeBpm;
+                double queuedBeats = ahead * audibleBpm / (60.0 * RealLoopAudioDecoder.SAMPLE_RATE);
+                curBeat = Math.max(0, secAudio.liveBed().beat() - queuedBeats) % totalBeats;
+                if (targetBpm != lastLiveTarget || Math.abs(activeBpm - lastLiveBpm) >= 0.05
+                        || (activeBpm == targetBpm && activeBpm != lastLiveBpm)) {
+                    lastLiveBpm = activeBpm;
+                    lastLiveTarget = targetBpm;
+                    liveTempo = buildTempoEventLocked(now);
+                }
+            }
             int wholeBeats = (int) Math.floor(curBeat);
             int barIndex = wholeBeats / bpb;
             int beatInBar = wholeBeats % bpb;
@@ -1256,6 +1295,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
             }
         }
 
+        if (liveTempo != null) publishIfActive(liveTempo);
         if (audEv != null) {
             publishIfActive(audEv);
         }
@@ -1308,6 +1348,12 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 return 0;
             }
             LoadedSectionAudio active = activeSections[activeSectionIndex];
+            if (active.liveBed() != null) {
+                var source = active.liveBed();
+                source.renderStereo(active.otherPcm(), CHUNK_FRAMES);
+                activeBpm = source.bpm();
+                targetBpm = source.targetBpm();
+            }
             int bars = Math.max(1, active.section().bars());
             int nextBarIdx = computeNextBarIndex(sectionFramePos, active.frameCount(), bars);
             int nextBarFrame = barStartFrame(nextBarIdx, bars, active.frameCount());
@@ -1458,6 +1504,8 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 sectionFramePos++;
                 framesRendered++;
             }
+            // Live scratch is exactly one block. It never wraps as a musical loop.
+            if (active.liveBed() != null) sectionFramePos = 0;
             writtenLineFrames += framesRendered;
         }
 
@@ -1698,7 +1746,7 @@ public final class WavSectionLooperEngine implements ConductorTriggerTarget, Aut
                 bpmModeName,
                 stretching,
                 stretcherBackendName(),
-                tempoStatusNote,
+                isLiveBed() ? "Tempo controlled by Groove Lab" : tempoStatusNote,
                 now
         );
     }

@@ -30,14 +30,39 @@ public final class RealLoopAudioDecoder {
     public static final int SAMPLE_RATE = 48_000;
     public static final int CHANNELS = 2;
 
+    /** One continuous 48 kHz stereo bed. The looper serializes calls under its audio lock. */
+    public interface LiveBed {
+        void renderStereo(float[] stereo, int frames);
+        void rewind();
+        double beat();
+        double bpm();
+        double targetBpm();
+    }
+
     /** Pre-loaded interleaved stereo float buffers for one section (length = {@code frameCount * 2}). */
     public record LoadedSectionAudio(
             RealLoopSection section,
             int frameCount,
             float[] guitarPcm,
-            float[] otherPcm
+            float[] otherPcm,
+            LiveBed liveBed
     ) {
+        public LoadedSectionAudio(RealLoopSection section, int frameCount, float[] guitarPcm, float[] otherPcm) {
+            this(section, frameCount, guitarPcm, otherPcm, null);
+        }
+
+        /** Live beds reuse one scratch block, with musical time supplied by the renderer. */
+        public static LoadedSectionAudio live(RealLoopSection section, LiveBed source) {
+            int frames = WavSectionLooperEngine.CHUNK_FRAMES;
+            return new LoadedSectionAudio(section, frames, null, new float[frames * CHANNELS],
+                    Objects.requireNonNull(source));
+        }
+
         public LoadedSectionAudio {
+            if (liveBed != null && (!section.singleBed() || guitarPcm != null
+                    || frameCount != WavSectionLooperEngine.CHUNK_FRAMES)) {
+                throw new IllegalArgumentException("A live bed requires a single stereo output block");
+            }
             if (frameCount <= 0) {
                 throw new IllegalArgumentException("frameCount must be > 0: " + frameCount);
             }

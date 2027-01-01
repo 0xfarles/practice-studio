@@ -310,7 +310,8 @@ public final class RealLoopsTempoConductor implements AutoCloseable {
             promptBpmSnap = latestPromptBpm;
             promptSongSnap = latestPromptSong;
         }
-        if (trackChanged && curMode == RealLoopsBpmMode.MATCH_PROMPT && promptBpmSnap > 0.0) {
+        if (trackChanged && !coordinator.realLooper().isLiveBed()
+                && curMode == RealLoopsBpmMode.MATCH_PROMPT && promptBpmSnap > 0.0) {
             applyMatchPrompt(promptBpmSnap, promptSongSnap);
         }
     }
@@ -325,13 +326,14 @@ public final class RealLoopsTempoConductor implements AutoCloseable {
             this.latestPromptSong = ev.song() == null ? "" : ev.song();
             autoMatch = (this.mode == RealLoopsBpmMode.MATCH_PROMPT) && coordinator.isRealLoopsActive();
         }
-        if (autoMatch) {
+        if (autoMatch && !coordinator.realLooper().isLiveBed()) {
             applyMatchPrompt(ev.bpm(), ev.song());
         }
     }
 
     private void onBeatTick(StudioEvent.BeatTickEvent tick) {
-        if (closed || tick == null || !tick.playing() || !coordinator.isRealLoopsActive()) {
+        if (closed || tick == null || !tick.playing() || !coordinator.isRealLoopsActive()
+                || coordinator.realLooper().isLiveBed()) {
             return;
         }
         RealLoopsBpmMode curMode;
