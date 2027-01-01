@@ -18,6 +18,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -228,7 +229,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private String activeFxProfileId = Fm9BuiltinFxProfiles.ID_TWIN_DIATONIC;
     private boolean auditionSwapMode = true;
     private final Set<Integer> auditionInstalledEffectIds = new LinkedHashSet<>();
+    private final Set<Integer> auditionVolpanBridgeEffectIds = new LinkedHashSet<>();
     private int lastAuditionedEffectId = -1;
+    private final AtomicInteger rigRefreshDepth = new AtomicInteger(0);
     private final Map<String, ScheduledFuture<?>> pendingMacroWrites = new LinkedHashMap<>();
     private final Map<GridCoord, ParkedBlockSlot> parkedBlocks = new LinkedHashMap<>();
     private int parkedBlocksPresetNumber = -1;
@@ -267,7 +270,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         this.onPersistMusicalSync = onPersistMusicalSync;
         this.bus = bus;
 
-        this.musicalSync.setPausedSupplier(() -> this.busy || this.pendingProposal != null);
+        this.musicalSync.setPausedSupplier(
+                () -> this.busy || this.pendingProposal != null || this.rigRefreshDepth.get() > 0);
 
         StringBuilder welcome = new StringBuilder(
                 "FM9 Tone & 6×14 Grid Workbench (Pure-Java FW 13.00 USB-MIDI)\n"
@@ -303,17 +307,67 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         return activeBank;
     }
 
-    /** Switches the 4-slot Tab 1 Performance Strip bank and persists it via {@link Fm9FxProfileStore}. */
+    /** Switches the 4-slot Tab 1 Performance Strip bank (reloading any saved per-bank custom pins). */
     public void setActiveBank(Fm9FxPerformanceBank bank) {
         if (bank == null || bank.slots().isEmpty()) {
             return;
         }
+        boolean isUnmodifiedBuiltin = Fm9BuiltinFxProfiles.builtinBanks().stream()
+                .anyMatch(b -> b.equals(bank));
+        Fm9FxPerformanceBank effective = isUnmodifiedBuiltin
+                ? fxProfileStore.loadBankOrDefault(bank)
+                : bank;
+        saveAndActivateBank(effective);
+    }
+
+    private void saveAndActivateBank(Fm9FxPerformanceBank bank) {
         this.activeBank = bank;
         try {
             fxProfileStore.saveActiveBank(bank);
         } catch (IOException ignored) {
         }
         notifyListeners();
+    }
+
+    /** Deletes a user-created FX profile and resets any active-bank slot pinned to it back to default. */
+    public boolean deleteUserProfile(String profileId) throws IOException {
+        if (profileId == null || profileId.isBlank()) {
+            return false;
+        }
+        boolean deleted = fxProfileStore.deleteUser(profileId);
+        if (!deleted) {
+            return false;
+        }
+        if (profileId.equals(this.activeFxProfileId)) {
+            List<Fm9FxProfile> remaining = fxProfileStore.listAll();
+            this.activeFxProfileId = remaining.isEmpty() ? "" : remaining.get(0).id();
+        }
+        if (this.activeBank != null
+                && this.activeBank.slots().stream().anyMatch(s -> profileId.equals(s.profileId()))) {
+            Fm9FxPerformanceBank base = Fm9BuiltinFxProfiles.builtinBanks().stream()
+                    .filter(b -> b.id().equals(this.activeBank.id()))
+                    .findFirst()
+                    .orElse(Fm9BuiltinFxProfiles.defaultBank());
+            List<BankSlotBinding> repaired = new ArrayList<>(this.activeBank.slots().size());
+            for (int i = 0; i < this.activeBank.slots().size(); i++) {
+                BankSlotBinding curSlot = this.activeBank.slots().get(i);
+                if (profileId.equals(curSlot.profileId())) {
+                    repaired.add(i < base.slots().size()
+                            ? base.slots().get(i)
+                            : Fm9BuiltinFxProfiles.defaultBank().slots().get(Math.min(i, 3)));
+                } else {
+                    repaired.add(curSlot);
+                }
+            }
+            saveAndActivateBank(new Fm9FxPerformanceBank(
+                    Fm9FxProfile.CURRENT_SCHEMA_VERSION,
+                    this.activeBank.id(),
+                    this.activeBank.name(),
+                    repaired));
+        } else {
+            notifyListeners();
+        }
+        return true;
     }
 
     /** Pins {@code profile} into Tab 1 Performance Strip slot {@code 0..3} and persists the updated bank. */
@@ -342,7 +396,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 cur.name(),
                 nextSlots
         );
-        setActiveBank(updated);
+        saveAndActivateBank(updated);
         appendTranscriptOnEdt("✓ Pinned \"" + profile.name() + "\" to Tab 1 Slot " + (idx + 1)
                 + " (" + (idx + 1) + ":" + label + ").");
     }
@@ -515,7 +569,10 @@ public final class Fm9WorkbenchController implements AutoCloseable {
     private record AuditionActivationOutcome(
             ActivationResult activation,
             boolean removedPrevInstalled,
-            int removedPrevEffectId
+            int removedPrevEffectId,
+            boolean targetOnGridNow,
+            int createdBridgeEffectId,
+            int reusedBridgeEffectId
     ) {
     }
 
@@ -533,6 +590,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         }
         this.activeFxProfileId = profile.id();
         FullRigSnapshot snapAtClick = this.fullSnapshot;
+        Fm9GridModel gridAtClick = this.liveGrid;
         var keyMode = musicalSync.activeKeyMode();
         var chord = musicalSync.activeChord();
         var cfg = musicalSync.config();
@@ -553,6 +611,23 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         boolean targetAlreadyOnGrid = targetEid > 0 && snapAtClick != null && snapAtClick.connected()
                 && snapAtClick.blocks().stream().anyMatch(b -> b.effectId() == targetEid);
 
+        RigBlockSnapshot prevBlkAtClick = (prevAuditionEid > 0 && snapAtClick != null && snapAtClick.connected())
+                ? snapAtClick.blocks().stream().filter(b -> b.effectId() == prevAuditionEid).findFirst().orElse(null)
+                : null;
+        boolean prevIsSerial = prevBlkAtClick != null
+                && !Fm9FxProfileRouter.isBlockOnParallelLane(prevBlkAtClick, gridAtClick);
+        boolean targetWantsSerial = !targetAlreadyOnGrid
+                && !profile.isParallelPlacement()
+                && profile.placement() != Fm9FxProfile.PlacementStrategy.IN_PLACE_ONLY;
+        // Serial audition -> serial audition replaces the previous block directly in-place (zero shunts / zero VOLPANs!)
+        boolean atomicSerialReplace = prevWasInstalledByAudition && prevIsSerial && targetWantsSerial;
+        int reusableBridgeEid = (!atomicSerialReplace && targetWantsSerial && snapAtClick != null && snapAtClick.connected())
+                ? this.auditionVolpanBridgeEffectIds.stream()
+                        .filter(beid -> snapAtClick.blocks().stream().anyMatch(b -> b.effectId() == beid))
+                        .findFirst()
+                        .orElse(-1)
+                : -1;
+
         String busyLabel = stageOnly
                 ? ("Staging " + profile.name() + "…")
                 : ("Switching → " + profile.name() + "…");
@@ -560,39 +635,91 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         runTask(worker, busyLabel, !stageOnly, "FX Profile " + profile.name(),
                 () -> {
                     FullRigSnapshot workingSnap = snapAtClick;
+                    Fm9DeviceClient client = bridge.directRigApi()
+                            .filter(Fm9DeviceClient.class::isInstance)
+                            .map(Fm9DeviceClient.class::cast)
+                            .orElse(null);
+
+                    if (atomicSerialReplace) {
+                        ActivationResult res = Fm9FxProfileRouter.activateProfile(
+                                profile, bridge, workingSnap, catalog(),
+                                keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true, prevAuditionEid);
+                        FullRigSnapshot postSnap = bridge.fetchFullSnapshot().orElse(workingSnap);
+                        boolean targetNowOnGrid = targetEid > 0 && postSnap != null && postSnap.connected()
+                                && postSnap.blocks().stream().anyMatch(b -> b.effectId() == targetEid);
+                        boolean prevRemovedNow = prevAuditionEid > 0 && postSnap != null && postSnap.connected()
+                                && postSnap.blocks().stream().noneMatch(b -> b.effectId() == prevAuditionEid);
+                        return new AuditionActivationOutcome(res, prevRemovedNow, prevAuditionEid,
+                                targetNowOnGrid, 0, 0);
+                    }
+
                     boolean removedPrev = false;
-                    if (prevAuditionEid > 0) {
-                        Fm9DeviceClient client = bridge.directRigApi()
-                                .filter(Fm9DeviceClient.class::isInstance)
-                                .map(Fm9DeviceClient.class::cast)
-                                .orElse(null);
-                        if (client != null) {
-                            client.armPreApplyUndoIfUnarmed("Before FX profile: " + profile.name(), workingSnap);
-                            boolean cleaned = Fm9FxProfileRouter.cleanupAuditionBlock(
-                                    client, catalog(), workingSnap, prevAuditionEid, prevWasInstalledByAudition);
-                            if (cleaned) {
-                                removedPrev = prevWasInstalledByAudition;
-                                workingSnap = bridge.fetchFullSnapshot().orElse(workingSnap);
-                            }
+                    int createdBridgeEid = 0;
+                    Optional<RawEditBufferSnapshot> preSwapRollback = Optional.empty();
+                    boolean cleanedPrev = false;
+                    if (prevAuditionEid > 0 && client != null) {
+                        preSwapRollback = client.snapshotForLocalRollback(
+                                "Before FX swap: " + profile.name(), workingSnap);
+                        client.armPreApplyUndoIfUnarmed("Before FX profile: " + profile.name(), workingSnap);
+                        Fm9FxProfileRouter.CleanupResult cr = Fm9FxProfileRouter.cleanupAuditionBlockDetailed(
+                                client, catalog(), workingSnap, prevAuditionEid, prevWasInstalledByAudition);
+                        cleanedPrev = cr.ok();
+                        if (cleanedPrev) {
+                            removedPrev = prevWasInstalledByAudition;
+                            createdBridgeEid = cr.bridgeEffectId();
+                            workingSnap = bridge.fetchFullSnapshot().orElse(workingSnap);
                         }
                     }
+
                     ActivationResult res = Fm9FxProfileRouter.activateProfile(
                             profile, bridge, workingSnap, catalog(),
-                            keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true);
-                    return new AuditionActivationOutcome(res, removedPrev, prevAuditionEid);
+                            keyMode, chord, cfg, bankBlocksToBypassAfterEngage, stageOnly, true, reusableBridgeEid);
+
+                    if (stageOnly) {
+                        return new AuditionActivationOutcome(res, false, prevAuditionEid, targetAlreadyOnGrid, 0, 0);
+                    }
+
+                    FullRigSnapshot postSnap = bridge.fetchFullSnapshot().orElse(workingSnap);
+                    boolean targetNowOnGrid = targetEid > 0 && postSnap != null && postSnap.connected()
+                            && postSnap.blocks().stream().anyMatch(b -> b.effectId() == targetEid);
+
+                    // S3 guard: if cleanup removed the previous audition block and the new profile was refused
+                    // (CPU/grid space) without landing on the grid, restore the pre-swap block cleanly!
+                    if (!res.ok() && !targetNowOnGrid && cleanedPrev && preSwapRollback.isPresent() && client != null) {
+                        if (client.restoreSnapshot(preSwapRollback.get())) {
+                            removedPrev = false;
+                            createdBridgeEid = 0;
+                        }
+                    }
+
+                    int reusedDone = (reusableBridgeEid > 0 && postSnap != null && postSnap.connected()
+                            && postSnap.blocks().stream().noneMatch(b -> b.effectId() == reusableBridgeEid))
+                            ? reusableBridgeEid
+                            : 0;
+                    return new AuditionActivationOutcome(res, removedPrev, prevAuditionEid,
+                            targetNowOnGrid, createdBridgeEid, reusedDone);
                 },
                 (outcome, bundle) -> {
                     if (outcome.removedPrevInstalled()) {
                         this.auditionInstalledEffectIds.remove(outcome.removedPrevEffectId());
                     }
+                    if (outcome.createdBridgeEffectId() > 0) {
+                        this.auditionVolpanBridgeEffectIds.add(outcome.createdBridgeEffectId());
+                    }
+                    if (outcome.reusedBridgeEffectId() > 0) {
+                        this.auditionVolpanBridgeEffectIds.remove(outcome.reusedBridgeEffectId());
+                    }
                     ActivationResult res = outcome.activation();
-                    if (!stageOnly && res.ok()
+                    if (!stageOnly
                             && profile.placement() != Fm9FxProfile.PlacementStrategy.IN_PLACE_ONLY
                             && targetEid > 0) {
-                        if (!targetAlreadyOnGrid) {
+                        // S3: track newly installed block whenever topology landed, even if 1 param failed readback!
+                        if (!targetAlreadyOnGrid && outcome.targetOnGridNow()) {
                             this.auditionInstalledEffectIds.add(targetEid);
                         }
-                        this.lastAuditionedEffectId = targetEid;
+                        if (res.ok() || (!targetAlreadyOnGrid && outcome.targetOnGridNow())) {
+                            this.lastAuditionedEffectId = targetEid;
+                        }
                     }
                     if (stageOnly && res.stagedProposal() != null && res.stagedProposal().ok()) {
                         this.pendingProposal = res.stagedProposal();
@@ -637,6 +764,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                     } else {
                         if (res.ok()) {
                             this.auditionInstalledEffectIds.clear();
+                            this.auditionVolpanBridgeEffectIds.clear();
                             this.lastAuditionedEffectId = -1;
                         }
                         StringBuilder sb = new StringBuilder(res.summary());
@@ -658,7 +786,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         Fm9FxProfile captured = Fm9FxProfileCapture.captureFromLiveBlock(
                 selOpt.get(), liveGrid, catalog(), customName, notes);
         try {
-            Fm9FxProfile saved = fxProfileStore.saveUser(captured);
+            Fm9FxProfile saved = fxProfileStore.saveUserUnique(captured);
             this.activeFxProfileId = saved.id();
             appendTranscriptOnEdt("✓ Saved live block profile \"" + saved.name() + "\" ("
                     + saved.targetFamily() + (saved.subtype().isBlank() ? "" : " · " + saved.subtype()) + ").");
@@ -700,8 +828,10 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                             return;
                         }
                         Fm9RigApi api = apiOpt.get();
-                        if (api instanceof Fm9DeviceClient client) {
-                            client.armPreApplyUndoIfUnarmed("Before macro tweak: " + macro.label(), fullSnapshot);
+                        if (api instanceof Fm9DeviceClient client
+                                && client.armPreApplyUndoIfUnarmed(
+                                        "Before macro tweak: " + macro.label(), fullSnapshot).isEmpty()) {
+                            return;
                         }
                         if (enumOption != null && !enumOption.isBlank()) {
                             api.setEnum(family, instance, macro.paramName(), enumOption);
@@ -1379,7 +1509,8 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                         this.pendingProposal = null;
                         this.stagedPlanTrace = null;
                         this.pendingStaleReason = "";
-                        musicalSync.onPauseReleased();
+                        musicalSync.resyncAll();
+                        releaseMusicalSyncPauseIfIdle();
                     }
                     StringBuilder sb = new StringBuilder();
                     sb.append(report.ok() ? "✓ " : "⚠ ").append(report.summary());
@@ -1394,7 +1525,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         this.pendingProposal = null;
         this.stagedPlanTrace = null;
         this.pendingStaleReason = "";
-        musicalSync.onPauseReleased();
+        releaseMusicalSyncPauseIfIdle();
         if (message != null && !message.isBlank()) {
             appendTranscriptOnEdt(message);
         } else {
@@ -1437,7 +1568,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 (ok, bundle) -> {
                     if (ok) {
                         this.auditionInstalledEffectIds.clear();
+                        this.auditionVolpanBridgeEffectIds.clear();
                         this.lastAuditionedEffectId = -1;
+                        musicalSync.resyncAll();
                     }
                     appendTranscriptOnEdt(ok
                             ? "↺ Restored previous FM9 6×14 edit-buffer snapshot."
@@ -1451,9 +1584,14 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         }
         runTask(worker, "Swapping A/B...", true, "A/B swap",
                 bridge::toggleAb,
-                (ok, bundle) -> appendTranscriptOnEdt(ok
-                        ? "⇄ Swapped A/B edit-buffer state."
-                        : "⚠ A/B swap unavailable."));
+                (ok, bundle) -> {
+                    if (ok) {
+                        musicalSync.resyncAll();
+                    }
+                    appendTranscriptOnEdt(ok
+                            ? "⇄ Swapped A/B edit-buffer state."
+                            : "⚠ A/B swap unavailable.");
+                });
     }
 
     public void toggleBypassAsync(String block, int instance, boolean targetBypassed) {
@@ -1553,6 +1691,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             appendTranscriptOnEdt("⚠ Shunt skipped: " + manualEditBlockedReason());
             return;
         }
+        if (parkedBlocks.containsKey(coord)) {
+            return;
+        }
         int eid = liveGrid.cellAt(coord.row(), coord.col()).effectId();
         if (eid <= 0 || fullSnapshot == null || !fullSnapshot.connected()) {
             return;
@@ -1629,15 +1770,18 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             return;
         }
 
-        // Pre-check live CPU headroom before restoring so we never trip FM9 CPU LIMIT
-        if (fullSnapshot != null && fullSnapshot.hasHardwareCpu()) {
-            double projected = fullSnapshot.hardwareCpuPct() + slot.savedCpuPct();
+        // Pre-check CPU headroom before restoring (keeping 80% catalog ceiling; est+margin when hw CPU absent)
+        if (fullSnapshot != null && fullSnapshot.connected()) {
+            double curCpu = fullSnapshot.hasHardwareCpu()
+                    ? fullSnapshot.hardwareCpuPct()
+                    : (liveEstimatedCpuPct + Fm9UnifiedCatalog.UNKNOWN_HW_CPU_MARGIN_PCT);
+            double projected = curCpu + slot.savedCpuPct();
             if (projected > catalog().cpuCeilingPct()) {
                 appendTranscriptOnEdt(String.format(java.util.Locale.ROOT,
-                        "⚠ Cannot restore %s yet: FM9 is at %.1f%% CPU (+%.1f%% → ~%.1f%% > %.0f%% limit). "
+                        "⚠ Cannot restore %s yet: FM9 is at %.1f%% %s (+%.1f%% → ~%.1f%% > %.0f%% limit). "
                                 + "Shunt another block first to make room.",
-                        slot.gridLabel(), fullSnapshot.hardwareCpuPct(), slot.savedCpuPct(),
-                        projected, catalog().cpuCeilingPct()));
+                        slot.gridLabel(), curCpu, fullSnapshot.hasHardwareCpu() ? "CPU" : "est. CPU",
+                        slot.savedCpuPct(), projected, catalog().cpuCeilingPct()));
                 return;
             }
         }
@@ -1868,6 +2012,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         if (marksBusy) {
             setBusyOnEdt(true, busyNote);
         }
+        if (refreshRigAfter) {
+            rigRefreshDepth.incrementAndGet();
+        }
         try {
             executor.execute(() -> {
                 T result = null;
@@ -1898,16 +2045,28 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                                 onDone.accept(finalResult, finalBundle);
                             }
                         } finally {
-                            if (finalBundle != null && !closed) {
-                                applyStateBundleOnEdt(finalBundle);
+                            try {
+                                if (finalBundle != null && !closed) {
+                                    applyStateBundleOnEdt(finalBundle);
+                                }
+                            } finally {
+                                if (refreshRigAfter) {
+                                    rigRefreshDepth.decrementAndGet();
+                                }
+                                releaseMusicalSyncPauseIfIdle();
                             }
                         }
                     });
                 }
             });
         } catch (RejectedExecutionException shuttingDown) {
+            if (refreshRigAfter) {
+                rigRefreshDepth.decrementAndGet();
+            }
             if (marksBusy) {
                 setBusyOnEdt(false, "");
+            } else {
+                releaseMusicalSyncPauseIfIdle();
             }
         }
     }
@@ -1975,6 +2134,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
                 this.seenAmp1ChannelByScene.clear();
                 this.telemetryCycleCounter.set(0);
                 this.auditionInstalledEffectIds.clear();
+                this.auditionVolpanBridgeEffectIds.clear();
                 this.lastAuditionedEffectId = -1;
             }
             reconcileParkedBlocksOnEdt(this.fullSnapshot.presetNumber(), this.liveGrid);
@@ -2004,10 +2164,7 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             this.gainAuditReport = Fm9GainAuditReport.empty();
             this.liveTelemetry = Fm9LiveTelemetry.disconnected();
             notifyTelemetryListeners(this.liveTelemetry);
-            this.parkedBlocks.clear();
-            this.parkedBlocksPresetNumber = -1;
-            this.auditionInstalledEffectIds.clear();
-            this.lastAuditionedEffectId = -1;
+            // Keep parkedBlocks and audition tracking across transient unreadable bundles; reconcile on next good read.
         }
         refreshPendingPlanStalenessOnEdt();
         if (!bundle.deviceNote().isBlank()) {
@@ -2041,6 +2198,9 @@ public final class Fm9WorkbenchController implements AutoCloseable {
         parkedBlocks.entrySet().removeIf(e -> {
             GridCoord c = e.getKey();
             ParkedBlockSlot slot = e.getValue();
+            if (grid.findEffectId(slot.effectId()).isPresent()) {
+                return true;
+            }
             var cell = grid.cellAt(c.row(), c.col());
             boolean stillShunt = !slot.usesVolpanBridge() && cell.shunt();
             boolean stillBridge = slot.usesVolpanBridge() && cell.effectId() == slot.bridgeEffectId();
@@ -2190,10 +2350,14 @@ public final class Fm9WorkbenchController implements AutoCloseable {
             }
         }
         this.busy = busyDepth > 0;
-        if (!this.busy && this.pendingProposal == null) {
+        releaseMusicalSyncPauseIfIdle();
+        notifyListeners();
+    }
+
+    private void releaseMusicalSyncPauseIfIdle() {
+        if (!this.busy && this.pendingProposal == null && this.rigRefreshDepth.get() == 0) {
             musicalSync.onPauseReleased();
         }
-        notifyListeners();
     }
 
     private void appendTranscriptOnEdt(String text) {

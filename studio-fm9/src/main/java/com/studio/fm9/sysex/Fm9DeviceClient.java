@@ -557,7 +557,11 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     f -> Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_BYPASS,
                     REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
             cachedRigSnapshot = null;
-            return !r.isEmpty();
+            if (!r.isEmpty()) {
+                markLiveDivergedFromSlotALocked();
+                return true;
+            }
+            return false;
         }
     }
 
@@ -585,7 +589,11 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                     f -> Fm9SysexProtocol.functionByte(f) == Fm9SysexProtocol.FN_CHANNEL,
                     REPLY_TIMEOUT_MS, QUIET_TIMEOUT_MS);
             cachedRigSnapshot = null;
-            return !r.isEmpty();
+            if (!r.isEmpty()) {
+                markLiveDivergedFromSlotALocked();
+                return true;
+            }
+            return false;
         }
     }
 
@@ -711,6 +719,9 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         String.join(" | ", sr.errors()));
             }
             TopologyApplyResult applyRes = applyRawGridDiffLocked(sr.grid().toRawWireCells());
+            if (applyRes.ok()) {
+                markLiveDivergedFromSlotALocked();
+            }
             Optional<GridCoord> placedCoord = sr.grid().findEffectId(eid);
             String coordStr = placedCoord.map(GridCoord::displayTag).orElse("On grid");
             return new WriteVerificationResult(
@@ -735,6 +746,7 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             if (!transport.isConnected()) {
                 return new TopologyApplyResult(false, 0, 0, "FM9 disconnected.", List.of());
             }
+            markLiveDivergedFromSlotALocked();
             return applyRawGridDiffLocked(targetGrid.toRawWireCells());
         }
     }
@@ -789,6 +801,9 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             cur.findEffectId(eid).ifPresent(old -> next.clearCell(old.row(), old.col(), true));
             next.setBlock(row, col, eid, b.gridLabel() + " " + instance);
             TopologyApplyResult res = applyRawGridDiffLocked(next.build().toRawWireCells());
+            if (res.ok()) {
+                markLiveDivergedFromSlotALocked();
+            }
             return new WriteVerificationResult(
                     res.ok(), eid, -1, b.family(),
                     "R" + (row + 1) + ":C" + (col + 1),
@@ -819,7 +834,10 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                         unreadableReason(snap));
             }
             Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
-            ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(cur, row, col, true);
+            ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(snap, cur, row, col, true);
+            if (res.ok()) {
+                markLiveDivergedFromSlotALocked();
+            }
             int targetEid = res.usedVolpanBridge() ? res.bridgeEffectId() : Fm9SysexProtocol.SHUNT_EFFECT_ID_BASE;
             return new WriteVerificationResult(
                     res.ok(), 0, -1, res.usedVolpanBridge() ? "VOLPAN" : "SHUNT",
@@ -843,7 +861,10 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             }
             Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
             if (bridgeWithShunt) {
-                ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(cur, row, col, false);
+                ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(snap, cur, row, col, false);
+                if (res.ok()) {
+                    markLiveDivergedFromSlotALocked();
+                }
                 return new WriteVerificationResult(
                         res.ok(), 0, -1, "CELL",
                         res.usedVolpanBridge() ? "Shunt Bridge" : "Shunt",
@@ -855,6 +876,9 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             next.clearCell(row, col, false);
             next.clearAllCablesAt(row, col);
             TopologyApplyResult res = applyRawGridDiffLocked(next.build().toRawWireCells());
+            if (res.ok()) {
+                markLiveDivergedFromSlotALocked();
+            }
             return new WriteVerificationResult(
                     res.ok(), 0, -1, "CELL",
                     "Empty",
@@ -881,7 +905,11 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 return new ShuntBridgeResult(false, 0, unreadableReason(snap));
             }
             Fm9GridModel cur = Fm9GridModel.fromSnapshot(snap, catalog);
-            return bridgeCellWithShuntOrPassThroughLocked(cur, row, col, true);
+            ShuntBridgeResult res = bridgeCellWithShuntOrPassThroughLocked(snap, cur, row, col, true);
+            if (res.ok()) {
+                markLiveDivergedFromSlotALocked();
+            }
+            return res;
         }
     }
 
@@ -926,6 +954,7 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                                 + ": " + topo.summary());
             }
             boolean chRestored = restoreBlockChannelsIfDifferLocked(rawBuffer);
+            markLiveDivergedFromSlotALocked();
             cachedRigSnapshot = null;
             return new WriteVerificationResult(
                     true, rawBuffer.effectId(), -1, b.family(),
@@ -939,11 +968,23 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     }
 
     private ShuntBridgeResult bridgeCellWithShuntOrPassThroughLocked(
+            FullRigSnapshot preSnap,
             Fm9GridModel cur,
             int row,
             int col,
             boolean autoConnectIfDetached
     ) {
+        int origEid = cur.cellAt(row, col).effectId();
+        RawBlockBuffer origBuf = null;
+        if (origEid > 0 && preSnap != null) {
+            origBuf = preSnap.blocks().stream()
+                    .filter(b -> b.effectId() == origEid)
+                    .findFirst()
+                    .map(b -> new RawBlockBuffer(b.effectId(), b.bypassed(), b.channelIndex(),
+                            b.channelsSupported(), b.rawAllChannelsWire16(), b.channelStride()))
+                    .orElse(null);
+        }
+
         Fm9GridModel.Builder shuntBuilder = cur.toBuilder();
         shuntBuilder.setShunt(row, col);
         if (autoConnectIfDetached) {
@@ -994,7 +1035,15 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 }
             }
         }
-        return new ShuntBridgeResult(false, 0, shuntRes.summary());
+
+        // Neither shunt nor VOLPAN succeeded — restore the pre-change grid & block so the signal chain is never cut!
+        TopologyApplyResult rollbackRes = applyRawGridDiffLocked(cur.toRawWireCells());
+        if (rollbackRes.ok() && origBuf != null) {
+            restoreBlockChannelsIfDifferLocked(origBuf);
+        }
+        cachedRigSnapshot = null;
+        return new ShuntBridgeResult(false, 0, shuntRes.summary()
+                + (rollbackRes.ok() ? " (restored original cell to keep signal chain intact)" : ""));
     }
 
     private static void connectAdjacentIfDetached(Fm9GridModel cur, Fm9GridModel.Builder target, int row, int col) {
@@ -1025,6 +1074,7 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             cachedRigSnapshot = null;
             for (byte[] f : r) {
                 if (Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_GRID_CABLE) {
+                    markLiveDivergedFromSlotALocked();
                     return true; // only the cable ACK counts as an answer
                 }
             }
@@ -1583,6 +1633,7 @@ public final class Fm9DeviceClient implements Fm9RigApi {
             }
 
             // 1. Burst all parameter writes targeting this block
+            markLiveDivergedFromSlotALocked();
             for (PendingWriteOp op : ops) {
                 transmitWriteOpLocked(b, op);
             }
@@ -1746,6 +1797,7 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 }
             }
             if (!verifyReadback) {
+                markLiveDivergedFromSlotALocked();
                 for (PendingWriteOp op : deltaOps) {
                     transmitWriteOpLocked(b, op);
                 }
@@ -1768,9 +1820,18 @@ public final class Fm9DeviceClient implements Fm9RigApi {
     public Optional<RawEditBufferSnapshot> armPreApplyUndoIfUnarmed(String summary, FullRigSnapshot justRead) {
         synchronized (lock) {
             if (undoSnapshot != null) {
+                markLiveDivergedFromSlotALocked();
                 return Optional.of(undoSnapshot);
             }
             return armPreApplyUndoSnapshot(summary, justRead);
+        }
+    }
+
+    /** Marks Slot B as live and drops any stale B snapshot when an edit runs while Slot A is audible. */
+    private void markLiveDivergedFromSlotALocked() {
+        if (currentlyOnSlotA && slotASnapshot != null) {
+            currentlyOnSlotA = false;
+            slotBSnapshot = null;
         }
     }
 
@@ -2146,7 +2207,17 @@ public final class Fm9DeviceClient implements Fm9RigApi {
                 int wantWire = wantSlice[pid];
                 int gotWire = (curBase + pid < afterDump.words().length) ? afterDump.words()[curBase + pid] : -1;
                 if (Math.abs(gotWire - wantWire) > 1) {
-                    if (wantWire > 0) {
+                    if (p.isNumericEnum()) {
+                        double rawDisplay = p.min() + wantWire;
+                        if (rawDisplay != 0.0) {
+                            fallback09.add(p);
+                            transport.send(Fm9SysexProtocol.buildRawSet(
+                                    Fm9SysexProtocol.SUB_SET_DISCRETE, target.effectId(), pid, (float) rawDisplay));
+                        } else {
+                            // 0x09 with 0.0f is FM9 GET no-op; report the miss rather than claiming success.
+                            blockOk = false;
+                        }
+                    } else if (wantWire > 0) {
                         fallback09.add(p);
                         transport.send(Fm9SysexProtocol.buildRawSet(
                                 Fm9SysexProtocol.SUB_SET_DISCRETE, target.effectId(), pid, (float) wantWire));

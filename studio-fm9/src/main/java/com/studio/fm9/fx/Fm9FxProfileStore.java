@@ -139,6 +139,18 @@ public final class Fm9FxProfileStore {
         return normalized;
     }
 
+    /** Atomically saves a new user profile under a unique slug so existing profiles are never overwritten. */
+    public Fm9FxProfile saveUserUnique(Fm9FxProfile profile) throws IOException {
+        Objects.requireNonNull(profile, "profile");
+        String baseSlug = ensureUserSlug(profile.id().isBlank() ? profile.name() : profile.id());
+        String uniqueSlug = baseSlug;
+        int n = 2;
+        while (Files.exists(profilesDir.resolve(uniqueSlug + PROFILE_SUFFIX))) {
+            uniqueSlug = baseSlug + "-" + n++;
+        }
+        return saveUser(profile.asEditableClone(uniqueSlug, profile.name()));
+    }
+
     /** Clones any built-in or user profile into a fresh editable user profile on disk. */
     public Fm9FxProfile cloneToUser(Fm9FxProfile source, String newName) throws IOException {
         Objects.requireNonNull(source, "source");
@@ -180,6 +192,29 @@ public final class Fm9FxProfileStore {
     public void saveActiveBank(Fm9FxPerformanceBank bank) throws IOException {
         Objects.requireNonNull(bank, "bank");
         writeAtomic(banksDir.resolve(ACTIVE_BANK_SLUG + BANK_SUFFIX), bank);
+        if (!bank.id().isBlank()) {
+            writeAtomic(banksDir.resolve(slugify(bank.id()) + BANK_SUFFIX), bank);
+        }
+    }
+
+    /** Loads a previously customized copy of {@code fallback} by bank id, or returns {@code fallback}. */
+    public Fm9FxPerformanceBank loadBankOrDefault(Fm9FxPerformanceBank fallback) {
+        if (fallback == null || fallback.id().isBlank()) {
+            return fallback != null ? fallback : Fm9BuiltinFxProfiles.defaultBank();
+        }
+        Path file = banksDir.resolve(slugify(fallback.id()) + BANK_SUFFIX);
+        if (!Files.isRegularFile(file)) {
+            return fallback;
+        }
+        try {
+            Fm9FxPerformanceBank loaded = MAPPER.readValue(file.toFile(), Fm9FxPerformanceBank.class);
+            if (loaded != null && !loaded.slots().isEmpty()) {
+                return loaded;
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Could not read saved FM9 FX bank {}: {}", file, e.getMessage());
+        }
+        return fallback;
     }
 
     private Optional<Fm9FxProfile> readProfileQuietly(Path file) {

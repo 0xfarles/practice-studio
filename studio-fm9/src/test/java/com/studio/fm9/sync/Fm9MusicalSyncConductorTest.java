@@ -353,6 +353,233 @@ class Fm9MusicalSyncConductorTest {
         }
     }
 
+    @Test
+    void h1_sectionThenChordInsideDebounceStillRunsFullSyncForSongKeySynthAndBypassedPitch() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+
+        // Non-zero debounce (60 ms) matching production 35 ms window where SectionChanged + ChordChanged fire back to back
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 60L)) {
+
+            Fm9DeviceClient client = engine.deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.deleteCell(2, 7, true).ok());
+            assertTrue(client.addBlock("PITCH", 1, "post").ok());
+            assertTrue(client.setType("PITCH", 1, "Dual Diatonic").ok());
+            assertTrue(client.setEnum("PITCH", 1, "PITCH_KEY", "E").ok());
+            assertTrue(client.setBypass("PITCH", 1, true)); // Bypassed PITCH must still receive song/section key sync!
+
+            assertTrue(client.addBlock("SYNTH", 1, "post").ok());
+            assertTrue(client.setEnum("SYNTH", 1, "SYNTH_TRACK1", "ENV ONLY").ok());
+            assertTrue(client.setEnum("SYNTH", 1, "SYNTH_TYPE1", "TRIANGLE").ok());
+            assertTrue(client.setParam("SYNTH", 1, "SYNTH_FREQ1", 82.41).ok());
+            assertTrue(client.setBypass("SYNTH", 1, false));
+
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+            sync.awaitIdleForTest();
+
+            // Section changes to G Dorian, immediately followed by Gm7 chord inside the 60 ms debounce!
+            JamSectionSummary secG = new JamSectionSummary(
+                    "s2", "G Groove", "groove", "G", "Dorian", 8, 110, "", null, "Gm7");
+            ActiveChord gm7 = ActiveChord.of(7, "Gm7", ChordQualityKind.MIN7, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 1, secG, false, false, System.nanoTime()));
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", gm7, null, 1, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+
+            FullRigSnapshot after = client.readFullRigSnapshot();
+            assertEquals("G", block(after, "PITCH").params().get("PITCH_KEY").optionLabel(),
+                    "H1: Bypassed PITCH must receive section key sync even when ChordChanged follows within debounce");
+            assertEquals(98.0, block(after, "SYNTH").params().get("SYNTH_FREQ1").numericValue(), 0.6,
+                    "H1: song_key_drone SYNTH must retune to G2 (98 Hz) even when ChordChanged follows within debounce");
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void m1_topologyChangeWhilePausedFlushesFullSyncOnPauseRelease() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+        java.util.concurrent.atomic.AtomicBoolean paused = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 0L)) {
+
+            sync.setPausedSupplier(paused::get);
+            Fm9DeviceClient client = engine.deviceClient();
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+
+            // Set song key while no PITCH block exists yet
+            bus.publish(new StudioEvent.KeyContextChangedEvent(
+                    "G", "Dorian", HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+
+            // Pause, install PITCH 1 (starts on default key A), notify rig update while paused, then release pause
+            paused.set(true);
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("PITCH", 1, "post").ok());
+            assertTrue(client.setType("PITCH", 1, "Dual Diatonic").ok());
+            assertTrue(client.setEnum("PITCH", 1, "PITCH_KEY", "C").ok());
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+
+            paused.set(false);
+            sync.onPauseReleased();
+            sync.awaitIdleForTest();
+
+            assertEquals("G", block(client.readFullRigSnapshot(), "PITCH").params().get("PITCH_KEY").optionLabel(),
+                    "M1: Rig topology change observed while paused must flush full sync once pause releases");
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void m2_chordTaskHittingPauseDoesNotOverwritePendingFullSync() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+        java.util.concurrent.atomic.AtomicBoolean paused = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 40L)) {
+
+            sync.setPausedSupplier(paused::get);
+            Fm9DeviceClient client = engine.deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("SYNTH", 1, "post").ok());
+            assertTrue(client.setEnum("SYNTH", 1, "SYNTH_TRACK1", "ENV ONLY").ok());
+            assertTrue(client.setEnum("SYNTH", 1, "SYNTH_TYPE1", "TRIANGLE").ok());
+            assertTrue(client.setParam("SYNTH", 1, "SYNTH_FREQ1", 82.41).ok());
+            assertTrue(client.setBypass("SYNTH", 1, false));
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+
+            // Queue a chord-only task (40 ms debounce), then BEFORE it runs: pause AND publish a section key change!
+            ActiveChord em7 = ActiveChord.of(4, "Em7", ChordQualityKind.MIN7, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", em7, null, 1, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            paused.set(true);
+            JamSectionSummary secD = new JamSectionSummary(
+                    "sD", "D Groove", "groove", "D", "Dorian", 8, 110, "", null, "Dm7");
+            bus.publish(new StudioEvent.SectionChangedEvent(0, 1, secD, false, false, System.nanoTime()));
+            // Let the previously scheduled chord-only task wake up and hit pausedSupplier == true!
+            Thread.sleep(90L);
+
+            paused.set(false);
+            sync.onPauseReleased();
+            sync.awaitIdleForTest();
+
+            assertEquals(146.83, block(client.readFullRigSnapshot(), "SYNTH").params().get("SYNTH_FREQ1").numericValue(), 1.0,
+                    "M2: Queued chord-only task hitting pause must not downgrade a pending full sync");
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void s12_wireSignatureDistinguishesAdjacentSemitoneCombTimesAbove1300Hz() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+
+        Fm9MusicalSyncConfig highRegCfg = Fm9MusicalSyncConfig.defaults()
+                .withResonatorRegister(Fm9MusicalSyncConfig.Register.HIGH);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, highRegCfg, 0L)) {
+
+            Fm9DeviceClient client = engine.deviceClient();
+            // Negative-feedback Comb Filter Delay in HIGH register:
+            // F5*2 = 1396.9 Hz -> 0.716 ms; F#5*2 = 1480.0 Hz -> 0.676 ms (both round to 14 at *20 quantization!)
+            assertTrue(client.setType("MULTITAP", 1, "Comb Filter Delay").ok());
+            assertTrue(client.setParam("MULTITAP", 1, "MULTITAP_COMBGAIN1", -72.0).ok());
+            assertTrue(client.setParam("MULTITAP", 1, "MULTITAP_MSTRCOMBGAIN", 100.0).ok());
+            assertTrue(client.setBypass("MULTITAP", 1, false));
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+
+            ActiveChord fMaj = ActiveChord.of(5, "F", ChordQualityKind.MAJOR, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", fMaj, null, 1, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+            double tap4OnF = block(client.readFullRigSnapshot(), "MULTITAP")
+                    .params().get("MULTITAP_COMBTIME4").numericValue();
+
+            ActiveChord fSharpMaj = ActiveChord.of(6, "F#", ChordQualityKind.MAJOR, "", null, null, 0, 0, 4.0);
+            bus.publish(new StudioEvent.ChordChangedEvent(
+                    "", fSharpMaj, null, 2, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+            double tap4OnFs = block(client.readFullRigSnapshot(), "MULTITAP")
+                    .params().get("MULTITAP_COMBTIME4").numericValue();
+
+            assertEquals(0.716, tap4OnF, 0.015, "F major tap 4 comb time");
+            assertEquals(0.676, tap4OnFs, 0.015, "S12: F# major tap 4 comb time must not collide with F in dedup");
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void s14_setManualOverridePreservesOptionalTestChordWhenPublishingEvent() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 0L)) {
+
+            ActiveChord a7 = ActiveChord.of(9, "A7", ChordQualityKind.DOM7, "", null, null, 0, 0, 4.0);
+            sync.setManualOverride("E", "Dorian", a7, true);
+            sync.awaitIdleForTest();
+            assertEquals(a7, sync.activeChord(),
+                    "S14: setManualOverride must not wipe its own optionalTestChord via published KeyContextChangedEvent");
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void m3_resyncAllResendsValuesAfterHardwareWasRevertedOutOfBand() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        StudioEventBus bus = new StudioEventBus(Runnable::run);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             Fm9MusicalSyncConductor sync = new Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults(), 0L)) {
+
+            Fm9DeviceClient client = engine.deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("PITCH", 1, "post").ok());
+            assertTrue(client.setType("PITCH", 1, "Dual Diatonic").ok());
+            assertTrue(client.setBypass("PITCH", 1, false));
+            sync.onRigSnapshotUpdated(client.readFullRigSnapshot());
+
+            bus.publish(new StudioEvent.KeyContextChangedEvent(
+                    "G", "Dorian", HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            sync.awaitIdleForTest();
+            assertEquals("G", block(client.readFullRigSnapshot(), "PITCH").params().get("PITCH_KEY").optionLabel());
+
+            // Simulate Undo reverting hardware PITCH_KEY back to E while dedup cache still says G
+            assertTrue(client.setEnum("PITCH", 1, "PITCH_KEY", "E").ok());
+            assertEquals("E", block(client.readFullRigSnapshot(), "PITCH").params().get("PITCH_KEY").optionLabel());
+
+            sync.resyncAll();
+            sync.awaitIdleForTest();
+            assertEquals("G", block(client.readFullRigSnapshot(), "PITCH").params().get("PITCH_KEY").optionLabel(),
+                    "M3: resyncAll must clear dedup and push current key G back to hardware");
+        } finally {
+            bus.close();
+        }
+    }
+
     private static RigBlockSnapshot block(FullRigSnapshot snap, String family) {
         return snap.blocks().stream()
                 .filter(b -> family.equals(b.family()))

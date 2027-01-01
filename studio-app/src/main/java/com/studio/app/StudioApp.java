@@ -640,7 +640,9 @@ public final class StudioApp {
                 cur.fm9SynthSyncMode(),
                 cur.fm9ResonatorRegister(),
                 cur.fm9SynthRegister(),
-                cur.fm9ResonatorSkipShortChords()
+                cur.fm9ResonatorSkipShortChords(),
+                cur.fm9MultitapSyncMode(),
+                cur.fm9AuxSyncMode()
         );
         try {
             updated.save(file);
@@ -687,7 +689,9 @@ public final class StudioApp {
                 cfg.synthMode().wireKey(),
                 cfg.resonatorRegister().wireKey(),
                 cfg.synthRegister().wireKey(),
-                cfg.resonatorSkipShortChords()
+                cfg.resonatorSkipShortChords(),
+                cfg.multitapMode().wireKey(),
+                cfg.auxMode().wireKey()
         );
         try {
             updated.save(file);

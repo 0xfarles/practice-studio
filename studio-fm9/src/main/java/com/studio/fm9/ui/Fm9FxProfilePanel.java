@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -136,6 +137,7 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
 
     private boolean syncingUi = false;
     private String lastMacroRenderedProfileKey = "";
+    private String lastProfileRowsSignature = "";
 
     public Fm9FxProfilePanel(Fm9WorkbenchController controller) {
         super(new BorderLayout(0, 6));
@@ -663,9 +665,18 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         if (profOpt.isEmpty() || profOpt.get().builtIn()) {
             return;
         }
+        Fm9FxProfile prof = profOpt.get();
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                "Delete custom FX profile \"" + prof.name() + "\"?",
+                "Delete Profile",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
         try {
-            controller.fxProfileStore().deleteUser(profOpt.get().id());
-            controller.setActiveFxProfileId(controller.fxProfileStore().listAll().get(0).id());
+            controller.deleteUserProfile(prof.id());
             refresh();
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(this, "Failed deleting profile: " + ex.getMessage(),
@@ -684,8 +695,14 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         if (liveBlk.isEmpty()) {
             return;
         }
+        Set<String> drivenParams = prof.syncBinding() != null
+                ? prof.syncBinding().drivenParamNames()
+                : Set.of();
         Fm9FxProfile updated = prof;
         for (MacroKnobSpec m : prof.macros()) {
+            if (drivenParams.contains(m.paramName())) {
+                continue;
+            }
             DecodedParamValue pv = liveBlk.get().params().get(m.paramName());
             if (pv == null) {
                 continue;
@@ -752,16 +769,35 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
     }
 
     private void rebuildProfileRows() {
-        profileRowsPanel.removeAll();
         boolean connected = controller.rigState().connected();
         boolean busy = controller.isBusy();
         String activeId = controller.activeFxProfileId();
 
+        List<Fm9FxProfile> matching = new java.util.ArrayList<>();
+        List<TierMatch> tiers = new java.util.ArrayList<>();
+        StringBuilder sig = new StringBuilder(512);
+        sig.append(activeCategoryFilter).append('|').append(activeId).append('|')
+                .append(connected).append('|').append(busy);
         for (Fm9FxProfile prof : controller.fxProfileStore().listAll()) {
             if (!matchesCategory(prof, activeCategoryFilter)) {
                 continue;
             }
             TierMatch tm = controller.resolveProfileTier(prof);
+            matching.add(prof);
+            tiers.add(tm);
+            sig.append(';').append(prof.id()).append(':').append(prof.name())
+                    .append(':').append(prof.builtIn()).append(':').append(tm.badgeLabel());
+        }
+        String signature = sig.toString();
+        if (signature.equals(lastProfileRowsSignature)) {
+            return;
+        }
+        lastProfileRowsSignature = signature;
+
+        profileRowsPanel.removeAll();
+        for (int i = 0; i < matching.size(); i++) {
+            Fm9FxProfile prof = matching.get(i);
+            TierMatch tm = tiers.get(i);
             boolean selected = prof.id().equals(activeId);
 
             JPanel row = new JPanel(new BorderLayout(6, 0));
@@ -833,8 +869,10 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
                 .map(b -> b.params().get("PITCH_HARM1"))
                 .map(DecodedParamValue::optionLabel)
                 .orElse("");
+        boolean editable = liveBlk.isPresent() && controller.rigState().connected() && !controller.isBusy();
         String key = prof.id() + "|" + liveBlk.map(b -> b.channelLetter() + ":" + b.activeSubtype() + ":" + liveHarm1).orElse("off");
         if (key.equals(lastMacroRenderedProfileKey)) {
+            setMacroInputsEnabled(editable);
             return;
         }
         lastMacroRenderedProfileKey = key;
@@ -844,7 +882,6 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
 
         macroControlsPanel.removeAll();
         BlockSpec blkSpec = controller.catalog().block(prof.targetFamily()).orElse(null);
-        boolean editable = liveBlk.isPresent() && controller.rigState().connected() && !controller.isBusy();
 
         for (MacroKnobSpec m : prof.macros()) {
             ParamSpec ps = blkSpec != null ? blkSpec.findParam(m.paramName()).orElse(null) : null;
@@ -947,6 +984,23 @@ public final class Fm9FxProfilePanel extends JPanel implements AutoCloseable {
         macroControlsPanel.repaint();
         intervalPillsPanel.revalidate();
         intervalPillsPanel.repaint();
+    }
+
+    private void setMacroInputsEnabled(boolean editable) {
+        for (Component cell : macroControlsPanel.getComponents()) {
+            if (cell instanceof java.awt.Container c) {
+                for (Component child : c.getComponents()) {
+                    if (child instanceof JComboBox<?> || child instanceof JSpinner) {
+                        child.setEnabled(editable);
+                    }
+                }
+            }
+        }
+        for (Component child : intervalPillsPanel.getComponents()) {
+            if (child instanceof JButton) {
+                child.setEnabled(editable);
+            }
+        }
     }
 
     private void updateSyncStatus(SyncStatusSnapshot snap) {

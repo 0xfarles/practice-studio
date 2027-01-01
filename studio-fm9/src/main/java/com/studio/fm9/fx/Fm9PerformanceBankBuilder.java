@@ -175,15 +175,17 @@ public final class Fm9PerformanceBankBuilder {
                 : List.of("PITCH", "RESONATOR");
 
         // 1. Build validated topology placement proposal for any missing bank blocks
-        Fm9PlanProposal topoProp = buildTopologyPlacementProposal(tier, targetFamilies, fresh, catalog);
         if (stageOnly) {
-            if (topoProp != null && topoProp.ok()) {
-                return new BankLoadResult(true, "Staged " + prev.summary() + " on Diff Overlay.", topoProp, List.of());
+            Fm9PlanProposal fullStaged = buildFullStagedBankProposal(
+                    tier, targetFamilies, fresh, catalog, keyMode, chord, syncConfig);
+            if (fullStaged != null && fullStaged.ok()) {
+                return new BankLoadResult(true, "Staged " + prev.summary() + " on Diff Overlay.", fullStaged, List.of());
             }
             return new BankLoadResult(false,
-                    topoProp != null ? topoProp.error() : "All bank blocks are already on the grid (no grid diff to stage).",
+                    fullStaged != null ? fullStaged.error() : "Could not build staged Performance Bank proposal.",
                     null, List.of());
         }
+        Fm9PlanProposal topoProp = buildTopologyPlacementProposal(tier, targetFamilies, fresh, catalog);
 
         Fm9DeviceClient client = service.directRigApi()
                 .filter(Fm9DeviceClient.class::isInstance)
@@ -261,6 +263,143 @@ public final class Fm9PerformanceBankBuilder {
                 ? ("✓ Loaded " + prev.summary() + " (" + channelsPopulated + " Tier-0 channels staged; Undo armed)")
                 : ("⚠ Loaded " + prev.summary() + " with " + channelFailures + " issue(s)");
         return new BankLoadResult(ok, summary, null, details);
+    }
+
+    /**
+     * Builds a complete single-proposal {@code Stage Diff} Performance Bank plan that places any missing
+     * blocks AND populates Channels {@code A–D} (with live musical-sync values baked in), parking every
+     * bank block on Channel A bypassed so confirming Diff Overlay immediately unlocks Tier 0 switching.
+     */
+    private static Fm9PlanProposal buildFullStagedBankProposal(
+            BankTier tier,
+            List<String> targetFamilies,
+            FullRigSnapshot rig,
+            Fm9UnifiedCatalog catalog,
+            ParsedKeyMode keyMode,
+            ActiveChord chord,
+            Fm9MusicalSyncConfig syncConfig
+    ) {
+        Fm9GridModel workingGrid = Fm9GridModel.fromSnapshot(rig, catalog);
+        List<RawActionItem> items = new ArrayList<>();
+        Map<String, Boolean> parallelByFamily = new LinkedHashMap<>();
+
+        for (String fam : targetFamilies) {
+            Optional<RigBlockSnapshot> existing = Fm9FxProfileRouter.findLiveBlock(rig, fam, 1);
+            if (existing.isPresent()) {
+                parallelByFamily.put(fam, Fm9FxProfileRouter.isBlockOnParallelLane(existing.get(), workingGrid));
+                continue;
+            }
+            BlockSpec spec = catalog.block(fam).orElse(null);
+            if (spec == null) {
+                continue;
+            }
+            BlockRef ref = new BlockRef(fam, 1);
+            Optional<ParallelAnchor> anchor = Fm9FxProfileRouter.chooseBestParallelAnchor(workingGrid, ref, fam, catalog);
+            if (anchor.isPresent()) {
+                ParallelAnchor a = anchor.get();
+                ParallelBranchSpec branch = new ParallelBranchSpec(a.splitFrom(), a.mergeInto(), List.of(ref), true);
+                SolveResult sr = Fm9GridLayoutSolver.applyAddParallelBranch(workingGrid, branch, catalog);
+                if (sr.ok()) {
+                    workingGrid = sr.grid();
+                    parallelByFamily.put(fam, true);
+                    items.add(Fm9FxProfileRouter.parallelBranchItem(
+                            a.splitFrom(), a.mergeInto(), List.of(ref),
+                            "Stage " + spec.gridLabel() + " 1 on parallel wet-only bank lane"));
+                    continue;
+                }
+            }
+            SolveResult ins = Fm9GridLayoutSolver.applyInsertBlock(
+                    workingGrid, ref, new BlockRef("CAB", 1), null, "post", catalog);
+            if (!ins.ok()) {
+                return new Fm9PlanProposal(false, "", "", false, rig.presetNumber(), List.of(), List.of(), "[]",
+                        "No grid space available to place " + fam + " 1 for Performance Bank.");
+            }
+            workingGrid = ins.grid();
+            parallelByFamily.put(fam, false);
+            items.add(Fm9FxProfileRouter.insertBlockItem(fam, 1, "CAB 1", "post", "Stage " + fam + " 1"));
+        }
+
+        // Append Channels A..D configuration for every bank block, then return to Channel A bypassed
+        Map<String, List<Fm9FxProfile>> bankChannelProfiles = buildChannelProfiles(tier);
+        for (String fam : targetFamilies) {
+            BlockSpec blkSpec = catalog.block(fam).orElse(null);
+            if (blkSpec == null) {
+                continue;
+            }
+            boolean parallel = parallelByFamily.getOrDefault(fam, false);
+            List<Fm9FxProfile> fourChannels = bankChannelProfiles.getOrDefault(fam, List.of());
+            for (int chIdx = 0; chIdx < Math.min(4, fourChannels.size()); chIdx++) {
+                String chLetter = String.valueOf((char) ('A' + chIdx));
+                Fm9FxProfile prof = fourChannels.get(chIdx);
+                items.add(Fm9FxProfileRouter.channelItem(
+                        fam, 1, chLetter, "Select " + blkSpec.gridLabel() + " 1 Ch " + chLetter + " (" + prof.name() + ")"));
+                if (!prof.subtype().isBlank() && blkSpec.primaryTypePid() != null) {
+                    items.add(Fm9FxProfileRouter.typeItem(fam, 1, prof.subtype(), prof.name()));
+                }
+                Set<String> drivenParams = prof.syncBinding() != null
+                        ? prof.syncBinding().drivenParamNames()
+                        : Set.of();
+                Map<String, String> enums = Fm9FxProfileRouter.adaptEnumsForPlacement(prof, blkSpec, catalog, parallel);
+                for (Map.Entry<String, String> e : enums.entrySet()) {
+                    if (!drivenParams.contains(e.getKey())) {
+                        items.add(Fm9FxProfileRouter.enumItem(fam, 1, e.getKey(), e.getValue(), prof.name()));
+                    }
+                }
+                Map<String, Double> params = Fm9FxProfileRouter.adaptParamsForPlacement(prof, blkSpec, catalog, parallel);
+                for (Map.Entry<String, Double> e : params.entrySet()) {
+                    if (!drivenParams.contains(e.getKey())) {
+                        items.add(Fm9FxProfileRouter.paramItem(fam, 1, e.getKey(), e.getValue(), prof.name()));
+                    }
+                }
+                Double f1 = prof.staticParams().get("RESONATOR_FDBK1");
+                Boolean negHint = f1 == null ? null : (f1 < 0.0);
+                List<LiveParamWrite> syncWrites = Fm9FxProfileRouter.computeDynamicSyncWrites(
+                        prof, null, keyMode, chord, syncConfig, negHint);
+                for (LiveParamWrite w : syncWrites) {
+                    Optional<ParamSpec> pOpt = blkSpec.paramByPid(w.pid());
+                    if (pOpt.isEmpty()) {
+                        continue;
+                    }
+                    ParamSpec p = pOpt.get();
+                    if (p.isEnum()) {
+                        items.add(Fm9FxProfileRouter.enumItem(fam, 1, p.name(), p.optionAt(w.ordinal()), "Live Musical Sync"));
+                    } else {
+                        items.add(Fm9FxProfileRouter.paramItem(fam, 1, p.name(), w.displayValue(), "Live Musical Sync"));
+                    }
+                }
+            }
+            items.add(Fm9FxProfileRouter.channelItem(fam, 1, "A", "Park " + blkSpec.gridLabel() + " 1 on Ch A"));
+            items.add(Fm9FxProfileRouter.bypassItem(fam, 1, true, "Start bypassed for Tier-0 engagement"));
+        }
+
+        String summary = "Stage " + (tier == BankTier.FULL ? "Full" : "Lite") + " Sync FX Performance Bank (Ch A–D)";
+        ParsedPlanSpec planSpec = new ParsedPlanSpec(summary, List.of(), items, "[]");
+        ValidatedPlan validated = Fm9PlanValidator.validate(planSpec, rig, catalog);
+        if (!validated.ok()) {
+            return new Fm9PlanProposal(false, summary, "", false, rig.presetNumber(),
+                    validated.actions(), validated.inheritedBlocks(), "[]",
+                    String.join(" | ", validated.blockingErrors()));
+        }
+        Set<Integer> touched = new LinkedHashSet<>();
+        for (Fm9Action a : validated.actions()) {
+            catalog.block(a.block())
+                    .ifPresent(b -> b.effectIdForInstance(Math.max(1, a.instance())).ifPresent(touched::add));
+        }
+        return new Fm9PlanProposal(
+                true,
+                summary,
+                sha256Short(summary + ":" + validated.actions().size()),
+                false,
+                rig.presetNumber(),
+                validated.actions(),
+                validated.inheritedBlocks(),
+                "[]",
+                "",
+                validated.targetGrid(),
+                validated.gridDiff(),
+                validated.estimatedCpuPct(),
+                Fm9PlanBaseline.capture(rig, catalog, touched)
+        );
     }
 
     private static Fm9PlanProposal buildTopologyPlacementProposal(
@@ -468,7 +607,8 @@ public final class Fm9PerformanceBankBuilder {
             ParamSpec p = pOpt.get();
             if (w.discreteOrdinal() || Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
                 int ord = w.discreteOrdinal() ? w.ordinal() : Fm9TaperLaws.displayToWire16(p, w.displayValue());
-                ops.add(new PendingWriteOp(effectId, p.pid(), p.name(), true, ord, ord,
+                int wireOrd = p.isEnum() ? Fm9TaperLaws.enumOptionIndexToWire16(p, ord) : ord;
+                ops.add(new PendingWriteOp(effectId, p.pid(), p.name(), true, ord, wireOrd,
                         p.isEnum() ? p.optionAt(ord) : Integer.toString(ord)));
             } else {
                 int w16 = Fm9TaperLaws.displayToWire16(p, w.displayValue());

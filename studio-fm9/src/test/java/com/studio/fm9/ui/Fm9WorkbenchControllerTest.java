@@ -14,7 +14,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
+import com.studio.events.ActiveChord;
+import com.studio.events.ChordQualityKind;
 import com.studio.events.Fm9RigProfileSnapshot;
+import com.studio.events.HarmonicSource;
+import com.studio.events.StudioEvent;
 import com.studio.fm9.Fm9Models.ChatMessage;
 import com.studio.fm9.Fm9Models.Fm9ApplyReport;
 import com.studio.fm9.Fm9Models.Fm9ChatReply;
@@ -26,7 +30,10 @@ import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9ToneService;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.fx.Fm9FxProfile.MacroKnobSpec;
 import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.grid.Fm9GridModel.GridCoord;
+import com.studio.fm9.sysex.Fm9DeviceClient.PendingWriteOp;
 import com.studio.fm9.sysex.Fm9SysexProtocol;
 import com.studio.fm9.sysex.SimFm9MidiTransport;
 
@@ -453,5 +460,191 @@ class Fm9WorkbenchControllerTest {
                 .filter(b -> "DELAY".equals(b.family()) && b.instance() == 1)
                 .findFirst().orElseThrow()
                 .params().get("DELAY_MIX").numericValue();
+    }
+
+    @Test
+    void h2_channelSwitchOffHarmonicPeqWithChordDuringBusyLeavesOtherChannelUntouched() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            Fm9WorkbenchController controller = wb.controller();
+            var client = wb.engine().deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("PEQ", 1, "post").ok());
+            // Ch A = Harmonic Bank (Peaking, Q=5.0); Ch B = Standard EQ (Q=0.8, PEQ_FREQ1 = 100 Hz)
+            assertTrue(client.setChannel("PEQ", 1, "B"));
+            assertTrue(client.setParam("PEQ", 1, "PEQ_Q2", 0.8).ok());
+            assertTrue(client.setParam("PEQ", 1, "PEQ_FREQ1", 100.0).ok());
+            assertTrue(client.setChannel("PEQ", 1, "A"));
+            for (int i = 1; i <= 5; i++) {
+                assertTrue(client.setEnum("PEQ", 1, "PEQ_TYPE" + i, "Peaking").ok());
+                assertTrue(client.setParam("PEQ", 1, "PEQ_Q" + i, 5.0).ok());
+            }
+            assertTrue(client.setBypass("PEQ", 1, false));
+            wb.refresh();
+            wb.onEdt(() -> controller.setSyncKeyEnabled(true));
+
+            // Slow listener on EDT makes any premature onPauseReleased() before applyStateBundleOnEdt() deterministic!
+            java.util.concurrent.atomic.AtomicBoolean delayOnNextUnbusy = new java.util.concurrent.atomic.AtomicBoolean(false);
+            controller.addListener(c -> {
+                if (!c.isBusy() && delayOnNextUnbusy.compareAndSet(true, false)) {
+                    try {
+                        Thread.sleep(120L);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+            });
+
+            // Switch PEQ 1 -> Ch B, and fire a live chord while busy (before Ch B snapshot reaches EDT)
+            ActiveChord a7 = ActiveChord.of(9, "A7", ChordQualityKind.DOM7, "", null, null, 0, 0, 4.0);
+            wb.onEdt(() -> {
+                delayOnNextUnbusy.set(true);
+                controller.selectChannelAsync("PEQ", 1, "B");
+                wb.bus().publish(new StudioEvent.ChordChangedEvent(
+                        "", a7, null, 1, 1, 4, 4, HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            });
+            wb.settle();
+            controller.musicalSync().awaitIdleForTest();
+
+            var peqAfter = client.readFullRigSnapshot().blocks().stream()
+                    .filter(b -> "PEQ".equals(b.family())).findFirst().orElseThrow();
+            assertEquals("B", peqAfter.channelLetter());
+            assertEquals(100.0, peqAfter.params().get("PEQ_FREQ1").numericValue(), 2.0,
+                    "H2: Stale Ch A harmonic-bank target must not overwrite Ch B standard EQ PEQ_FREQ1");
+        }
+    }
+
+    @Test
+    void m3_undoAcrossKeyChangeResyncsPitchToCurrentKey() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            Fm9WorkbenchController controller = wb.controller();
+            var client = wb.engine().deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("PITCH", 1, "post").ok());
+            assertTrue(client.setType("PITCH", 1, "Dual Diatonic").ok());
+            assertTrue(client.setEnum("PITCH", 1, "PITCH_KEY", "E").ok());
+            assertTrue(client.setBypass("PITCH", 1, false));
+            wb.refresh();
+            wb.onEdt(() -> controller.setSyncKeyEnabled(true));
+
+            // Lock E Dorian, make a manual edit (arms Undo with PITCH_KEY = E)
+            wb.bus().publish(new StudioEvent.KeyContextChangedEvent(
+                    "E", "Dorian", HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            controller.musicalSync().awaitIdleForTest();
+            wb.run(() -> controller.setParamAsync("DELAY", 1, "DELAY_MIX", 33.0));
+            assertTrue(controller.snapshotStatus().undoAvailable());
+
+            // Now change key to G Mixolydian (live sync pushes PITCH_KEY = G without touching Undo!)
+            wb.bus().publish(new StudioEvent.KeyContextChangedEvent(
+                    "G", "Mixolydian", HarmonicSource.CHORDPULSE_LLM, true, System.nanoTime()));
+            controller.musicalSync().awaitIdleForTest();
+            assertEquals("G", client.readFullRigSnapshot().blocks().stream()
+                    .filter(b -> "PITCH".equals(b.family())).findFirst().orElseThrow()
+                    .params().get("PITCH_KEY").optionLabel());
+
+            // Undo reverts DELAY_MIX and hardware PITCH_KEY -> E; musicalSync must immediately resync PITCH_KEY -> G!
+            wb.run(controller::undoAsync);
+            controller.musicalSync().awaitIdleForTest();
+            assertEquals("G", client.readFullRigSnapshot().blocks().stream()
+                    .filter(b -> "PITCH".equals(b.family())).findFirst().orElseThrow()
+                    .params().get("PITCH_KEY").optionLabel(),
+                    "M3: Undo across a key change must resync PITCH_KEY back to the current key (G)");
+        }
+    }
+
+    @Test
+    void l6_reconcileDropsParkedSlotWhenEffectReturnsElsewhereOnGrid() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            Fm9WorkbenchController controller = wb.controller();
+            wb.refresh();
+            GridCoord chorusCoord = controller.liveGrid().findEffectId(CHORUS_1).orElseThrow();
+
+            // Park Chorus 1 at R3:C7 -> cell becomes a shunt and parked slot is cached
+            wb.run(() -> controller.shuntAndParkBlockAsync(chorusCoord));
+            wb.onEdt(() -> assertNotNull(controller.parkedBlockAt(chorusCoord)));
+
+            // Place Chorus 1 back on the grid at a DIFFERENT cell (R2:C7) while R3:C7 stays a shunt!
+            assertTrue(wb.engine().deviceClient().placeBlockAt("CHORUS", 1, 1, chorusCoord.col()).ok());
+            wb.refresh();
+
+            wb.onEdt(() -> assertNull(controller.parkedBlockAt(chorusCoord),
+                    "L6: Parked slot must be dropped once its effectId is back on the grid elsewhere"));
+        }
+    }
+
+    @Test
+    void s2_transientFailedRigReadPreservesParkedBlocks() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            Fm9WorkbenchController controller = wb.controller();
+            wb.refresh();
+            GridCoord chorusCoord = controller.liveGrid().findEffectId(CHORUS_1).orElseThrow();
+
+            wb.run(() -> controller.shuntAndParkBlockAsync(chorusCoord));
+            wb.onEdt(() -> assertNotNull(controller.parkedBlockAt(chorusCoord)));
+
+            // Simulate ONE missed grid reply -> controller receives a disconnected bundle
+            wb.sim().dropNextReplies(Fm9SysexProtocol.FN_MULTI, Fm9SysexProtocol.SUB_GRID_READ, 12);
+            wb.refresh();
+
+            // Next good read reconnects: parked slot must NOT have been wiped by the transient failure!
+            wb.refresh();
+            wb.onEdt(() -> assertNotNull(controller.parkedBlockAt(chorusCoord),
+                    "S2: Transient failed rig read must not wipe parkedBlocks"));
+        }
+    }
+
+    @Test
+    void s7_toggleAbDoesNotDiscardEditsMadeWhileSlotAIsLive() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            var client = wb.engine().deviceClient();
+            int delayEid = wb.engine().catalog().block("DELAY").orElseThrow().effectIdForInstance(1).orElseThrow();
+            assertTrue(client.setParam("DELAY", 1, "DELAY_MIX", 20.0).ok());
+
+            // Arm A = 20%, make B = 40%
+            assertTrue(client.armPreApplyUndoSnapshot("Before edit").isPresent());
+            assertTrue(client.setParam("DELAY", 1, "DELAY_MIX", 40.0).ok());
+
+            // Toggle A/B -> now hearing A (20%), currentlyOnSlotA == true, slotBSnapshot == 40%
+            assertTrue(client.toggleAb());
+            assertEquals(20.0, delayMix(wb), 0.5);
+
+            // Make a preserve-Undo edit (applyBlockDeltaFast) while A is live -> DELAY_MIX = 55%
+            var mixParam = wb.engine().catalog().block("DELAY").orElseThrow().findParam("DELAY_MIX").orElseThrow();
+            client.applyBlockDeltaFast(delayEid,
+                    List.of(new PendingWriteOp(delayEid, mixParam.pid(), mixParam.name(), false, 55.0, 0, "55.0%")),
+                    true, "Preserve Undo edit", true);
+            assertEquals(55.0, delayMix(wb), 0.5);
+
+            // Toggle A/B -> should capture 55% as new B and jump to A (20%), NOT silently overwrite 55% with stale 40%!
+            assertTrue(client.toggleAb());
+            assertEquals(20.0, delayMix(wb), 0.5, "S7: Toggling A/B after editing on A should switch to A (20%)");
+            assertTrue(client.toggleAb());
+            assertEquals(55.0, delayMix(wb), 0.5, "S7: Toggling back to B must recall the 55% edit, not stale 40%");
+        }
+    }
+
+    @Test
+    void s13_applyMacroEditDebouncedDoesNotWriteWhenUndoArmFails() throws Exception {
+        try (SimWorkbench wb = SimWorkbench.open()) {
+            Fm9WorkbenchController controller = wb.controller();
+            wb.refresh();
+            assertFalse(controller.snapshotStatus().undoAvailable());
+
+            // Wait past Fm9DeviceClient's 2.5 s snapshot cache TTL so Undo capture must re-read hardware,
+            // then drop 0x01 0x2E grid replies so Undo capture returns Optional.empty() while setParam could still send.
+            Thread.sleep(2600L);
+            wb.sim().dropNextReplies(Fm9SysexProtocol.FN_MULTI, Fm9SysexProtocol.SUB_GRID_READ, 12);
+            wb.engine().deviceClient().invalidateCache();
+            wb.sim().clearTransmittedFrames();
+
+            MacroKnobSpec mixMacro = MacroKnobSpec.continuous("Mix %", "DELAY_MIX", 0.0, 100.0, 1.0);
+            wb.onEdt(() -> controller.applyMacroEditDebounced("DELAY", 1, mixMacro, 60.0, null));
+            Thread.sleep(160L);
+            wb.settle();
+
+            assertFalse(controller.snapshotStatus().undoAvailable(),
+                    "Precondition: Undo capture must have failed when 0x01 0x2E replies were dropped");
+            long paramWrites = framesWith(wb.sim(), Fm9SysexProtocol.FN_MULTI, Fm9SysexProtocol.SUB_SET_CONT)
+                    + framesWith(wb.sim(), Fm9SysexProtocol.FN_MULTI, Fm9SysexProtocol.SUB_SET_DISCRETE);
+            assertEquals(0L, paramWrites, "S13: Macro edit must not transmit parameter write when Undo capture fails");
+        }
     }
 }

@@ -155,6 +155,7 @@ public final class Fm9PlanValidator {
         boolean sawTopologyAction = false;
         boolean sawFullRebuild = false;
         Map<Integer, String> liveReverbQualityByEid = new HashMap<>(reverbQualityByEid);
+        Map<Integer, Double> placedSubtypeSurchargeByEid = new HashMap<>();
 
         List<Fm9Action> validatedActions = new ArrayList<>(spec.actions().size());
 
@@ -222,6 +223,7 @@ public final class Fm9PlanValidator {
                     solverMarkedParallelWetIds.clear();
                     autoPassThroughEffectIds.clear();
                     planPlacedEffectIds.clear();
+                    placedSubtypeSurchargeByEid.clear();
                     vacatedCoords.clear();
                     solverMarkedParallelWetIds.addAll(sr.parallelWetEffectIds());
                     autoPassThroughEffectIds.addAll(sr.autoPassThroughEffectIds());
@@ -512,6 +514,12 @@ public final class Fm9PlanValidator {
                             TypeResolution res = resOpt.get();
                             String newActive = res.subtypeSpec() != null ? res.subtypeSpec().name() : res.wireOptionName();
                             activeSubtypeByEidCh.put(chKey(eid, curCh), newActive);
+                            if (planPlacedEffectIds.contains(eid)) {
+                                double surcharge = catalog.estimateSubtypeCpuSurchargePct(b.family(), newActive);
+                                if (surcharge > 0.0) {
+                                    placedSubtypeSurchargeByEid.merge(eid, surcharge, Math::max);
+                                }
+                            }
                             validatedActions.add(toDomainAction(
                                     item, b.family(), "", res.wireOptionName(), (double) res.ordinal(),
                                     "", itemErrors, itemWarnings));
@@ -671,13 +679,24 @@ public final class Fm9PlanValidator {
                         ? Fm9TopologyValidator.audit(initialGrid, catalog, liveReverbQualityByEid)
                         : null;
                 boolean useLiveHwCpu = before != null && rig != null && rig.connected() && rig.hasHardwareCpu();
-                double addedCpu = before != null ? (audit.estimatedCpuPct() - before.estimatedCpuPct()) : 0.0;
+                double subtypeSurcharge = 0.0;
+                for (int eid : planPlacedEffectIds) {
+                    if (simGrid.occupiedBlockEffectIds().contains(eid)) {
+                        subtypeSurcharge += placedSubtypeSurchargeByEid.getOrDefault(eid, 0.0);
+                    }
+                }
+                double addedCpu = before != null
+                        ? (audit.estimatedCpuPct() - before.estimatedCpuPct() + subtypeSurcharge)
+                        : subtypeSurcharge;
                 double projectedHwCpu = useLiveHwCpu
                         ? Math.max(0.0, rig.hardwareCpuPct() + addedCpu)
-                        : audit.estimatedCpuPct();
+                        : (audit.estimatedCpuPct() + subtypeSurcharge);
                 if (useLiveHwCpu) {
                     estimatedCpuPct = projectedHwCpu;
+                } else if (subtypeSurcharge > 0.0) {
+                    estimatedCpuPct = audit.estimatedCpuPct() + subtypeSurcharge;
                 }
+                boolean addedCpuErrorFromAudit = false;
                 for (int i = 0; i < audit.blockingErrors().size(); i++) {
                     String key = audit.faultKeys().get(i);
                     String message = audit.blockingErrors().get(i);
@@ -692,13 +711,20 @@ public final class Fm9PlanValidator {
                         planWarnings.add("Already the case before this plan, and not changed by it: " + message);
                     } else {
                         allBlockingErrors.add(message);
+                        if (Fm9TopologyValidator.FAULT_CPU.equals(key)) {
+                            addedCpuErrorFromAudit = true;
+                        }
                     }
                 }
-                if (useLiveHwCpu && addedCpu > 0.05 && projectedHwCpu > catalog.cpuCeilingPct()) {
+                double safeAddCeiling = Math.min(Fm9UnifiedCatalog.SAFE_ADD_CPU_CEILING_PCT, catalog.cpuCeilingPct());
+                if (before != null && addedCpu > 0.05 && projectedHwCpu > safeAddCeiling && !addedCpuErrorFromAudit) {
                     allBlockingErrors.add(String.format(Locale.ROOT,
-                            "Estimated FM9 DSP load %.1f%% (live %.1f%% + %.1f%% added) exceeds %.0f%% hardware ceiling. "
+                            "Estimated FM9 DSP load %.1f%% (%s%.1f%% + %.1f%% added) exceeds %.0f%% safe add ceiling. "
                                     + "Remove an unused heavy block before adding new effects.",
-                            projectedHwCpu, rig.hardwareCpuPct(), addedCpu, catalog.cpuCeilingPct()));
+                            projectedHwCpu,
+                            useLiveHwCpu ? "live " : "est. ",
+                            useLiveHwCpu ? rig.hardwareCpuPct() : before.estimatedCpuPct(),
+                            addedCpu, safeAddCeiling));
                 }
                 planWarnings.addAll(audit.warnings());
             }

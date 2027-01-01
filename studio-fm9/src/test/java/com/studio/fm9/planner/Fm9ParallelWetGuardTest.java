@@ -181,7 +181,14 @@ class Fm9ParallelWetGuardTest {
 
     @Test
     void twoWetBranchesAroundTheMainRowAreBothWetOnly() throws Exception {
-        ValidatedPlan plan = validate(preset017(), """
+        // Give Preset 017 headroom below the 78% safe add ceiling so both parallel branches (+11%) fit cleanly
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(55.0);
+        FullRigSnapshot rig;
+        try (Fm9DeviceClient client = new Fm9DeviceClient(sim, catalog, null)) {
+            rig = client.readFullRigSnapshot();
+        }
+        ValidatedPlan plan = validate(rig, """
                 {"kind":"add_parallel_branch","split_from":"PLEX 1","merge_into":"OUTPUT 1",
                  "blocks":["REVERB 2"],"wet_only":true}""", """
                 {"kind":"add_parallel_branch","split_from":"PLEX 1","merge_into":"OUTPUT 1",

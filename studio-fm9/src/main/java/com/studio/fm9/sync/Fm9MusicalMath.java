@@ -708,6 +708,12 @@ public final class Fm9MusicalMath {
             return Math.clamp(targetHz, minHz, maxHz);
         }
         double compensated = targetHz * Math.pow(2.0, -shiftSemitones / 12.0);
+        while (compensated < minHz && compensated * 2.0 <= maxHz) {
+            compensated *= 2.0;
+        }
+        while (compensated > maxHz && compensated * 0.5 >= minHz) {
+            compensated *= 0.5;
+        }
         return Math.clamp(compensated, minHz, maxHz);
     }
 

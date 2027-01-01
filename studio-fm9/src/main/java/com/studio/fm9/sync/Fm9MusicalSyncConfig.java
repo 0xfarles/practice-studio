@@ -260,8 +260,8 @@ public record Fm9MusicalSyncConfig(
                 Register.fromWireKey(s.fm9ResonatorRegister(), Register.LOW),
                 Register.fromWireKey(s.fm9SynthRegister(), Register.LOW),
                 s.fm9ResonatorSkipShortChords(),
-                ResonatorSyncMode.LIVE_CHORDS,
-                ResonatorSyncMode.LIVE_CHORDS
+                ResonatorSyncMode.fromWireKey(s.fm9MultitapSyncMode()),
+                ResonatorSyncMode.fromWireKey(s.fm9AuxSyncMode())
         );
     }
 

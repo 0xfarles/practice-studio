@@ -153,5 +153,16 @@ class Fm9MusicalMathTest {
         // SYNTH_SHIFT = -12 semitones pre-compensates by 2x so sounding pitch stays exact 82.41 Hz
         assertEquals(164.81,
                 Fm9MusicalMath.compensateSynthShift(82.41, -12, 40.0, 4000.0), 0.1);
+
+        // L5: High positive SYNTH_SHIFT (+13..+24) in Low register must octave-fold to preserve pitch class, not clamp to 40 Hz!
+        for (int shift = 13; shift <= 24; shift++) {
+            double wireHz = Fm9MusicalMath.compensateSynthShift(82.41, shift, 40.0, 4000.0);
+            assertTrue(wireHz >= 40.0 && wireHz <= 4000.0, "In bounds for shift=" + shift);
+            double soundingHz = wireHz * Math.pow(2.0, shift / 12.0);
+            // Sounding frequency must be an exact octave multiple (2^k) of E2 (82.41 Hz)
+            double octaves = Math.log(soundingHz / 82.41) / Math.log(2.0);
+            assertEquals(Math.round(octaves), octaves, 0.01,
+                    "Shift +" + shift + " clamped instead of octave-folding: wireHz=" + wireHz + ", soundingHz=" + soundingHz);
+        }
     }
 }

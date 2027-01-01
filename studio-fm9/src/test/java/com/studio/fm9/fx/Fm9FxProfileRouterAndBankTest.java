@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import com.studio.events.ActiveChord;
 import com.studio.events.ChordQualityKind;
@@ -14,6 +17,7 @@ import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.NativeFm9ToneEngine;
 import com.studio.fm9.catalog.Fm9UnifiedCatalog;
+import com.studio.fm9.fx.Fm9FxProfile.PlacementStrategy;
 import com.studio.fm9.fx.Fm9FxProfileRouter.ActivationResult;
 import com.studio.fm9.fx.Fm9FxProfileRouter.SwitchTier;
 import com.studio.fm9.fx.Fm9FxProfileRouter.TierMatch;
@@ -22,9 +26,12 @@ import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankPreview;
 import com.studio.fm9.fx.Fm9PerformanceBankBuilder.BankTier;
 import com.studio.fm9.grid.Fm9GridLayoutSolver.BlockRef;
 import com.studio.fm9.grid.Fm9GridModel;
+import com.studio.fm9.planner.Fm9PlanCodec;
+import com.studio.fm9.planner.Fm9PlanValidator;
 import com.studio.fm9.sync.Fm9MusicalMath;
 import com.studio.fm9.sync.Fm9MusicalMath.ParsedKeyMode;
 import com.studio.fm9.sync.Fm9MusicalSyncConfig;
+import com.studio.fm9.sysex.Fm9MidiTransport;
 import com.studio.fm9.sysex.Fm9SysexProtocol;
 import com.studio.fm9.sysex.SimFm9MidiTransport;
 
@@ -567,6 +574,353 @@ class Fm9FxProfileRouterAndBankTest {
             assertEquals(293.7, peq.params().get("PEQ_FREQ1").numericValue(), 4.0, "Band 1 mud carve on D4");
             assertEquals(587.3, peq.params().get("PEQ_FREQ2").numericValue(), 8.0, "Band 2 upper chime on D5");
             assertEquals(698.5, peq.params().get("PEQ_FREQ3").numericValue(), 9.0, "Band 3 upper chime on F5");
+        }
+    }
+
+    @Test
+    void m4_tierZeroActivationArmsUndoWhenUnarmedAndUndoRevertsSwitch() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(45.0);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            assertTrue(engine.deviceClient().deleteCell(2, 8, true).ok());
+            assertTrue(engine.deviceClient().deleteCell(2, 7, true).ok());
+            FullRigSnapshot base = engine.deviceClient().readFullRigSnapshot();
+            BankLoadResult loaded = Fm9PerformanceBankBuilder.loadBank(
+                    BankTier.LITE, engine, base, catalog, null, null, Fm9MusicalSyncConfig.defaults(), false);
+            assertTrue(loaded.ok(), loaded.summary());
+
+            // Simulate a fresh session where channels A-D are already staged on FM9 flash, so Undo is unarmed!
+            // Clear Undo by simulating preset reload via fresh engine on the same sim state
+        }
+        try (NativeFm9ToneEngine freshEngine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            assertFalse(freshEngine.fetchSnapshots().undoAvailable(), "Fresh engine starts with Undo unarmed");
+            FullRigSnapshot staged = freshEngine.deviceClient().readFullRigSnapshot();
+            assertEquals("A", findBlock(staged, "PITCH").channelLetter());
+            assertTrue(findBlock(staged, "PITCH").bypassed());
+
+            Fm9FxProfile shimmer = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_HARP_SHIMMER).orElseThrow();
+            ActivationResult res = Fm9FxProfileRouter.activateProfile(
+                    shimmer, freshEngine, staged, catalog, null, null, Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(res.ok(), res.summary());
+            assertEquals(SwitchTier.TIER_0_INSTANT, res.tierUsed());
+            assertTrue(freshEngine.fetchSnapshots().undoAvailable(), "M4: Tier 0 must arm Undo when unarmed");
+
+            assertTrue(freshEngine.undo(), "M4: Undo must revert Tier 0 channel & bypass switch");
+            RigBlockSnapshot reverted = findBlock(freshEngine.deviceClient().readFullRigSnapshot(), "PITCH");
+            assertEquals("A", reverted.channelLetter());
+            assertTrue(reverted.bypassed());
+        }
+    }
+
+    @Test
+    void m5_standardPeqCaptureKeepsFreqsNoneBindingProfileDoesNotFalseMatchAndLiveSyncWinsDelta() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            var client = engine.deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("PEQ", 1, "post").ok());
+            assertTrue(client.setParam("PEQ", 1, "PEQ_Q2", 0.8).ok());
+            assertTrue(client.setParam("PEQ", 1, "PEQ_FREQ1", 125.0).ok());
+            assertTrue(client.setParam("PEQ", 1, "PEQ_FREQ2", 650.0).ok());
+
+            FullRigSnapshot stdSnap = client.readFullRigSnapshot();
+            RigBlockSnapshot stdPeq = findBlock(stdSnap, "PEQ");
+            Fm9FxProfile capturedStd = Fm9FxProfileCapture.captureFromLiveBlock(
+                    stdPeq, Fm9GridModel.fromSnapshot(stdSnap, catalog), catalog, "My Tone EQ", "");
+            assertFalse(capturedStd.syncBinding().hasAnyBinding(), "Standard low-Q PEQ must have NONE binding");
+            assertTrue(capturedStd.staticParams().containsKey("PEQ_FREQ1"),
+                    "M5: Standard PEQ capture must preserve PEQ_FREQ1");
+            assertEquals(125.0, capturedStd.staticParams().get("PEQ_FREQ1"), 1.5);
+
+            // Different static PEQ_FREQ1 on a NONE-binding profile must NOT Tier-0 fingerprint-match!
+            Fm9FxProfile otherEq = capturedStd.withUpdatedParam("PEQ_FREQ1", 320.0, null);
+            assertEquals(SwitchTier.TIER_1_DELTA,
+                    Fm9FxProfileRouter.resolveTier(otherEq, stdSnap, catalog).tier(),
+                    "M5: NONE-binding PEQ profile with different PEQ_FREQ1 must not Tier-0 match");
+
+            // Harmonic-bank PEQ capture MUST strip PEQ_FREQ1..5
+            for (int i = 1; i <= 5; i++) {
+                assertTrue(client.setEnum("PEQ", 1, "PEQ_TYPE" + i, "Peaking").ok());
+                assertTrue(client.setParam("PEQ", 1, "PEQ_Q" + i, 5.0).ok());
+            }
+            FullRigSnapshot harmSnap = client.readFullRigSnapshot();
+            Fm9FxProfile capturedHarm = Fm9FxProfileCapture.captureFromLiveBlock(
+                    findBlock(harmSnap, "PEQ"), Fm9GridModel.fromSnapshot(harmSnap, catalog), catalog, "My Harm PEQ", "");
+            assertTrue(capturedHarm.syncBinding().hasAnyBinding());
+            assertFalse(capturedHarm.staticParams().containsKey("PEQ_FREQ1"),
+                    "M5: Harmonic-bank PEQ capture must strip driven PEQ_FREQ1");
+
+            // Live sync must win in computeDeltaOps even if a profile contains a stale static value for a driven param
+            Fm9FxProfile haloWithStaleChord = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RESONATOR_HALO)
+                    .orElseThrow().withUpdatedParam("RESONATOR_CHORD", null, "MAJOR");
+            assertTrue(client.addBlock("RESONATOR", 1, "post").ok());
+            FullRigSnapshot withReso = client.readFullRigSnapshot();
+            ActiveChord em7 = ActiveChord.of(4, "Em7", ChordQualityKind.MIN7, "", null, null, 0, 0, 4.0);
+            ActivationResult r = Fm9FxProfileRouter.activateProfile(
+                    haloWithStaleChord, engine, withReso, catalog,
+                    Fm9MusicalMath.parseKeyAndMode("E", "Dorian"), em7, Fm9MusicalSyncConfig.defaults(),
+                    List.of(), false, true);
+            assertTrue(r.ok(), r.summary());
+            assertEquals("MINOR 7", findBlock(client.readFullRigSnapshot(), "RESONATOR")
+                    .params().get("RESONATOR_CHORD").optionLabel(),
+                    "M5: Live sync must beat stale static RESONATOR_CHORD during Tier 1 delta");
+        }
+    }
+
+    @Test
+    void l3_undoRestoreFallsBackToRawSigned0x09WhenFirst0x52DropsNegativePitchStep() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        AtomicBoolean dropFirstStep2Continuous = new AtomicBoolean(false);
+        int pitchStep2Pid = catalog.block("PITCH").orElseThrow().findParam("PITCH_STEP2").orElseThrow().pid();
+
+        Fm9MidiTransport flaky = new Fm9MidiTransport() {
+            @Override public boolean isConnected() { return sim.isConnected(); }
+            @Override public String portDescription() { return sim.portDescription(); }
+            @Override public void send(byte[] sysexFrame) {
+                if (dropFirstStep2Continuous.get()
+                        && Fm9SysexProtocol.subFunctionByte(sysexFrame) == Fm9SysexProtocol.SUB_SET_CONT
+                        && sysexFrame.length >= 12) {
+                    int eid = Fm9SysexProtocol.unpack14(sysexFrame[8], sysexFrame[9]);
+                    int pid = Fm9SysexProtocol.unpack14(sysexFrame[10], sysexFrame[11]);
+                    if (eid == 110 && pid == pitchStep2Pid && dropFirstStep2Continuous.compareAndSet(true, false)) {
+                        return; // Drop initial 0x52 during Undo restore to force 0x09 fallback!
+                    }
+                }
+                sim.send(sysexFrame);
+            }
+            @Override public List<byte[]> transact(byte[] req, java.util.function.Predicate<byte[]> stop, long t, long q) {
+                return sim.transact(req, stop, t, q);
+            }
+            @Override public long postWriteSettleMillis() { return 0L; }
+            @Override public long topologyCellPaceMillis() { return 0L; }
+            @Override public long postTopologySettleMillis() { return 0L; }
+            @Override public void close() { sim.close(); }
+        };
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(flaky, catalog, null, null)) {
+            var client = engine.deviceClient();
+            assertTrue(client.deleteCell(2, 8, true).ok());
+            assertTrue(client.addBlock("PITCH", 1, "post").ok());
+            assertTrue(client.setType("PITCH", 1, "Arpeggiator").ok());
+            assertTrue(client.setParam("PITCH", 1, "PITCH_STEP2", -12.0).ok());
+
+            assertTrue(client.armPreApplyUndoSnapshot("Before step change").isPresent());
+            assertTrue(client.setParam("PITCH", 1, "PITCH_STEP2", 7.0).ok());
+
+            dropFirstStep2Continuous.set(true);
+            assertTrue(client.undo(), "L3: Undo restore with 0x09 fallback on negative PITCH_STEP2 must succeed");
+            assertEquals(-12.0, findBlock(client.readFullRigSnapshot(), "PITCH")
+                    .params().get("PITCH_STEP2").numericValue(), 0.01,
+                    "L3: 0x09 fallback must restore raw signed display value -12, not shifted wire ordinal +12");
+        }
+    }
+
+    @Test
+    void l7_planValidatorBlocksQuadPitchAddAtSubtypeAware78PctCeiling() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        // Live CPU 62.0%: static PITCH weight (+14% -> 76% <= 80%) passes old validator,
+        // but Quad Diatonic Delay (+18.5% -> 80.5% > 78%) must be blocked!
+        sim.setSimulatedHardwareCpuPct(62.0);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            FullRigSnapshot rig = engine.deviceClient().readFullRigSnapshot();
+            var spec = Fm9PlanCodec.parse("""
+                    {
+                      "summary": "Add Quad Diatonic Delay",
+                      "actions": [
+                        {"kind": "insert_block", "block": "PITCH", "instance": 1, "after": "CAB 1"},
+                        {"kind": "set_type", "block": "PITCH", "instance": 1, "type_name": "Quad Diatonic Delay"}
+                      ]
+                    }
+                    """);
+            var validated = Fm9PlanValidator.validate(spec, rig, catalog);
+            assertFalse(validated.ok(),
+                    "L7: Validator must block Quad Diatonic Delay at 62% + 18.5% = 80.5% > 78% ceiling");
+        }
+    }
+
+    @Test
+    void s4_failedShuntWithNoFreeVolpanRestoresOriginalBlockAndCables() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setStrictFm9SingleShunt(true);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            var client = engine.deviceClient();
+            // Occupy all 4 VOLPAN instances on row 1 so no fallback bridge is available (Preset 017 already has shunts!)
+            assertTrue(client.placeBlockAt("VOLPAN", 1, 0, 1).ok());
+            assertTrue(client.placeBlockAt("VOLPAN", 2, 0, 2).ok());
+            assertTrue(client.placeBlockAt("VOLPAN", 3, 0, 3).ok());
+            assertTrue(client.placeBlockAt("VOLPAN", 4, 0, 4).ok());
+
+            FullRigSnapshot before = client.readFullRigSnapshot();
+            RigBlockSnapshot chorus = findBlock(before, "CHORUS");
+            int row = chorus.gridRow();
+            int col = chorus.gridCol();
+
+            var res = client.replaceCellWithShunt(row, col);
+            assertFalse(res.ok(), "Shunt must fail when hardware shunt slot and all 4 VOLPANs are used");
+
+            Fm9GridModel after = Fm9GridModel.fromSnapshot(client.readFullRigSnapshot(), catalog);
+            assertEquals(chorus.effectId(), after.cellAt(row, col).effectId(),
+                    "S4: Failed shunt must restore original CHORUS 1 instead of leaving a cut gap");
+            assertFalse(after.incomingNeighbors(row, col).isEmpty(), "S4: Incoming cable must remain intact");
+            assertFalse(after.outgoingNeighbors(row, col).isEmpty(), "S4: Outgoing cable must remain intact");
+        }
+    }
+
+    @Test
+    void s6_singleReadbackMismatchAfterAddingBlockDoesNotTriggerFalseCpuLimitRollback() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(55.0);
+        // Drop writes to FILTER_GAIN (pid 3) so that single param fails readback while 0x1F still answers!
+        int filterGainPid = catalog.block("FILTER").orElseThrow().findParam("FILTER_GAIN").orElseThrow().pid();
+        int filterEid = catalog.block("FILTER").orElseThrow().effectIdForInstance(1).orElseThrow();
+        Fm9MidiTransport dropOneParam = new Fm9MidiTransport() {
+            @Override public boolean isConnected() { return sim.isConnected(); }
+            @Override public String portDescription() { return sim.portDescription(); }
+            @Override public void send(byte[] f) {
+                if ((Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_SET_CONT
+                        || Fm9SysexProtocol.subFunctionByte(f) == Fm9SysexProtocol.SUB_SET_DISCRETE)
+                        && f.length >= 12
+                        && Fm9SysexProtocol.unpack14(f[8], f[9]) == filterEid
+                        && Fm9SysexProtocol.unpack14(f[10], f[11]) == filterGainPid) {
+                    return; // Simulate 1 parameter failing readback verification (NOT a 0x1F stall / CPU LIMIT!)
+                }
+                sim.send(f);
+            }
+            @Override public List<byte[]> transact(byte[] r, java.util.function.Predicate<byte[]> s, long t, long q) {
+                return sim.transact(r, s, t, q);
+            }
+            @Override public long postWriteSettleMillis() { return 0L; }
+            @Override public long topologyCellPaceMillis() { return 0L; }
+            @Override public long postTopologySettleMillis() { return 0L; }
+            @Override public void close() { sim.close(); }
+        };
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(dropOneParam, catalog, null, null)) {
+            FullRigSnapshot rig = engine.deviceClient().readFullRigSnapshot();
+            var spec = Fm9PlanCodec.parse("""
+                    {
+                      "summary": "Add Filter with 1 param",
+                      "actions": [
+                        {"kind": "insert_block", "block": "FILTER", "instance": 1, "after": "CAB 1"},
+                        {"kind": "set_param", "block": "FILTER", "instance": 1, "param": "FILTER_GAIN", "value": 4.0}
+                      ]
+                    }
+                    """);
+            var val = Fm9PlanValidator.validate(spec, rig, catalog);
+            assertTrue(val.ok(), String.join("; ", val.blockingErrors()));
+            var prop = new com.studio.fm9.Fm9Models.Fm9PlanProposal(
+                    true, "Add Filter", "h1", false, rig.presetNumber(), val.actions(),
+                    val.inheritedBlocks(), "[]", "", val.targetGrid(), val.gridDiff(), val.estimatedCpuPct(),
+                    com.studio.fm9.Fm9Models.Fm9PlanBaseline.capture(rig, catalog, java.util.Set.of(filterEid)));
+
+            var rep = engine.applyPlan(prop, false);
+            assertFalse(rep.ok());
+            assertFalse(rep.summary().contains("CPU LIMIT") || rep.summary().contains("rolled back"),
+                    "S6: Single param mismatch with healthy 55% CPU & valid 0x1F dump must NOT roll back as CPU LIMIT: " + rep.summary());
+            assertTrue(Fm9GridModel.fromSnapshot(engine.deviceClient().readFullRigSnapshot(), catalog)
+                    .findEffectId(filterEid).isPresent(), "S6: Added FILTER 1 must remain on grid");
+        }
+    }
+
+    @Test
+    void s8_userCapturedCabProfileAppliesCapturedSettingsInsteadOfHeadphoneVoicer() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            var client = engine.deviceClient();
+            assertTrue(client.setParam("CAB", 1, "CABINET_HICUT", 4200.0).ok());
+            assertTrue(client.setParam("CAB", 1, "CABINET_ROOMMIX", 5.0).ok());
+
+            FullRigSnapshot capSnap = client.readFullRigSnapshot();
+            Fm9FxProfile capturedCab = Fm9FxProfileCapture.captureFromLiveBlock(
+                    findBlock(capSnap, "CAB"), Fm9GridModel.fromSnapshot(capSnap, catalog), catalog, "Dark Warm Cab", "");
+            assertEquals(PlacementStrategy.IN_PLACE_ONLY, capturedCab.placement());
+
+            // Change CAB to bright values, then activate our captured user CAB profile
+            assertTrue(client.setParam("CAB", 1, "CABINET_HICUT", 10000.0).ok());
+            assertTrue(client.setParam("CAB", 1, "CABINET_ROOMMIX", 25.0).ok());
+
+            ActivationResult res = Fm9FxProfileRouter.activateProfile(
+                    capturedCab, engine, client.readFullRigSnapshot(), catalog, null, null,
+                    Fm9MusicalSyncConfig.defaults(), List.of(), false, true);
+            assertTrue(res.ok(), res.summary());
+
+            RigBlockSnapshot after = findBlock(client.readFullRigSnapshot(), "CAB");
+            assertEquals(4200.0, after.params().get("CABINET_HICUT").numericValue(), 60.0,
+                    "S8: Captured user CAB profile must apply 4200 Hz, NOT Headphone Voicer's 6500 Hz");
+            assertEquals(5.0, after.params().get("CABINET_ROOMMIX").numericValue(), 0.5,
+                    "S8: Captured user CAB profile must apply 5% Room, NOT Headphone Voicer's 16%");
+        }
+    }
+
+    @Test
+    void s9_saveLiveBlockTwiceWithSameNameCreatesUniqueProfilesWithoutOverwriting(@TempDir Path tempDir) throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        var bus = new com.studio.events.StudioEventBus(javax.swing.SwingUtilities::invokeLater);
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null);
+             var tempo = new com.studio.fm9.Fm9TempoSyncConductor(engine, bus, () -> false, false, 0L);
+             var sync = new com.studio.fm9.sync.Fm9MusicalSyncConductor(
+                     engine, bus, () -> null, Fm9MusicalSyncConfig.defaults().withEnabled(false), 0L)) {
+            Fm9FxProfileStore store = new Fm9FxProfileStore(tempDir);
+            try (var controller = new com.studio.fm9.ui.Fm9WorkbenchController(
+                    engine, tempo, sync, store, () -> "", null, null, bus)) {
+                controller.refreshNowAsync();
+                controller.awaitWorkerIdleForTest();
+                int delayEid = catalog.block("DELAY").orElseThrow().effectIdForInstance(1).orElseThrow();
+                var coord = controller.liveGrid().findEffectId(delayEid).orElseThrow();
+
+                Fm9FxProfile[] saved = new Fm9FxProfile[2];
+                javax.swing.SwingUtilities.invokeAndWait(() -> {
+                    controller.setSelectedCoord(coord);
+                    saved[0] = controller.captureSelectedBlockAsProfile("My Delay", "first").orElseThrow();
+                    saved[1] = controller.captureSelectedBlockAsProfile("My Delay", "second").orElseThrow();
+                });
+                assertFalse(saved[0].id().equals(saved[1].id()),
+                        "S9: Saving twice with same name must generate a unique slug instead of overwriting");
+                assertEquals(2, store.listUserProfiles().size(), "S9: Both user profiles must exist on disk");
+            }
+        } finally {
+            bus.close();
+        }
+    }
+
+    @Test
+    void s11_stageOnlyPerformanceBankPopulatesChannelsADWhenConfirmed() {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(45.0);
+
+        try (NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, null, null)) {
+            assertTrue(engine.deviceClient().deleteCell(2, 8, true).ok());
+            assertTrue(engine.deviceClient().deleteCell(2, 7, true).ok());
+            FullRigSnapshot base = engine.deviceClient().readFullRigSnapshot();
+
+            BankLoadResult staged = Fm9PerformanceBankBuilder.loadBank(
+                    BankTier.LITE, engine, base, catalog,
+                    Fm9MusicalMath.parseKeyAndMode("E", "Dorian"), null, Fm9MusicalSyncConfig.defaults(), true);
+            assertTrue(staged.ok(), staged.summary());
+            assertTrue(staged.stagedProposal() != null && staged.stagedProposal().ok());
+
+            // Confirming the staged proposal must populate PITCH Ch A..D (not just place empty blocks!)
+            var rep = engine.applyPlan(staged.stagedProposal(), true);
+            assertTrue(rep.ok(), rep.summary() + " " + rep.details());
+
+            FullRigSnapshot post = engine.deviceClient().readFullRigSnapshot();
+            Fm9FxProfile shimmer = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_HARP_SHIMMER).orElseThrow();
+            assertEquals("B", Fm9FxProfileRouter.resolveTier(shimmer, post, catalog).matchedChannel(),
+                    "S11: Stage-Diff bank confirmation must populate PITCH Ch B (Harp Shimmer)");
         }
     }
 

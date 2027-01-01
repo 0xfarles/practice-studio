@@ -3,14 +3,21 @@ package com.studio.fm9.ui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.swing.JComboBox;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.Test;
@@ -248,6 +255,8 @@ class Fm9MusicalSyncUiTest {
         assertEquals("low", migrated.fm9ResonatorRegister());
         assertEquals("low", migrated.fm9SynthRegister());
         assertTrue(migrated.fm9ResonatorSkipShortChords());
+        assertEquals("live_chords", migrated.fm9MultitapSyncMode());
+        assertEquals("live_chords", migrated.fm9AuxSyncMode());
 
         // Save customized musical sync config and reload
         StudioSettings updated = migrated.withFm9MusicalSync(
@@ -257,7 +266,9 @@ class Fm9MusicalSyncUiTest {
                 SynthSyncMode.LIVE_CHORDS_TRIAD.wireKey(),
                 Register.MID.wireKey(),
                 Register.HIGH.wireKey(),
-                false
+                false,
+                ResonatorSyncMode.OFF.wireKey(),
+                ResonatorSyncMode.SONG_KEY.wireKey()
         );
         Path savedFile = tempDir.resolve("updated-studio.json");
         updated.save(savedFile);
@@ -271,6 +282,8 @@ class Fm9MusicalSyncUiTest {
         assertEquals(Register.MID, cfg.resonatorRegister());
         assertEquals(Register.HIGH, cfg.synthRegister());
         assertFalse(cfg.resonatorSkipShortChords());
+        assertEquals(ResonatorSyncMode.OFF, cfg.multitapMode());
+        assertEquals(ResonatorSyncMode.SONG_KEY, cfg.auxMode());
     }
 
     @Test
@@ -566,5 +579,274 @@ class Fm9MusicalSyncUiTest {
     private static void flushEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> { });
         SwingUtilities.invokeAndWait(() -> { });
+    }
+
+    @Test
+    void l2_noOpRefreshPreservesProfileRowComponentIdentity() throws Exception {
+        withReviewRigPanel("fx-profiles-l2", false, (sim, catalog, controller, panel) -> {
+            SwingUtilities.invokeAndWait(() -> {
+                Component firstRowBefore = findProfileRowsContainer(panel).getComponent(0);
+                panel.refresh();
+                assertSame(firstRowBefore, findProfileRowsContainer(panel).getComponent(0),
+                        "L2: No-op refresh() must preserve profile row component identity");
+            });
+        });
+    }
+
+    @Test
+    void l1_macrosStayEnabledAfterSwitchingBetweenSameSubtypeOnGridProfiles() throws Exception {
+        withReviewRigPanel("fx-profiles-l1", false, (sim, catalog, controller, panel) -> {
+            Fm9FxProfile twin = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_TWIN_DIATONIC).orElseThrow();
+            Fm9FxProfile threePart = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_THREE_PART_HARMONY).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(twin, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(threePart, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            SwingUtilities.invokeAndWait(() -> {
+                List<Component> macroInputs = findMacroInputs(panel);
+                assertFalse(macroInputs.isEmpty(), "Expected live macro controls");
+                for (Component c : macroInputs) {
+                    assertTrue(c.isEnabled(),
+                            "L1: Live Macro controls must stay enabled after switching between same-subtype on-grid profiles");
+                }
+            });
+        });
+    }
+
+    @Test
+    void s3_swapFxDoesNotRemoveActiveAuditionBlockWhenNextProfileFailsCpuCheck() throws Exception {
+        withReviewRigPanel("fx-profiles-s3", false, (sim, catalog, controller, panel) -> {
+            Fm9FxProfile twin = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_TWIN_DIATONIC).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(twin, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            int pitchEid = catalog.block("PITCH").orElseThrow().effectIdForInstance(1).orElseThrow();
+            int resoEid = catalog.block("RESONATOR").orElseThrow().effectIdForInstance(1).orElseThrow();
+            assertTrue(controller.liveGrid().findEffectId(pitchEid).isPresent());
+
+            // Live CPU 76% -> adding Resonator (+4.5% -> 80.5% > 78%) must be refused WITHOUT removing PITCH 1!
+            sim.setSimulatedHardwareCpuPct(76.0);
+            Fm9FxProfile halo = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_RESONATOR_HALO).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(halo, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(pitchEid).isPresent(),
+                    "S3: Swap FX must not remove previous PITCH 1 when new profile fails CPU pre-check");
+            assertTrue(controller.liveGrid().findEffectId(resoEid).isEmpty());
+        });
+    }
+
+    @Test
+    void s3_swapFxStillTracksInstalledBlockWhenOneParameterVerificationFails() throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(45.0);
+        int filterGainPid = catalog.block("FILTER").orElseThrow().findParam("FILTER_GAIN").orElseThrow().pid();
+        int filterEid = catalog.block("FILTER").orElseThrow().effectIdForInstance(1).orElseThrow();
+        int tremEid = catalog.block("TREMOLO").orElseThrow().effectIdForInstance(1).orElseThrow();
+
+        // Drop FILTER_GAIN writes so Solo Mid-Boost installs FILTER 1 onto the grid with 1 failed param readback
+        com.studio.fm9.sysex.Fm9MidiTransport dropOne = new com.studio.fm9.sysex.Fm9MidiTransport() {
+            @Override public boolean isConnected() { return sim.isConnected(); }
+            @Override public String portDescription() { return sim.portDescription(); }
+            @Override public void send(byte[] f) {
+                if ((com.studio.fm9.sysex.Fm9SysexProtocol.subFunctionByte(f) == com.studio.fm9.sysex.Fm9SysexProtocol.SUB_SET_CONT
+                        || com.studio.fm9.sysex.Fm9SysexProtocol.subFunctionByte(f) == com.studio.fm9.sysex.Fm9SysexProtocol.SUB_SET_DISCRETE)
+                        && f.length >= 12
+                        && com.studio.fm9.sysex.Fm9SysexProtocol.unpack14(f[8], f[9]) == filterEid
+                        && com.studio.fm9.sysex.Fm9SysexProtocol.unpack14(f[10], f[11]) == filterGainPid) {
+                    return;
+                }
+                sim.send(f);
+            }
+            @Override public List<byte[]> transact(byte[] r, java.util.function.Predicate<byte[]> s, long t, long q) {
+                return sim.transact(r, s, t, q);
+            }
+            @Override public long postWriteSettleMillis() { return 0L; }
+            @Override public long topologyCellPaceMillis() { return 0L; }
+            @Override public long postTopologySettleMillis() { return 0L; }
+            @Override public void close() { sim.close(); }
+        };
+
+        NativeFm9ToneEngine engine = new NativeFm9ToneEngine(dropOne, catalog, new LlmClientHandle(null), null);
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        Fm9TempoSyncConductor tempoSync = new Fm9TempoSyncConductor(engine, bus, () -> false, false, 0L);
+        Fm9MusicalSyncConductor musicalSync = new Fm9MusicalSyncConductor(
+                engine, bus, () -> null, Fm9MusicalSyncConfig.defaults().withEnabled(false), 0L);
+        Fm9FxProfileStore store = new Fm9FxProfileStore(tempDir.resolve("fx-profiles-s3-partial"));
+        Fm9WorkbenchController controller = new Fm9WorkbenchController(
+                engine, tempoSync, musicalSync, store, () -> "", null, null, bus);
+        try {
+            controller.refreshNowAsync();
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+
+            Fm9FxProfile boost = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SOLO_MID_BOOST).orElseThrow();
+            Fm9FxProfile trem = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_HARMONIC_TREM).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(boost, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(filterEid).isPresent(),
+                    "FILTER 1 must remain on grid after partial param failure (S6)");
+
+            // Swap FX to Tremolo -> must clean up FILTER 1 because it was tracked even though res.ok() was false!
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(trem, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            assertTrue(controller.liveGrid().findEffectId(tremEid).isPresent(), "TREMOLO 1 installed");
+            assertTrue(controller.liveGrid().findEffectId(filterEid).isEmpty(),
+                    "S3: Swap FX must clean up previous block even if its initial install had 1 failed param verification");
+        } finally {
+            controller.close();
+            musicalSync.close();
+            tempoSync.close();
+            engine.close();
+            bus.close();
+        }
+    }
+
+    @Test
+    void s5_serialSwapFxUnderStrictSingleShuntDoesNotLeakVolpanBridges() throws Exception {
+        withReviewRigPanel("fx-profiles-s5", true, (sim, catalog, controller, panel) -> {
+            sim.setSimulatedHardwareCpuPct(45.0);
+            Fm9FxProfile trem = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_HARMONIC_TREM).orElseThrow();
+            Fm9FxProfile boost = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_SOLO_MID_BOOST).orElseThrow();
+            Fm9FxProfile peq = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_PEQ_CHORD_SCULPTOR).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(trem, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(boost, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            SwingUtilities.invokeAndWait(() -> controller.activateFxProfileAsync(peq, false));
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            long volpanCount = controller.fullSnapshot().blocks().stream()
+                    .filter(b -> "VOLPAN".equals(b.family())).count();
+            assertEquals(0L, volpanCount,
+                    "S5: Sequential serial swaps must reuse the slot instead of leaking bypassed VOLPAN bridges");
+        });
+    }
+
+    @Test
+    void s16_switchingRoleBanksAndBackPreservesCustomPins() throws Exception {
+        withReviewRigPanel("fx-profiles-s16", false, (sim, catalog, controller, panel) -> {
+            Fm9FxProfile snapComp = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_FUNK_SNAP_COMP).orElseThrow();
+            SwingUtilities.invokeAndWait(() -> {
+                controller.setActiveBank(Fm9BuiltinFxProfiles.melodicLeadBank());
+                controller.pinProfileToBankSlot(0, snapComp, "Snap");
+                controller.setActiveBank(Fm9BuiltinFxProfiles.triadCompingBank());
+                controller.setActiveBank(Fm9BuiltinFxProfiles.melodicLeadBank());
+                assertEquals(Fm9BuiltinFxProfiles.ID_FUNK_SNAP_COMP,
+                        controller.activeBank().slots().get(0).profileId(),
+                        "S16: Custom pin on Melodic Lead Bank must survive switching to another bank and back");
+            });
+        });
+    }
+
+    @Test
+    void s15_deletingPinnedUserProfileResetsDeadBankSlotToDefault() throws Exception {
+        withReviewRigPanel("fx-profiles-s15", false, (sim, catalog, controller, panel) -> {
+            Fm9FxProfile base = Fm9BuiltinFxProfiles.findById(Fm9BuiltinFxProfiles.ID_FUNK_SNAP_COMP).orElseThrow();
+            Fm9FxProfile custom = controller.fxProfileStore().cloneToUser(base, "My Temp Comp");
+            SwingUtilities.invokeAndWait(() -> {
+                controller.pinProfileToBankSlot(0, custom, "Temp");
+                assertEquals(custom.id(), controller.activeBank().slots().get(0).profileId());
+                try {
+                    assertTrue(controller.deleteUserProfile(custom.id()));
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+                assertFalse(custom.id().equals(controller.activeBank().slots().get(0).profileId()),
+                        "S15: Deleting a pinned user profile must reset its bank slot instead of leaving a dead pin");
+                assertTrue(controller.fxProfileStore().findById(controller.activeBank().slots().get(0).profileId()).isPresent(),
+                        "S15: Reset slot must resolve to a valid profile");
+            });
+        });
+    }
+
+    @FunctionalInterface
+    private interface ReviewPanelBody {
+        void run(SimFm9MidiTransport sim, Fm9UnifiedCatalog catalog,
+                 Fm9WorkbenchController controller, Fm9FxProfilePanel panel) throws Exception;
+    }
+
+    private void withReviewRigPanel(String storeDirName, boolean strictSingleShunt, ReviewPanelBody body)
+            throws Exception {
+        Fm9UnifiedCatalog catalog = Fm9UnifiedCatalog.loadDefault();
+        SimFm9MidiTransport sim = new SimFm9MidiTransport(catalog);
+        sim.setSimulatedHardwareCpuPct(50.0);
+        sim.setStrictFm9SingleShunt(strictSingleShunt);
+        NativeFm9ToneEngine engine = new NativeFm9ToneEngine(sim, catalog, new LlmClientHandle(null), null);
+        StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+
+        Fm9TempoSyncConductor tempoSync = new Fm9TempoSyncConductor(engine, bus, () -> false, false, 0L);
+        Fm9MusicalSyncConductor musicalSync = new Fm9MusicalSyncConductor(
+                engine, bus, () -> null, Fm9MusicalSyncConfig.defaults().withEnabled(false), 0L);
+        Fm9FxProfileStore profileStore = new Fm9FxProfileStore(tempDir.resolve(storeDirName));
+        Fm9WorkbenchController controller = new Fm9WorkbenchController(
+                engine, tempoSync, musicalSync, profileStore, () -> "", null, null, bus);
+        Fm9RigTabPanel[] tabHolder = new Fm9RigTabPanel[1];
+
+        try {
+            SwingUtilities.invokeAndWait(() -> tabHolder[0] = new Fm9RigTabPanel(controller));
+            Fm9RigTabPanel rigTab = tabHolder[0];
+            Fm9FxProfilePanel panel = rigTab.fxProfilePanel();
+            controller.refreshNowAsync();
+            controller.awaitWorkerIdleForTest();
+            flushEdt();
+            body.run(sim, catalog, controller, panel);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (tabHolder[0] != null) {
+                    tabHolder[0].close();
+                }
+            });
+            controller.close();
+            musicalSync.close();
+            tempoSync.close();
+            engine.close();
+            bus.close();
+        }
+    }
+
+    private static Container findProfileRowsContainer(Container root) {
+        List<JScrollPane> scrolls = new ArrayList<>();
+        collectByType(root, JScrollPane.class, scrolls);
+        for (JScrollPane sp : scrolls) {
+            Component view = sp.getViewport().getView();
+            if (view instanceof Container c && c.getComponentCount() >= 20) {
+                return c;
+            }
+        }
+        throw new AssertionError("Could not locate profileRowsPanel");
+    }
+
+    private static List<Component> findMacroInputs(Container root) {
+        List<Component> out = new ArrayList<>();
+        collectByType(root, JSpinner.class, out);
+        // Include macro JComboBoxes (inside macroControlsPanel: those whose parent has a ":" label)
+        List<JComboBox> combos = new ArrayList<>();
+        collectByType(root, JComboBox.class, combos);
+        for (JComboBox<?> cb : combos) {
+            if (cb.getParent() instanceof Container p && p.getComponentCount() == 2) {
+                out.add(cb);
+            }
+        }
+        return out;
+    }
+
+    private static <T extends Component> void collectByType(Container root, Class<T> type, List<? super T> out) {
+        for (Component c : root.getComponents()) {
+            if (type.isInstance(c)) {
+                out.add(type.cast(c));
+            }
+            if (c instanceof Container sub) {
+                collectByType(sub, type, out);
+            }
+        }
     }
 }

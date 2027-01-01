@@ -1,10 +1,13 @@
 package com.studio.fm9.fx;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
@@ -175,6 +178,71 @@ public record Fm9FxProfile(
                     || synthVoiceMode != SynthVoiceMode.NONE
                     || multitapSyncMode != MultitapSyncMode.NONE
                     || auxSyncMode != AuxSyncMode.NONE;
+        }
+
+        /** Returns the exact uppercase FM9 parameter names actively driven by live musical sync for this binding. */
+        public Set<String> drivenParamNames() {
+            if (!hasAnyBinding()) {
+                return Set.of();
+            }
+            Set<String> out = new LinkedHashSet<>();
+            if (bindPitchKey) {
+                out.add("PITCH_KEY");
+            }
+            if (bindPitchScale) {
+                out.add("PITCH_SCALE");
+            }
+            if (bindResonatorRootHz) {
+                out.add("RESONATOR_FREQ");
+            }
+            if (bindResonatorChord) {
+                out.add("RESONATOR_CHORD");
+            }
+            if (synthVoiceMode != SynthVoiceMode.NONE) {
+                out.add("SYNTH_FREQ1");
+                out.add("SYNTH_FREQ2");
+                out.add("SYNTH_FREQ3");
+            }
+            switch (multitapSyncMode) {
+                case COMB_TIME -> {
+                    out.add("MULTITAP_COMBTIME1");
+                    out.add("MULTITAP_COMBTIME2");
+                    out.add("MULTITAP_COMBTIME3");
+                    out.add("MULTITAP_COMBTIME4");
+                }
+                case BAND_FREQ -> {
+                    out.add("MULTITAP_FREQ1");
+                    out.add("MULTITAP_FREQ2");
+                    out.add("MULTITAP_FREQ3");
+                    out.add("MULTITAP_FREQ4");
+                }
+                case RING_FREQ -> {
+                    out.add("MULTITAP_RINGFREQ1");
+                    out.add("MULTITAP_RINGFREQ2");
+                    out.add("MULTITAP_RINGFREQ3");
+                    out.add("MULTITAP_RINGFREQ4");
+                }
+                case NONE -> { }
+            }
+            switch (auxSyncMode) {
+                case RESONATOR_MANUAL -> {
+                    out.add("RESONATOR_FREQ1");
+                    out.add("RESONATOR_FREQ2");
+                    out.add("RESONATOR_FREQ3");
+                    out.add("RESONATOR_FREQ4");
+                }
+                case FILTER_COMB -> out.add("FILTER_COMBTIME");
+                case RINGMOD_CARRIER -> out.add("RINGMOD_COARSE");
+                case PEQ_HARMONIC -> {
+                    out.add("PEQ_FREQ1");
+                    out.add("PEQ_FREQ2");
+                    out.add("PEQ_FREQ3");
+                    out.add("PEQ_FREQ4");
+                    out.add("PEQ_FREQ5");
+                }
+                case NONE -> { }
+            }
+            return Collections.unmodifiableSet(out);
         }
     }
 

@@ -54,7 +54,9 @@ public record StudioSettings(
         String fm9SynthSyncMode,
         String fm9ResonatorRegister,
         String fm9SynthRegister,
-        boolean fm9ResonatorSkipShortChords
+        boolean fm9ResonatorSkipShortChords,
+        String fm9MultitapSyncMode,
+        String fm9AuxSyncMode
 ) {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(SerializationFeature.INDENT_OUTPUT);
@@ -78,6 +80,8 @@ public record StudioSettings(
     public static final String DEFAULT_FM9_RESONATOR_REGISTER = "low";
     public static final String DEFAULT_FM9_SYNTH_REGISTER = "low";
     public static final boolean DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS = true;
+    public static final String DEFAULT_FM9_MULTITAP_SYNC_MODE = "live_chords";
+    public static final String DEFAULT_FM9_AUX_SYNC_MODE = "live_chords";
 
     public StudioSettings {
         sectionSwitchLeadMillis = Math.clamp(sectionSwitchLeadMillis, 0L, 1500L);
@@ -117,174 +121,10 @@ public record StudioSettings(
                 ? DEFAULT_FM9_RESONATOR_REGISTER : fm9ResonatorRegister.strip();
         fm9SynthRegister = (fm9SynthRegister == null || fm9SynthRegister.isBlank())
                 ? DEFAULT_FM9_SYNTH_REGISTER : fm9SynthRegister.strip();
-    }
-
-    /** Convenience compatibility constructor preserving 27-arg callers. */
-    public StudioSettings(
-            String chordPulseUrl,
-            int mrtBridgePort,
-            int musicCoCaSidecarPort,
-            String mrt3RepoDir,
-            String promptIndexDbPath,
-            String a2aPresetsDir,
-            String helloA2aAppPath,
-            String jamDeckCorpusPath,
-            long playheadOffsetMillis,
-            boolean playheadLoopsWholePage,
-            boolean minimizeChordPulseOnConnect,
-            long sectionSwitchLeadMillis,
-            boolean ghostAnchorDefaultOn,
-            double ghostAnchorChordsLevel,
-            boolean preSwellLadderOnQueue,
-            String realLoopsDir,
-            String realLoopsAudioDevice,
-            String realLoopsDefaultStemMix,
-            double realLoopsGainDb,
-            String realLoopsMonitorDevice,
-            double realLoopsMonitorGainDb,
-            boolean realLoopsMonitorMuted,
-            double realLoopsWanderCorridorPct,
-            boolean rouletteNearBpmEnabled,
-            int rouletteNearBpmTolerance,
-            boolean fm9SyncBpmEnabled,
-            boolean fm9HeadphonesMode
-    ) {
-        this(
-                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
-                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
-                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
-                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
-                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
-                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
-                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
-                fm9SyncBpmEnabled, fm9HeadphonesMode,
-                DEFAULT_FM9_SYNC_KEY_ENABLED,
-                DEFAULT_FM9_PITCH_SYNC_MODE,
-                DEFAULT_FM9_RESONATOR_SYNC_MODE,
-                DEFAULT_FM9_SYNTH_SYNC_MODE,
-                DEFAULT_FM9_RESONATOR_REGISTER,
-                DEFAULT_FM9_SYNTH_REGISTER,
-                DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS
-        );
-    }
-
-    /** Convenience compatibility constructor preserving 26-arg FM9-Sync callers. */
-    public StudioSettings(
-            String chordPulseUrl,
-            int mrtBridgePort,
-            int musicCoCaSidecarPort,
-            String mrt3RepoDir,
-            String promptIndexDbPath,
-            String a2aPresetsDir,
-            String helloA2aAppPath,
-            String jamDeckCorpusPath,
-            long playheadOffsetMillis,
-            boolean playheadLoopsWholePage,
-            boolean minimizeChordPulseOnConnect,
-            long sectionSwitchLeadMillis,
-            boolean ghostAnchorDefaultOn,
-            double ghostAnchorChordsLevel,
-            boolean preSwellLadderOnQueue,
-            String realLoopsDir,
-            String realLoopsAudioDevice,
-            String realLoopsDefaultStemMix,
-            double realLoopsGainDb,
-            String realLoopsMonitorDevice,
-            double realLoopsMonitorGainDb,
-            boolean realLoopsMonitorMuted,
-            double realLoopsWanderCorridorPct,
-            boolean rouletteNearBpmEnabled,
-            int rouletteNearBpmTolerance,
-            boolean fm9SyncBpmEnabled
-    ) {
-        this(
-                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
-                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
-                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
-                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
-                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
-                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
-                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
-                fm9SyncBpmEnabled, DEFAULT_FM9_HEADPHONES_MODE
-        );
-    }
-
-    /** Convenience compatibility constructor preserving 25-arg Near-BPM callers. */
-    public StudioSettings(
-            String chordPulseUrl,
-            int mrtBridgePort,
-            int musicCoCaSidecarPort,
-            String mrt3RepoDir,
-            String promptIndexDbPath,
-            String a2aPresetsDir,
-            String helloA2aAppPath,
-            String jamDeckCorpusPath,
-            long playheadOffsetMillis,
-            boolean playheadLoopsWholePage,
-            boolean minimizeChordPulseOnConnect,
-            long sectionSwitchLeadMillis,
-            boolean ghostAnchorDefaultOn,
-            double ghostAnchorChordsLevel,
-            boolean preSwellLadderOnQueue,
-            String realLoopsDir,
-            String realLoopsAudioDevice,
-            String realLoopsDefaultStemMix,
-            double realLoopsGainDb,
-            String realLoopsMonitorDevice,
-            double realLoopsMonitorGainDb,
-            boolean realLoopsMonitorMuted,
-            double realLoopsWanderCorridorPct,
-            boolean rouletteNearBpmEnabled,
-            int rouletteNearBpmTolerance
-    ) {
-        this(
-                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
-                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
-                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
-                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
-                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
-                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
-                rouletteNearBpmEnabled, rouletteNearBpmTolerance,
-                DEFAULT_FM9_SYNC_BPM_ENABLED
-        );
-    }
-
-    /** Convenience compatibility constructor preserving Phase-2 Real Loops 23-arg callers. */
-    public StudioSettings(
-            String chordPulseUrl,
-            int mrtBridgePort,
-            int musicCoCaSidecarPort,
-            String mrt3RepoDir,
-            String promptIndexDbPath,
-            String a2aPresetsDir,
-            String helloA2aAppPath,
-            String jamDeckCorpusPath,
-            long playheadOffsetMillis,
-            boolean playheadLoopsWholePage,
-            boolean minimizeChordPulseOnConnect,
-            long sectionSwitchLeadMillis,
-            boolean ghostAnchorDefaultOn,
-            double ghostAnchorChordsLevel,
-            boolean preSwellLadderOnQueue,
-            String realLoopsDir,
-            String realLoopsAudioDevice,
-            String realLoopsDefaultStemMix,
-            double realLoopsGainDb,
-            String realLoopsMonitorDevice,
-            double realLoopsMonitorGainDb,
-            boolean realLoopsMonitorMuted,
-            double realLoopsWanderCorridorPct
-    ) {
-        this(
-                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
-                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
-                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
-                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
-                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
-                realLoopsMonitorDevice, realLoopsMonitorGainDb, realLoopsMonitorMuted, realLoopsWanderCorridorPct,
-                DEFAULT_ROULETTE_NEAR_BPM_ENABLED, DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
-                DEFAULT_FM9_SYNC_BPM_ENABLED
-        );
+        fm9MultitapSyncMode = (fm9MultitapSyncMode == null || fm9MultitapSyncMode.isBlank())
+                ? DEFAULT_FM9_MULTITAP_SYNC_MODE : fm9MultitapSyncMode.strip();
+        fm9AuxSyncMode = (fm9AuxSyncMode == null || fm9AuxSyncMode.isBlank())
+                ? DEFAULT_FM9_AUX_SYNC_MODE : fm9AuxSyncMode.strip();
     }
 
     /** Returns a copy with updated Prompt Roulette Near BPM preferences. */
@@ -299,7 +139,8 @@ public record StudioSettings(
                 enabled, tolerance,
                 fm9SyncBpmEnabled, fm9HeadphonesMode,
                 fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
-                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords
+                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
+                fm9MultitapSyncMode, fm9AuxSyncMode
         );
     }
 
@@ -315,7 +156,8 @@ public record StudioSettings(
                 rouletteNearBpmEnabled, rouletteNearBpmTolerance,
                 enabled, fm9HeadphonesMode,
                 fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
-                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords
+                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
+                fm9MultitapSyncMode, fm9AuxSyncMode
         );
     }
 
@@ -331,7 +173,8 @@ public record StudioSettings(
                 rouletteNearBpmEnabled, rouletteNearBpmTolerance,
                 fm9SyncBpmEnabled, enabled,
                 fm9SyncKeyEnabled, fm9PitchSyncMode, fm9ResonatorSyncMode, fm9SynthSyncMode,
-                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords
+                fm9ResonatorRegister, fm9SynthRegister, fm9ResonatorSkipShortChords,
+                fm9MultitapSyncMode, fm9AuxSyncMode
         );
     }
 
@@ -343,7 +186,9 @@ public record StudioSettings(
             String synthMode,
             String resonatorRegister,
             String synthRegister,
-            boolean resonatorSkipShortChords
+            boolean resonatorSkipShortChords,
+            String multitapMode,
+            String auxMode
     ) {
         return new StudioSettings(
                 chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
@@ -355,67 +200,8 @@ public record StudioSettings(
                 rouletteNearBpmEnabled, rouletteNearBpmTolerance,
                 fm9SyncBpmEnabled, fm9HeadphonesMode,
                 syncKeyEnabled, pitchMode, resonatorMode, synthMode,
-                resonatorRegister, synthRegister, resonatorSkipShortChords
-        );
-    }
-
-    /** Convenience compatibility constructor preserving Phase-1 Real Loops 19-arg callers. */
-    public StudioSettings(
-            String chordPulseUrl,
-            int mrtBridgePort,
-            int musicCoCaSidecarPort,
-            String mrt3RepoDir,
-            String promptIndexDbPath,
-            String a2aPresetsDir,
-            String helloA2aAppPath,
-            String jamDeckCorpusPath,
-            long playheadOffsetMillis,
-            boolean playheadLoopsWholePage,
-            boolean minimizeChordPulseOnConnect,
-            long sectionSwitchLeadMillis,
-            boolean ghostAnchorDefaultOn,
-            double ghostAnchorChordsLevel,
-            boolean preSwellLadderOnQueue,
-            String realLoopsDir,
-            String realLoopsAudioDevice,
-            String realLoopsDefaultStemMix,
-            double realLoopsGainDb
-    ) {
-        this(
-                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
-                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
-                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
-                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
-                realLoopsDir, realLoopsAudioDevice, realLoopsDefaultStemMix, realLoopsGainDb,
-                "", DEFAULT_REAL_LOOPS_MONITOR_GAIN_DB, false, DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT
-        );
-    }
-
-    /** Convenience compatibility constructor preserving pre-Real-Loops 15-arg callers. */
-    public StudioSettings(
-            String chordPulseUrl,
-            int mrtBridgePort,
-            int musicCoCaSidecarPort,
-            String mrt3RepoDir,
-            String promptIndexDbPath,
-            String a2aPresetsDir,
-            String helloA2aAppPath,
-            String jamDeckCorpusPath,
-            long playheadOffsetMillis,
-            boolean playheadLoopsWholePage,
-            boolean minimizeChordPulseOnConnect,
-            long sectionSwitchLeadMillis,
-            boolean ghostAnchorDefaultOn,
-            double ghostAnchorChordsLevel,
-            boolean preSwellLadderOnQueue
-    ) {
-        this(
-                chordPulseUrl, mrtBridgePort, musicCoCaSidecarPort, mrt3RepoDir, promptIndexDbPath,
-                a2aPresetsDir, helloA2aAppPath, jamDeckCorpusPath, playheadOffsetMillis,
-                playheadLoopsWholePage, minimizeChordPulseOnConnect, sectionSwitchLeadMillis,
-                ghostAnchorDefaultOn, ghostAnchorChordsLevel, preSwellLadderOnQueue,
-                defaultRealLoopsDir(mrt3RepoDir), "", DEFAULT_REAL_LOOPS_STEM_MIX, DEFAULT_REAL_LOOPS_GAIN_DB,
-                "", DEFAULT_REAL_LOOPS_MONITOR_GAIN_DB, false, DEFAULT_REAL_LOOPS_WANDER_CORRIDOR_PCT
+                resonatorRegister, synthRegister, resonatorSkipShortChords,
+                multitapMode, auxMode
         );
     }
 
@@ -449,7 +235,16 @@ public record StudioSettings(
                 DEFAULT_ROULETTE_NEAR_BPM_ENABLED,
                 DEFAULT_ROULETTE_NEAR_BPM_TOLERANCE,
                 DEFAULT_FM9_SYNC_BPM_ENABLED,
-                DEFAULT_FM9_HEADPHONES_MODE
+                DEFAULT_FM9_HEADPHONES_MODE,
+                DEFAULT_FM9_SYNC_KEY_ENABLED,
+                DEFAULT_FM9_PITCH_SYNC_MODE,
+                DEFAULT_FM9_RESONATOR_SYNC_MODE,
+                DEFAULT_FM9_SYNTH_SYNC_MODE,
+                DEFAULT_FM9_RESONATOR_REGISTER,
+                DEFAULT_FM9_SYNTH_REGISTER,
+                DEFAULT_FM9_RESONATOR_SKIP_SHORT_CHORDS,
+                DEFAULT_FM9_MULTITAP_SYNC_MODE,
+                DEFAULT_FM9_AUX_SYNC_MODE
         );
     }
 
@@ -508,7 +303,9 @@ public record StudioSettings(
                     textOr(n, "fm9SynthSyncMode", def.fm9SynthSyncMode),
                     textOr(n, "fm9ResonatorRegister", def.fm9ResonatorRegister),
                     textOr(n, "fm9SynthRegister", def.fm9SynthRegister),
-                    boolOr(n, "fm9ResonatorSkipShortChords", def.fm9ResonatorSkipShortChords)
+                    boolOr(n, "fm9ResonatorSkipShortChords", def.fm9ResonatorSkipShortChords),
+                    textOr(n, "fm9MultitapSyncMode", def.fm9MultitapSyncMode),
+                    textOr(n, "fm9AuxSyncMode", def.fm9AuxSyncMode)
             );
         } catch (IOException e) {
             return defaults();

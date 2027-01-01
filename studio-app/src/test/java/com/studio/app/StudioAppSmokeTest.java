@@ -517,6 +517,26 @@ class StudioAppSmokeTest {
         }
     }
 
+    @Test
+    void s1_conductorSettingsDialogPreservesAllFm9MusicalSyncPreferences() {
+        StudioSettings customized = StudioSettings.defaults().withFm9MusicalSync(
+                false, "every_chord", "song_key", "live_chords_triad", "mid", "high", false, "off", "song_key");
+        StudioSettings saved = StudioConductorSettingsDialog.buildUpdatedSettings(
+                customized, 45L, 150L, true, 0.80, false,
+                "/tmp/loops", "Built-in", -2.0, "Headphones", -10.0, true, 7.5);
+        assertFalse(saved.fm9SyncKeyEnabled());
+        assertEquals("every_chord", saved.fm9PitchSyncMode());
+        assertEquals("song_key", saved.fm9ResonatorSyncMode());
+        assertEquals("live_chords_triad", saved.fm9SynthSyncMode());
+        assertEquals("mid", saved.fm9ResonatorRegister());
+        assertEquals("high", saved.fm9SynthRegister());
+        assertFalse(saved.fm9ResonatorSkipShortChords());
+        assertEquals("off", saved.fm9MultitapSyncMode());
+        assertEquals("song_key", saved.fm9AuxSyncMode());
+        assertEquals(45L, saved.playheadOffsetMillis());
+        assertEquals(150L, saved.sectionSwitchLeadMillis());
+    }
+
     private static void writeStereo48kWav(Path file, int frames, float val) throws IOException {
         int dataBytes = frames * 4;
         ByteBuffer hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);

@@ -669,6 +669,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         }
 
         int pendingBatchEffectId = -1;
+        int stalledReads = 0;
         List<PendingWriteOp> pendingBatch = new ArrayList<>();
         List<Fm9Action> pendingBatchActions = new ArrayList<>();
 
@@ -682,6 +683,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     int[] counts = flushBlockBatch(pendingBatchEffectId, pendingBatch, pendingBatchActions, details);
                     applied += counts[0];
                     failed += counts[1];
+                    stalledReads += counts[2];
                     pendingBatch.clear();
                     pendingBatchActions.clear();
                 }
@@ -698,6 +700,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                 int[] counts = flushBlockBatch(pendingBatchEffectId, pendingBatch, pendingBatchActions, details);
                 applied += counts[0];
                 failed += counts[1];
+                stalledReads += counts[2];
                 pendingBatch.clear();
                 pendingBatchActions.clear();
                 pendingBatchEffectId = -1;
@@ -743,24 +746,26 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
             int[] counts = flushBlockBatch(pendingBatchEffectId, pendingBatch, pendingBatchActions, details);
             applied += counts[0];
             failed += counts[1];
+            stalledReads += counts[2];
         }
 
         deviceClient.invalidateCache();
 
         // Post-apply hardware DSP CPU overload / SysEx-starvation auto-rollback guard:
-        // If this plan ADDED block(s) and either (a) post-topology parameter verification stalled
-        // completely (classic FM9 CPU LIMIT signature) or (b) live 0x01 0x37 hardware CPU >= 81.0%,
+        // If this plan ADDED block(s) and either (a) 0x1F parameter reads actually timed out / came back
+        // empty (classic FM9 CPU LIMIT stall) or (b) live 0x01 0x37 hardware CPU exceeds catalog ceiling + 1%,
         // immediately clear the added cell(s) and restore the pre-apply snapshot so audio & MIDI stay clean!
         List<GridCoord> addedCoords = collectAddedBlockCoords(proposal);
         if (appliedUnifiedTopology && !addedCoords.isEmpty() && undoPoint.isPresent()) {
-            boolean stalledAfterAdd = failed > 0 && applied <= 1;
+            boolean stalledAfterAdd = stalledReads > 0;
             Optional<Double> postHwCpu = deviceClient.readHardwareCpuPct();
-            boolean hwOverloaded = postHwCpu.isPresent() && postHwCpu.get() >= 81.0;
+            double overloadPct = catalog.cpuCeilingPct() + 1.0;
+            boolean hwOverloaded = postHwCpu.isPresent() && postHwCpu.get() >= overloadPct;
             if (stalledAfterAdd || hwOverloaded) {
                 String cause = hwOverloaded
                         ? String.format(java.util.Locale.ROOT,
-                                "FM9 live hardware CPU reached %.1f%% (CPU LIMIT danger zone >= 81%%)",
-                                postHwCpu.get())
+                                "FM9 live hardware CPU reached %.1f%% (CPU LIMIT danger zone >= %.0f%%)",
+                                postHwCpu.get(), overloadPct)
                         : "FM9 stopped answering 0x1F parameter reads immediately after adding block(s) (likely CPU LIMIT)";
                 Fm9DiagnosticLog.warn("FM9-APPLY", cause + " — rolling back added block(s) automatically");
                 deviceClient.emergencyClearCells(addedCoords);
@@ -978,6 +983,7 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
         List<WriteVerificationResult> results = deviceClient.executeAndVerifyBlockBatch(effectId, batch);
         int okCount = 0;
         int failCount = 0;
+        int stallCount = 0;
         // set_cab emits 2 ops for 1 user action; collapse consecutive ops pointing to the same Fm9Action
         for (int i = 0; i < results.size(); i++) {
             WriteVerificationResult r = results.get(i);
@@ -990,6 +996,9 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                     details.add("✓ " + act.humanLine() + " [verified]");
                 } else {
                     failCount++;
+                    if (isEmpty0x1fStall(r) || isEmpty0x1fStall(r2)) {
+                        stallCount++;
+                    }
                     details.add("✗ " + (!r.ok() ? r.message() : r2.message()));
                 }
                 continue;
@@ -999,10 +1008,17 @@ public final class NativeFm9ToneEngine implements Fm9ToneService {
                 details.add("✓ " + act.humanLine() + " [readback=" + r.actualDescription() + "]");
             } else {
                 failCount++;
+                if (isEmpty0x1fStall(r)) {
+                    stallCount++;
+                }
                 details.add("✗ " + r.message());
             }
         }
-        return new int[] {okCount, failCount};
+        return new int[] {okCount, failCount, stallCount};
+    }
+
+    private static boolean isEmpty0x1fStall(WriteVerificationResult r) {
+        return r != null && !r.ok() && "Empty 0x1F readback".equals(r.actualDescription());
     }
 
     private static String sha256Short(String text) {

@@ -34,6 +34,8 @@ import com.studio.fm9.Fm9RigApi.FullRigSnapshot;
 import com.studio.fm9.Fm9RigApi.LiveParamWrite;
 import com.studio.fm9.Fm9RigApi.RigBlockSnapshot;
 import com.studio.fm9.Fm9ToneService;
+import com.studio.fm9.catalog.Fm9UnifiedCatalog.ParamSpec;
+import com.studio.fm9.sysex.Fm9TaperLaws;
 import com.studio.fm9.sync.Fm9MusicalMath.FilterCombTarget;
 import com.studio.fm9.sync.Fm9MusicalMath.MultitapSyncEngine;
 import com.studio.fm9.sync.Fm9MusicalMath.MultitapTarget;
@@ -132,6 +134,8 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
     private final Map<Integer, String> lastSyncedSummaryByEid = new LinkedHashMap<>();
     private boolean pendingFlushAfterPause = false;
     private boolean pendingChordOnly = false;
+    private long nextSyncSeq = 0L;
+    private long queuedFullSeq = -1L;
     private ScheduledFuture<?> pendingTask;
     private volatile boolean closed;
 
@@ -305,13 +309,16 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             }
         }
         notifyListeners();
-        if (shouldPush && !pausedSupplier.getAsBoolean()) {
+        if (shouldPush) {
             scheduleSync(true, false);
         }
     }
 
-    /** Called when FM9 transitions unplugged -> connected. */
-    public void onFm9Reconnected() {
+    /** Clears dedup cache and pushes a full sync (e.g. after Undo, A/B swap, plan apply, or reconnect). */
+    public void resyncAll() {
+        if (closed) {
+            return;
+        }
         boolean shouldPush;
         synchronized (lock) {
             lastSentByBlockPid.clear();
@@ -320,6 +327,11 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
         if (shouldPush) {
             scheduleSync(true, false);
         }
+    }
+
+    /** Called when FM9 transitions unplugged -> connected. */
+    public void onFm9Reconnected() {
+        resyncAll();
     }
 
     /** Called by {@code Fm9WorkbenchController} once busy clears or a staged plan is confirmed/discarded. */
@@ -447,7 +459,9 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             if (ev.manualOverride()) {
                 changed = !Objects.equals(this.manualOverrideKeyMode, parsed);
                 this.manualOverrideKeyMode = parsed;
-                this.liveChord = null;
+                if (changed) {
+                    this.liveChord = null;
+                }
             } else if (ev.keyLabel().isBlank()) {
                 changed = this.manualOverrideKeyMode != null;
                 this.manualOverrideKeyMode = null;
@@ -488,6 +502,12 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
     // Debounced Off-EDT Transmission Engine
     // ------------------------------------------------------------------
 
+    private void markPendingAfterPauseLocked(boolean chordOnly) {
+        boolean was = pendingFlushAfterPause;
+        pendingFlushAfterPause = true;
+        pendingChordOnly = chordOnly && (!was || pendingChordOnly);
+    }
+
     private void scheduleSync(boolean immediate, boolean chordOnly) {
         if (closed) {
             return;
@@ -498,30 +518,36 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             }
             if (pausedSupplier.getAsBoolean()) {
                 // Coalesce while busy / reviewing staged plan; zero MIDI frames sent while paused!
-                pendingFlushAfterPause = true;
-                pendingChordOnly = pendingFlushAfterPause && pendingChordOnly && chordOnly;
+                markPendingAfterPauseLocked(chordOnly);
                 return;
             }
-            boolean effectiveChordOnly = chordOnly && (!pendingFlushAfterPause || pendingChordOnly);
+            boolean owesFull = (pendingFlushAfterPause && !pendingChordOnly) || queuedFullSeq >= 0L;
+            boolean effectiveChordOnly = chordOnly && !owesFull;
             pendingFlushAfterPause = false;
             pendingChordOnly = false;
             if (pendingTask != null) {
                 pendingTask.cancel(false);
                 pendingTask = null;
             }
+            long seq = ++nextSyncSeq;
+            queuedFullSeq = effectiveChordOnly ? -1L : seq;
             long delay = immediate ? 0L : debounceMillis;
-            pendingTask = worker.schedule(() -> transmitLatest(effectiveChordOnly), delay, TimeUnit.MILLISECONDS);
+            pendingTask = worker.schedule(() -> transmitLatest(effectiveChordOnly, seq), delay, TimeUnit.MILLISECONDS);
         }
     }
 
-    private void transmitLatest(boolean chordOnly) {
+    private void transmitLatest(boolean chordOnly, long seq) {
         if (closed) {
             return;
         }
+        synchronized (lock) {
+            if (queuedFullSeq == seq) {
+                queuedFullSeq = -1L;
+            }
+        }
         if (pausedSupplier.getAsBoolean()) {
             synchronized (lock) {
-                pendingFlushAfterPause = true;
-                pendingChordOnly = chordOnly;
+                markPendingAfterPauseLocked(chordOnly);
             }
             return;
         }
@@ -552,6 +578,15 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
 
         boolean anySent = false;
         for (TrackedBlock tb : targets) {
+            if (closed) {
+                return;
+            }
+            if (pausedSupplier.getAsBoolean()) {
+                synchronized (lock) {
+                    markPendingAfterPauseLocked(chordOnly);
+                }
+                break;
+            }
             // Policy: live chord ticks skip bypassed blocks; song/section key loads sync even bypassed blocks
             // so engaging a pre-staged block via Tier 0 lands immediately in key!
             if (chordOnly && tb.bypassed()) {
@@ -567,7 +602,7 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
             List<LiveParamWrite> deduped = new ArrayList<>();
             synchronized (lock) {
                 for (LiveParamWrite w : candidate) {
-                    long sig = wireSignature(w);
+                    long sig = wireSignature(tb.family(), w);
                     String k = tb.effectId() + ":" + w.pid();
                     Long prev = lastSentByBlockPid.get(k);
                     if (prev == null || prev.longValue() != sig) {
@@ -583,7 +618,7 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
                 anySent = true;
                 synchronized (lock) {
                     for (LiveParamWrite w : deduped) {
-                        lastSentByBlockPid.put(tb.effectId() + ":" + w.pid(), wireSignature(w));
+                        lastSentByBlockPid.put(tb.effectId() + ":" + w.pid(), wireSignature(tb.family(), w));
                     }
                     if (!summary.isEmpty()) {
                         lastSyncedSummaryByEid.put(tb.effectId(), summary.toString());
@@ -1179,12 +1214,17 @@ public final class Fm9MusicalSyncConductor implements AutoCloseable {
         return false;
     }
 
-    private static long wireSignature(LiveParamWrite w) {
+    private long wireSignature(String family, LiveParamWrite w) {
         if (w.discreteOrdinal()) {
             return (1L << 62) | (w.ordinal() & 0xFFFF_FFFFL);
         }
-        // Quantize continuous Hz to 0.05 Hz so identical targets deduplicate cleanly
-        return Math.round(w.displayValue() * 20.0);
+        ParamSpec p = bridge.catalog().block(family)
+                .flatMap(spec -> spec.paramByPid(w.pid()))
+                .orElse(null);
+        if (p != null) {
+            return Fm9TaperLaws.displayToWire16(p, w.displayValue());
+        }
+        return Math.round(w.displayValue() * 1000.0);
     }
 
     private void notifyListeners() {

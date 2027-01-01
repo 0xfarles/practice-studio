@@ -866,12 +866,49 @@ public final class Fm9UnifiedCatalog {
         return blockByEffectId(effectId).map(b -> routingProfilesByFamily.get(b.family()));
     }
 
+    /** Safe pre-install ceiling leaving dynamic headroom below FM9's ~82% CPU LIMIT trip point (with USB Audio). */
+    public static final double SAFE_ADD_CPU_CEILING_PCT = 78.0;
+    /** Uncertainty surcharge added to static catalog estimates when live 0x01 0x37 CPU readout is unavailable. */
+    public static final double UNKNOWN_HW_CPU_MARGIN_PCT = 6.0;
+
     public double cpuWarningPct() {
         return cpuWarningPct;
     }
 
     public double cpuCeilingPct() {
         return cpuCeilingPct;
+    }
+
+    /**
+     * Subtype-aware real FM9 FW 13.00 hardware DSP cost estimate for adding a new block.
+     * Calibrated empirically against live FM9 Core 2 measurements ({@code Quad Diatonic Delay} +
+     * {@code Formant ON} consumes ~18–20% real CPU on FM9; {@code Dual Diatonic} ~15–16%).
+     */
+    public double estimateAddedBlockCpuPct(String family, String subtype) {
+        String fam = family == null ? "" : family.strip().toUpperCase(Locale.ROOT);
+        String sub = subtype == null ? "" : subtype.strip().toLowerCase(Locale.ROOT);
+        double base = routingProfile(fam)
+                .map(BlockRoutingProfile::fm9CpuWeightPct)
+                .orElse(3.0);
+        if ("PITCH".equals(fam)) {
+            if (sub.contains("quad") || sub.contains("arpeggiator") || sub.contains("crystals")) {
+                return Math.max(base, 18.5);
+            }
+            if (sub.contains("dual") || sub.contains("diatonic") || sub.contains("custom")) {
+                return Math.max(base, 15.5);
+            }
+            return Math.max(base, 14.0);
+        }
+        return base;
+    }
+
+    /** Subtype-specific CPU surcharge above the family's base catalog weight (0.0 if unweighted). */
+    public double estimateSubtypeCpuSurchargePct(String family, String subtype) {
+        String fam = family == null ? "" : family.strip().toUpperCase(Locale.ROOT);
+        double base = routingProfile(fam)
+                .map(BlockRoutingProfile::fm9CpuWeightPct)
+                .orElse(3.0);
+        return Math.max(0.0, estimateAddedBlockCpuPct(fam, subtype) - base);
     }
 
     /** Estimates approximate FM9 3-core DSP CPU load (%) for the given on-grid {@code effectId}s. */

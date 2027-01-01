@@ -82,22 +82,12 @@ public final class Fm9FxProfileRouter {
 
     private static final int CONTINUOUS_WIRE_TOLERANCE = 32;
     /** Safe pre-install ceiling leaving dynamic headroom below FM9's ~82% CPU LIMIT trip point (with USB Audio). */
-    public static final double SAFE_ADD_CPU_CEILING_PCT = 78.0;
+    public static final double SAFE_ADD_CPU_CEILING_PCT = Fm9UnifiedCatalog.SAFE_ADD_CPU_CEILING_PCT;
     /** Uncertainty surcharge added to static catalog estimates when live 0x01 0x37 CPU readout is unavailable. */
-    public static final double UNKNOWN_HW_CPU_MARGIN_PCT = 6.0;
+    public static final double UNKNOWN_HW_CPU_MARGIN_PCT = Fm9UnifiedCatalog.UNKNOWN_HW_CPU_MARGIN_PCT;
 
-    private static final Set<String> DYNAMIC_SYNC_PARAMS = Set.of(
-            "PITCH_KEY", "PITCH_SCALE",
-            "RESONATOR_FREQ", "RESONATOR_CHORD",
-            "RESONATOR_FREQ1", "RESONATOR_FREQ2", "RESONATOR_FREQ3", "RESONATOR_FREQ4",
-            "SYNTH_FREQ1", "SYNTH_FREQ2", "SYNTH_FREQ3",
-            "MULTITAP_COMBTIME1", "MULTITAP_COMBTIME2", "MULTITAP_COMBTIME3", "MULTITAP_COMBTIME4",
-            "MULTITAP_FREQ1", "MULTITAP_FREQ2", "MULTITAP_FREQ3", "MULTITAP_FREQ4",
-            "MULTITAP_RINGFREQ1", "MULTITAP_RINGFREQ2", "MULTITAP_RINGFREQ3", "MULTITAP_RINGFREQ4",
-            "FILTER_COMBTIME",
-            "RINGMOD_COARSE",
-            "PEQ_FREQ1", "PEQ_FREQ2", "PEQ_FREQ3", "PEQ_FREQ4", "PEQ_FREQ5"
-    );
+    public record CleanupResult(boolean ok, int bridgeEffectId) {
+    }
 
     public enum SwitchTier {
         TIER_0_INSTANT,
@@ -154,7 +144,7 @@ public final class Fm9FxProfileRouter {
         if (blkOpt.isEmpty()) {
             return new TierMatch(SwitchTier.TIER_2_TOPOLOGY, "", "+ Install");
         }
-        if (profile.placement() == PlacementStrategy.IN_PLACE_ONLY) {
+        if (Fm9BuiltinFxProfiles.ID_HP_CAB_MACRO.equals(profile.id())) {
             return new TierMatch(SwitchTier.TIER_1_DELTA, "", "● Ready");
         }
         RigBlockSnapshot blk = blkOpt.get();
@@ -184,6 +174,28 @@ public final class Fm9FxProfileRouter {
             boolean stageOnly,
             boolean verifyTier1Readback
     ) {
+        return activateProfile(profile, service, cachedSnapshot, catalog, activeKeyMode, activeChord,
+                syncConfig, bankBlocksToBypassAfterEngage, stageOnly, verifyTier1Readback, -1);
+    }
+
+    /**
+     * Activates {@code profile} using the fastest safe tier (Tier 0 → Tier 1 → Tier 2) with
+     * {@code preserveExistingUndo = true}, optionally replacing an existing disposable serial slot
+     * ({@code replaceSerialEffectId > 0}) in-place during Tier 2 to avoid shunt/VOLPAN bridge leaks.
+     */
+    public static ActivationResult activateProfile(
+            Fm9FxProfile profile,
+            Fm9ToneService service,
+            FullRigSnapshot cachedSnapshot,
+            Fm9UnifiedCatalog catalog,
+            ParsedKeyMode activeKeyMode,
+            ActiveChord activeChord,
+            Fm9MusicalSyncConfig syncConfig,
+            List<BlockRef> bankBlocksToBypassAfterEngage,
+            boolean stageOnly,
+            boolean verifyTier1Readback,
+            int replaceSerialEffectId
+    ) {
         long startNanos = System.nanoTime();
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(service, "service");
@@ -196,7 +208,8 @@ public final class Fm9FxProfileRouter {
 
         if (stageOnly) {
             FullRigSnapshot fresh = service.fetchFullSnapshot().orElse(cachedSnapshot);
-            Fm9PlanProposal prop = buildProposal(profile, fresh, catalog, activeKeyMode, activeChord, syncConfig);
+            Fm9PlanProposal prop = buildProposal(
+                    profile, fresh, catalog, activeKeyMode, activeChord, syncConfig, replaceSerialEffectId);
             long ms = elapsedMs(startNanos);
             return new ActivationResult(
                     prop.ok(),
@@ -208,8 +221,8 @@ public final class Fm9FxProfileRouter {
             );
         }
 
-        // Special in-place CAB macro delegates to single-source Fm9HeadphoneVoicer
-        if (profile.placement() == PlacementStrategy.IN_PLACE_ONLY && "CAB".equals(profile.targetFamily())) {
+        // Special Headphone Cab Voicer macro delegates strictly by built-in profile ID (never hijacks user CAB captures!)
+        if (Fm9BuiltinFxProfiles.ID_HP_CAB_MACRO.equals(profile.id())) {
             FullRigSnapshot fresh = service.fetchFullSnapshot().orElse(cachedSnapshot);
             Fm9PlanProposal prop = Fm9HeadphoneVoicer.buildProposal(fresh, catalog);
             if (!prop.ok()) {
@@ -234,32 +247,35 @@ public final class Fm9FxProfileRouter {
 
         // ---------------- TIER 0: Instant Channel & Spillover Bypass Switch (~6-15 ms) ----------------
         if (match.tier() == SwitchTier.TIER_0_INSTANT && client != null && liveBlkOpt.isPresent()) {
-            RigBlockSnapshot blk = liveBlkOpt.get();
-            String wantCh = match.matchedChannel();
-            boolean chOk = wantCh.equals(blk.channelLetter())
-                    || client.setChannel(blk.family(), blk.instance(), wantCh);
-            if (chOk) {
-                // Spillover rule: engage entering block FIRST, then bypass leaving bank blocks!
-                boolean engageOk = !blk.bypassed() || client.setBypass(blk.family(), blk.instance(), false);
-                if (engageOk) {
-                    bypassOtherBankBlocks(client, blk.family(), blk.instance(), bankBlocksToBypassAfterEngage, snap);
-                    List<LiveParamWrite> syncWrites = computeDynamicSyncWrites(
-                            profile, blk, activeKeyMode, activeChord, syncConfig, null);
-                    if (!syncWrites.isEmpty()) {
-                        client.sendLiveParamsFast(blk.effectId(), syncWrites);
+            if (client.armPreApplyUndoIfUnarmed("Before FX profile: " + profile.name(), snap).isPresent()) {
+                RigBlockSnapshot blk = liveBlkOpt.get();
+                String wantCh = match.matchedChannel();
+                boolean chOk = wantCh.equals(blk.channelLetter())
+                        || client.setChannel(blk.family(), blk.instance(), wantCh);
+                if (chOk) {
+                    // Spillover rule: engage entering block FIRST, then bypass leaving bank blocks!
+                    boolean engageOk = !blk.bypassed() || client.setBypass(blk.family(), blk.instance(), false);
+                    if (engageOk) {
+                        bypassOtherBankBlocks(client, blk.family(), blk.instance(), bankBlocksToBypassAfterEngage, snap);
+                        List<LiveParamWrite> syncWrites = computeDynamicSyncWrites(
+                                profile, blk, activeKeyMode, activeChord, syncConfig, null);
+                        if (!syncWrites.isEmpty()) {
+                            client.sendLiveParamsFast(blk.effectId(), syncWrites);
+                        }
+                        long ms = elapsedMs(startNanos);
+                        return new ActivationResult(
+                                true,
+                                SwitchTier.TIER_0_INSTANT,
+                                ms,
+                                String.format(Locale.ROOT, "⚡ Tier 0: %s → %s %d Ch %s (%d ms)",
+                                        profile.name(), blk.gridLabel(), blk.instance(), wantCh, ms),
+                                null,
+                                List.of("Channel " + wantCh + " matched live hardware fingerprint (zero audio gap).")
+                        );
                     }
-                    long ms = elapsedMs(startNanos);
-                    return new ActivationResult(
-                            true,
-                            SwitchTier.TIER_0_INSTANT,
-                            ms,
-                            String.format(Locale.ROOT, "⚡ Tier 0: %s → %s %d Ch %s (%d ms)",
-                                    profile.name(), blk.gridLabel(), blk.instance(), wantCh, ms),
-                            null,
-                            List.of("Channel " + wantCh + " matched live hardware fingerprint (zero audio gap).")
-                    );
                 }
             }
+            // If Undo could not arm or Tier 0 write failed, fall through cleanly to Tier 2 (which refuses safely).
         }
 
         // ---------------- TIER 1: Fast Single-Block Delta Write (~50-150 ms audible) ----------------
@@ -311,7 +327,8 @@ public final class Fm9FxProfileRouter {
 
         // ---------------- TIER 2: Deterministic Zero-LLM Topology Placement (~400-800 ms) ----------------
         FullRigSnapshot fresh = service.fetchFullSnapshot().orElse(snap);
-        Fm9PlanProposal prop = buildProposal(profile, fresh, catalog, activeKeyMode, activeChord, syncConfig);
+        Fm9PlanProposal prop = buildProposal(
+                profile, fresh, catalog, activeKeyMode, activeChord, syncConfig, replaceSerialEffectId);
         if (!prop.ok()) {
             return new ActivationResult(false, SwitchTier.TIER_2_TOPOLOGY, elapsedMs(startNanos),
                     prop.error(), null, List.of());
@@ -345,10 +362,28 @@ public final class Fm9FxProfileRouter {
             ActiveChord activeChord,
             Fm9MusicalSyncConfig syncConfig
     ) {
+        return buildProposal(profile, rig, catalog, activeKeyMode, activeChord, syncConfig, -1);
+    }
+
+    /**
+     * Builds a 100% {@link Fm9PlanValidator}-validated zero-LLM {@link Fm9PlanProposal} placing
+     * (if absent) and configuring {@code profile} with live musical-sync values baked in.
+     * When {@code replaceSerialEffectId > 0} and {@code profile} wants a serial slot, replaces that
+     * spine block in-place inside the same grid diff (zero new shunts / zero VOLPAN bridge leaks).
+     */
+    public static Fm9PlanProposal buildProposal(
+            Fm9FxProfile profile,
+            FullRigSnapshot rig,
+            Fm9UnifiedCatalog catalog,
+            ParsedKeyMode activeKeyMode,
+            ActiveChord activeChord,
+            Fm9MusicalSyncConfig syncConfig,
+            int replaceSerialEffectId
+    ) {
         if (rig == null || !rig.connected()) {
             return invalidProposal("FM9 is unplugged — connect your FM9 first.", null);
         }
-        if (profile.placement() == PlacementStrategy.IN_PLACE_ONLY && "CAB".equals(profile.targetFamily())) {
+        if (Fm9BuiltinFxProfiles.ID_HP_CAB_MACRO.equals(profile.id())) {
             return Fm9HeadphoneVoicer.buildProposal(rig, catalog);
         }
         Optional<BlockSpec> blkSpecOpt = catalog.block(profile.targetFamily());
@@ -367,6 +402,17 @@ public final class Fm9FxProfileRouter {
         boolean onGrid = existing.isPresent();
         boolean placedParallel;
 
+        // Detect whether we can replace a disposable serial block / VOLPAN bridge in-place!
+        RigBlockSnapshot replaceSerialBlk = null;
+        if (!onGrid && !profile.isParallelPlacement()
+                && profile.placement() != PlacementStrategy.IN_PLACE_ONLY
+                && replaceSerialEffectId > 0 && replaceSerialEffectId != eid) {
+            replaceSerialBlk = rig.blocks().stream()
+                    .filter(b -> b.effectId() == replaceSerialEffectId && !isBlockOnParallelLane(b, liveGrid))
+                    .findFirst()
+                    .orElse(null);
+        }
+
         // CPU budget pre-check when adding a new block (subtype-aware real FM9 hardware weights + 78% safe ceiling)
         if (!onGrid) {
             double estCpu = catalog.estimateDspLoadPct(liveGrid.occupiedBlockEffectIds(), Map.of());
@@ -374,7 +420,10 @@ public final class Fm9FxProfileRouter {
                     ? rig.hardwareCpuPct()
                     : (estCpu + UNKNOWN_HW_CPU_MARGIN_PCT);
             double addCpu = estimateAddedBlockCpuPct(blkSpec.family(), profile.subtype(), catalog);
-            double projected = curCpu + addCpu;
+            double freedCpu = replaceSerialBlk != null
+                    ? estimateAddedBlockCpuPct(replaceSerialBlk.family(), replaceSerialBlk.activeSubtype(), catalog)
+                    : 0.0;
+            double projected = Math.max(0.0, curCpu - freedCpu + addCpu);
             double safeCeiling = Math.min(SAFE_ADD_CPU_CEILING_PCT, catalog.cpuCeilingPct());
             if (projected > safeCeiling) {
                 String advice = suggestRemovableHeavyBlocks(rig, catalog);
@@ -392,7 +441,7 @@ public final class Fm9FxProfileRouter {
             Fm9DiagnosticLog.info("FM9-FX", String.format(Locale.ROOT,
                     "CPU pre-check OK for %s (%s %d): cur=%.1f%% (%s) + add=%.1f%% -> %.1f%% <= %.0f%%",
                     profile.name(), blkSpec.gridLabel(), inst, curCpu,
-                    rig.hasHardwareCpu() ? "hw" : "est+margin", addCpu, projected, safeCeiling));
+                    rig.hasHardwareCpu() ? "hw" : "est+margin", addCpu - freedCpu, projected, safeCeiling));
         }
 
         List<RawActionItem> items = new ArrayList<>();
@@ -425,43 +474,67 @@ public final class Fm9FxProfileRouter {
                         ? findSeriesPreAmpAnchor(liveGrid, catalog)
                         : findSeriesAfterAnchor(liveGrid, catalog);
                 String pos = wantPreAmp ? "pre" : "post";
-                BlockRef afterRef = afterAnchor.isBlank() ? null : BlockRef.parse(afterAnchor);
-                SolveResult serialCheck = Fm9GridLayoutSolver.applyInsertBlock(
-                        liveGrid, new BlockRef(blkSpec.family(), inst), afterRef, null, pos, catalog);
-                if (serialCheck.ok()) {
-                    items.add(insertBlockItem(blkSpec.family(), inst, afterAnchor, pos,
-                            "Insert " + blkSpec.gridLabel() + " " + inst + (wantPreAmp ? " pre-Amp" : " post-Cab")));
-                    placedParallel = false;
-                } else if (afterRef != null && Fm9GridLayoutSolver.applyInsertBlock(
-                        liveGrid, new BlockRef(blkSpec.family(), inst), null, null, pos, catalog).ok()) {
-                    // Anchor cell has an adjacent parallel split/merge, so place cleanly in the nearest free shunt on the spine
-                    items.add(insertBlockItem(blkSpec.family(), inst, "", pos,
-                            "Insert " + blkSpec.gridLabel() + " " + inst + (wantPreAmp ? " pre-Amp" : " post-Cab")));
-                    placedParallel = false;
-                } else if (parallelCapable) {
-                    // Packed 14-column spine (e.g. Preset 018): fall back seamlessly to parallel wet lane!
-                    Optional<ParallelAnchor> anchor = chooseBestParallelAnchor(
-                            liveGrid, new BlockRef(blkSpec.family(), inst), blkSpec.family(), catalog);
-                    if (anchor.isPresent()) {
-                        ParallelAnchor a = anchor.get();
-                        items.add(parallelBranchItem(
-                                a.splitFrom(), a.mergeInto(), List.of(new BlockRef(blkSpec.family(), inst)),
-                                "Place " + blkSpec.gridLabel() + " " + inst + " on parallel lane (main row full)"));
-                        placedParallel = true;
-                    } else {
-                        items.add(insertBlockItem(blkSpec.family(), inst, afterAnchor, pos,
-                                "Insert " + blkSpec.gridLabel() + " " + inst));
-                        placedParallel = false;
+
+                // Prefer replacing an existing disposable serial audition block / VOLPAN bridge directly in-place!
+                boolean replacedInPlace = false;
+                if (replaceSerialBlk != null) {
+                    BlockRef remRef = new BlockRef(replaceSerialBlk.family(), replaceSerialBlk.instance());
+                    SolveResult remRes = Fm9GridLayoutSolver.applyRemoveBlock(liveGrid, remRef, true, catalog);
+                    if (remRes.ok()) {
+                        String exactAfter = leftNeighborBlockRef(liveGrid, replaceSerialBlk, catalog);
+                        BlockRef exactAfterRef = exactAfter.isBlank() ? null : BlockRef.parse(exactAfter);
+                        SolveResult insRes = Fm9GridLayoutSolver.applyInsertBlock(
+                                remRes.grid(), new BlockRef(blkSpec.family(), inst), exactAfterRef, null, "any", catalog);
+                        if (insRes.ok()) {
+                            items.add(removeBlockItem(replaceSerialBlk.family(), replaceSerialBlk.instance(), true,
+                                    "Reuse serial slot from " + replaceSerialBlk.gridLabel() + " " + replaceSerialBlk.instance()));
+                            items.add(insertBlockItem(blkSpec.family(), inst, exactAfter, "any",
+                                    "Place " + blkSpec.gridLabel() + " " + inst + " in-place"));
+                            replacedInPlace = true;
+                        }
                     }
+                }
+                if (replacedInPlace) {
+                    placedParallel = false;
                 } else {
-                    String advice = suggestRemovableHeavyBlocks(rig, catalog);
-                    String hint = advice.isEmpty()
-                            ? "Click Shunt on an unused block in the 6×14 grid to free a serial slot."
-                            : ("Click Shunt on an unused block (e.g., " + advice + ") to free a serial slot.");
-                    return invalidProposal(
-                            "Main row is full — cannot insert " + blkSpec.gridLabel() + " " + inst
-                                    + " in series. " + hint,
-                            rig.presetNumber());
+                    BlockRef afterRef = afterAnchor.isBlank() ? null : BlockRef.parse(afterAnchor);
+                    SolveResult serialCheck = Fm9GridLayoutSolver.applyInsertBlock(
+                            liveGrid, new BlockRef(blkSpec.family(), inst), afterRef, null, pos, catalog);
+                    if (serialCheck.ok()) {
+                        items.add(insertBlockItem(blkSpec.family(), inst, afterAnchor, pos,
+                                "Insert " + blkSpec.gridLabel() + " " + inst + (wantPreAmp ? " pre-Amp" : " post-Cab")));
+                        placedParallel = false;
+                    } else if (afterRef != null && Fm9GridLayoutSolver.applyInsertBlock(
+                            liveGrid, new BlockRef(blkSpec.family(), inst), null, null, pos, catalog).ok()) {
+                        // Anchor cell has an adjacent parallel split/merge, so place cleanly in the nearest free shunt on the spine
+                        items.add(insertBlockItem(blkSpec.family(), inst, "", pos,
+                                "Insert " + blkSpec.gridLabel() + " " + inst + (wantPreAmp ? " pre-Amp" : " post-Cab")));
+                        placedParallel = false;
+                    } else if (parallelCapable) {
+                        // Packed 14-column spine (e.g. Preset 018): fall back seamlessly to parallel wet lane!
+                        Optional<ParallelAnchor> anchor = chooseBestParallelAnchor(
+                                liveGrid, new BlockRef(blkSpec.family(), inst), blkSpec.family(), catalog);
+                        if (anchor.isPresent()) {
+                            ParallelAnchor a = anchor.get();
+                            items.add(parallelBranchItem(
+                                    a.splitFrom(), a.mergeInto(), List.of(new BlockRef(blkSpec.family(), inst)),
+                                    "Place " + blkSpec.gridLabel() + " " + inst + " on parallel lane (main row full)"));
+                            placedParallel = true;
+                        } else {
+                            items.add(insertBlockItem(blkSpec.family(), inst, afterAnchor, pos,
+                                    "Insert " + blkSpec.gridLabel() + " " + inst));
+                            placedParallel = false;
+                        }
+                    } else {
+                        String advice = suggestRemovableHeavyBlocks(rig, catalog);
+                        String hint = advice.isEmpty()
+                                ? "Click Shunt on an unused block in the 6×14 grid to free a serial slot."
+                                : ("Click Shunt on an unused block (e.g., " + advice + ") to free a serial slot.");
+                        return invalidProposal(
+                                "Main row is full — cannot insert " + blkSpec.gridLabel() + " " + inst
+                                        + " in series. " + hint,
+                                rig.presetNumber());
+                    }
                 }
             }
         }
@@ -472,16 +545,17 @@ public final class Fm9FxProfileRouter {
         }
 
         // Static enums + continuous params adapted cleanly to actual serial vs. parallel placement
+        Set<String> drivenParams = profile.syncBinding() != null ? profile.syncBinding().drivenParamNames() : Set.of();
         Map<String, String> effectiveEnums = adaptEnumsForPlacement(profile, blkSpec, catalog, placedParallel);
         Map<String, Double> effectiveParams = adaptParamsForPlacement(profile, blkSpec, catalog, placedParallel);
 
         for (Map.Entry<String, String> e : effectiveEnums.entrySet()) {
-            if (!isModifierDriven(existing.orElse(null), e.getKey())) {
+            if (!drivenParams.contains(e.getKey()) && !isModifierDriven(existing.orElse(null), e.getKey())) {
                 items.add(enumItem(blkSpec.family(), inst, e.getKey(), e.getValue(), profile.name()));
             }
         }
         for (Map.Entry<String, Double> e : effectiveParams.entrySet()) {
-            if (!isModifierDriven(existing.orElse(null), e.getKey())) {
+            if (!drivenParams.contains(e.getKey()) && !isModifierDriven(existing.orElse(null), e.getKey())) {
                 items.add(paramItem(blkSpec.family(), inst, e.getKey(), e.getValue(), profile.name()));
             }
         }
@@ -630,27 +704,9 @@ public final class Fm9FxProfileRouter {
         return Optional.ofNullable(best);
     }
 
-    /**
-     * Subtype-aware real FM9 FW 13.00 hardware DSP cost estimate for adding a new block.
-     * Calibrated empirically against live FM9 Core 2 measurements ({@code Quad Diatonic Delay} +
-     * {@code Formant ON} consumes ~18–20% real CPU on FM9; {@code Dual Diatonic} ~15–16%).
-     */
+    /** Delegates subtype-aware FM9 hardware DSP weight estimation to {@link Fm9UnifiedCatalog}. */
     public static double estimateAddedBlockCpuPct(String family, String subtype, Fm9UnifiedCatalog catalog) {
-        String fam = family == null ? "" : family.strip().toUpperCase(Locale.ROOT);
-        String sub = subtype == null ? "" : subtype.strip().toLowerCase(Locale.ROOT);
-        double base = catalog.routingProfile(fam)
-                .map(BlockRoutingProfile::fm9CpuWeightPct)
-                .orElse(3.0);
-        if ("PITCH".equals(fam)) {
-            if (sub.contains("quad") || sub.contains("arpeggiator") || sub.contains("crystals")) {
-                return Math.max(base, 18.5);
-            }
-            if (sub.contains("dual") || sub.contains("diatonic") || sub.contains("custom")) {
-                return Math.max(base, 15.5);
-            }
-            return Math.max(base, 14.0);
-        }
-        return base;
+        return catalog.estimateAddedBlockCpuPct(family, subtype);
     }
 
     /** Formats top 3 removable heavy blocks on the grid (prioritizing bypassed effects first). */
@@ -723,9 +779,13 @@ public final class Fm9FxProfileRouter {
             }
         }
 
-        // 2. Adapted static enums
+        // 2. Adapted static enums (skipping sync-driven params so step 4 live sync always wins)
+        Set<String> drivenParams = profile.syncBinding() != null ? profile.syncBinding().drivenParamNames() : Set.of();
         Map<String, String> enums = adaptEnumsForPlacement(profile, blkSpec, catalog, liveParallel);
         for (Map.Entry<String, String> e : enums.entrySet()) {
+            if (drivenParams.contains(e.getKey())) {
+                continue;
+            }
             Optional<ParamSpec> pOpt = blkSpec.findParam(e.getKey());
             if (pOpt.isEmpty() || writtenPids.contains(pOpt.get().pid())) {
                 continue;
@@ -746,9 +806,12 @@ public final class Fm9FxProfileRouter {
             }
         }
 
-        // 3. Adapted static continuous / numeric_enum params
+        // 3. Adapted static continuous / numeric_enum params (skipping sync-driven params)
         Map<String, Double> params = adaptParamsForPlacement(profile, blkSpec, catalog, liveParallel);
         for (Map.Entry<String, Double> e : params.entrySet()) {
+            if (drivenParams.contains(e.getKey())) {
+                continue;
+            }
             Optional<ParamSpec> pOpt = blkSpec.findParam(e.getKey());
             if (pOpt.isEmpty() || writtenPids.contains(pOpt.get().pid())) {
                 continue;
@@ -784,8 +847,9 @@ public final class Fm9FxProfileRouter {
             }
             if (w.discreteOrdinal() || Fm9TaperLaws.isDiscreteWireOrdinal(p)) {
                 int ord = w.discreteOrdinal() ? w.ordinal() : Fm9TaperLaws.displayToWire16(p, w.displayValue());
-                if (subtypeChanging || livePv == null || livePv.wire16() != ord) {
-                    ops.add(new PendingWriteOp(eid, p.pid(), p.name(), true, ord, ord,
+                int wantWire = p.isEnum() ? Fm9TaperLaws.enumOptionIndexToWire16(p, ord) : ord;
+                if (subtypeChanging || livePv == null || livePv.wire16() != wantWire) {
+                    ops.add(new PendingWriteOp(eid, p.pid(), p.name(), true, ord, wantWire,
                             p.isEnum() ? p.optionAt(ord) : Integer.toString(ord)));
                     writtenPids.add(p.pid());
                 }
@@ -839,7 +903,7 @@ public final class Fm9FxProfileRouter {
 
         for (int ch : order) {
             if (channelMatchesProfile(ch, stride, liveBlock.rawAllChannelsWire16(),
-                    profile, blkSpec, wantEnums, wantParams, routingRelaxedParams)) {
+                    profile, blkSpec, catalog, wantEnums, wantParams, routingRelaxedParams)) {
                 return Optional.of(String.valueOf((char) ('A' + ch)));
             }
         }
@@ -852,6 +916,7 @@ public final class Fm9FxProfileRouter {
             int[] allWords,
             Fm9FxProfile profile,
             BlockSpec blkSpec,
+            Fm9UnifiedCatalog catalog,
             Map<String, String> wantEnums,
             Map<String, Double> wantParams,
             Set<String> relaxedRoutingParams
@@ -860,9 +925,14 @@ public final class Fm9FxProfileRouter {
         if (base >= allWords.length) {
             return false;
         }
-        // Check primary subtype
+        // Check primary subtype via catalog.resolveType + wire16 conversion (unmatched subtype = no match!)
         if (!profile.subtype().isBlank() && blkSpec.primaryTypePid() != null) {
-            int tPid = blkSpec.primaryTypePid();
+            Optional<TypeResolution> trOpt = catalog.resolveType(blkSpec.family(), profile.subtype());
+            if (trOpt.isEmpty()) {
+                return false;
+            }
+            TypeResolution tr = trOpt.get();
+            int tPid = tr.typePid();
             if (base + tPid >= allWords.length) {
                 return false;
             }
@@ -870,14 +940,16 @@ public final class Fm9FxProfileRouter {
             if (tp.isEmpty()) {
                 return false;
             }
-            int wantOrd = tp.get().resolveOptionOrdinal(profile.subtype());
-            if (wantOrd >= 0 && allWords[base + tPid] != wantOrd) {
+            int wantWire = Fm9TaperLaws.enumOptionIndexToWire16(tp.get(), tr.ordinal());
+            if (allWords[base + tPid] != wantWire) {
                 return false;
             }
         }
 
+        Set<String> drivenParams = profile.syncBinding() != null ? profile.syncBinding().drivenParamNames() : Set.of();
+
         for (Map.Entry<String, String> e : wantEnums.entrySet()) {
-            if (DYNAMIC_SYNC_PARAMS.contains(e.getKey()) || relaxedRoutingParams.contains(e.getKey())) {
+            if (drivenParams.contains(e.getKey()) || relaxedRoutingParams.contains(e.getKey())) {
                 continue;
             }
             Optional<ParamSpec> pOpt = blkSpec.findParam(e.getKey());
@@ -896,7 +968,7 @@ public final class Fm9FxProfileRouter {
         }
 
         for (Map.Entry<String, Double> e : wantParams.entrySet()) {
-            if (DYNAMIC_SYNC_PARAMS.contains(e.getKey()) || relaxedRoutingParams.contains(e.getKey())) {
+            if (drivenParams.contains(e.getKey()) || relaxedRoutingParams.contains(e.getKey())) {
                 continue;
             }
             Optional<ParamSpec> pOpt = blkSpec.findParam(e.getKey());
@@ -1326,21 +1398,33 @@ public final class Fm9FxProfileRouter {
             int effectId,
             boolean installedByAudition
     ) {
+        return cleanupAuditionBlockDetailed(client, catalog, snap, effectId, installedByAudition).ok();
+    }
+
+    /** Cleans up a previously auditioned block and reports any fallback VOLPAN bridge effectId created. */
+    public static CleanupResult cleanupAuditionBlockDetailed(
+            Fm9DeviceClient client,
+            Fm9UnifiedCatalog catalog,
+            FullRigSnapshot snap,
+            int effectId,
+            boolean installedByAudition
+    ) {
         if (client == null || catalog == null || snap == null || !snap.connected() || effectId <= 0) {
-            return false;
+            return new CleanupResult(false, 0);
         }
         RigBlockSnapshot blk = snap.blocks().stream()
                 .filter(b -> b.effectId() == effectId)
                 .findFirst()
                 .orElse(null);
         if (blk == null) {
-            return false;
+            return new CleanupResult(false, 0);
         }
         if (!installedByAudition) {
-            return blk.bypassed() || client.setBypass(blk.family(), blk.instance(), true);
+            boolean ok = blk.bypassed() || client.setBypass(blk.family(), blk.instance(), true);
+            return new CleanupResult(ok, 0);
         }
         if (blk.gridRow() < 0 || blk.gridCol() < 0) {
-            return false;
+            return new CleanupResult(false, 0);
         }
         Fm9GridModel grid = Fm9GridModel.fromSnapshot(snap, catalog);
         boolean parallel = isBlockOnParallelLane(blk, grid);
@@ -1348,12 +1432,29 @@ public final class Fm9FxProfileRouter {
             WriteVerificationResult res = client.deleteCell(blk.gridRow(), blk.gridCol(), false);
             Fm9DiagnosticLog.info("FM9-FX", "Audition swap removed parallel " + blk.gridLabel() + " "
                     + blk.instance() + ": " + res.message());
-            return res.ok();
+            return new CleanupResult(res.ok(), 0);
         }
         Fm9DeviceClient.ShuntBridgeResult res = client.replaceCellWithShunt(blk.gridRow(), blk.gridCol());
         Fm9DiagnosticLog.info("FM9-FX", "Audition swap bridged serial " + blk.gridLabel() + " "
                 + blk.instance() + ": " + res.message());
-        return res.ok();
+        return new CleanupResult(res.ok(), res.bridgeEffectId());
+    }
+
+    private static String leftNeighborBlockRef(Fm9GridModel grid, RigBlockSnapshot blk, Fm9UnifiedCatalog catalog) {
+        if (grid == null || blk == null || blk.gridRow() < 0 || blk.gridCol() <= 0) {
+            return "";
+        }
+        for (int c = blk.gridCol() - 1; c >= 0; c--) {
+            CellState cell = grid.cellAt(blk.gridRow(), c);
+            if (cell.effectId() > 0 && !cell.shunt()) {
+                Optional<BlockSpec> bOpt = catalog.blockByEffectId(cell.effectId());
+                if (bOpt.isPresent()) {
+                    BlockSpec b = bOpt.get();
+                    return b.family() + " " + b.instanceForEffectId(cell.effectId());
+                }
+            }
+        }
+        return "";
     }
 
     private static String findSeriesPreAmpAnchor(Fm9GridModel grid, Fm9UnifiedCatalog catalog) {
@@ -1429,6 +1530,20 @@ public final class Fm9FxProfileRouter {
                 "set_bypass", block, inst, "", null, "", "", bypassed,
                 "", null, null, "", reason, "",
                 "", "", null, null, null);
+    }
+
+    static RawActionItem channelItem(String block, int inst, String channel, String reason) {
+        return new RawActionItem(
+                "set_channel", block, inst, "", null, "", "", null,
+                channel, null, null, "", reason, "",
+                "", "", null, null, null);
+    }
+
+    static RawActionItem removeBlockItem(String block, int inst, boolean bridgeWithShunt, String reason) {
+        return new RawActionItem(
+                "remove_block", block, inst, "", null, "", "", null,
+                "", null, null, "", reason, "",
+                "", "", bridgeWithShunt, null, null);
     }
 
     private static String sha256Short(String text) {

@@ -164,35 +164,10 @@ public final class StudioConductorSettingsDialog {
             double monGain = ((Number) monitorGainSpinner.getValue()).doubleValue();
             double wanderPct = ((Number) wanderCorridorSpinner.getValue()).doubleValue();
 
-            StudioSettings updated = new StudioSettings(
-                    current.chordPulseUrl(),
-                    current.mrtBridgePort(),
-                    current.musicCoCaSidecarPort(),
-                    current.mrt3RepoDir(),
-                    current.promptIndexDbPath(),
-                    current.a2aPresetsDir(),
-                    current.helloA2aAppPath(),
-                    current.jamDeckCorpusPath(),
-                    offsetMs,
-                    current.playheadLoopsWholePage(),
-                    current.minimizeChordPulseOnConnect(),
-                    leadMs,
-                    ghostDefault,
-                    chordsLvl,
-                    preSwellDefault,
-                    loopsDir,
-                    saveDev,
-                    current.realLoopsDefaultStemMix(),
-                    realGain,
-                    saveMon,
-                    monGain,
-                    coordinator != null && coordinator.realLooper().isMonitorMuted(),
-                    wanderPct,
-                    current.rouletteNearBpmEnabled(),
-                    current.rouletteNearBpmTolerance(),
-                    current.fm9SyncBpmEnabled(),
-                    current.fm9HeadphonesMode()
-            );
+            StudioSettings updated = buildUpdatedSettings(
+                    current, offsetMs, leadMs, ghostDefault, chordsLvl, preSwellDefault,
+                    loopsDir, saveDev, realGain, saveMon, monGain,
+                    coordinator != null && coordinator.realLooper().isMonitorMuted(), wanderPct);
             try {
                 updated.save(targetFile);
             } catch (IOException ex) {
@@ -243,6 +218,62 @@ public final class StudioConductorSettingsDialog {
         dialog.setMinimumSize(dialog.getSize());
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
+    }
+
+    /** Preserves all non-dialog fields (including FM9 Musical Sync prefs) when saving Conductor settings. */
+    static StudioSettings buildUpdatedSettings(
+            StudioSettings current,
+            long offsetMs,
+            long leadMs,
+            boolean ghostDefault,
+            double chordsLvl,
+            boolean preSwellDefault,
+            String loopsDir,
+            String saveDev,
+            double realGain,
+            String saveMon,
+            double monGain,
+            boolean monitorMuted,
+            double wanderPct
+    ) {
+        return new StudioSettings(
+                current.chordPulseUrl(),
+                current.mrtBridgePort(),
+                current.musicCoCaSidecarPort(),
+                current.mrt3RepoDir(),
+                current.promptIndexDbPath(),
+                current.a2aPresetsDir(),
+                current.helloA2aAppPath(),
+                current.jamDeckCorpusPath(),
+                offsetMs,
+                current.playheadLoopsWholePage(),
+                current.minimizeChordPulseOnConnect(),
+                leadMs,
+                ghostDefault,
+                chordsLvl,
+                preSwellDefault,
+                loopsDir,
+                saveDev,
+                current.realLoopsDefaultStemMix(),
+                realGain,
+                saveMon,
+                monGain,
+                monitorMuted,
+                wanderPct,
+                current.rouletteNearBpmEnabled(),
+                current.rouletteNearBpmTolerance(),
+                current.fm9SyncBpmEnabled(),
+                current.fm9HeadphonesMode(),
+                current.fm9SyncKeyEnabled(),
+                current.fm9PitchSyncMode(),
+                current.fm9ResonatorSyncMode(),
+                current.fm9SynthSyncMode(),
+                current.fm9ResonatorRegister(),
+                current.fm9SynthRegister(),
+                current.fm9ResonatorSkipShortChords(),
+                current.fm9MultitapSyncMode(),
+                current.fm9AuxSyncMode()
+        );
     }
 
     private static void addRow(JPanel panel, GridBagConstraints c, int row, String label, JComponent field) {

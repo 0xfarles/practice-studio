@@ -36,19 +36,6 @@ import com.studio.fm9.sync.Fm9MusicalSyncConductor;
  */
 public final class Fm9FxProfileCapture {
 
-    private static final Set<String> DYNAMIC_SYNC_PARAMS = Set.of(
-            "PITCH_KEY", "PITCH_SCALE",
-            "RESONATOR_FREQ", "RESONATOR_CHORD",
-            "RESONATOR_FREQ1", "RESONATOR_FREQ2", "RESONATOR_FREQ3", "RESONATOR_FREQ4",
-            "SYNTH_FREQ1", "SYNTH_FREQ2", "SYNTH_FREQ3",
-            "MULTITAP_COMBTIME1", "MULTITAP_COMBTIME2", "MULTITAP_COMBTIME3", "MULTITAP_COMBTIME4",
-            "MULTITAP_FREQ1", "MULTITAP_FREQ2", "MULTITAP_FREQ3", "MULTITAP_FREQ4",
-            "MULTITAP_RINGFREQ1", "MULTITAP_RINGFREQ2", "MULTITAP_RINGFREQ3", "MULTITAP_RINGFREQ4",
-            "FILTER_COMBTIME",
-            "RINGMOD_COARSE",
-            "PEQ_FREQ1", "PEQ_FREQ2", "PEQ_FREQ3", "PEQ_FREQ4", "PEQ_FREQ5"
-    );
-
     private static final Set<String> DIATONIC_PITCH_SUBTYPES = Set.of(
             "DUAL DIATONIC", "QUAD DIATONIC", "QUAD DIATONIC DELAY", "ARPEGGIATOR"
     );
@@ -69,6 +56,8 @@ public final class Fm9FxProfileCapture {
         String family = block.family().toUpperCase(Locale.ROOT);
         BlockSpec spec = catalog.block(family).orElse(null);
         Integer primaryTypePid = spec != null ? spec.primaryTypePid() : null;
+        DynamicSyncBinding binding = inferSyncBinding(block);
+        Set<String> drivenParams = binding.drivenParamNames();
 
         Map<String, Double> staticParams = new LinkedHashMap<>();
         Map<String, String> staticEnums = new LinkedHashMap<>();
@@ -85,7 +74,7 @@ public final class Fm9FxProfileCapture {
             if (primaryTypePid != null && pv.pid() == primaryTypePid) {
                 continue;
             }
-            if (DYNAMIC_SYNC_PARAMS.contains(name)) {
+            if (drivenParams.contains(name)) {
                 continue;
             }
             if ("enum".equals(pv.type())) {
@@ -98,7 +87,6 @@ public final class Fm9FxProfileCapture {
         }
 
         PlacementStrategy placement = detectPlacement(block, liveGrid, catalog);
-        DynamicSyncBinding binding = inferSyncBinding(block);
         String category = inferCategory(family, block.activeSubtype());
         String displayName = (customName == null || customName.isBlank())
                 ? defaultCaptureName(block)
