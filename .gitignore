@@ -13,3 +13,6 @@ target/
 *.flac
 *.mp4
 docs/screenshots/*.png
+
+# Studio Drive runtime data: instance files, simulator data, run evidence
+.drive/

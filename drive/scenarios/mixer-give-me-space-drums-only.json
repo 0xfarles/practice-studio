@@ -1,0 +1,39 @@
+{
+  "drive": 1,
+  "name": "mixer.give-me-space.drums-only",
+  "description": "Holding Give Me Space on Drums Only lowers the drums by 12 dB on the Model Send, leaves the pad and the Room Monitor untouched, and everything returns on release. The target is changed to All Backing and back first, so the Drums Only state is reached through the selector's listener.",
+  "requires": { "mode": "sim", "clock": "drive" },
+  "setup": [ { "op": "setup.fixture", "name": "mixer.separated-stems" } ],
+  "steps": [
+    { "id": "open-mixer",       "op": "ui.select", "target": "studio.tabs", "option": "mixer" },
+
+    { "id": "target-all",       "op": "ui.select", "target": "mixer.space.target", "option": "ALL_BACKING" },
+    { "id": "advance-all",      "op": "audio.advance", "frames": 24000 },
+    { "id": "engine-all",       "op": "assert.state", "path": "mixer.space.targetBuses", "equals": ["pad", "drums", "real_loops"] },
+    { "id": "ui-all",           "op": "assert.ui", "target": "mixer.space.target", "value": "ALL_BACKING" },
+
+    { "id": "target-drums",     "op": "ui.select", "target": "mixer.space.target", "option": "DRUMS_ONLY" },
+    { "id": "advance-drums",    "op": "audio.advance", "frames": 24000 },
+    { "id": "engine-drums",     "op": "assert.state", "path": "mixer.space.targetBuses", "equals": ["drums"] },
+    { "id": "ui-drums",         "op": "assert.ui", "target": "mixer.space.target", "value": "DRUMS_ONLY" },
+
+    { "id": "baseline",         "op": "measure.capture", "as": "baseline", "frames": 48000 },
+    { "id": "audible",          "op": "assert.nonSilent", "capture": "baseline", "taps": ["model.left", "model.right", "monitor.left", "monitor.right"], "minRmsDb": -40 },
+
+    { "id": "press",            "op": "ui.press", "target": "mixer.space.hold" },
+    { "id": "ui-held",          "op": "assert.ui", "target": "mixer.space.status", "text": "GIVING SPACE (HOLDING)" },
+    { "id": "ramp",             "op": "audio.advance", "frames": 48000 },
+    { "id": "engine-held",      "op": "assert.state", "path": "mixer.space.held", "equals": true },
+    { "id": "held",             "op": "measure.capture", "as": "held", "frames": 48000 },
+    { "id": "drums-ducked",     "op": "assert.changeDb", "from": "baseline", "to": "held", "tap": "model.left", "expectDb": -12.0, "toleranceDb": 0.05 },
+    { "id": "rest-intact",      "op": "assert.unchanged", "from": "baseline", "to": "held", "taps": ["model.right", "monitor.left", "monitor.right"], "match": "bitExact" },
+
+    { "id": "release",          "op": "ui.release", "target": "mixer.space.hold" },
+    { "id": "ui-released",      "op": "assert.ui", "target": "mixer.space.status", "text": "HOLD · GIVE ME SPACE" },
+    { "id": "recover",          "op": "audio.advance", "frames": 96000 },
+    { "id": "engine-released",  "op": "assert.state", "path": "mixer.space.held", "equals": false },
+    { "id": "recovered",        "op": "measure.capture", "as": "recovered", "frames": 48000 },
+    { "id": "back-to-baseline", "op": "assert.unchanged", "from": "baseline", "to": "recovered", "taps": ["model.left", "model.right", "monitor.left", "monitor.right"], "match": "bitExact" }
+  ],
+  "finally": [ { "op": "ui.releaseOwnedHolds" } ]
+}

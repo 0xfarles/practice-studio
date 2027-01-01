@@ -1,0 +1,33 @@
+{
+  "drive": 1,
+  "name": "mixer.give-me-space.depth",
+  "description": "The Give Me Space depth slider sets how far the held drums drop on the Model Send. Run it at several depths: the measured drop must equal the depth that was set.",
+  "requires": { "mode": "sim", "clock": "drive" },
+  "params": {
+    "depthDb": { "type": "number", "unit": "dB", "min": -24, "max": -3, "step": 0.1, "default": -12 }
+  },
+  "setup": [ { "op": "setup.fixture", "name": "mixer.separated-stems" } ],
+  "steps": [
+    { "id": "open-mixer",       "op": "ui.select", "target": "studio.tabs", "option": "mixer" },
+    { "id": "set-depth",        "op": "ui.set", "target": "mixer.space.depth", "value": { "$param": "depthDb" } },
+    { "id": "settle",           "op": "audio.advance", "frames": 48000 },
+    { "id": "engine-depth",     "op": "assert.state", "path": "mixer.space.depthDb", "equals": { "$param": "depthDb" } },
+    { "id": "ui-depth",         "op": "assert.ui", "target": "mixer.space.depth", "value": { "$param": "depthDb" } },
+
+    { "id": "baseline",         "op": "measure.capture", "as": "baseline", "frames": 48000 },
+    { "id": "audible",          "op": "assert.nonSilent", "capture": "baseline", "taps": ["model.left", "model.right"], "minRmsDb": -40 },
+
+    { "id": "press",            "op": "ui.press", "target": "mixer.space.hold" },
+    { "id": "ramp",             "op": "audio.advance", "frames": 48000 },
+    { "id": "engine-held",      "op": "assert.state", "path": "mixer.space.held", "equals": true },
+    { "id": "held",             "op": "measure.capture", "as": "held", "frames": 48000 },
+    { "id": "drums-ducked",     "op": "assert.changeDb", "from": "baseline", "to": "held", "tap": "model.left", "expectDb": { "$param": "depthDb" }, "toleranceDb": 0.05 },
+    { "id": "rest-intact",      "op": "assert.unchanged", "from": "baseline", "to": "held", "taps": ["model.right", "monitor.left", "monitor.right"], "match": "bitExact" },
+
+    { "id": "release",          "op": "ui.release", "target": "mixer.space.hold" },
+    { "id": "recover",          "op": "audio.advance", "frames": 96000 },
+    { "id": "recovered",        "op": "measure.capture", "as": "recovered", "frames": 48000 },
+    { "id": "back-to-baseline", "op": "assert.unchanged", "from": "baseline", "to": "recovered", "taps": ["model.left", "model.right", "monitor.left", "monitor.right"], "match": "bitExact" }
+  ],
+  "finally": [ { "op": "ui.releaseOwnedHolds" } ]
+}

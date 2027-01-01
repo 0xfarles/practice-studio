@@ -1,0 +1,9 @@
+{
+  "drive": 1,
+  "fixture": "mixer.separated-stems",
+  "description": "Drums bus: a 330 Hz tone on the left channel only. Pad bus: a 550 Hz tone on the right channel only. Both are one-second loops at -12 dBFS, playing from the start. Guitar and Real Loops are empty. On the Model Send, left is therefore drums and right is pad.",
+  "ops": [
+    { "op": "setup.mixer.source", "bus": "drums", "kind": "LEFT_ONLY_330HZ_MINUS_12DB" },
+    { "op": "setup.mixer.source", "bus": "pad", "kind": "RIGHT_ONLY_550HZ_MINUS_12DB" }
+  ]
+}
