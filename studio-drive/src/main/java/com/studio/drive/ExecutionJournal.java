@@ -16,6 +16,7 @@ import com.studio.drive.ui.EdtExecutor;
 final class ExecutionJournal implements EdtExecutor.Listener {
     final String instanceId = UUID.randomUUID().toString();
     private final ArrayDeque<Map<String, Object>> events = new ArrayDeque<>();
+    private final Map<String, List<Map<String, Object>>> runCleanups = new LinkedHashMap<>();
     private final Redactor redactor;
     private final ThreadLocal<Origin> current = new ThreadLocal<>();
 
@@ -55,6 +56,14 @@ final class ExecutionJournal implements EdtExecutor.Listener {
         return entry;
     }
 
+    synchronized void startRun(String runId) {
+        runCleanups.put(runId, new java.util.ArrayList<>());
+    }
+
+    synchronized void endRun(String runId) {
+        runCleanups.remove(runId);
+    }
+
     synchronized Map<String, Object> record(Map<String, Object> event) {
         var data = new LinkedHashMap<>(event);
         data.put("version", 1);
@@ -63,15 +72,26 @@ final class ExecutionJournal implements EdtExecutor.Listener {
         var snapshot = Snapshots.copy(redactor.redact(data));
         if (events.size() == 2000) events.removeFirst();
         events.add(snapshot);
+        if ("cleanup_complete".equals(snapshot.get("event")) && snapshot.get("runId") instanceof String runId) {
+            var retained = runCleanups.get(runId);
+            if (retained != null) {
+                retained.add(snapshot);
+            }
+        }
         return snapshot;
     }
 
-    // One serialized run (at most 128 commands) fits in the journal. Freeze under
-    // the same lock as completion so a genuinely late event stays journal-only.
+    // Freeze under the same lock as completion so a genuinely late event stays journal-only,
+    // while active-run safety completions remain available even if the diagnostic ring rolled over.
     synchronized void finish(RunReport report, Long frame) {
-        for (var event : events) {
-            if (report.runId().equals(event.get("runId")) && "cleanup_complete".equals(event.get("event"))) {
-                report.includeRelease(event);
+        var retained = runCleanups.remove(report.runId());
+        if (retained != null) {
+            retained.forEach(report::includeRelease);
+        } else {
+            for (var event : events) {
+                if (report.runId().equals(event.get("runId")) && "cleanup_complete".equals(event.get("event"))) {
+                    report.includeRelease(event);
+                }
             }
         }
         report.finish(frame);

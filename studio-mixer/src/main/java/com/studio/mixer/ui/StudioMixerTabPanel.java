@@ -191,6 +191,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             }
     );
     private boolean syncingTargetCombo = false;
+    private boolean syncingSpaceSliders = false;
     private final JLabel giveMeSpaceOffsetReadout = new JLabel("0.0 dB");
     private final JProgressBar giveMeSpaceBar = new JProgressBar(0, 1000);
     private final JLabel giveMeSpaceSavedNote = new JLabel("Model Send only · Room Monitor & saved faders stay intact");
@@ -637,7 +638,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         } finally {
             syncingTargetCombo = false;
         }
-        engine.setGiveMeSpaceTarget(target);
+        submitOfflineCommand(() -> engine.setGiveMeSpaceTarget(target));
         refreshTelemetryUi();
     }
 
@@ -705,6 +706,21 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         if (!manualHoldDelivery || !SwingUtilities.isEventDispatchThread() || !offlineSimulation
                 || outputSession.isArmed() || monitorSession.isArmed()) {
             throw new IllegalStateException("Expected exclusive offline mixer on Swing");
+        }
+    }
+
+    private void submitOfflineCommand(Runnable enqueue) {
+        if (!manualHoldDelivery) {
+            enqueue.run();
+            return;
+        }
+        checkManualClock();
+        long droppedBefore = engine.droppedCommandCount();
+        engine.drainOfflineCommands();
+        enqueue.run();
+        engine.drainOfflineCommands();
+        if (engine.droppedCommandCount() != droppedBefore) {
+            throw new IllegalStateException("Offline mixer rejected queued command");
         }
     }
 
@@ -829,18 +845,22 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
         JButton playAllBtn = new JButton("▶ All");
         playAllBtn.addActionListener(e -> {
-            for (BusId b : BusId.values()) {
-                engine.play(b);
-            }
+            submitOfflineCommand(() -> {
+                for (BusId b : BusId.values()) {
+                    engine.play(b);
+                }
+            });
             refreshTelemetryUi();
         });
         rightControls.add(playAllBtn);
 
         JButton stopAllBtn = new JButton("■ All");
         stopAllBtn.addActionListener(e -> {
-            for (BusId b : BusId.values()) {
-                engine.stop(b, true);
-            }
+            submitOfflineCommand(() -> {
+                for (BusId b : BusId.values()) {
+                    engine.stop(b, true);
+                }
+            });
             refreshTelemetryUi();
         });
         rightControls.add(stopAllBtn);
@@ -929,7 +949,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         muteMonitorMasterButton.setFont(FONT_MONO_SMALL);
         muteMonitorMasterButton.setMargin(new Insets(2, 7, 2, 7));
         muteMonitorMasterButton.addActionListener(e -> {
-            engine.setMonitorMasterMuted(muteMonitorMasterButton.isSelected());
+            submitOfflineCommand(() -> engine.setMonitorMasterMuted(muteMonitorMasterButton.isSelected()));
             refreshTelemetryUi();
         });
         rightGroup.add(muteMonitorMasterButton);
@@ -1002,7 +1022,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         overloadLatchBtn.setFocusPainted(false);
         overloadLatchBtn.setToolTipText("Pre-clamp overload latch (>= 0 dBFS) · Click to reset");
         overloadLatchBtn.addActionListener(e -> {
-            engine.clearOverloadLatch();
+            submitOfflineCommand(engine::clearOverloadLatch);
             refreshTelemetryUi();
         });
         body.add(overloadLatchBtn, BorderLayout.NORTH);
@@ -1035,7 +1055,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             if (!syncingMasterControls) {
                 double db = masterTrimSlider.getValue() / 10.0;
                 masterTrimValueLabel.setText(AudioConstants.formatTrimDb(db));
-                engine.setMasterTrimDb(db);
+                submitOfflineCommand(() -> engine.setMasterTrimDb(db));
             }
         });
         controlsCol.add(masterTrimSlider);
@@ -1071,7 +1091,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         masterMuteBtn.setPreferredSize(new Dimension(160, 50));
         masterMuteBtn.addActionListener(e -> {
             boolean nextMuted = !engine.latestTelemetry().masterMuted();
-            engine.setMasterMuted(nextMuted);
+            submitOfflineCommand(() -> engine.setMasterMuted(nextMuted));
             refreshTelemetryUi();
         });
         JPanel muteWrap = new JPanel(new BorderLayout());
@@ -1154,7 +1174,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             if (!syncingTargetCombo) {
                 GiveMeSpaceTarget t = (GiveMeSpaceTarget) giveMeSpaceTargetCombo.getSelectedItem();
                 if (t != null) {
-                    engine.setGiveMeSpaceTarget(t);
+                    submitOfflineCommand(() -> engine.setGiveMeSpaceTarget(t));
                     refreshTelemetryUi();
                 }
             }
@@ -1192,19 +1212,25 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         paramsRow.setPreferredSize(new Dimension(380, 48));
 
         spaceOffsetSlider.addChangeListener(e -> {
-            double db = spaceOffsetSlider.getValue() / 10.0;
-            spaceOffsetValueLabel.setText(String.format(Locale.ROOT, "%.1f dB", db));
-            engine.configureGiveMeSpace(db, null, null);
+            if (!syncingSpaceSliders) {
+                double db = spaceOffsetSlider.getValue() / 10.0;
+                spaceOffsetValueLabel.setText(String.format(Locale.ROOT, "%.1f dB", db));
+                submitOfflineCommand(() -> engine.configureGiveMeSpace(db, null, null));
+            }
         });
         spaceAttackSlider.addChangeListener(e -> {
-            int ms = spaceAttackSlider.getValue();
-            spaceAttackValueLabel.setText(ms + " ms");
-            engine.configureGiveMeSpace(null, ms / 1000.0, null);
+            if (!syncingSpaceSliders) {
+                int ms = spaceAttackSlider.getValue();
+                spaceAttackValueLabel.setText(ms + " ms");
+                submitOfflineCommand(() -> engine.configureGiveMeSpace(null, ms / 1000.0, null));
+            }
         });
         spaceReleaseSlider.addChangeListener(e -> {
-            double sec = spaceReleaseSlider.getValue() / 1000.0;
-            spaceReleaseValueLabel.setText(String.format(Locale.ROOT, "%.2f s", sec));
-            engine.configureGiveMeSpace(null, null, sec);
+            if (!syncingSpaceSliders) {
+                double sec = spaceReleaseSlider.getValue() / 1000.0;
+                spaceReleaseValueLabel.setText(String.format(Locale.ROOT, "%.2f s", sec));
+                submitOfflineCommand(() -> engine.configureGiveMeSpace(null, null, sec));
+            }
         });
 
         paramsRow.add(buildMiniSliderCol("Offset", spaceOffsetValueLabel, spaceOffsetSlider));
@@ -1390,21 +1416,25 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             }
             playBtn.setToolTipText("Play bus");
             playBtn.addActionListener(e -> {
-                engine.play(bus);
+                submitOfflineCommand(() -> engine.play(bus));
                 refreshTelemetryUi();
             });
             stopBtn.setToolTipText("Stop bus");
             stopBtn.addActionListener(e -> {
-                engine.stop(bus, true);
+                submitOfflineCommand(() -> engine.stop(bus, true));
                 refreshTelemetryUi();
             });
             restartBtn.setToolTipText("Restart bus from sample 0");
             restartBtn.addActionListener(e -> {
-                engine.restart(bus, true);
+                submitOfflineCommand(() -> engine.restart(bus, true));
                 refreshTelemetryUi();
             });
             loopToggle.setToolTipText("Loop bus continuously");
-            loopToggle.addActionListener(e -> engine.setLooping(loopToggle.isSelected(), bus));
+            loopToggle.addActionListener(e -> {
+                if (!syncingControls) {
+                    submitOfflineCommand(() -> engine.setLooping(loopToggle.isSelected(), bus));
+                }
+            });
             transportRow.add(playBtn);
             transportRow.add(stopBtn);
             transportRow.add(restartBtn);
@@ -1446,7 +1476,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                 if (!syncingControls) {
                     double db = trimSlider.getValue() / 10.0;
                     trimValueLabel.setText(AudioConstants.formatTrimDb(db));
-                    engine.setBusTrimDb(db, bus);
+                    submitOfflineCommand(() -> engine.setBusTrimDb(db, bus));
                 }
             });
             faderCol.add(trimSlider);
@@ -1478,14 +1508,14 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
                     ? "Room Monitor send (OFF by default on Guitar so FM9 direct monitoring is never doubled)"
                     : "Enable/mute this bus in Studio Mixer's independent Room Monitor");
             monitorMuteToggle.addActionListener(e -> {
-                engine.setBusMonitorMuted(!monitorMuteToggle.isSelected(), bus);
+                submitOfflineCommand(() -> engine.setBusMonitorMuted(!monitorMuteToggle.isSelected(), bus));
                 refreshTelemetryUi();
             });
             monitorTrimSlider.setOpaque(false);
             monitorTrimSlider.setToolTipText("Room Monitor send trim (independent of Model Send & Give Me Space)");
             monitorTrimSlider.addChangeListener(e -> {
                 if (!syncingControls) {
-                    engine.setBusMonitorTrimDb(monitorTrimSlider.getValue() / 10.0, bus);
+                    submitOfflineCommand(() -> engine.setBusMonitorTrimDb(monitorTrimSlider.getValue() / 10.0, bus));
                 }
             });
             monRow.add(monitorMuteToggle, BorderLayout.WEST);
@@ -1511,7 +1541,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             muteBtn.setFocusPainted(false);
             muteBtn.addActionListener(e -> {
                 StripTelemetry cur = engine.latestTelemetry().bus(bus);
-                engine.setBusMuted(!cur.muted(), bus);
+                submitOfflineCommand(() -> engine.setBusMuted(!cur.muted(), bus));
                 refreshTelemetryUi();
             });
 
@@ -1524,7 +1554,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             soloBtn.setToolTipText("Solo this bus on Model Send (leaves Room Monitor untouched)");
             soloBtn.addActionListener(e -> {
                 StripTelemetry cur = engine.latestTelemetry().bus(bus);
-                engine.setBusSoloed(!cur.soloed(), bus);
+                submitOfflineCommand(() -> engine.setBusSoloed(!cur.soloed(), bus));
                 refreshTelemetryUi();
             });
             muteSoloRow.add(muteBtn, BorderLayout.CENTER);
@@ -1565,7 +1595,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             } finally {
                 syncingControls = false;
             }
-            engine.setBusTrimDb(clamped, bus);
+            submitOfflineCommand(() -> engine.setBusTrimDb(clamped, bus));
         }
 
         private void showSourcesPopup(JComponent anchor) {
@@ -1674,6 +1704,32 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             boolean monOn = !t.monitorMuted();
             if (monitorMuteToggle.isSelected() != monOn) {
                 monitorMuteToggle.setSelected(monOn);
+            }
+
+            if (!engine.hasPendingCommands()) {
+                syncingControls = true;
+                try {
+                    if (!trimSlider.getValueIsAdjusting()) {
+                        int wantTrim = Math.clamp((int) Math.round(t.trimDb() * 10.0),
+                                trimSlider.getMinimum(), trimSlider.getMaximum());
+                        if (trimSlider.getValue() != wantTrim) {
+                            trimSlider.setValue(wantTrim);
+                            trimValueLabel.setText(AudioConstants.formatTrimDb(wantTrim / 10.0));
+                        }
+                    }
+                    if (!monitorTrimSlider.getValueIsAdjusting()) {
+                        int wantMonTrim = Math.clamp((int) Math.round(t.monitorTrimDb() * 10.0),
+                                monitorTrimSlider.getMinimum(), monitorTrimSlider.getMaximum());
+                        if (monitorTrimSlider.getValue() != wantMonTrim) {
+                            monitorTrimSlider.setValue(wantMonTrim);
+                        }
+                    }
+                    if (loopToggle.isSelected() != t.looping()) {
+                        loopToggle.setSelected(t.looping());
+                    }
+                } finally {
+                    syncingControls = false;
+                }
             }
 
             String rmsTxt = AudioConstants.formatDb(t.ballisticMeter().combinedRmsDb());
@@ -1862,6 +1918,20 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             muteMonitorMasterButton.setSelected(snap.monitorMasterMuted());
         }
 
+        if (!engine.hasPendingCommands() && !masterTrimSlider.getValueIsAdjusting()) {
+            int wantMasterTrim = Math.clamp((int) Math.round(snap.masterTrimDb() * 10.0),
+                    masterTrimSlider.getMinimum(), masterTrimSlider.getMaximum());
+            if (masterTrimSlider.getValue() != wantMasterTrim) {
+                syncingMasterControls = true;
+                try {
+                    masterTrimSlider.setValue(wantMasterTrim);
+                    masterTrimValueLabel.setText(AudioConstants.formatTrimDb(wantMasterTrim / 10.0));
+                } finally {
+                    syncingMasterControls = false;
+                }
+            }
+        }
+
         masterMeterCanvas.updateReading(m, snap.overloadLeftLatched(), snap.overloadRightLatched());
     }
 
@@ -1893,7 +1963,40 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
 
         String note = "Target: " + activeTgt.label() + " · Model Send only · Room Monitor & faders intact";
         if (!note.equals(giveMeSpaceSavedNote.getText())) {
+            giveMeSpaceSavedNote.getText();
             giveMeSpaceSavedNote.setText(note);
+        }
+
+        if (!engine.hasPendingCommands()) {
+            syncingSpaceSliders = true;
+            try {
+                if (!spaceOffsetSlider.getValueIsAdjusting()) {
+                    int wantOffset = Math.clamp((int) Math.round(targetOff * 10.0),
+                            spaceOffsetSlider.getMinimum(), spaceOffsetSlider.getMaximum());
+                    if (spaceOffsetSlider.getValue() != wantOffset) {
+                        spaceOffsetSlider.setValue(wantOffset);
+                        spaceOffsetValueLabel.setText(String.format(Locale.ROOT, "%.1f dB", wantOffset / 10.0));
+                    }
+                }
+                if (!spaceAttackSlider.getValueIsAdjusting()) {
+                    int wantAttack = Math.clamp((int) Math.round(snap.giveMeSpaceAttackSeconds() * 1000.0),
+                            spaceAttackSlider.getMinimum(), spaceAttackSlider.getMaximum());
+                    if (spaceAttackSlider.getValue() != wantAttack) {
+                        spaceAttackSlider.setValue(wantAttack);
+                        spaceAttackValueLabel.setText(wantAttack + " ms");
+                    }
+                }
+                if (!spaceReleaseSlider.getValueIsAdjusting()) {
+                    int wantRelease = Math.clamp((int) Math.round(snap.giveMeSpaceReleaseSeconds() * 1000.0),
+                            spaceReleaseSlider.getMinimum(), spaceReleaseSlider.getMaximum());
+                    if (spaceReleaseSlider.getValue() != wantRelease) {
+                        spaceReleaseSlider.setValue(wantRelease);
+                        spaceReleaseValueLabel.setText(String.format(Locale.ROOT, "%.2f s", wantRelease / 1000.0));
+                    }
+                }
+            } finally {
+                syncingSpaceSliders = false;
+            }
         }
     }
 
@@ -1913,7 +2016,7 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
         } finally {
             syncingMasterControls = false;
         }
-        engine.setMasterTrimDb(clamped);
+        submitOfflineCommand(() -> engine.setMasterTrimDb(clamped));
     }
 
     private void rebuildDeviceCombos() {
@@ -2123,32 +2226,55 @@ public final class StudioMixerTabPanel extends JPanel implements AutoCloseable {
             return;
         }
         closed = true;
-        uiRefreshTimer.stop();
-        handleFocusLost();
-        for (BusId b : BusId.values()) {
-            busLiveTapFlags.put(b, false);
-        }
-        notifyLiveTapState();
-        var manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
-        try {
-            manager.removeKeyEventDispatcher(keyDispatcher);
-        } catch (RuntimeException failure) {
+        Throwable failure = null;
+        failure = runCleanup(failure, uiRefreshTimer::stop);
+        failure = runCleanup(failure, this::handleFocusLost);
+        failure = runCleanup(failure, () -> {
+            for (BusId b : BusId.values()) {
+                busLiveTapFlags.put(b, false);
+            }
+            notifyLiveTapState();
+        });
+        failure = runCleanup(failure, () -> {
+            var manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
             try {
                 manager.removeKeyEventDispatcher(keyDispatcher);
-            } catch (RuntimeException retry) {
-                failure.addSuppressed(retry);
+            } catch (RuntimeException first) {
+                try {
+                    manager.removeKeyEventDispatcher(keyDispatcher);
+                } catch (RuntimeException retry) {
+                    first.addSuppressed(retry);
+                }
+                throw first;
             }
-            throw failure;
-        } finally {
+        });
+        failure = runCleanup(failure, () -> {
             if (attachedWindow != null) {
-                attachedWindow.removeWindowFocusListener(windowFocusListener);
+                Window win = attachedWindow;
                 attachedWindow = null;
+                win.removeWindowFocusListener(windowFocusListener);
             }
-            try {
-                monitorSession.close();
-            } finally {
-                outputSession.close();
+        });
+        failure = runCleanup(failure, monitorSession::close);
+        failure = runCleanup(failure, outputSession::close);
+        if (failure instanceof RuntimeException re) {
+            throw re;
+        }
+        if (failure instanceof Error err) {
+            throw err;
+        }
+    }
+
+    private static Throwable runCleanup(Throwable prior, Runnable step) {
+        try {
+            step.run();
+            return prior;
+        } catch (RuntimeException | Error failure) {
+            if (prior == null) {
+                return failure;
             }
+            prior.addSuppressed(failure);
+            return prior;
         }
     }
 

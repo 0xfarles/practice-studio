@@ -133,8 +133,12 @@ final class OperationExecutor {
                     error.put("outcome", java.util.Objects.equals(entry.get("startFrame"), audio.frame)
                             ? EdtExecutor.OUTCOME_NOT_STARTED : "partial");
                 } else if (kind == ScenarioOps.Kind.UI && !entry.containsKey("hold")) {
-                    error.put("outcome", EdtExecutor.OUTCOME_NOT_STARTED);
+                    error.put("outcome", Boolean.TRUE.equals(stages.get("accepted"))
+                            ? "dispatched_listener_failed" : EdtExecutor.OUTCOME_NOT_STARTED);
                 }
+            } else if (Boolean.TRUE.equals(stages.get("accepted")) && !stages.containsKey("dispatched")
+                    && !error.containsKey("outcome")) {
+                error.put("outcome", "dispatched_listener_failed");
             }
             entry.put("error", redactor.redact(error));
             if (kind == ScenarioOps.Kind.UI && !stages.containsKey("accepted")) {
@@ -145,14 +149,19 @@ final class OperationExecutor {
             }
         } catch (RuntimeException e) {
             entry.put("ok", false);
-            entry.put("error", redactor.redact(new DriveException(DriveError.INTERNAL_ERROR,
-                    e.getClass().getSimpleName() + ": " + e.getMessage()).toMap()));
+            var error = new DriveException(DriveError.INTERNAL_ERROR,
+                    e.getClass().getSimpleName() + ": " + e.getMessage()).toMap();
+            if (Boolean.TRUE.equals(stages.get("accepted")) && !stages.containsKey("dispatched")) {
+                error.put("outcome", "dispatched_listener_failed");
+            }
+            entry.put("error", redactor.redact(error));
         }
         if (!stages.isEmpty()) {
             entry.put("stages", stages);
         }
         // The instance stops being a clean start once something reached the application, or might have.
-        boolean applied = stages.containsKey("dispatched")
+        boolean applied = Boolean.TRUE.equals(stages.get("accepted"))
+                || stages.containsKey("dispatched")
                 || (kind == ScenarioOps.Kind.AUDIO && Boolean.TRUE.equals(entry.get("ok")))
                 || (kind == ScenarioOps.Kind.DOMAIN && Boolean.TRUE.equals(entry.get("ok")))
                 || (entry.get("error") instanceof Map<?, ?> err
@@ -193,7 +202,10 @@ final class OperationExecutor {
 
         String target = step.string("target");
         Map<String, Object> dispatched;
-        Runnable authorize = () -> checkDispatch(ctx);
+        Runnable authorize = () -> {
+            checkDispatch(ctx);
+            stages.put("accepted", true);
+        };
         switch (op) {
             case "ui.select" -> dispatched = edt.call(op + " " + target,
                     () -> driver.select(target, step.string("option"), authorize));
@@ -218,17 +230,25 @@ final class OperationExecutor {
             }
             case "ui.release" -> {
                 Hold hold = holds.require(target, ctx.client);
+                stages.put("accepted", true);
                 Map<String, Object> released = holds.release(hold, actor, "explicit", ctx.runId, (String) entry.get("operationId"));
                 entry.put("hold", hold.id);
                 entry.put("pressOperationId", hold.pressId);
                 entry.put("cleanup", released.get("cleanup"));
-                if (!Boolean.TRUE.equals(released.get("ok"))) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, Object> error = (Map<String, Object>) released.get("error");
-                    throw rethrow(error);
-                }
                 @SuppressWarnings("unchecked")
                 Map<String, Object> d = (Map<String, Object>) released.get("dispatched");
+                if (d != null) {
+                    stages.put("dispatched", d);
+                }
+                if (!Boolean.TRUE.equals(released.get("ok"))) {
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> error = new LinkedHashMap<>((Map<String, Object>) released.get("error"));
+                    if (d != null && !error.containsKey("outcome")) {
+                        error.put("outcome", "domain_fallback".equals(released.get("cleanup"))
+                                ? "recovered_by_fallback" : "dispatched_unconfirmed");
+                    }
+                    throw rethrow(error);
+                }
                 dispatched = d;
             }
             default -> throw new DriveException(DriveError.INVALID_SCENARIO, "Unknown UI operation " + op);

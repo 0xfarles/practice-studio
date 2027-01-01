@@ -261,4 +261,76 @@ class DriveRecoveryTest {
             assertEquals(first.get("operationId"), completed.get("pressOperationId"));
         }
     }
+
+    @Test
+    void postDispatchListenerFailureReportsAcceptedStageAndOutcome() throws Exception {
+        try (var engine = app.engine(dir)) {
+            var client = engine.connect("agent");
+            ToyApp.onEdt(() -> {
+                var orig = app.button.getActionListeners();
+                for (var l : orig) app.button.removeActionListener(l);
+                app.button.addActionListener(ev -> {
+                    client.close();
+                    throw new IllegalStateException("after real click");
+                });
+                for (var l : orig) app.button.addActionListener(l);
+            });
+            var out = engine.step(Step.of("ui.click", Map.of("target", "toy.button")), client);
+            assertEquals(false, out.get("ok"));
+            assertEquals(1, app.clicks, "Real listener ran before post-dispatch failure");
+            assertEquals(true, ((Map<?, ?>) out.get("stages")).get("accepted"));
+            assertEquals("dispatched_listener_failed", ((Map<?, ?>) out.get("error")).get("outcome"));
+        }
+    }
+
+    @Test
+    void repeatedReentrantEngineCloseAndJournalRolloverRetainRunScopedCleanupEvidence() throws Exception {
+        try (var engine = app.engine(dir)) {
+            var client = engine.connect("agent");
+            ToyApp.onEdt(() -> app.hold.addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    for (int i = 0; i < 2001; i++) {
+                        engine.close();
+                    }
+                }
+            }));
+            RunReport report = engine.sequence(List.of(press), client);
+            assertEquals(List.of(), engine.status().get("holds"));
+            assertTrue(engine.journal().size() < 20, "Idempotent close must not flood the bounded journal");
+            assertTrue(report.cleanup().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && "shutdown".equals(e.get("reason"))),
+                    () -> "Expected run-scoped shutdown cleanup in report: " + report.cleanup());
+        }
+
+        // Also verify ExecutionJournal retains active-run cleanup_complete across >2,000 ring evictions.
+        var redactor = new com.studio.drive.evidence.Redactor();
+        var journal = new ExecutionJournal(redactor);
+        String runId = "rollover-run";
+        String clientId = java.util.UUID.randomUUID().toString();
+        journal.startRun(runId);
+        try {
+            var report = new RunReport(runId, "sequence", null, "agent");
+            report.origin(journal.instanceId, clientId, 0, 0L);
+            journal.record(Map.of(
+                    "event", "cleanup_complete",
+                    "runId", runId,
+                    "clientId", clientId,
+                    "operationId", "op-1",
+                    "hold", "h1",
+                    "reason", "surface_hidden",
+                    "ok", true
+            ));
+            for (int i = 0; i < 2050; i++) {
+                journal.record(Map.of("event", "diagnostic_noise", "seq", i));
+            }
+            assertEquals(2000, journal.events().size());
+            assertTrue(journal.events().stream().noneMatch(e -> "cleanup_complete".equals(e.get("event"))));
+            journal.finish(report, 0L);
+            assertEquals(1, report.cleanup().size());
+            assertEquals("surface_hidden", report.cleanup().getFirst().get("reason"));
+        } finally {
+            journal.endRun(runId);
+        }
+    }
 }

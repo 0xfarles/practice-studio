@@ -113,4 +113,30 @@ class DriveSimLauncherIsolationTest {
         assertFalse(Files.exists(root));
         assertEquals("preserve", Files.readString(sentinel));
     }
+
+    @Test
+    void interruptedClaimCleansPartialOwnerAndAllowsImmediateReuse() throws Exception {
+        Path partial = dir.resolve("partial-claim");
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(IOException.class, () -> SimulatorDirectory.claim(partial));
+        } finally {
+            Thread.interrupted();
+        }
+        assertFalse(Files.exists(partial));
+        try (var claimed = SimulatorDirectory.claim(partial)) {
+            claimed.verify();
+            claimed.remove();
+        }
+        assertFalse(Files.exists(partial));
+
+        Path preExisting = Files.createDirectory(dir.resolve("existing-wide"));
+        Files.setPosixFilePermissions(preExisting,
+                java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        try (var claimed = SimulatorDirectory.claim(preExisting)) {
+            assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"),
+                    Files.getPosixFilePermissions(preExisting));
+            claimed.remove();
+        }
+    }
 }

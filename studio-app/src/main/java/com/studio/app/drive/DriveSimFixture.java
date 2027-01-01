@@ -46,6 +46,7 @@ public final class DriveSimFixture implements AutoCloseable {
     private JTabbedPane tabs;
     private StudioFrame frame;
     private DriveEngine engine;
+    private boolean mounting;
     private boolean closing;
     private boolean deferred;
     private boolean rollbackFailed;
@@ -81,11 +82,38 @@ public final class DriveSimFixture implements AutoCloseable {
             if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
             StudioSettings settings = sim.prepareStores();
             var mount = CompletableFuture.runAsync(() -> {
+                boolean shouldMount;
+                synchronized (sim) {
+                    shouldMount = !sim.closing;
+                    if (shouldMount) {
+                        sim.mounting = true;
+                    }
+                }
+                if (!shouldMount) {
+                    return;
+                }
+                Throwable mountFailure = null;
                 try {
                     sim.mount(settings, installTheme, fixturesDir, title);
                 } catch (RuntimeException | Error failure) {
+                    mountFailure = failure;
                     sim.rollbackFailed = failure.getSuppressed().length != 0;
                     throw failure;
+                } finally {
+                    boolean closeAfterMount;
+                    synchronized (sim) {
+                        sim.mounting = false;
+                        closeAfterMount = sim.closing;
+                    }
+                    if (closeAfterMount) {
+                        try {
+                            sim.closeOnEdt();
+                        } catch (RuntimeException cleanup) {
+                            if (mountFailure != null) {
+                                mountFailure.addSuppressed(cleanup);
+                            }
+                        }
+                    }
                 }
             }, task -> {
                 if (SwingUtilities.isEventDispatchThread()) task.run();
@@ -134,6 +162,9 @@ public final class DriveSimFixture implements AutoCloseable {
                 new RealLoopLibraryRepository(Path.of(settings.realLoopsDir()), List.of(),
                         root.resolve("real-loops-favorites.json")),
                 "SIM", true, true, null, root);
+        if (isClosing()) {
+            return;
+        }
         if (title == null) {
             tabs = runtime.buildOffscreenTabs();
             runtime.switchToPerfHook().set(() -> tabs.setSelectedComponent(runtime.performancePanel()));
@@ -184,9 +215,18 @@ public final class DriveSimFixture implements AutoCloseable {
         else new CockpitShutdown(this::closeOnEdt).run();
     }
 
+    private synchronized boolean isClosing() {
+        return closing;
+    }
+
     private void closeOnEdt() {
+        boolean stillMounting;
         synchronized (this) {
             closing = true;
+            stillMounting = mounting;
+        }
+        if (stillMounting) {
+            throw new IllegalStateException("Simulator shutdown pending assembly completion");
         }
         if (engine != null) {
             engine.close();
@@ -196,7 +236,13 @@ public final class DriveSimFixture implements AutoCloseable {
                 // must wait for. Do not consume the one-shot disposal task yet.
                 if (!deferred) {
                     deferred = true;
-                    drained.thenRun(() -> SwingUtilities.invokeLater(this::close));
+                    drained.thenRun(() -> {
+                        if (SwingUtilities.isEventDispatchThread()) {
+                            close();
+                        } else {
+                            SwingUtilities.invokeLater(this::close);
+                        }
+                    });
                 }
                 throw new IllegalStateException("Simulator shutdown pending input recovery");
             }

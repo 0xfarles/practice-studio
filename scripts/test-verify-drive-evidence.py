@@ -84,6 +84,45 @@ class EvidenceTests(unittest.TestCase):
         self.challenge(lambda m, e: e["engine-held"].update(startFrame=1))
         self.challenge(lambda m, e: e["drums-ducked"]["captureIds"].update(to=m["captures"]["baseline"]["id"]))
 
+    def test_metadata_and_state_consistency(self):
+        self.challenge(lambda m, e: e["attack-gain"]["detail"].update(
+            tap="monitor.right", rampFrames=1, audibleReference=False, worstFrame=9_999_999),
+            reason="gain ramp metadata")
+        self.challenge(lambda m, e: e["rest-intact"]["detail"]["taps"]["monitor.left"].update(residualDb=99),
+                       reason="tap verdict")
+        self.challenge(lambda m, e: e["engine-held"]["detail"].update(path="mixer.output.armed"),
+                       reason="assertion readback")
+        self.challenge(lambda m, e: m.update(app={"displayName": "MRT3 Jam Cockpit"}),
+                       reason="evidence class")
+        self.challenge(lambda m, e: e["cleanup-1"]["detail"]["released"][0].update(block="INTERACTIVE"),
+                       "fail", reason="nested release")
+        self.challenge(lambda m, e: e["cleanup-1"]["detail"]["released"][0].update(
+            error={"code": "not_permitted"}), "fail", reason="nested release")
+        self.challenge(lambda m, e: (
+            m["failure"].update(failingTaps=["monitor.left"], message="monitor changed"),
+            e["rest-intact"]["error"].update(failingTaps=["monitor.left"], message="monitor changed")
+        ), "fail", reason="failure attribution")
+
+        for filename, patch, reason in (
+            ("state-before.json", {"mixer.clock.frames": 999}, "baseline telemetry"),
+            ("state-after.json", {"mixer.space.depthDb": -3, "mixer.space.currentOffsetDb": -12},
+             "last rendered telemetry"),
+        ):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory(dir=self.home) as tmp:
+                path = Path(tmp) / "copy"
+                shutil.copytree(self.home / "pass", path)
+                manifest = json.loads((path / "manifest.json").read_bytes())
+                state_file = path / filename
+                state = json.loads(state_file.read_bytes())
+                state.update(patch)
+                state_file.write_text(json.dumps(state))
+                record = next(i for i in manifest["artifacts"] if i["path"] == filename)
+                record.update(sha256=hashlib.sha256(state_file.read_bytes()).hexdigest(),
+                              bytes=state_file.stat().st_size)
+                (path / "manifest.json").write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, reason):
+                    verify.audit(path, "offscreen", manifest["build"]["gitCommit"])
+
 
 if __name__ == "__main__":
     unittest.main()

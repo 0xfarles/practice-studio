@@ -113,4 +113,22 @@
             </plugin>
         </plugins>
     </build>
+
+    <!-- Avoid OpenJDK 27 MTLLayer CVDisplayLink teardown use-after-free under multi-window test churn. -->
+    <profiles>
+        <profile>
+            <id>drive-simulation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>--enable-native-access=ALL-UNNAMED -Dsun.java2d.metal=false -Dsun.java2d.opengl=true</argLine>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

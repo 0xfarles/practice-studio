@@ -133,6 +133,7 @@ final class HoldCoordinator implements AutoCloseable {
                             hold.component = component;
                             hold.dispatchingPress = true;
                         }
+                        stages.put("accepted", true);
                         hold.stopWatching = driver.watchHold(component, reason -> release(hold, "window", reason));
                     });
                 } finally {
@@ -307,6 +308,9 @@ final class HoldCoordinator implements AutoCloseable {
     @Override
     public void close() {
         synchronized (this) {
+            if (closed) {
+                return;
+            }
             closed = true;
             if (active.isEmpty()) drained.complete(null);
         }

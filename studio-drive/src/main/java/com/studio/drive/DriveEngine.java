@@ -181,22 +181,27 @@ public final class DriveEngine implements AutoCloseable {
     public RunReport run(Scenario scenario, Map<String, ?> params) {
         return locked(() -> {
             String runId = scenario.name() + "-" + java.util.UUID.randomUUID();
-            RunReport report = new RunReport(runId, scenario.name(), scenario.sha256(), "scenario");
-            report.environment(MODE_SIM, cfg.surface, clockMode(), audio.sampleRate);
-            Context ctx = new Context(new ClientContext(this, "scenario"), report, cfg.timeoutMs, false);
-            scenarioClient = ctx.client;
-            report.origin(journal.instanceId, ctx.client.id, fixtures.generation(), audio.frame);
+            journal.startRun(runId);
             try {
-                operations.requireNoForeignHolds();
-                checkRequirements(scenario);
-            } catch (DriveException e) {
-                report.fail(RunReport.ERROR, "(requirements)", e.toMap());
+                RunReport report = new RunReport(runId, scenario.name(), scenario.sha256(), "scenario");
+                report.environment(MODE_SIM, cfg.surface, clockMode(), audio.sampleRate);
+                Context ctx = new Context(new ClientContext(this, "scenario"), report, cfg.timeoutMs, false);
+                scenarioClient = ctx.client;
+                report.origin(journal.instanceId, ctx.client.id, fixtures.generation(), audio.frame);
+                try {
+                    operations.requireNoForeignHolds();
+                    checkRequirements(scenario);
+                } catch (DriveException e) {
+                    report.fail(RunReport.ERROR, "(requirements)", e.toMap());
+                    journal.finish(report, audio.frame);
+                    return report;
+                }
+                ScenarioRunner.run(scenario, params, executorFor(ctx), report);
                 journal.finish(report, audio.frame);
                 return report;
+            } finally {
+                journal.endRun(runId);
             }
-            ScenarioRunner.run(scenario, params, executorFor(ctx), report);
-            journal.finish(report, audio.frame);
-            return report;
         });
     }
 
@@ -209,28 +214,33 @@ public final class DriveEngine implements AutoCloseable {
         return locked(() -> {
             requireClient(client);
             String runId = "sequence-" + java.util.UUID.randomUUID();
-            RunReport report = new RunReport(runId, "sequence", null, client.actor);
-            report.environment(MODE_SIM, cfg.surface, clockMode(), audio.sampleRate);
-            report.origin(journal.instanceId, client.id, fixtures.generation(), audio.frame);
-            if (fixtures.loaded() != null) report.addFixture(fixtures.loaded().name(), fixtures.loaded().sha256());
-            if (steps.size() > MAX_SEQUENCE_STEPS) {
-                report.fail(RunReport.ERROR, "(sequence)", new DriveException(DriveError.NOT_PERMITTED,
-                        "A sequence may contain at most " + MAX_SEQUENCE_STEPS + " steps").toMap());
-                journal.finish(report, audio.frame);
-                return report;
-            }
+            journal.startRun(runId);
             try {
-                operations.requireNoForeignHolds();
-            } catch (DriveException e) {
-                report.fail(RunReport.ERROR, "(requirements)", e.toMap());
+                RunReport report = new RunReport(runId, "sequence", null, client.actor);
+                report.environment(MODE_SIM, cfg.surface, clockMode(), audio.sampleRate);
+                report.origin(journal.instanceId, client.id, fixtures.generation(), audio.frame);
+                if (fixtures.loaded() != null) report.addFixture(fixtures.loaded().name(), fixtures.loaded().sha256());
+                if (steps.size() > MAX_SEQUENCE_STEPS) {
+                    report.fail(RunReport.ERROR, "(sequence)", new DriveException(DriveError.NOT_PERMITTED,
+                            "A sequence may contain at most " + MAX_SEQUENCE_STEPS + " steps").toMap());
+                    journal.finish(report, audio.frame);
+                    return report;
+                }
+                try {
+                    operations.requireNoForeignHolds();
+                } catch (DriveException e) {
+                    report.fail(RunReport.ERROR, "(requirements)", e.toMap());
+                    journal.finish(report, audio.frame);
+                    return report;
+                }
+                Context ctx = new Context(client, report, cfg.timeoutMs, true);
+                ScenarioRunner.runSequence(List.copyOf(steps), executorFor(ctx), report);
+                if (!client.disconnected) client.captures.putAll(report.captures());
                 journal.finish(report, audio.frame);
                 return report;
+            } finally {
+                journal.endRun(runId);
             }
-            Context ctx = new Context(client, report, cfg.timeoutMs, true);
-            ScenarioRunner.runSequence(List.copyOf(steps), executorFor(ctx), report);
-            if (!client.disconnected) client.captures.putAll(report.captures());
-            journal.finish(report, audio.frame);
-            return report;
         });
     }
 
@@ -316,7 +326,10 @@ public final class DriveEngine implements AutoCloseable {
     /** A close request can return pending. Window owners must keep Swing and storage
      * available until this signal, including through nested listener dispatch. */
     public java.util.concurrent.CompletionStage<Void> holdsDrained() {
-        return holds.drained();
+        return java.util.concurrent.CompletableFuture.allOf(
+                holds.drained().toCompletableFuture(),
+                edt.drained()
+        ).minimalCompletionStage();
     }
 
     @Override

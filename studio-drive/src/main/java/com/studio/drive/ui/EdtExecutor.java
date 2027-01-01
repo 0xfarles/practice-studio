@@ -63,6 +63,8 @@ public final class EdtExecutor {
     private volatile boolean stopped;
     private volatile CompletableFuture<?> inFlight;
     private volatile String inFlightLabel;
+    private int activeCalls;
+    private final CompletableFuture<Void> drained = new CompletableFuture<>();
 
     public EdtExecutor(long defaultTimeoutMs, Listener listener) {
         this.defaultTimeoutMs = defaultTimeoutMs;
@@ -75,7 +77,38 @@ public final class EdtExecutor {
 
     /** Cancel queued and future application work. Safety cleanup remains available. */
     public void stop() {
-        stopped = true;
+        boolean idle;
+        synchronized (this) {
+            stopped = true;
+            idle = activeCalls == 0;
+        }
+        if (idle) {
+            drained.complete(null);
+        }
+    }
+
+    /** Completes once {@link #stop()} has been called and every in-progress EDT dispatch has exited. */
+    public CompletableFuture<Void> drained() {
+        return drained;
+    }
+
+    private synchronized void beginActiveCall() {
+        activeCalls++;
+    }
+
+    private void endActiveCall(boolean topLevel) {
+        boolean nowIdle;
+        synchronized (this) {
+            activeCalls--;
+            nowIdle = stopped && activeCalls == 0;
+        }
+        if (nowIdle) {
+            if (topLevel) {
+                drained.complete(null);
+            } else {
+                SwingUtilities.invokeLater(() -> drained.complete(null));
+            }
+        }
     }
 
     private void checkRunning() {
@@ -115,10 +148,13 @@ public final class EdtExecutor {
                     Map.of("inFlight", String.valueOf(inFlightLabel)));
         }
         if (SwingUtilities.isEventDispatchThread()) {
+            beginActiveCall();
             try {
                 return task.call();
             } catch (Exception e) {
                 throw unwrap(e);
+            } finally {
+                endActiveCall(false);
             }
         }
 
@@ -130,11 +166,21 @@ public final class EdtExecutor {
                 taskListener.droppedAfterTimeout(label);
                 return;
             }
+            T value = null;
+            Throwable failure = null;
+            beginActiveCall();
             try {
                 checkRunning();
-                future.complete(task.call());
+                value = task.call();
             } catch (Throwable t) {
-                future.completeExceptionally(t);
+                failure = t;
+            } finally {
+                endActiveCall(true);
+            }
+            if (failure != null) {
+                future.completeExceptionally(failure);
+            } else {
+                future.complete(value);
             }
         });
 

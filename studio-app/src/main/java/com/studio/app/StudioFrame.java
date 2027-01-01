@@ -216,7 +216,7 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
     }
 
     void discard() {
-        CockpitShutdown.all(shutdown::run, super::dispose);
+        CockpitShutdown.all(renderClock::stop, () -> setVisible(false), shutdown::run, super::dispose);
     }
 
     @Override

@@ -69,18 +69,27 @@ final class SimulatorDirectory implements AutoCloseable {
     }
 
     static SimulatorDirectory claim(Path root) throws IOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new java.nio.channels.ClosedByInterruptException();
+        }
         Path path = root.toAbsolutePath().normalize();
         if (path.getParent() == null) throw new IOException("Expected a private simulator directory");
         var parent = open(path.getParent(), true);
         try {
+            boolean createdDir = false;
             try {
                 Files.createDirectory(path, PosixFilePermissions.asFileAttribute(
                         PosixFilePermissions.fromString("rwx------")));
+                createdDir = true;
             } catch (java.nio.file.FileAlreadyExistsException existing) {
                 // The offscreen API also accepts an existing empty test directory.
             }
             var directory = parent.newDirectoryStream(path.getFileName(), NO_LINKS);
             try {
+                var posix = directory.getFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class);
+                if (posix != null) {
+                    posix.setPermissions(PosixFilePermissions.fromString("rwx------"));
+                }
                 try (var contents = directory.newDirectoryStream(Path.of("."), NO_LINKS)) {
                     if (contents.iterator().hasNext()) throw new IOException("Simulator directory is not empty");
                 }
@@ -90,7 +99,19 @@ final class SimulatorDirectory implements AutoCloseable {
                 try {
                     return new SimulatorDirectory(path, parent, directory, marker);
                 } catch (Throwable failure) {
-                    marker.close();
+                    try {
+                        marker.close();
+                    } catch (Throwable closeFailure) {
+                        failure.addSuppressed(closeFailure);
+                    }
+                    try {
+                        directory.deleteFile(OWNER);
+                        if (createdDir) {
+                            removeEmptyDirectory(parent, path.getFileName(), directory);
+                        }
+                    } catch (Throwable cleanupFailure) {
+                        failure.addSuppressed(cleanupFailure);
+                    }
                     throw failure;
                 }
             } catch (Throwable failure) {

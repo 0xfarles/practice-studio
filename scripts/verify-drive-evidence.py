@@ -60,18 +60,34 @@ def check_assertion(event, manifest):
     check(event.get("captureIds", {}) == refs, "assertion capture identity")
     if cmd["op"] in ("assert.state", "assert.ui"):
         expected = cmd["equals"] if "equals" in cmd else {k: cmd[k] for k in ("value", "text") if k in cmd}
-        check(detail["ok"] is True and detail["actual"] == detail["expected"] == expected, "assertion readback")
+        check(detail.get("path") == cmd.get("path") and detail.get("target") == cmd.get("target")
+              and detail["ok"] is True and detail["actual"] == detail["expected"] == expected,
+              "assertion readback")
     if cmd["op"] == "assert.nonSilent":
         check(not detail["failingTaps"] and detail["rmsDb"] ==
               {k: captures[cmd["capture"]]["taps"][k]["rmsDb"] for k in cmd["taps"]}, "audibility levels")
     if cmd["op"] == "assert.changeDb":
-        check(abs(detail["measuredDb"] - cmd["expectDb"]) <= 0.00051, "measured depth claim")
+        check(detail["tap"] == cmd["tap"] and detail["expectDb"] == cmd["expectDb"]
+              and detail["toleranceDb"] == cmd["toleranceDb"]
+              and abs(detail["measuredDb"] - cmd["expectDb"]) <= 0.00051, "measured depth claim")
+    if cmd["op"] == "assert.gainRamp":
+        start = captures[cmd["to"]]["startFrame"]
+        check(detail["tap"] == cmd["tap"] and detail["rampFrames"] == cmd["rampFrames"]
+              and detail["startDb"] == cmd["startDb"] and detail["endDb"] == cmd["endDb"]
+              and detail["maxError"] == cmd["maxError"] and detail["audibleReference"] is True
+              and type(detail["worstFrame"]) is int and start <= detail["worstFrame"] < start + RATE,
+              "gain ramp metadata")
     if cmd["op"] == "assert.unchanged":
         failing = [] if event["ok"] else ["model.right"]
         check(detail["failingTaps"] == failing and set(detail["taps"]) == set(cmd["taps"]), "protected taps")
         for tap, data in detail["taps"].items():
             check(data["ok"] is data["bitExact"] is (tap not in failing)
-                  and data["changeDb"] == (-12 if tap in failing else 0), "tap verdict")
+                  and data["changeDb"] == (-12 if tap in failing else 0)
+                  and data["residualDb"] == (-2.51 if tap in failing else -200.0), "tap verdict")
+        if not event["ok"]:
+            check(manifest["failure"]["failingTaps"] == failing
+                  and event["error"]["failingTaps"] == failing
+                  and "model.right" in manifest["failure"]["message"], "failure attribution")
 
 
 def check_stream(manifest, operations, source, negative):
@@ -80,9 +96,11 @@ def check_stream(manifest, operations, source, negative):
     check(source["name"] == manifest["scenario"]["name"] and manifest["actor"] == "scenario", "scenario")
     counts = dict.fromkeys(("ui", "domain", "audio", "wait", "assert"), 0)
     if manifest["result"] == "error":
+        msg = manifest["failure"].get("message", "")
         check(source.get("params") and manifest["failedStep"] == "(parameters)" and not params
               and not manifest["fixtures"] and not manifest["captures"] and manifest["counts"] == counts
-              and manifest["clock"]["endFrame"] == 0 and manifest["failure"]["parameter"] == "depthDb",
+              and manifest["clock"]["endFrame"] == 0 and manifest["failure"]["parameter"] == "depthDb"
+              and isinstance(msg, str) and msg.startswith("Parameter 'depthDb' must be "),
               "invalid parameter provenance")
         return
     check(set(params) == set(source.get("params", {})), "resolved parameters")
@@ -147,6 +165,7 @@ def audit(directory, surface, expected_revision=None, identities=None):
           "fresh CLI origin")
     name = manifest["scenario"]["name"]
     check(manifest["mode"] == "sim" and manifest["surface"] == surface
+          and ("app" in manifest) is (surface == "window")
           and manifest["hardware"] == "none" and manifest["audio"] == "simulated", "evidence class")
     check(manifest["clock"]["mode"] == "drive" and manifest["clock"]["sampleRate"] == RATE, "clock")
     check(name in {"mixer.give-me-space.drums-only", "mixer.give-me-space.depth",
@@ -223,11 +242,20 @@ def audit(directory, surface, expected_revision=None, identities=None):
     check(set(manifest["captures"]) == set(expected_windows) and len(hashes) == 2 * len(expected_windows),
           "capture inventory")
     check(len({c["id"] for c in manifest["captures"].values()}) == len(expected_windows), "capture identity")
+    expected_depth = manifest["params"].get("depthDb", -12)
+    states = {}
     for when in (("before", "at-failure", "after") if negative else ("before", "after")):
         state = json.loads((directory / f"state-{when}.json").read_bytes())
         check(state["mixer.output.armed"] is False and state["mixer.monitor.armed"] is False, "armed output")
+        states[when] = state
+    before_state = states["before"]
+    check(before_state["mixer.clock.frames"] == 0 and before_state["mixer.space.held"] is False
+          and before_state["mixer.space.currentOffsetDb"] == 0, "baseline telemetry")
+    state = states["after"]
     check(state["mixer.clock.frames"] == manifest["clock"]["endFrame"]
-          and state["mixer.space.held"] is negative, "last rendered telemetry")
+          and state["mixer.space.held"] is negative
+          and state["mixer.space.depthDb"] == expected_depth
+          and state["mixer.space.currentOffsetDb"] == (-12 if negative else 0), "last rendered telemetry")
     tree = json.loads((directory / "tree-after.json").read_bytes())
     check(any(n["id"] == "mixer.space.hold" and n["visible"] for n in tree), "hidden hold surface")
     presses = [e for e in operations.values() if e["op"] == "ui.press"]
@@ -240,6 +268,7 @@ def audit(directory, surface, expected_revision=None, identities=None):
             check(event["stages"]["dispatched"]["releases"] == len(nested) == int(negative), "cleanup count")
             for release in nested:
                 check(release["operationId"] == event["operationId"] and release["op"] == "ui.release"
+                      and release["block"] == "CLEANUP" and "error" not in release
                       and release["event"] == "cleanup_complete" and release["reason"] == "release_owned"
                       and release["dispatched"]["listeners"] > 0 and release["actor"] == "scenario"
                       and event["startNanos"] <= release["startNanos"] <= release["endNanos"] <= event["endNanos"]
@@ -253,10 +282,21 @@ def audit(directory, surface, expected_revision=None, identities=None):
           and hold["target"] == releases[0]["target"] == presses[0]["target"]
           and releases[0]["hold"] == hold["id"], "hold ownership")
     baseline = {}
+    expected_tones = {
+        "model.left": (330.0, -12.0),
+        "model.right": (550.0, -12.0),
+        "monitor.left": (330.0, -18.0),
+        "monitor.right": (550.0, -18.0),
+    }
     for tap in TAPS:
         samples = struct.unpack("<48000f", raw["baseline", tap])
         check(all(map(math.isfinite, samples)), "invalid baseline " + tap)
         check(math.sqrt(sum(x*x for x in samples) / RATE) > 0.01, "silent baseline " + tap)
+        freq, db = expected_tones[tap]
+        amp = 10.0 ** (db / 20.0)
+        tone_err = max(abs(s - math.sin(2.0 * math.pi * freq * i / RATE) * amp)
+                       for i, s in enumerate(samples))
+        check(tone_err <= 1e-6, "baseline fixture waveform " + tap)
         baseline[tap] = samples
     if negative:
         changed = [tap for tap in TAPS[1:] if raw["baseline", tap] != raw["held", tap]]

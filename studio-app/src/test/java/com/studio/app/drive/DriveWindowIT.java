@@ -1044,6 +1044,8 @@ class DriveWindowIT {
             var release = engine.step(RELEASE, a);
             assertEquals(false, release.get("ok"));
             assertEquals("domain_fallback", release.get("cleanup"));
+            assertEquals(true, ((Map<?, ?>) release.get("stages")).get("accepted"));
+            assertTrue(((Map<?, ?>) release.get("stages")).containsKey("dispatched"));
             assertEquals(List.of(), engine.status().get("holds"));
             edt(() -> { hold(sim).removeMouseListener(fault); return null; });
             var late = engine.sequence(List.of(ADVANCE, Step.of("measure.capture",
@@ -1056,6 +1058,140 @@ class DriveWindowIT {
             });
             assertTrue(edt(mixer::isAutomatedHoldActive));
             apply(sim, a, RELEASE);
+        }
+    }
+
+    @Test
+    void parameterBurstAppliesExactPcmDepthOnVisibleMixer() throws Exception {
+        try (var sim = open("param-burst")) {
+            DrivePhysicalHoldTest.parameterBurst(sim.engine(), sim.runtime().studioMixerTab(), 1024);
+        }
+    }
+
+    @Test
+    void interruptedAssemblyInSecondaryLoopUnwindsWorkersDispatchersAndStorage() throws Exception {
+        var initial = workers();
+        var previous = edt(KeyboardFocusManager::getCurrentKeyboardFocusManager);
+        var caller = Thread.currentThread();
+        var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        var activeDispatchers = java.util.concurrent.ConcurrentHashMap.<java.awt.KeyEventDispatcher>newKeySet();
+        var watchManager = new java.awt.DefaultKeyboardFocusManager() {
+            @Override
+            public void addKeyEventDispatcher(java.awt.KeyEventDispatcher dispatcher) {
+                if (dispatcher != null) activeDispatchers.add(dispatcher);
+                super.addKeyEventDispatcher(dispatcher);
+                if (dispatcher != null && dispatcher.getClass().getName().startsWith("com.studio.mixer")) {
+                    SwingUtilities.invokeLater(caller::interrupt);
+                    var limit = new javax.swing.Timer(4000, ev -> loop.exit());
+                    limit.setRepeats(false);
+                    limit.start();
+                    loop.enter();
+                    limit.stop();
+                }
+            }
+
+            @Override
+            public void removeKeyEventDispatcher(java.awt.KeyEventDispatcher dispatcher) {
+                if (dispatcher != null) activeDispatchers.remove(dispatcher);
+                super.removeKeyEventDispatcher(dispatcher);
+            }
+        };
+        edt(() -> {
+            KeyboardFocusManager.setCurrentKeyboardFocusManager(watchManager);
+            return null;
+        });
+        try {
+            assertThrows(InterruptedException.class, () -> open("interrupted-mount"));
+            Thread.interrupted();
+            loop.exit();
+            edt(() -> null);
+            assertEquals(0, activeDispatchers.size());
+            noLeaks(null, initial);
+            assertNoRoots();
+        } finally {
+            loop.exit();
+            Thread.interrupted();
+            edt(() -> {
+                KeyboardFocusManager.setCurrentKeyboardFocusManager(previous);
+                return null;
+            });
+        }
+    }
+
+    @Test
+    void closeInNestedClickLoopWaitsUntilOuterMutationCompletesBeforeDisposal() throws Exception {
+        var initial = workers();
+        var sim = open("nested-click");
+        var engine = sim.engine();
+        var mixer = sim.runtime().studioMixerTab();
+        var aliveDuringNestedClose = new java.util.concurrent.atomic.AtomicBoolean();
+        var nestedThrew = new java.util.concurrent.atomic.AtomicBoolean();
+        try (var client = engine.connect("clicker")) {
+            assertEquals(true, engine.loadFixture("mixer.separated-stems", client).get("ok"));
+            apply(sim, client, select("mixer"));
+            edt(() -> {
+                var mute = (javax.swing.AbstractButton) descendants(sim.frame())
+                        .filter(c -> "mixer.master.model.mute".equals(DriveIds.idOf(c))).findFirst().orElseThrow();
+                mute.addActionListener(ev -> {
+                    var loop = mute.getToolkit().getSystemEventQueue().createSecondaryLoop();
+                    SwingUtilities.invokeLater(() -> {
+                        try {
+                            sim.close();
+                        } catch (IllegalStateException pending) {
+                            nestedThrew.set(true);
+                            aliveDuringNestedClose.set(sim.frame().isDisplayable() && Files.isDirectory(sim.root()));
+                        } finally {
+                            loop.exit();
+                        }
+                    });
+                    loop.enter();
+                });
+                return null;
+            });
+            var click = engine.step(Step.of("ui.click", Map.of("target", "mixer.master.model.mute")), client);
+            assertEquals(true, click.get("ok"));
+            assertTrue(nestedThrew.get());
+            assertTrue(aliveDuringNestedClose.get());
+            assertTrue(mixer.engine().latestTelemetry().masterMuted());
+        }
+        edt(() -> null);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (Files.exists(sim.root()) && System.nanoTime() < deadline) {
+            edt(() -> null);
+            Thread.sleep(15);
+        }
+        assertFalse(sim.frame().isDisplayable());
+        assertFalse(Files.exists(sim.root()));
+        noLeaks(null, initial);
+        assertNoRoots();
+    }
+
+    @Test
+    void repeatedReentrantClosePreservesSurfaceHiddenCleanupInVisibleSequence() throws Exception {
+        try (var sim = open("rollover"); var client = sim.engine().connect("a")) {
+            var engine = sim.engine();
+            assertEquals(true, engine.loadFixture("mixer.separated-stems", client).get("ok"));
+            apply(sim, client, select("mixer"));
+            edt(() -> {
+                hold(sim).addMouseListener(new MouseAdapter() {
+                    int count;
+                    @Override
+                    public void mousePressed(MouseEvent ev) {
+                        if (++count == 2) {
+                            for (int i = 0; i < 2001; i++) {
+                                engine.close();
+                            }
+                        }
+                    }
+                });
+                return null;
+            });
+            var report = engine.sequence(List.of(PRESS, select("performance"), select("mixer"), PRESS), client);
+            assertEquals(List.of(), engine.status().get("holds"));
+            assertTrue(report.cleanup().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && "surface_hidden".equals(e.get("reason"))));
+            assertTrue(report.cleanup().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && "shutdown".equals(e.get("reason"))));
         }
     }
 }
