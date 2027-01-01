@@ -164,7 +164,7 @@ final class OperationExecutor {
             List<Map<String, Object>> released = new ArrayList<>();
             boolean allOk = true;
             for (Hold hold : holds.owned(ctx.client)) {
-                Map<String, Object> r = holds.release(hold, actor, "release_owned", (String) entry.get("operationId"));
+                Map<String, Object> r = holds.release(hold, actor, "release_owned", ctx.runId, (String) entry.get("operationId"));
                 released.add(r);
                 allOk &= Boolean.TRUE.equals(r.get("ok"));
             }
@@ -203,11 +203,11 @@ final class OperationExecutor {
             }
             case "ui.release" -> {
                 Hold hold = holds.require(target, ctx.client);
-                Map<String, Object> released = holds.release(hold, actor, "explicit", (String) entry.get("operationId"));
+                Map<String, Object> released = holds.release(hold, actor, "explicit", ctx.runId, (String) entry.get("operationId"));
+                entry.put("hold", hold.id);
+                entry.put("pressOperationId", hold.pressId);
+                entry.put("cleanup", released.get("cleanup"));
                 if (!Boolean.TRUE.equals(released.get("ok"))) {
-                    if (released.containsKey("cleanup")) {
-                        entry.put("cleanup", released.get("cleanup"));
-                    }
                     @SuppressWarnings("unchecked")
                     Map<String, Object> error = (Map<String, Object>) released.get("error");
                     throw rethrow(error);

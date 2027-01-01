@@ -51,7 +51,8 @@ class DriveRecoveryTest {
             ToyApp.flushEdt();
             assertFalse(app.engine.held);
             assertEquals(List.of(), engine.status().get("holds"));
-            assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))));
+            assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && Boolean.TRUE.equals(e.get("ok")) && !e.containsKey("error")));
         }
     }
 
@@ -98,7 +99,8 @@ class DriveRecoveryTest {
             }
             ToyApp.flushEdt();
             assertFalse(app.engine.held);
-            assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))));
+            assertTrue(engine.journal().stream().anyMatch(e -> "cleanup_complete".equals(e.get("event"))
+                    && Boolean.TRUE.equals(e.get("ok")) && !e.containsKey("error")));
         }
     }
 
@@ -242,6 +244,21 @@ class DriveRecoveryTest {
             assertTrue(engine.journal().stream().anyMatch(e -> "late_completion".equals(e.get("event"))
                     && operation.equals(e.get("operationId")) && client.id().equals(e.get("clientId"))));
             assertFalse(app.engine.held);
+        }
+    }
+
+    @Test
+    void explicitReleaseAndItsCompletionShareTheReleaseOperationAndLinkToPress() throws Exception {
+        try (var engine = app.engine(dir)) {
+            var client = engine.connect("agent");
+            var first = engine.step(press, client);
+            var last = engine.step(release, client);
+            var completed = engine.journal().stream().filter(e -> "cleanup_complete".equals(e.get("event")))
+                    .findFirst().orElseThrow();
+            assertEquals(last.get("operationId"), completed.get("operationId"));
+            assertEquals(last.get("runId"), completed.get("runId"));
+            assertEquals(first.get("operationId"), last.get("pressOperationId"));
+            assertEquals(first.get("operationId"), completed.get("pressOperationId"));
         }
     }
 }

@@ -146,4 +146,19 @@ class DriveLifecycleTest {
             }
         }
     }
+
+    @Test
+    void cancellationStillCompletesTeardownAndPreservesInterruption() throws Exception {
+        Path root = dir.resolve("cancel");
+        var sim = DriveSimFixture.assemble(root, false, true);
+        try {
+            Thread.currentThread().interrupt();
+            sim.close();
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertFalse(Files.exists(root));
+        } finally {
+            Thread.interrupted();
+            sim.close();
+        }
+    }
 }

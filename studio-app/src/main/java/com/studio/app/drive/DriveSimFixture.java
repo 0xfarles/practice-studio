@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import java.util.concurrent.CompletableFuture;
 
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
@@ -20,10 +21,10 @@ import com.javabot.cp.api.FakeChordPulseApi;
 import com.mrt3.control.api.FakeMrtApi;
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.StudioApp;
-import com.studio.fm9.FakeFm9ToneService;
 import com.studio.app.StudioApp.StudioRuntime;
 import com.studio.drive.DriveEngine;
 import com.studio.events.StudioSettings;
+import com.studio.fm9.FakeFm9ToneService;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
 import com.studio.roulette.FakeMusicCoCaBridge;
 
@@ -63,6 +64,7 @@ public final class DriveSimFixture implements AutoCloseable {
      */
     public static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose)
             throws Exception {
+        if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
         root = root.toAbsolutePath().normalize();
         Files.createDirectories(root);
         try (var existing = Files.list(root)) {
@@ -70,6 +72,8 @@ public final class DriveSimFixture implements AutoCloseable {
                 throw new IOException("Simulator needs an empty private directory");
             }
         }
+        // Atomically claim even an existing empty root so concurrent assemblies cannot share it.
+        Files.createFile(root.resolve(".sim-owner"));
         Path companion = Files.createDirectories(root.resolve("companion"));
         Path realLoops = Files.createDirectories(root.resolve("real_loops"));
         Path settingsFile = root.resolve("settings.json");
@@ -94,7 +98,9 @@ public final class DriveSimFixture implements AutoCloseable {
 
     private static void assembleOnEdt(Path root, Path realLoops, Path settingsFile, boolean installTheme,
                                       StudioRuntime[] runtimeHolder, JTabbedPane[] tabsHolder) throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
+        // Join the installation even on interruption. Deleting the root while a queued EDT
+        // task can still start would leave an unowned runtime behind.
+        CompletableFuture.runAsync(() -> {
             if (installTheme) {
                 ThemeSupport.installStandaloneTheme();
             }
@@ -122,7 +128,11 @@ public final class DriveSimFixture implements AutoCloseable {
             rt.switchToPerfHook().set(() -> offscreen.setSelectedComponent(rt.performancePanel()));
             rt.switchToFm9RigHook().set(() -> offscreen.setSelectedComponent(rt.fm9RigTab()));
             tabsHolder[0] = offscreen;
-        });
+        }, task -> {
+            if (SwingUtilities.isEventDispatchThread()) task.run();
+            else SwingUtilities.invokeLater(task);
+        }).join();
+        if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
     }
 
     public StudioRuntime runtime() {

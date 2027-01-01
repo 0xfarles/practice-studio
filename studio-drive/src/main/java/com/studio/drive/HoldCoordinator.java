@@ -3,10 +3,10 @@ package com.studio.drive;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 
 import javax.swing.JComponent;
 
@@ -64,12 +64,12 @@ final class HoldCoordinator implements AutoCloseable {
     private final UiDriver driver;
     private final EdtExecutor edt;
     private final List<DriveAdapter> adapters;
-    private final Consumer<Map<String, Object>> journal;
+    private final ExecutionJournal journal;
     private int next;
     private boolean closed;
 
     HoldCoordinator(UiDriver driver, EdtExecutor edt, List<DriveAdapter> adapters,
-                    Consumer<Map<String, Object>> journal) {
+                    ExecutionJournal journal) {
         this.driver = driver;
         this.edt = edt;
         this.adapters = adapters;
@@ -146,10 +146,10 @@ final class HoldCoordinator implements AutoCloseable {
     }
 
     Map<String, Object> release(Hold hold, String actor, String reason) {
-        return release(hold, actor, reason, java.util.UUID.randomUUID().toString());
+        return release(hold, actor, reason, hold.runId, java.util.UUID.randomUUID().toString());
     }
 
-    Map<String, Object> release(Hold hold, String actor, String reason, String operationId) {
+    Map<String, Object> release(Hold hold, String actor, String reason, String runId, String operationId) {
         var event = new LinkedHashMap<String, Object>();
         event.put("operationId", operationId);
         event.put("pressOperationId", hold.pressId);
@@ -158,7 +158,7 @@ final class HoldCoordinator implements AutoCloseable {
         event.put("op", "ui.release");
         event.put("actor", actor);
         event.put("clientId", hold.client.id);
-        event.put("runId", hold.runId);
+        event.put("runId", runId);
         event.put("target", hold.target);
         event.put("path", "ui");
         event.put("hold", hold.id);
@@ -168,20 +168,23 @@ final class HoldCoordinator implements AutoCloseable {
                 return Map.of("ok", true, "cleanup", "released");
             }
             if (hold.state == State.RELEASE_PENDING) {
-                return pending(event);
+                return journal.record(pending(event));
             }
             hold.state = State.RELEASE_PENDING;
         }
         // Separate snapshots so a late callback can never mutate the caller's result.
-        var result = new LinkedHashMap<>(event);
-        boolean done = edt.cleanup("release " + hold.target, () -> complete(hold, result),
-                edt.defaultTimeoutMs());
+        var completionEvent = new LinkedHashMap<>(event);
+        var result = new CompletableFuture<Map<String, Object>>();
+        boolean done = edt.cleanup("release " + hold.target,
+                () -> complete(hold, completionEvent, result), edt.defaultTimeoutMs());
         if (!done) {
-            var queued = pending(event);
-            journal.accept(queued);
-            return queued;
+            synchronized (this) {
+                // A callback may have completed between the timeout and this check.
+                if (result.isDone()) return result.join();
+                return journal.record(pending(event));
+            }
         }
-        return result;
+        return result.join();
     }
 
     private Map<String, Object> pending(Map<String, Object> entry) {
@@ -192,7 +195,8 @@ final class HoldCoordinator implements AutoCloseable {
         return entry;
     }
 
-    private void complete(Hold hold, Map<String, Object> result) {
+    private void complete(Hold hold, Map<String, Object> result,
+                          CompletableFuture<Map<String, Object>> completion) {
         boolean released = false;
         try {
             if (hold.component != null) {
@@ -224,7 +228,7 @@ final class HoldCoordinator implements AutoCloseable {
         }
         synchronized (this) {
             result.put("event", "cleanup_complete");
-            journal.accept(result);
+            completion.complete(journal.record(result));
             if ("lease_expired".equals(result.get("reason")) || !released) {
                 hold.client.notice("Hold " + hold.id + " on " + hold.target + " (" + result.get("reason") + ") "
                         + (released ? "was released automatically." : "could not be released. Recovery required."));

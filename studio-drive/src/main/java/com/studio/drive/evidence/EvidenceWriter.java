@@ -102,7 +102,8 @@ public final class EvidenceWriter {
         writeSnapshot(dir, "after", report.after(), redactor, artifacts);
         writeSnapshot(dir, "at-failure", report.atFailure(), redactor, artifacts);
 
-        if ("sequence".equals(report.name()) && report.steps().stream().allMatch(s -> s.containsKey("command"))) {
+        if ("sequence".equals(report.name()) && !report.steps().isEmpty()
+                && report.steps().stream().allMatch(s -> s.containsKey("command") && redactor.redact(s).equals(s))) {
             var commands = report.steps().stream().map(s -> s.get("command")).toList();
             writeText(dir, "commands.json", PRETTY.writeValueAsString(commands), "application/json; drive-sequence", artifacts);
         }

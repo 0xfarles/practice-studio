@@ -31,13 +31,22 @@ final class CockpitShutdown implements Runnable {
         } else {
             SwingUtilities.invokeLater(cleanup);
         }
+        boolean interrupted = false;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
         try {
-            cleanup.get(6, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted during application shutdown", e);
+            // A cancelled caller must still join teardown before deleting the private data root.
+            while (true) {
+                try {
+                    cleanup.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                    return;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
         } catch (ExecutionException | TimeoutException e) {
             throw new IllegalStateException("Incomplete application shutdown", e);
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
         }
     }
 }

@@ -124,12 +124,16 @@ public final class DriveEngine implements AutoCloseable {
     private volatile ClientContext scenarioClient;
 
     public DriveEngine(Config config) {
-        this.cfg = Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(config, "config");
+        this.cfg = new Config().roots(config.roots).adapters(config.adapters).fixturesDir(config.fixturesDir)
+                .surface(config.surface).appDisplayName(config.appDisplayName).timeoutMs(config.timeoutMs)
+                .edtTimeoutMs(config.edtTimeoutMs).leases(config.defaultLeaseMs, config.maxLeaseMs)
+                .modalProbe(config.modalProbe);
         if (cfg.roots.isEmpty()) throw new IllegalArgumentException("A root component is required");
         driver = new UiDriver(cfg.roots, cfg.modalProbe);
         edt = new EdtExecutor(cfg.edtTimeoutMs, journal);
         fixtures = new FixtureLoader(cfg.fixturesDir, cfg.adapters, edt);
-        holds = new HoldCoordinator(driver, edt, cfg.adapters, journal::record);
+        holds = new HoldCoordinator(driver, edt, cfg.adapters, journal);
         audio = new CaptureStore(edt, cfg.adapters);
         operations = new OperationExecutor(cfg, driver, edt, holds, audio, fixtures, journal, redactor, clients);
     }
@@ -341,7 +345,7 @@ public final class DriveEngine implements AutoCloseable {
                 List<Map<String, Object>> entries = new ArrayList<>();
                 for (Hold hold : holds.owned(ctx.client)) {
                     Map<String, Object> entry = holds.release(hold, ctx.client.actor, "run_end");
-                    entries.add(journal.record(entry));
+                    entries.add(entry);
                 }
                 return entries;
             }
