@@ -19,7 +19,6 @@ import com.javabot.ui.WindowPlacement;
 import com.javabot.workbench.settings.AppSettingsStore;
 import com.studio.app.profile.StudioProfileManager;
 import com.studio.events.StudioEventBus;
-import com.studio.events.StudioSettings;
 import com.studio.fm9.ui.Fm9RigTabPanel;
 import com.studio.harmonic.StudioHarmonicCoordinator;
 import com.studio.harmonic.realloops.RealLoopLibraryRepository;
@@ -48,7 +47,8 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
     private final StudioMenuBar menuBar;
     private final Timer renderClock;
     private final Runnable onShutdown;
-    private boolean closed;
+    private final CockpitShutdown shutdown;
+    private volatile Runnable disposalOwner;
 
     public StudioFrame(
             String title,
@@ -102,6 +102,12 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         if (fm9RigTab != null) {
             tabs.addTab("FM9 Rig", fm9RigTab);
         }
+        StudioTabKeys.tagTabs(tabs);
+        StudioTabKeys.key(performancePanel, StudioTabKeys.PERFORMANCE);
+        StudioTabKeys.key(roulettePanel, StudioTabKeys.ROULETTE);
+        StudioTabKeys.key(realLoopsTab, StudioTabKeys.REAL_LOOPS);
+        StudioTabKeys.key(jamDeckTab, StudioTabKeys.JAM_DECK);
+        StudioTabKeys.key(fm9RigTab, StudioTabKeys.FM9_RIG);
 
         // Stop in-tab Real Loops audition cleanly whenever user switches away from the Real Loops tab
         tabs.addChangeListener(e -> {
@@ -115,7 +121,7 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
                 realLoopsRepo, realLoopsTab::rescanAsync,
                 llmHandle, settingsStore, bus, this::dispose);
         setJMenuBar(menuBar);
-        installDesktopPreferencesHandler();
+        if (settingsStore != null) installDesktopPreferencesHandler();
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(tabs);
@@ -125,25 +131,28 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
             int w = Math.min(1440, usable.width - 28);
             int h = Math.min(880, usable.height - 28);
             setMinimumSize(new Dimension(1020, Math.min(680, usable.height - 28)));
-            WindowPlacement.bind(
-                    this,
-                    WindowBoundsStore.at(StudioSettings.defaultDataDir()),
-                    "studio-main",
-                    w,
-                    h
-            );
+            if (settingsStore == null) {
+                // Ephemeral windows must have no deferred bounds writer after root deletion.
+                setSize(w, h);
+                setLocationByPlatform(true);
+            } else {
+                WindowPlacement.bind(this, WindowBoundsStore.at(profileManager.store().profilesDir().getParent()),
+                        "studio-main", w, h);
+            }
         }
 
         // 60 Hz deterministic playhead & render clock (routes to active ChordPulse or Real Loops engine)
         this.renderClock = new Timer(16, e -> coordinator.pollPlayheadTick());
-        this.renderClock.start();
+        this.shutdown = new CockpitShutdown(() -> CockpitShutdown.all(renderClock::stop, menuBar::close,
+                onShutdown == null ? null : onShutdown::run));
 
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent e) {
-                close();
+                if (disposalOwner == null) close();
             }
         });
+        this.renderClock.start();
     }
 
     private void installDesktopPreferencesHandler() {
@@ -196,22 +205,29 @@ public final class StudioFrame extends JFrame implements AutoCloseable {
         }
     }
 
+    /** Give an external owner the first opportunity to complete input cleanup before
+     * even a direct dispose or WINDOW_CLOSING can destroy the peer. */
+    public Runnable ownDisposal(Runnable owner) {
+        if (isDisplayable() || disposalOwner != null || onShutdown != null) {
+            throw new IllegalStateException("Window already owned");
+        }
+        disposalOwner = java.util.Objects.requireNonNull(owner);
+        return this::discard;
+    }
+
+    void discard() {
+        CockpitShutdown.all(renderClock::stop, () -> setVisible(false), shutdown::run, super::dispose);
+    }
+
     @Override
-    public synchronized void close() {
-        if (closed) {
-            return;
-        }
-        closed = true;
-        renderClock.stop();
-        menuBar.close();
-        performancePanel.close();
-        roulettePanel.close();
-        realLoopsTab.close();
-        if (fm9RigTab != null) {
-            fm9RigTab.close();
-        }
-        if (onShutdown != null) {
-            onShutdown.run();
-        }
+    public void dispose() {
+        if (disposalOwner != null) disposalOwner.run();
+        else super.dispose();
+    }
+
+    @Override
+    public void close() {
+        if (disposalOwner != null) disposalOwner.run();
+        else shutdown.run();
     }
 }

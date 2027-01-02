@@ -104,6 +104,7 @@ public final class MixEngine {
         private volatile long writeIndex = 0L;
         @SuppressWarnings("unused")
         private volatile long readIndex = 0L;
+        private volatile long droppedCount = 0L;
 
         PreallocatedCommandQueue(int powerOfTwoCapacity) {
             this.capacity = powerOfTwoCapacity;
@@ -123,6 +124,7 @@ public final class MixEngine {
                 long w = (long) VH_WRITE.getOpaque(this);
                 long r = (long) VH_READ.getAcquire(this);
                 if (w - r >= capacity) {
+                    droppedCount++;
                     return false;
                 }
                 CommandSlot slot = slots[(int) (w & mask)];
@@ -146,6 +148,14 @@ public final class MixEngine {
 
         void advanceRead(long nextRead) {
             VH_READ.setRelease(this, nextRead);
+        }
+
+        boolean hasPending() {
+            return availableEnd() != (long) VH_READ.getAcquire(this);
+        }
+
+        long droppedCount() {
+            return droppedCount;
         }
     }
 
@@ -759,9 +769,34 @@ public final class MixEngine {
         return latestSnapshot;
     }
 
+    public boolean hasPendingCommands() {
+        return commandQueue.hasPending();
+    }
+
+    public long droppedCommandCount() {
+        return commandQueue.droppedCount();
+    }
+
     public void flushPendingCommands() {
         drainPendingCommands();
         publishTelemetry();
+    }
+
+    /**
+     * Exclusive offline clock only. Apply queued commands without rendering samples
+     * or replacing the published block telemetry.
+     */
+    public void drainOfflineCommands() {
+        drainPendingCommands();
+    }
+
+    /**
+     * Exclusive offline clock only. Apply queued input and read back the actual envelope
+     * latch without rendering samples or replacing the published block telemetry.
+     */
+    public boolean synchronizeOfflineHold() {
+        drainPendingCommands();
+        return giveMeSpaceEnvelope.isHeld();
     }
 
     // --------------------------------------------------------- Offline & Real-Time Rendering

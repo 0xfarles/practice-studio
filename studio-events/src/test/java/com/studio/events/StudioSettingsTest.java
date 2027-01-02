@@ -16,6 +16,20 @@ class StudioSettingsTest {
     Path tempDir;
 
     @Test
+    void explicitDataDirectoryRedirectsDefaultSettingsWithoutChangingHome() {
+        String previous = System.getProperty("studio.data.dir");
+        try {
+            System.setProperty("studio.data.dir", tempDir.toString());
+            assertEquals(tempDir.resolve("studio.json"), StudioSettings.defaultSettingsFile());
+            System.setProperty("studio.data.dir", " ");
+            assertEquals(Path.of(System.getProperty("user.home"), ".practice-studio"), StudioSettings.defaultDataDir());
+        } finally {
+            if (previous == null) System.clearProperty("studio.data.dir");
+            else System.setProperty("studio.data.dir", previous);
+        }
+    }
+
+    @Test
     void roundTripsFm9PerformanceAutomationFieldsAndMigratesLegacyJsonCleanly() throws Exception {
         Path legacyFile = tempDir.resolve("legacy.json");
         Files.writeString(legacyFile, """

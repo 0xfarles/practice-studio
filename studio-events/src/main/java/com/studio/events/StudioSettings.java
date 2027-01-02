@@ -442,6 +442,8 @@ public record StudioSettings(
     }
 
     public static Path defaultDataDir() {
+        String directory = System.getProperty("studio.data.dir");
+        if (directory != null && !directory.isBlank()) return Path.of(directory);
         return Path.of(System.getProperty("user.home"), ".practice-studio");
     }
 

@@ -1,0 +1,29 @@
+{
+  "drive": 1,
+  "name": "mixer.give-me-space.all-backing-negative",
+  "description": "Expected to FAIL at rest-intact. The target is left on All Backing and the state checks expect All Backing, so the UI and the engine agree with each other. The audio checks are the Drums Only ones. Only the measured PCM can object: the pad on model.right is ducked too.",
+  "requires": { "mode": "sim", "clock": "drive" },
+  "setup": [ { "op": "setup.fixture", "name": "mixer.separated-stems" } ],
+  "steps": [
+    { "id": "open-mixer",       "op": "ui.select", "target": "studio.tabs", "option": "mixer" },
+
+    { "id": "target-all",       "op": "ui.select", "target": "mixer.space.target", "option": "ALL_BACKING" },
+    { "id": "advance-all",      "op": "audio.advance", "frames": 48000 },
+    { "id": "engine-all",       "op": "assert.state", "path": "mixer.space.targetBuses", "equals": ["pad", "drums", "real_loops"] },
+    { "id": "ui-all",           "op": "assert.ui", "target": "mixer.space.target", "value": "ALL_BACKING" },
+
+    { "id": "baseline",         "op": "measure.capture", "as": "baseline", "frames": 48000 },
+    { "id": "audible",          "op": "assert.nonSilent", "capture": "baseline", "taps": ["model.left", "model.right", "monitor.left", "monitor.right"], "minRmsDb": -40 },
+
+    { "id": "press",            "op": "ui.press", "target": "mixer.space.hold" },
+    { "id": "ui-held",          "op": "assert.ui", "target": "mixer.space.status", "text": "GIVING SPACE (HOLDING)" },
+    { "id": "ramp",             "op": "audio.advance", "frames": 48000 },
+    { "id": "engine-held",      "op": "assert.state", "path": "mixer.space.held", "equals": true },
+    { "id": "held",             "op": "measure.capture", "as": "held", "frames": 48000 },
+    { "id": "drums-ducked",     "op": "assert.changeDb", "from": "baseline", "to": "held", "tap": "model.left", "expectDb": -12.0, "toleranceDb": 0.05 },
+    { "id": "rest-intact",      "op": "assert.unchanged", "from": "baseline", "to": "held", "taps": ["model.right", "monitor.left", "monitor.right"], "match": "bitExact" },
+
+    { "id": "release",          "op": "ui.release", "target": "mixer.space.hold" }
+  ],
+  "finally": [ { "op": "ui.releaseOwnedHolds" } ]
+}

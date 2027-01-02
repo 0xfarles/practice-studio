@@ -23,6 +23,7 @@
         <module>studio-harmonic</module>
         <module>studio-fm9</module>
         <module>studio-mixer</module>
+        <module>studio-drive</module>
         <module>studio-app</module>
     </modules>
 
@@ -65,6 +66,11 @@
             <dependency>
                 <groupId>com.studio</groupId>
                 <artifactId>studio-mixer</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.studio</groupId>
+                <artifactId>studio-drive</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

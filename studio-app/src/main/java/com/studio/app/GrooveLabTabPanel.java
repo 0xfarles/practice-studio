@@ -29,9 +29,15 @@ import com.studio.harmonic.realloops.StemMixMode;
 
 /** The tab owns the editor. Studio owns transport, routing and both output devices. */
 public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
+    public enum KitState { LOADING, READY, MISSING }
+
+    public static final String MISSING_KIT_MESSAGE =
+            "Build the Groove Lab kit in mrt3-goose, then reopen Studio.";
+
     private final StudioHarmonicCoordinator coordinator;
     private final Path kit;
     private final boolean simulator;
+    private final GroovePanel.PromptGlide glide;
     private final JButton play = new JButton("Play in Studio");
     private final JButton restart = new JButton("Restart");
     private final JButton stop = new JButton("Stop");
@@ -41,9 +47,12 @@ public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
     private final Timer refresh = new Timer(40, event -> {
         if (isShowing()) updateTransport();
     });
-    private final SwingWorker<GrooveEngine, Void> loader;
+    private SwingWorker<GrooveEngine, Void> loader;
+    private long loadGeneration;
+    private volatile KitState kitState = KitState.LOADING;
     private GrooveEngine engine;
     private GroovePanel editor;
+    private JScrollPane editorScroll;
     private boolean wasPlaying;
     private boolean closed;
     private String failure;
@@ -54,6 +63,15 @@ public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
         this.kit = kit;
         this.coordinator = coordinator;
         this.simulator = simulator;
+        this.glide = glide;
+        // Plain client properties so ordinary launches load zero com.studio.drive.* classes.
+        play.putClientProperty("studio.drive.id", "groove.transport.play");
+        restart.putClientProperty("studio.drive.id", "groove.transport.restart");
+        stop.putClientProperty("studio.drive.id", "groove.transport.stop");
+        mute.putClientProperty("studio.drive.id", "groove.monitor.mute");
+        status.putClientProperty("studio.drive.id", "groove.status");
+        route.putClientProperty("studio.drive.id", "groove.route");
+
         var strip = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 6));
         strip.setBorder(BorderFactory.createEmptyBorder(4, 12, 0, 0));
         var mix = new JButton("Performance");
@@ -74,30 +92,86 @@ public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
         }));
         mix.addActionListener(e -> performance.run());
         updateTransport();
-        loader = new SwingWorker<>() {
+        startLoader();
+    }
+
+    private void startLoader() {
+        long gen = ++loadGeneration;
+        kitState = KitState.LOADING;
+        SwingWorker<GrooveEngine, Void> worker = new SwingWorker<>() {
             @Override protected GrooveEngine doInBackground() throws Exception {
                 return GrooveEngine.load(kit, 120);
             }
             @Override protected void done() {
-                if (closed) return;
+                if (closed || gen != loadGeneration || isCancelled()) return;
                 try {
                     engine = get();
                     editor = new GroovePanel(engine, glide);
                     remove(status);
-                    var scroll = new JScrollPane(editor);
-                    scroll.setBorder(null);
-                    scroll.getVerticalScrollBar().setUnitIncrement(20);
-                    add(scroll, BorderLayout.CENTER);
+                    editorScroll = new JScrollPane(editor);
+                    editorScroll.setBorder(null);
+                    editorScroll.getVerticalScrollBar().setUnitIncrement(20);
+                    add(editorScroll, BorderLayout.CENTER);
+                    kitState = KitState.READY;
                     updateTransport();
                     revalidate();
                     repaint();
                 } catch (Exception ex) {
-                    status.setText("Build the Groove Lab kit in mrt3-goose, then reopen Studio.   " + kit);
-                    status.setToolTipText(ex.toString());
+                    kitState = KitState.MISSING;
+                    status.setText(MISSING_KIT_MESSAGE);
+                    status.setToolTipText(kit + "\n" + ex);
+                    updateTransport();
+                    revalidate();
+                    repaint();
                 }
             }
         };
-        loader.execute();
+        loader = worker;
+        worker.execute();
+    }
+
+    public KitState kitState() {
+        return kitState;
+    }
+
+    public String routeText() {
+        return route.getText();
+    }
+
+    public Path kitDir() {
+        return kit;
+    }
+
+    public void refreshTransportUi() {
+        updateTransport();
+    }
+
+    /** Stops Groove playback and restarts background kit loading from {@link #kitDir()}. */
+    public void reloadKit() {
+        if (closed) return;
+        if (loader != null) {
+            loader.cancel(true);
+        }
+        if (active()) {
+            coordinator.stop();
+        }
+        if (editorScroll != null) {
+            remove(editorScroll);
+            editorScroll = null;
+        }
+        wasPlaying = false;
+        editor = null;
+        engine = null;
+        failure = null;
+        status.setText("Loading Groove Lab…");
+        status.setToolTipText(null);
+        if (status.getParent() != this) {
+            add(status, BorderLayout.CENTER);
+        }
+        updateTransport();
+        revalidate();
+        repaint();
+        startLoader();
     }
 
     private boolean active() {
@@ -160,7 +234,7 @@ public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
                 playing ? "Playing" : selected ? "Stopped" : "Ready",
                 simulator ? "Simulated send" : "A2A send → " + looper.audioDevice(), looper.gainDb()));
         if (playing && editor != null) editor.refresh(0);
-        else if (wasPlaying) editor.stopped();
+        else if (wasPlaying && editor != null) editor.stopped();
         wasPlaying = playing;
     }
 
@@ -176,7 +250,10 @@ public final class GrooveLabTabPanel extends JPanel implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
-        loader.cancel(true);
+        loadGeneration++;
+        if (loader != null) {
+            loader.cancel(true);
+        }
         refresh.stop();
     }
 }

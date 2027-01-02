@@ -39,6 +39,7 @@ import com.mrt3.control.ui.MrtConsolePanel;
 import com.mrt3.control.ui.ThemeSupport;
 import com.studio.app.chords.ChordVoicingService;
 import com.studio.app.chords.VoicingOption;
+import com.studio.app.drive.DriveSimLauncher;
 import com.studio.app.fretboard.FretboardViewService;
 import com.studio.app.profile.StudioProfileManager;
 import com.studio.app.profile.StudioProfileStore;
@@ -90,6 +91,7 @@ import com.studio.roulette.PromptRoulettePanel;
  *
  * <p>CLI flags:
  * <ul>
+ *   <li>{@code --drive=sim} — isolated, visible Studio Drive simulation</li>
  *   <li>{@code --fake-all} — offline simulation of ChordPulse, MRT3, MusicCoCa sidecar, Real Loops audio, &amp; LLM</li>
  *   <li>{@code --fake-cp} — simulate ChordPulse API only</li>
  *   <li>{@code --fake-mrt} — simulate MRT3 &amp; MusicCoCa sidecar only</li>
@@ -105,11 +107,19 @@ import com.studio.roulette.PromptRoulettePanel;
  */
 public final class StudioApp {
 
+    public static final String DISPLAY_NAME = "Personal Guitar Practice Studio (v2)";
+
     private StudioApp() {
     }
 
     public static void main(String[] args) throws Exception {
         List<String> flags = splitArgs(args);
+        // Reserve the entire option family, including misspellings and unsupported modes.
+        // Nothing on the normal path (even settings or bridge discovery) is safe as a fallback.
+        if (flags.stream().anyMatch(flag -> flag.startsWith("--drive"))) {
+            DriveSimLauncher.main(flags.toArray(String[]::new));
+            return;
+        }
         boolean fakeAll = flags.contains("--fake-all");
         boolean fakeCp = fakeAll || flags.contains("--fake-cp");
         boolean fakeMrt = fakeAll || flags.contains("--fake-mrt");
@@ -244,9 +254,7 @@ public final class StudioApp {
                     settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle, settingsStore, jamEventStore,
                     corpus, favorites, dbPath, candidateDbs, presetsDir, realLoopsRepo,
                     finalBridgeNote, fakeMrt, fakeAudio, finalBridge);
-            String title = fakeAll
-                    ? "Personal Guitar Practice Studio (v2) [SIMULATOR]"
-                    : "Personal Guitar Practice Studio (v2)";
+            String title = fakeAll ? DISPLAY_NAME + " [SIMULATOR]" : DISPLAY_NAME;
             StudioFrame frame = runtime.buildFrame(title);
             if ("groove".equalsIgnoreCase(tabArg)) frame.tabs().setSelectedComponent(runtime.grooveLabTab());
             else if ("mixer".equalsIgnoreCase(tabArg)) frame.tabs().setSelectedComponent(runtime.studioMixerTab());
@@ -288,15 +296,55 @@ public final class StudioApp {
             Runnable shutdownAll
     ) {
         public StudioFrame buildFrame(String title) {
+            return buildFrame(title, shutdownAll);
+        }
+
+        /** A simulator owns the engine and private stores as well as the cockpit. */
+        public StudioFrame buildFrame(String title, Runnable onShutdown) {
             StudioFrame frame = new StudioFrame(
                     title, performancePanel, roulettePanel, realLoopsTab, jamDeckTab, fm9RigTab,
                     coordinator, tempoConductor, profileManager, realLoopsRepo, llmHandle,
-                    settingsStore, bus, shutdownAll);
-            frame.tabs().addTab("Groove Lab", grooveLabTab);
-            frame.tabs().addTab("Studio Mixer", studioMixerTab);
-            switchToPerfHook.set(frame::selectPerformanceTab);
-            switchToFm9RigHook.set(frame::selectFm9RigTab);
-            return frame;
+                    settingsStore, bus, onShutdown);
+            try {
+                frame.tabs().addTab("Groove Lab", grooveLabTab);
+                frame.tabs().addTab("Studio Mixer", studioMixerTab);
+                StudioTabKeys.key(grooveLabTab, StudioTabKeys.GROOVE);
+                StudioTabKeys.key(studioMixerTab, StudioTabKeys.MIXER);
+                switchToPerfHook.set(frame::selectPerformanceTab);
+                switchToFm9RigHook.set(frame::selectFm9RigTab);
+                return frame;
+            } catch (RuntimeException | Error failure) {
+                try {
+                    frame.discard();
+                } catch (RuntimeException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+        }
+
+        /**
+         * Builds the seven main tabs without a window, in the same order and with the same titles
+         * and stable keys as {@link #buildFrame}. Used for offscreen rendering and automation.
+         */
+        public JTabbedPane buildOffscreenTabs() {
+            JTabbedPane tabs = new JTabbedPane();
+            tabs.addTab("Performance", performancePanel);
+            tabs.addTab("Prompt Roulette", roulettePanel);
+            tabs.addTab("Real Loops", realLoopsTab);
+            tabs.addTab("Jam Deck", jamDeckTab);
+            tabs.addTab("FM9 Rig", fm9RigTab);
+            tabs.addTab("Groove Lab", grooveLabTab);
+            tabs.addTab("Studio Mixer", studioMixerTab);
+            StudioTabKeys.tagTabs(tabs);
+            StudioTabKeys.key(performancePanel, StudioTabKeys.PERFORMANCE);
+            StudioTabKeys.key(roulettePanel, StudioTabKeys.ROULETTE);
+            StudioTabKeys.key(realLoopsTab, StudioTabKeys.REAL_LOOPS);
+            StudioTabKeys.key(jamDeckTab, StudioTabKeys.JAM_DECK);
+            StudioTabKeys.key(fm9RigTab, StudioTabKeys.FM9_RIG);
+            StudioTabKeys.key(grooveLabTab, StudioTabKeys.GROOVE);
+            StudioTabKeys.key(studioMixerTab, StudioTabKeys.MIXER);
+            return tabs;
         }
 
         public void startBackgroundPolling() {
@@ -353,7 +401,71 @@ public final class StudioApp {
             boolean fakeAudioMode,
             MrtBridgeServer ownedBridge
     ) {
+        Path dataRoot = fakeAudioMode
+                ? Path.of(System.getProperty("java.io.tmpdir"), "studio-sim-" + java.util.UUID.randomUUID())
+                : StudioSettings.defaultDataDir();
+        return assembleCockpit(settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle,
+                settingsStore, jamEventStore, corpus, favorites, dbPath, candidateDbs, presetsDir,
+                realLoopsRepo, bridgeNote, demoLadders, fakeAudioMode, ownedBridge, dataRoot);
+    }
+
+    public static StudioRuntime assembleCockpit(
+            StudioSettings settings,
+            ChordPulseApi cpApi,
+            MrtApi mrtApi,
+            MusicCoCaBridge musicCoCa,
+            Fm9ToneService fm9Service,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            ProgressionCorpus corpus,
+            FavoritesStore favorites,
+            Path dbPath,
+            List<Path> candidateDbs,
+            Path presetsDir,
+            RealLoopLibraryRepository realLoopsRepo,
+            String bridgeNote,
+            boolean demoLadders,
+            boolean fakeAudioMode,
+            MrtBridgeServer ownedBridge,
+            Path dataRoot
+    ) {
+        try (var pending = new CockpitShutdown.Assembly()) {
+            var runtime = assembleCockpit(settings, cpApi, mrtApi, musicCoCa, fm9Service, llmHandle,
+                    settingsStore, jamEventStore, corpus, favorites, dbPath, candidateDbs, presetsDir,
+                    realLoopsRepo, bridgeNote, demoLadders, fakeAudioMode, ownedBridge, dataRoot, pending);
+            pending.published();
+            return runtime;
+        }
+    }
+
+    private static StudioRuntime assembleCockpit(
+            StudioSettings settings,
+            ChordPulseApi cpApi,
+            MrtApi mrtApi,
+            MusicCoCaBridge musicCoCa,
+            Fm9ToneService fm9Service,
+            LlmClientHandle llmHandle,
+            AppSettingsStore settingsStore,
+            EventStore jamEventStore,
+            ProgressionCorpus corpus,
+            FavoritesStore favorites,
+            Path dbPath,
+            List<Path> candidateDbs,
+            Path presetsDir,
+            RealLoopLibraryRepository realLoopsRepo,
+            String bridgeNote,
+            boolean demoLadders,
+            boolean fakeAudioMode,
+            MrtBridgeServer ownedBridge,
+            Path dataRoot,
+            CockpitShutdown.Assembly pending
+    ) {
         StudioEventBus bus = new StudioEventBus(SwingUtilities::invokeLater);
+        pending.own(bus);
+        if (ownedBridge != null) pending.own(ownedBridge::close);
+        if (jamEventStore != null) pending.own(jamEventStore::close);
+        pending.own(musicCoCa::close);
         StudioSessionGate sessionGate = new StudioSessionGate(
                 SwingUtilities::invokeLater, SwingUtilities::isEventDispatchThread);
         AudiationController sharedAudiation = new AudiationController();
@@ -372,13 +484,16 @@ public final class StudioApp {
                 settings.ghostAnchorChordsLevel(),
                 settings.preSwellLadderOnQueue()
         );
+        pending.own(harmonicService);
 
         PcmAudioSink rawPrimarySink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
         LivePcmStreamRing mixerPadRing = new LivePcmStreamRing();
         LivePcmStreamRing mixerDrumsRing = new LivePcmStreamRing();
         LivePcmStreamRing mixerRealLoopsRing = new LivePcmStreamRing();
         StudioGuideTapSink pcmSink = new StudioGuideTapSink(rawPrimarySink, null, fakeAudioMode);
+        pending.own(pcmSink);
         PcmAudioSink monitorSink = fakeAudioMode ? new FakePcmAudioSink() : new JavaSoundPcmSink();
+        pending.own(monitorSink);
         MonitorBusPumper monitorBus = new MonitorBusPumper(
                 monitorSink,
                 settings.realLoopsAudioDevice(),
@@ -386,10 +501,13 @@ public final class StudioApp {
                 settings.realLoopsMonitorGainDb(),
                 settings.realLoopsMonitorMuted()
         );
+        pending.transfer(monitorSink);
+        pending.own(monitorBus);
         LoopTimeStretcher stretcher = fakeAudioMode
                 ? new FakeLoopTimeStretcher()
                 : LoopTimeStretcher.autoDetect();
         LoopStretchManager stretchManager = new LoopStretchManager(stretcher);
+        pending.own(stretchManager);
 
         WavSectionLooperEngine realLooper = new WavSectionLooperEngine(
                 pcmSink,
@@ -403,11 +521,17 @@ public final class StudioApp {
                 settings.realLoopsGainDb(),
                 settings.preSwellLadderOnQueue()
         );
+        pending.transfer(pcmSink, monitorBus, stretchManager);
+        pending.own(realLooper);
 
         StudioHarmonicCoordinator coordinator = new StudioHarmonicCoordinator(
                 harmonicService, realLooper, sharedAudiation, bus, System::nanoTime);
+        pending.transfer(harmonicService, realLooper);
+        pending.own(() -> checkPump(realLooper));
+        pending.own(coordinator);
 
         MrtDriver mrtDriver = new MrtDriver(mrtApi, SwingUtilities::invokeLater);
+        pending.own(mrtDriver);
         PresetStore presetStore = new PresetStore(presetsDir);
         AtomicReference<MrtConsolePanel> consoleRef = new AtomicReference<>();
         GlideEngine glideEngine = new GlideEngine(
@@ -419,6 +543,7 @@ public final class StudioApp {
                 SwingUtilities::invokeLater
         );
 
+        pending.own(glideEngine::close);
         MrtConsolePanel mrtConsole = new MrtConsolePanel(
                 mrtDriver,
                 presetStore,
@@ -427,9 +552,11 @@ public final class StudioApp {
                 bridgeNote,
                 demoLadders
         );
+        pending.own(mrtConsole);
         consoleRef.set(mrtConsole);
 
         MrtLadderConductor ladderConductor = new MrtLadderConductor(glideEngine, mrtDriver, bus, sessionGate);
+        pending.own(ladderConductor);
         AtomicReference<String> lastEnergyGlideSignature = new AtomicReference<>("");
         java.util.function.Consumer<com.mrt3.control.glide.GlideSnapshot> energyGlidePublisher = snap -> {
             if (snap == null) {
@@ -459,6 +586,7 @@ public final class StudioApp {
             }
         };
         glideEngine.addListener(energyGlidePublisher);
+        pending.own(() -> glideEngine.removeListener(energyGlidePublisher));
         energyGlidePublisher.accept(glideEngine.snapshot());
         RealLoopsTempoConductor tempoConductor = new RealLoopsTempoConductor(
                 coordinator,
@@ -467,35 +595,38 @@ public final class StudioApp {
                 bus,
                 settings.realLoopsWanderCorridorPct()
         );
+        pending.own(tempoConductor);
         LlmClientHandle effectiveHandle = llmHandle != null ? llmHandle : new LlmClientHandle(null);
+        pending.own(effectiveHandle);
 
         Runnable persistAudioSettings = fakeAudioMode
                 ? null
                 : () -> persistRealLoopsAudioSettings(coordinator);
 
         ChordVoicingService voicingService = new ChordVoicingService();
+        pending.own(voicingService);
         FretboardViewService fretboardViewService = new FretboardViewService();
 
         AtomicReference<Runnable> switchToPerf = new AtomicReference<>(() -> { });
         AtomicReference<Runnable> switchToFm9Rig = new AtomicReference<>(() -> { });
 
         Fm9ToneService effectiveFm9 = fm9Service != null ? fm9Service : new FakeFm9ToneService();
+        pending.own(effectiveFm9);
         Fm9TempoSyncConductor fm9TempoSync = new Fm9TempoSyncConductor(
                 effectiveFm9,
                 bus,
                 coordinator::isRealLoopsActive,
                 settings.fm9SyncBpmEnabled()
         );
+        pending.own(fm9TempoSync);
         Fm9MusicalSyncConductor fm9MusicalSync = new Fm9MusicalSyncConductor(
                 effectiveFm9,
                 bus,
                 coordinator::activeSectionSummary,
                 Fm9MusicalSyncConfig.fromSettings(settings)
         );
-        Fm9FxProfileStore fm9FxProfileStore = fakeAudioMode
-                ? new Fm9FxProfileStore(Path.of(System.getProperty("java.io.tmpdir"),
-                        "practice-studio-sim-fm9-fx-profiles"))
-                : Fm9FxProfileStore.defaultStore();
+        pending.own(fm9MusicalSync);
+        Fm9FxProfileStore fm9FxProfileStore = new Fm9FxProfileStore(dataRoot.resolve("fm9-fx-profiles"));
         Fm9WorkbenchController fm9Controller = new Fm9WorkbenchController(
                 effectiveFm9,
                 fm9TempoSync,
@@ -506,6 +637,7 @@ public final class StudioApp {
                 fakeAudioMode ? null : StudioApp::persistFm9MusicalSyncSettings,
                 bus
         );
+        pending.own(fm9Controller);
         fm9Controller.configureHeadphonesMode(
                 settings.fm9HeadphonesMode(),
                 fakeAudioMode ? null : StudioApp::persistFm9HeadphonesSettings
@@ -515,6 +647,7 @@ public final class StudioApp {
                 fakeAudioMode ? null : StudioApp::persistFm9PerformanceAutomationSettings
         );
         Fm9RigTabPanel fm9RigTab = new Fm9RigTabPanel(fm9Controller);
+        pending.own(fm9RigTab);
         Fm9ToneDrawer fm9Drawer = new Fm9ToneDrawer(
                 fm9Controller,
                 () -> switchToFm9Rig.get().run(),
@@ -528,9 +661,12 @@ public final class StudioApp {
                 }
         );
 
+        pending.own(fm9Drawer);
         PerformanceCockpitPanel perfPanel = new PerformanceCockpitPanel(
                 coordinator, mrtConsole, ladderConductor, tempoConductor, voicingService, fretboardViewService,
                 persistAudioSettings, effectiveHandle, settingsStore, jamEventStore, fm9Drawer, bus);
+        pending.transfer(fm9Drawer);
+        pending.own(perfPanel);
 
         // Phase B: wire FM9 Footswitch Scene Remote (Scenes 1-8 -> Comp/Solo Deck, MRT3 Ladder, Ghost, Stem Mix, FX Bank)
         fm9Controller.setFootswitchRemoteActions(new com.studio.fm9.automation.Fm9FootswitchRemote.Actions(
@@ -558,6 +694,8 @@ public final class StudioApp {
                 coordinator.currentBpm(),
                 fakeAudioMode ? null : StudioApp::persistRouletteNearBpmSettings
         );
+        pending.own(() -> checkRoulette(roulettePanel));
+        pending.own(roulettePanel);
         mrtConsole.setRandomPromptAction(
                 () -> {
                     // Review 2 Finding 4 (B6): stop ladder LFO, pending restore & dip before roulette send
@@ -568,12 +706,15 @@ public final class StudioApp {
 
         RealLoopsTabPanel realLoopsTab = new RealLoopsTabPanel(
                 realLoopsRepo, coordinator, () -> switchToPerf.get().run(), fakeAudioMode, sessionGate);
+        pending.own(() -> checkLoops(realLoopsTab));
+        pending.own(realLoopsTab);
 
         GrooveLabTabPanel grooveLabTab = new GrooveLabTabPanel(
                 Path.of(settings.mrt3RepoDir()).resolve("data/eval/jfugue/groove_v1"),
                 coordinator, () -> switchToPerf.get().run(), sessionGate, fakeAudioMode,
                 !fakeAudioMode && musicCoCa instanceof HttpMusicCoCaSidecar sidecar
                         ? sidecar::setPromptGlide : null);
+        pending.own(grooveLabTab);
 
         StudioMixerTabPanel studioMixerTab = new StudioMixerTabPanel(
                 Path.of(settings.mrt3RepoDir()).resolve("data/eval/elevated_poc/jfugue_walk_v1"),
@@ -585,14 +726,13 @@ public final class StudioApp {
                 pcmSink::notifyMixerOutputStateChanged,
                 fakeAudioMode
         );
+        pending.own(studioMixerTab);
         pcmSink.setArmedMixerDeviceNameSupplier(studioMixerTab::armedModelDeviceName);
         realLooper.setFloatStemTap(studioMixerTab::onStudioFloatStemChunk);
+        pending.own(() -> realLooper.setFloatStemTap(null));
 
-        Path profileRoot = fakeAudioMode
-                ? Path.of(System.getProperty("java.io.tmpdir"), "practice-studio-sim-profiles")
-                : StudioSettings.defaultDataDir();
         StudioProfileManager profileManager = new StudioProfileManager(
-                new StudioProfileStore(profileRoot),
+                new StudioProfileStore(dataRoot),
                 voicingService,
                 fretboardViewService,
                 coordinator,
@@ -606,6 +746,7 @@ public final class StudioApp {
                 sessionGate,
                 !fakeAudioMode
         );
+        pending.own(profileManager);
         profileManager.setFm9ProfileHooks(
                 fm9Controller::captureCachedProfileSnapshot,
                 fm9Controller::applyProfileSnapshotAsync
@@ -618,37 +759,16 @@ public final class StudioApp {
         JamDeckBridgeTab jamDeckTab = new JamDeckBridgeTab(
                 jamDeckPanel, coordinator, mrtDriver, () -> switchToPerf.get().run());
 
-        Runnable shutdownAll = () -> {
-            realLooper.setFloatStemTap(null);
-            studioMixerTab.close();
-            grooveLabTab.close();
-            profileManager.close();
-            voicingService.close();
-            tempoConductor.close();
-            ladderConductor.close();
-            mrtConsole.close();
-            glideEngine.removeListener(energyGlidePublisher);
-            glideEngine.close();
-            mrtDriver.close();
-            coordinator.close();
-            fm9RigTab.close();
-            fm9Controller.close();
-            fm9MusicalSync.close();
-            fm9TempoSync.close();
-            effectiveFm9.close();
-            musicCoCa.close();
-            if (jamEventStore != null) {
-                try {
-                    jamEventStore.close();
-                } catch (IOException ignored) {
-                }
-            }
-            effectiveHandle.close();
-            if (ownedBridge != null) {
-                ownedBridge.close();
-            }
-            bus.close();
-        };
+        // Preserve ordinary application shutdown order. Failure in one panel must
+        // never prevent shutdown of unrelated workers, subscriptions or timers.
+        Runnable shutdownAll = new CockpitShutdown(() -> CockpitShutdown.all(
+                perfPanel, roulettePanel, realLoopsTab, () -> realLooper.setFloatStemTap(null),
+                studioMixerTab, grooveLabTab, profileManager, voicingService, tempoConductor,
+                ladderConductor, mrtConsole, () -> glideEngine.removeListener(energyGlidePublisher),
+                glideEngine::close, mrtDriver, coordinator, fm9RigTab, fm9Controller, fm9MusicalSync,
+                fm9TempoSync, effectiveFm9, musicCoCa::close, jamEventStore == null ? null : jamEventStore::close,
+                effectiveHandle, ownedBridge == null ? null : ownedBridge::close, bus,
+                () -> checkRoulette(roulettePanel), () -> checkLoops(realLoopsTab), () -> checkPump(realLooper)));
 
         return new StudioRuntime(
                 bus, sessionGate, coordinator, harmonicService, realLooper, tempoConductor,
@@ -658,6 +778,18 @@ public final class StudioApp {
                 effectiveHandle, settingsStore,
                 mrtConsole, perfPanel, roulettePanel, realLoopsTab, grooveLabTab, studioMixerTab, jamDeckTab, fm9RigTab,
                 switchToPerf, switchToFm9Rig, shutdownAll);
+    }
+
+    private static void checkRoulette(PromptRoulettePanel panel) throws InterruptedException {
+        if (!panel.awaitWorker(1000)) throw new IllegalStateException("roulette-io did not terminate");
+    }
+
+    private static void checkLoops(RealLoopsTabPanel panel) throws InterruptedException {
+        if (!panel.awaitWorker(1000)) throw new IllegalStateException("Real Loops workers did not terminate");
+    }
+
+    private static void checkPump(WavSectionLooperEngine looper) {
+        if (!looper.pumpStopped()) throw new IllegalStateException("Audio pump did not terminate");
     }
 
     static String formatFm9TrackContext(StudioHarmonicCoordinator coordinator) {
@@ -815,14 +947,7 @@ public final class StudioApp {
                         bridgeNote, demoLadders, fakeAudioMode, null);
                 rtHolder[0] = rt;
 
-                JTabbedPane tabs = new JTabbedPane();
-                tabs.addTab("Performance", rt.performancePanel());
-                tabs.addTab("Prompt Roulette", rt.roulettePanel());
-                tabs.addTab("Real Loops", rt.realLoopsTab());
-                tabs.addTab("Jam Deck", rt.jamDeckTab());
-                tabs.addTab("FM9 Rig", rt.fm9RigTab());
-                tabs.addTab("Groove Lab", rt.grooveLabTab());
-                tabs.addTab("Studio Mixer", rt.studioMixerTab());
+                JTabbedPane tabs = rt.buildOffscreenTabs();
                 rt.switchToFm9RigHook().set(() -> tabs.setSelectedIndex(4));
                 if ("roulette".equalsIgnoreCase(tabArg)) {
                     tabs.setSelectedIndex(1);
@@ -1006,10 +1131,6 @@ public final class StudioApp {
                 if (menuHolder[0] != null) {
                     menuHolder[0].close();
                 }
-                rt.performancePanel().close();
-                rt.roulettePanel().close();
-                rt.realLoopsTab().close();
-                rt.fm9RigTab().close();
                 rt.shutdownAll().run();
             }
         });

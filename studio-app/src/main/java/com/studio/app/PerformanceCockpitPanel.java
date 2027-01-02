@@ -282,7 +282,6 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
         realLoopsAudioSubStrip.setVisible(realActive);
 
         this.hotkeyDispatcher = this::dispatchConductorHotkey;
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(hotkeyDispatcher);
 
         this.subscriptions = List.of(
                 bus.subscribe(StudioEvent.ChordChangedEvent.class, DeliveryMode.EDT_ORDERED,
@@ -355,6 +354,16 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
                             }
                         })
         );
+        try {
+            KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(hotkeyDispatcher);
+        } catch (RuntimeException | Error failure) {
+            try {
+                close();
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     public HarmonicHeroPanel heroPanel() {
@@ -1374,18 +1383,24 @@ public final class PerformanceCockpitPanel extends JPanel implements AutoCloseab
 
     @Override
     public void close() {
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(hotkeyDispatcher);
-        fretboardViewService.removeChangeListener(fretboardKeyListener);
-        for (AutoCloseable sub : subscriptions) {
+        CockpitShutdown.all(this::unregisterHotkeys,
+                () -> fretboardViewService.removeChangeListener(fretboardKeyListener),
+                () -> CockpitShutdown.all(subscriptions.toArray(AutoCloseable[]::new)),
+                lowerStageDeck::close, aiDrawer::close, fm9Drawer);
+    }
+
+    private void unregisterHotkeys() {
+        var manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        try {
+            manager.removeKeyEventDispatcher(hotkeyDispatcher);
+        } catch (RuntimeException failure) {
+            // Removal is idempotent. Retry a transient failure but preserve its outcome.
             try {
-                sub.close();
-            } catch (Exception ignored) {
+                manager.removeKeyEventDispatcher(hotkeyDispatcher);
+            } catch (RuntimeException retry) {
+                failure.addSuppressed(retry);
             }
-        }
-        lowerStageDeck.close();
-        aiDrawer.close();
-        if (fm9Drawer != null) {
-            fm9Drawer.close();
+            throw failure;
         }
     }
 }

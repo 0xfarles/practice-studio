@@ -153,17 +153,26 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
         this.previewEngine = new WavSectionLooperEngine(
                 previewSink, previewBus, System::nanoTime, new AudiationController(),
                 PcmAudioSink.SYSTEM_DEFAULT_DEVICE, StemMixMode.GUITAR_PLUS_KEYS, 0.0, false);
-        this.previewEngine.setEventsSuppressed(true);
+        try {
+            this.previewEngine.setEventsSuppressed(true);
 
-        setBackground(ThemeSupport.BG_APP);
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+            setBackground(ThemeSupport.BG_APP);
+            setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 
-        add(buildFilterCard(), BorderLayout.NORTH);
-        add(buildCenterArea(), BorderLayout.CENTER);
-        add(buildStatusBar(), BorderLayout.SOUTH);
+            add(buildFilterCard(), BorderLayout.NORTH);
+            add(buildCenterArea(), BorderLayout.CENTER);
+            add(buildStatusBar(), BorderLayout.SOUTH);
 
-        wireInteractions();
-        rescanAsync();
+            wireInteractions();
+            rescanAsync();
+        } catch (RuntimeException | Error failure) {
+            try {
+                close();
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     public int visibleTrackCount() {
@@ -752,12 +761,15 @@ public final class RealLoopsTabPanel extends JPanel implements AutoCloseable {
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
 
+    public boolean awaitWorker(long timeoutMs) throws InterruptedException {
+        return ioWorker.awaitTermination(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                && previewEngine.pumpStopped();
+    }
+
     @Override
     public void close() {
         closed = true;
-        previewEngine.close();
-        previewBus.close();
-        ioWorker.shutdownNow();
+        CockpitShutdown.all(previewEngine, previewBus, ioWorker::shutdownNow);
     }
 
     private static final class TrackTableModel extends AbstractTableModel {
