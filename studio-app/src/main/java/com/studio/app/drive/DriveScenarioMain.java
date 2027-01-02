@@ -74,6 +74,9 @@ public final class DriveScenarioMain {
         Path fixturesDir = Path.of("drive", "fixtures");
         Path scenariosDir = null;
         boolean keepAudio = false;
+        boolean freeplayFlag = false;
+        Integer freeplayMaxSteps = null;
+        Integer freeplayMaxSeconds = null;
         Map<String, String> params = new LinkedHashMap<>();
 
         for (int i = 0; i < args.length; i++) {
@@ -90,6 +93,15 @@ public final class DriveScenarioMain {
                     if (!window || !name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")) {
                         throw new IllegalArgumentException("Invalid simulator name");
                     }
+                }
+                case "--freeplay" -> freeplayFlag = true;
+                case "--max-steps" -> {
+                    freeplayFlag = true;
+                    freeplayMaxSteps = parseBoundedInt(value(args, ++i, arg), "--max-steps", 1, 10_000);
+                }
+                case "--max-seconds" -> {
+                    freeplayFlag = true;
+                    freeplayMaxSeconds = parseBoundedInt(value(args, ++i, arg), "--max-seconds", 1, 3_600);
                 }
                 case "--param" -> {
                     String pair = value(args, ++i, arg);
@@ -118,6 +130,9 @@ public final class DriveScenarioMain {
         if (window && !seen.contains("--drive=sim")) {
             throw new IllegalArgumentException("The only supported Drive mode is --drive=sim");
         }
+        if (freeplayFlag && (!window || scenarioFile != null)) {
+            throw new IllegalArgumentException("--freeplay / --max-steps / --max-seconds apply only to persistent interactive simulator windows");
+        }
         if (scenarioFile == null && (!window || keepAudio || evidenceDir != null || !params.isEmpty())) {
             throw new IllegalArgumentException("A scenario file is required");
         }
@@ -133,13 +148,22 @@ public final class DriveScenarioMain {
                     : (siblingScenarios != null && Files.isDirectory(siblingScenarios)
                             ? siblingScenarios : defaultScenarios);
         }
+        FreeplayOptions freeplay = freeplayFlag
+                ? new FreeplayOptions(
+                        freeplayMaxSteps == null ? 200 : freeplayMaxSteps,
+                        (freeplayMaxSeconds == null ? 300 : freeplayMaxSeconds) * 1000L)
+                : null;
         return new Request(driveHome, fixturesDir, scenariosDir, name,
                 scenarioFile == null ? null : ScenarioParser.parse(scenarioFile),
-                Map.copyOf(params), keepAudio, evidenceDir);
+                Map.copyOf(params), keepAudio, evidenceDir, freeplay);
+    }
+
+    record FreeplayOptions(int maxSteps, long maxDurationMs) {
     }
 
     record Request(Path home, Path fixturesDir, Path scenariosDir, String name, Scenario scenario,
-                   Map<String, String> params, boolean keepAudio, Path evidenceDir) {
+                   Map<String, String> params, boolean keepAudio, Path evidenceDir,
+                   FreeplayOptions freeplay) {
         Path newRoot() throws IOException {
             return SimulatorDirectory.newRoot(home);
         }
@@ -182,5 +206,17 @@ public final class DriveScenarioMain {
             throw new IllegalArgumentException(option + " needs a value");
         }
         return args[index];
+    }
+
+    private static int parseBoundedInt(String raw, String option, int min, int max) {
+        try {
+            int v = Integer.parseInt(raw.trim());
+            if (v < min || v > max) {
+                throw new IllegalArgumentException(option + " must be between " + min + " and " + max);
+            }
+            return v;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(option + " must be an integer, got: " + raw);
+        }
     }
 }

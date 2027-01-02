@@ -50,12 +50,15 @@ final class OperationExecutor {
     private final ExecutionJournal journal;
     private final Redactor redactor;
     private final Set<ClientContext> clients;
+    private final CoverageTracker coverage;
+    private final FreeplayBudget freeplay;
     private final AssertionEvaluator assertions;
     volatile boolean cleanStart = true;
     volatile boolean closed;
 
     OperationExecutor(Config cfg, UiDriver driver, EdtExecutor edt, HoldCoordinator holds, CaptureStore audio,
-                      FixtureLoader fixtures, ExecutionJournal journal, Redactor redactor, Set<ClientContext> clients) {
+                      FixtureLoader fixtures, ExecutionJournal journal, Redactor redactor, Set<ClientContext> clients,
+                      CoverageTracker coverage, FreeplayBudget freeplay) {
         this.cfg = cfg;
         this.driver = driver;
         this.edt = edt;
@@ -65,6 +68,8 @@ final class OperationExecutor {
         this.journal = journal;
         this.redactor = redactor;
         this.clients = clients;
+        this.coverage = coverage;
+        this.freeplay = freeplay;
         assertions = new AssertionEvaluator(edt, driver, redactor, this::observeUnlocked);
     }
 
@@ -97,6 +102,9 @@ final class OperationExecutor {
         try {
             if (closed || ctx.client.disconnected) {
                 throw new DriveException(DriveError.NOT_PERMITTED, "Drive has been shut down");
+            }
+            if (freeplay != null && ctx.report == null && !isReleaseOp(step.op())) {
+                freeplay.checkAndConsume(1);
             }
             if (ctx.report == null) validate(step, block, ctx);
             if (!step.op().equals("ui.release") && !step.op().equals("ui.releaseOwnedHolds")) {
@@ -169,6 +177,9 @@ final class OperationExecutor {
         if (applied) {
             cleanStart = false;
         }
+        if (kind == ScenarioOps.Kind.UI && stages.containsKey("dispatched")) {
+            coverage.recordDispatch(step);
+        }
         Long frame = audio.frame;
         entry.put("endFrame", frame);
         if (frame != null) {
@@ -177,7 +188,45 @@ final class OperationExecutor {
         entry.put("fixtureGeneration", fixtures.generation());
         entry.put("wallMs", (System.nanoTime() - started) / 1_000_000L);
         journal.clear();
-        return journal.record(entry);
+        Map<String, Object> recorded = journal.record(entry);
+        checkFreeplayStuckState(ctx, recorded);
+        return recorded;
+    }
+
+    static boolean isReleaseOp(String op) {
+        return "ui.release".equals(op) || "ui.releaseOwnedHolds".equals(op);
+    }
+
+    private void checkFreeplayStuckState(Context ctx, Map<String, Object> recorded) {
+        if (freeplay == null || freeplay.isTerminated()) {
+            return;
+        }
+        Object errObj = recorded.get("error");
+        String code = errObj instanceof Map<?, ?> m && m.get("code") instanceof String s ? s : null;
+        String msg = errObj instanceof Map<?, ?> m && m.get("message") instanceof String s ? s : null;
+        if (DriveError.EDT_TIMEOUT.code().equals(code) || edt.degraded()) {
+            releaseClientHoldsOnStuck(ctx.client);
+            freeplay.markStuck(FreeplayBudget.REASON_STUCK_EDT,
+                    code == null ? DriveError.EDT_TIMEOUT.code() : code,
+                    msg == null ? "EDT degraded during freeplay" : msg);
+        } else if (holds.recovering()) {
+            freeplay.markStuck(FreeplayBudget.REASON_STUCK_HOLD,
+                    code == null ? DriveError.BUSY.code() : code,
+                    msg == null ? "Hold entered recovery during freeplay" : msg);
+        } else if (DriveError.BLOCKED_BY_MODAL.code().equals(code)) {
+            releaseClientHoldsOnStuck(ctx.client);
+            freeplay.markStuck(FreeplayBudget.REASON_STUCK_MODAL, code,
+                    msg == null ? "Unexpected modal dialog blocked freeplay" : msg);
+        }
+    }
+
+    private void releaseClientHoldsOnStuck(ClientContext client) {
+        if (client == null) {
+            return;
+        }
+        for (Hold hold : holds.owned(client)) {
+            holds.release(hold, "system", "freeplay_stuck");
+        }
     }
 
     private void executeUi(Step step, Context ctx, String actor, Map<String, Object> entry,

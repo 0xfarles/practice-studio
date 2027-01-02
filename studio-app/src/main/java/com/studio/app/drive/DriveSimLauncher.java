@@ -20,7 +20,8 @@ public final class DriveSimLauncher {
             throw new IllegalStateException("Drive simulation needs a graphical session");
         }
         boolean wallClock = request.scenario() != null && "wall".equals(request.scenario().requiredClock());
-        return DriveSimFixture.window(request.newRoot(), installTheme, request.fixturesDir(), request.name(), wallClock);
+        return DriveSimFixture.window(request.newRoot(), installTheme, request.fixturesDir(),
+                request.name(), wallClock, request.freeplay(), request.home());
     }
 
     static int run(DriveScenarioMain.Request request) throws Exception {
@@ -60,6 +61,10 @@ public final class DriveSimLauncher {
                 + ", surface=window, clock=drive, audio=simulated, hardware=none";
         if (endpoint != null) {
             ready += ", mcp=127.0.0.1:" + endpoint.port();
+        }
+        if (request.freeplay() != null) {
+            ready += ", freeplay=" + request.freeplay().maxSteps() + "steps/"
+                    + (request.freeplay().maxDurationMs() / 1000L) + "s";
         }
         System.out.println(ready);
         if (request.scenario() == null) return 0;

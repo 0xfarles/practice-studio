@@ -100,6 +100,21 @@ public final class UiDriver {
         return index().size();
     }
 
+    /**
+     * Returns all tagged components whose ID equals {@code scope} or starts with {@code scope + "."}.
+     * Must be called on the event dispatch thread.
+     */
+    public List<JComponent> componentsInScope(String scope) {
+        List<JComponent> out = new ArrayList<>();
+        for (Map.Entry<String, List<JComponent>> e : index().entrySet()) {
+            String id = e.getKey();
+            if (scope == null || scope.isBlank() || id.equals(scope) || id.startsWith(scope + ".")) {
+                out.addAll(e.getValue());
+            }
+        }
+        return out;
+    }
+
     public UiNode describe(String id) {
         JComponent c = resolve(id);
         String hidden = hiddenReason(c);

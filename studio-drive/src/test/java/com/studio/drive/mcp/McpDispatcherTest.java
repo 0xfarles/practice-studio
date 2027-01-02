@@ -103,10 +103,12 @@ class McpDispatcherTest {
              ClientContext client = engine.connect("mcp")) {
             McpDispatcher dispatcher = new McpDispatcher(engine, new McpDispatcher.Config(scenarios, runs, "deadbeef"));
 
-            // 1. drive_status
+            // 1. drive_status (includes live coverage and screenshotPolicy: omitted)
             JsonNode status = callOk(dispatcher, client, "drive_status", Map.of());
             assertEquals("sim", status.get("mode").asText());
             assertEquals("omitted", status.get("screenshotPolicy").asText());
+            assertTrue(status.has("coverage"), "drive_status must report coverage");
+            assertEquals(0, status.get("coverage").get("touchedControls").asInt());
 
             // 2. fixture_load
             JsonNode loaded = callOk(dispatcher, client, "fixture_load", Map.of("name", "toy.tones"));
@@ -227,6 +229,33 @@ class McpDispatcherTest {
 
             JsonNode missingTarget = callErr(dispatcher, client, "ui_act", Map.of("action", "click"));
             assertEquals("invalid_value", missingTarget.get("error").get("code").asText());
+        }
+    }
+
+    @Test
+    void freeplayBudgetAppearsInDriveStatusAndEnforcesStepLimitOverMcp() throws Exception {
+        ToyApp app = ToyApp.create();
+        try (DriveEngine engine = new DriveEngine(app.config(dir).freeplayBudget(2, 60_000));
+             ClientContext client = engine.connect("mcp")) {
+            McpDispatcher dispatcher = new McpDispatcher(engine, McpDispatcher.Config.defaults());
+            JsonNode initial = callOk(dispatcher, client, "drive_status", Map.of());
+            assertTrue(initial.has("freeplay"));
+            assertEquals(2, initial.get("freeplay").get("remainingSteps").asInt());
+            assertEquals(0, initial.get("coverage").get("touchedControls").asInt());
+
+            assertTrue(callOk(dispatcher, client, "ui_act",
+                    Map.of("action", "click", "target", "toy.button")).get("ok").asBoolean());
+            assertTrue(callOk(dispatcher, client, "ui_act",
+                    Map.of("action", "select", "target", "toy.target", "option", "BOTH")).get("ok").asBoolean());
+
+            JsonNode exhausted = callErr(dispatcher, client, "ui_act",
+                    Map.of("action", "click", "target", "toy.button"));
+            assertEquals("budget_exhausted", exhausted.get("error").get("code").asText());
+
+            JsonNode after = callOk(dispatcher, client, "drive_status", Map.of());
+            assertTrue(after.get("freeplay").get("terminated").asBoolean());
+            assertEquals("step_budget_exhausted", after.get("freeplay").get("terminationReason").asText());
+            assertEquals(2, after.get("coverage").get("touchedControls").asInt());
         }
     }
 

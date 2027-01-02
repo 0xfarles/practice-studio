@@ -28,17 +28,29 @@ public final class Redactor {
         if (text == null) {
             return null;
         }
-        String out = text;
-        if (home.length() > 1) {
-            out = out.replace(home, "~");
-        }
-        out = out.replaceAll("/(?:Users|home)/[^/\\s]+", "~")
-                .replaceAll("(?i)bearer\\s+[^\\s]+", "[redacted]")
-                .replaceAll("(?i)(password|token|api[_-]?key)\\s*[=:]\\s*[^\\s]+", "[redacted]");
+        String out = stripSensitive(text);
         if (out.length() > MAX_TEXT) {
             out = out.substring(0, MAX_TEXT) + "…";
         }
         return out;
+    }
+
+    /** Returns true when {@code text} contains a home path or credential pattern that must not leak. */
+    public boolean containsSensitive(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        return !stripSensitive(text).equals(text);
+    }
+
+    private String stripSensitive(String text) {
+        String out = text;
+        if (home.length() > 1) {
+            out = out.replace(home, "~");
+        }
+        return out.replaceAll("/(?:Users|home)/[^/\\s]+", "~")
+                .replaceAll("(?i)bearer\\s+[^\\s]+", "[redacted]")
+                .replaceAll("(?i)(password|token|api[_-]?key)\\s*[=:]\\s*[^\\s]+", "[redacted]");
     }
 
     /** Returns a deep copy with every string value redacted. Credential fields are suppressed. */

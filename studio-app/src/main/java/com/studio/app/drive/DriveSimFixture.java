@@ -99,13 +99,27 @@ public final class DriveSimFixture implements AutoCloseable {
 
     static DriveSimFixture window(Path root, boolean installTheme, Path fixturesDir, String name, boolean wallClock)
             throws Exception {
+        return window(root, installTheme, fixturesDir, name, wallClock, null, null);
+    }
+
+    static DriveSimFixture window(Path root, boolean installTheme, Path fixturesDir, String name, boolean wallClock,
+                                  DriveScenarioMain.FreeplayOptions freeplay, Path driveHome)
+            throws Exception {
         return assemble(root, installTheme, true, fixturesDir,
-                StudioApp.DISPLAY_NAME + " [DRIVE SIM] " + name, wallClock, false);
+                StudioApp.DISPLAY_NAME + " [DRIVE SIM] " + name, wallClock, false, freeplay, driveHome);
     }
 
     private static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
                                              Path fixturesDir, String title, boolean wallClock,
                                              boolean syntheticGrooveKit) throws Exception {
+        return assemble(root, installTheme, deleteRootOnClose, fixturesDir, title, wallClock,
+                syntheticGrooveKit, null, null);
+    }
+
+    private static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
+                                             Path fixturesDir, String title, boolean wallClock,
+                                             boolean syntheticGrooveKit, DriveScenarioMain.FreeplayOptions freeplay,
+                                             Path driveHome) throws Exception {
         if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
         var sim = new DriveSimFixture(SimulatorDirectory.claim(root), deleteRootOnClose);
         try {
@@ -124,7 +138,7 @@ public final class DriveSimFixture implements AutoCloseable {
                 }
                 Throwable mountFailure = null;
                 try {
-                    sim.mount(settings, installTheme, fixturesDir, title, wallClock);
+                    sim.mount(settings, installTheme, fixturesDir, title, wallClock, freeplay, driveHome);
                 } catch (RuntimeException | Error failure) {
                     mountFailure = failure;
                     sim.rollbackFailed = failure.getSuppressed().length != 0;
@@ -237,7 +251,7 @@ public final class DriveSimFixture implements AutoCloseable {
     }
 
     private void mount(StudioSettings settings, boolean installTheme, Path fixturesDir, String title,
-                       boolean wallClock) {
+                       boolean wallClock, DriveScenarioMain.FreeplayOptions freeplay, Path driveHome) {
         if (installTheme) ThemeSupport.installStandaloneTheme();
         fakeChordPulse = new FakeChordPulseApi();
         runtime = StudioApp.assembleCockpit(
@@ -260,7 +274,7 @@ public final class DriveSimFixture implements AutoCloseable {
             frame = runtime.buildFrame(title, null);
             discardFrame = frame.ownDisposal(this::close);
             tabs = frame.tabs();
-            newEngine(fixturesDir, StudioApp.DISPLAY_NAME, wallClock);
+            newEngine(fixturesDir, StudioApp.DISPLAY_NAME, wallClock, freeplay, driveHome);
             frame.setVisible(true);
             if (!frame.isShowing() || !tabs.isShowing()) throw new IllegalStateException("Simulator is not visible");
         }
@@ -296,12 +310,17 @@ public final class DriveSimFixture implements AutoCloseable {
     }
 
     public synchronized DriveEngine newEngine(Path fixturesDir, String appDisplayName, boolean wallClock) {
+        return newEngine(fixturesDir, appDisplayName, wallClock, null, null);
+    }
+
+    synchronized DriveEngine newEngine(Path fixturesDir, String appDisplayName, boolean wallClock,
+                                       DriveScenarioMain.FreeplayOptions freeplay, Path driveHome) {
         if (closing || engine != null) {
             throw new IllegalStateException("Simulator clock is closed or already claimed");
         }
         engine = wallClock
                 ? StudioDriveHost.wallClockEngine(this, fixturesDir, appDisplayName)
-                : StudioDriveHost.simEngine(this, fixturesDir, appDisplayName);
+                : StudioDriveHost.simEngine(this, fixturesDir, appDisplayName, freeplay, driveHome);
         return engine;
     }
 

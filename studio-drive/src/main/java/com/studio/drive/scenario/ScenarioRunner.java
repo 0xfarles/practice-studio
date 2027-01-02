@@ -31,6 +31,10 @@ public final class ScenarioRunner {
 
         /** Releases every hold this run still owns. Returns one entry per release. */
         List<Map<String, Object>> releaseOwnedHolds();
+
+        /** Optional post-step hook invoked after a successful step (used by offline guide generation). */
+        default void afterStep(Step step, Map<String, Object> entry) {
+        }
     }
 
     private ScenarioRunner() {
@@ -87,9 +91,10 @@ public final class ScenarioRunner {
     private static boolean runBlock(List<Step> steps, ScenarioOps.Block block, Map<String, Object> params,
                                     Executor executor, RunReport report) {
         for (Step raw : steps) {
+            Step resolved = raw.resolve(params);
             Map<String, Object> entry;
             try {
-                entry = executor.execute(raw.resolve(params), block);
+                entry = executor.execute(resolved, block);
             } catch (DriveException e) {
                 report.fail(verdict(e.toMap()), raw.id(), e.toMap());
                 captureFailure(executor, report);
@@ -102,6 +107,13 @@ public final class ScenarioRunner {
                         ? (Map<String, Object>) m
                         : Map.of("code", DriveError.INTERNAL_ERROR.code(), "message", "Step failed without an error");
                 report.fail(verdict(error), raw.id(), error);
+                captureFailure(executor, report);
+                return false;
+            }
+            try {
+                executor.afterStep(resolved, entry);
+            } catch (DriveException e) {
+                report.fail(RunReport.ERROR, raw.id(), e.toMap());
                 captureFailure(executor, report);
                 return false;
             }

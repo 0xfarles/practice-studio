@@ -23,6 +23,7 @@ public enum DriveError {
     INVALID_SCENARIO("invalid_scenario"),
     FIXTURE_MISMATCH("fixture_mismatch"),
     BUSY("busy"),
+    BUDGET_EXHAUSTED("budget_exhausted"),
     DEADLINE("deadline_exceeded"),
     CANCELLED("cancelled"),
     INTERNAL_ERROR("internal_error");
