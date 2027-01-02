@@ -58,7 +58,8 @@ public final class McpCatalog {
         return List.of(
                 tool("drive_status",
                         "Return simulator mode, surface, audio clock, active holds with remaining leases, "
-                                + "available and loaded fixtures, and permission boundaries.",
+                                + "available and loaded fixtures, live control coverage, optional freeplay budget, "
+                                + "and permission boundaries.",
                         schema(Map.of(), List.of())),
                 tool("fixture_load",
                         "Simulation only: load a named fixture from drive/fixtures/ to establish a known audio "

@@ -1,0 +1,155 @@
+{
+  "drive": 1,
+  "id": "give-me-space",
+  "title": "How to give the band more room without changing your headphones",
+  "scenario": "drive/scenarios/mixer-give-me-space-drums-only.json",
+  "summary": "Use the Studio Mixer Give Me Space hold control to duck only the drums going to the live backing model by 12 dB while keeping the pad bus and your Room Monitor headphones bit-for-bit unchanged, then release to return smoothly to full level.",
+  "prerequisites": [
+    "Open the Studio Mixer tab with separate backing stems active (drums and pad on independent mixer buses).",
+    "Route Model Send to the live backing model input and Room Monitor to your headphones or room speakers.",
+    "Leave Give Me Space configured at the default -12.0 dB depth, 500 ms attack, and 1000 ms release (or adjust the sliders before pressing)."
+  ],
+  "routingDiagram": [
+    "flowchart LR",
+    "  Drums[\"Drums Bus\"] -->|\"Model Send (Left) — ducked -12 dB on hold\"| ModelSend[\"Model Send\"]",
+    "  Pad[\"Pad Bus\"] -->|\"Model Send (Right) — untouched\"| ModelSend",
+    "  Drums -->|\"Room Monitor (Left) — bit-exact unchanged\"| RoomMon[\"Room Monitor (Headphones)\"]",
+    "  Pad -->|\"Room Monitor (Right) — bit-exact unchanged\"| RoomMon"
+  ],
+  "shortcuts": [
+    "Mouse: press and hold directly on the Give Me Space hold surface (`mixer.space.hold`), then release when ready.",
+    "Keyboard: hold Spacebar while the Studio Mixer tab is focused to engage Give Me Space without moving the mouse."
+  ],
+  "recovery": [
+    "Release the hold button or Spacebar to ramp the ducked bus smoothly back to 0.0 dB over the configured release time (default 1000 ms).",
+    "If you switch windows or lose focus while holding, the mixer automatically releases the hold so the backing model is never left ducked.",
+    "If a bus sounds too quiet after release, check `mixer.space.status` (must return to `HOLD · GIVE ME SPACE`) and confirm the bus Mute/Solo buttons are unlit."
+  ],
+  "sections": [
+    {
+      "heading": "Open Studio Mixer and select Drums Only as the ducking target",
+      "instruction": "Switch to the Studio Mixer tab (`mixer`) and set the Give Me Space target selector (`mixer.space.target`) to `DRUMS_ONLY`. Confirm the target bus set narrows strictly to `drums` while the hold control stays at rest.",
+      "stepIds": [
+        "open-mixer",
+        "target-all",
+        "target-drums",
+        "engine-drums",
+        "ui-drums"
+      ],
+      "controls": [
+        "studio.tabs",
+        "mixer.space.target",
+        "mixer.space.depth",
+        "mixer.space.attack",
+        "mixer.space.release",
+        "mixer.space.status",
+        "mixer.space.hold"
+      ],
+      "observePaths": [
+        "mixer.space.target",
+        "mixer.space.targetBuses",
+        "mixer.space.depthDb",
+        "mixer.space.held",
+        "mixer.output.armed",
+        "mixer.monitor.armed"
+      ],
+      "capture": {
+        "afterStep": "ui-drums",
+        "scope": "mixer.space",
+        "file": "before-hold.png",
+        "caption": "Give Me Space strip configured for DRUMS_ONLY at rest before pressing hold.",
+        "paddingPx": 18
+      }
+    },
+    {
+      "heading": "Confirm active baseline signal before engaging Give Me Space",
+      "instruction": "Verify audio is flowing on both Model Send channels and both Room Monitor channels before pressing hold so any gain change is measured against an audible reference.",
+      "stepIds": [
+        "baseline",
+        "audible"
+      ],
+      "audioChecks": [
+        "audible"
+      ]
+    },
+    {
+      "heading": "Press and hold Give Me Space to duck drums on the Model Send",
+      "instruction": "Press and hold `mixer.space.hold`. The status label switches immediately to `GIVING SPACE (HOLDING)` while the mixer smoothly ramps only the drums feed on Model Send down by `-12.0 dB` over `500 ms`, leaving the pad feed and both headphone monitor channels untouched.",
+      "stepIds": [
+        "press",
+        "ui-held",
+        "attack",
+        "engine-held",
+        "held",
+        "drums-ducked",
+        "rest-intact",
+        "attack-intact",
+        "attack-gain",
+        "held-gain"
+      ],
+      "controls": [
+        "mixer.space.status",
+        "mixer.space.readout",
+        "mixer.space.hold"
+      ],
+      "observePaths": [
+        "mixer.space.held",
+        "mixer.space.currentOffsetDb",
+        "mixer.bus.drums.targetedBySpace",
+        "mixer.bus.pad.targetedBySpace"
+      ],
+      "audioChecks": [
+        "drums-ducked",
+        "rest-intact",
+        "attack-intact",
+        "attack-gain",
+        "held-gain"
+      ],
+      "capture": {
+        "afterStep": "held",
+        "scope": "mixer.space",
+        "file": "during-hold.png",
+        "caption": "Give Me Space strip while actively held on DRUMS_ONLY at -12.0 dB.",
+        "paddingPx": 18
+      }
+    },
+    {
+      "heading": "Release Give Me Space to restore full level smoothly",
+      "instruction": "Release `mixer.space.hold`. The status label returns to `HOLD · GIVE ME SPACE` and the drums bus ramps cleanly back from `-12.0 dB` to `0.0 dB` over `1000 ms`, returning every Model Send and Room Monitor channel bit-for-bit to its original baseline.",
+      "stepIds": [
+        "release",
+        "ui-released",
+        "release-ramp",
+        "release-intact",
+        "release-gain",
+        "tail",
+        "tail-intact",
+        "engine-released",
+        "recovered",
+        "back-to-baseline"
+      ],
+      "controls": [
+        "mixer.space.status",
+        "mixer.space.readout",
+        "mixer.space.hold"
+      ],
+      "observePaths": [
+        "mixer.space.held",
+        "mixer.space.currentOffsetDb"
+      ],
+      "audioChecks": [
+        "release-intact",
+        "release-gain",
+        "tail-intact",
+        "back-to-baseline"
+      ],
+      "capture": {
+        "afterStep": "recovered",
+        "scope": "mixer.space",
+        "file": "after-release.png",
+        "caption": "Give Me Space strip restored to rest (0.0 dB) after releasing hold.",
+        "paddingPx": 18
+      }
+    }
+  ]
+}

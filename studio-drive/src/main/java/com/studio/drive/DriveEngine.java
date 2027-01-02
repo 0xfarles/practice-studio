@@ -1,6 +1,7 @@
 package com.studio.drive;
 
 import java.awt.Component;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -11,6 +12,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Consumer;
+
+import javax.swing.JComponent;
 
 import com.studio.drive.OperationExecutor.Context;
 import com.studio.drive.evidence.Redactor;
@@ -22,6 +26,7 @@ import com.studio.drive.scenario.ScenarioRunner;
 import com.studio.drive.scenario.Step;
 import com.studio.drive.ui.EdtExecutor;
 import com.studio.drive.HoldCoordinator.Hold;
+import com.studio.drive.ui.UiCapture;
 import com.studio.drive.ui.UiDriver;
 import com.studio.drive.ui.UiNode;
 
@@ -45,6 +50,25 @@ public final class DriveEngine implements AutoCloseable {
     private static final String MODE_SIM = "sim";
     private static final long LOCK_WAIT_MS = 5_000;
 
+    /**
+     * Java-only observer invoked after each successful step of a scenario run. Used by offline
+     * guide generation to read live control labels/state and perform opt-in scoped captures on
+     * synthetic simulator roots without exposing pixel capture to MCP or run evidence.
+     */
+    @FunctionalInterface
+    public interface StepObserver {
+        void afterStep(Step step, Map<String, Object> entry, StepContext context);
+    }
+
+    /** Read-only view exposed to a {@link StepObserver} while holding the engine lock. */
+    public interface StepContext {
+        List<Map<String, Object>> tree(String scope);
+
+        Map<String, Object> state();
+
+        BufferedImage paintScope(String scope, int paddingPx);
+    }
+
     /** Settings for one engine. Only {@link #roots} is required. */
     public static final class Config {
         private List<Component> roots = List.of();
@@ -57,6 +81,9 @@ public final class DriveEngine implements AutoCloseable {
         long defaultLeaseMs = 5_000;
         long maxLeaseMs = 60_000;
         private UiDriver.ModalProbe modalProbe = UiDriver.REAL_WINDOWS;
+        private Integer freeplayMaxSteps;
+        private Long freeplayMaxDurationMs;
+        private Consumer<FreeplayBudget.Termination> freeplayTerminationListener;
 
         /** Top-level components Drive may look inside. Nothing outside them is reachable. */
         public Config roots(List<? extends Component> roots) {
@@ -108,6 +135,28 @@ public final class DriveEngine implements AutoCloseable {
             this.modalProbe = modalProbe;
             return this;
         }
+
+        /** Enables a server-enforced step and wall-clock budget for bounded freeplay in simulation. */
+        public Config freeplayBudget(int maxSteps, long maxDurationMs) {
+            return freeplayBudget(maxSteps, maxDurationMs, null);
+        }
+
+        public Config freeplayBudget(int maxSteps, long maxDurationMs,
+                                     Consumer<FreeplayBudget.Termination> onTerminate) {
+            if (maxSteps < 1 || maxSteps > FreeplayBudget.MAX_STEPS_CEILING) {
+                throw new IllegalArgumentException(
+                        "Freeplay maxSteps must be between 1 and " + FreeplayBudget.MAX_STEPS_CEILING);
+            }
+            if (maxDurationMs < FreeplayBudget.MIN_DURATION_MS || maxDurationMs > FreeplayBudget.MAX_DURATION_MS) {
+                throw new IllegalArgumentException(
+                        "Freeplay maxDurationMs must be between " + FreeplayBudget.MIN_DURATION_MS + " and "
+                                + FreeplayBudget.MAX_DURATION_MS);
+            }
+            this.freeplayMaxSteps = maxSteps;
+            this.freeplayMaxDurationMs = maxDurationMs;
+            this.freeplayTerminationListener = onTerminate;
+            return this;
+        }
     }
 
     private final Config cfg;
@@ -118,10 +167,13 @@ public final class DriveEngine implements AutoCloseable {
     private final ReentrantLock opLock = new ReentrantLock();
     private final ExecutionJournal journal = new ExecutionJournal(redactor);
     private final Set<ClientContext> clients = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final CoverageTracker coverage = new CoverageTracker();
+    private final FreeplayBudget freeplay;
     private final FixtureLoader fixtures;
     private final OperationExecutor operations;
     private final CaptureStore audio;
     private volatile ClientContext scenarioClient;
+    private volatile List<Map<String, Object>> lastKnownTree;
 
     public DriveEngine(Config config) {
         Objects.requireNonNull(config, "config");
@@ -129,13 +181,20 @@ public final class DriveEngine implements AutoCloseable {
                 .surface(config.surface).appDisplayName(config.appDisplayName).timeoutMs(config.timeoutMs)
                 .edtTimeoutMs(config.edtTimeoutMs).leases(config.defaultLeaseMs, config.maxLeaseMs)
                 .modalProbe(config.modalProbe);
+        if (config.freeplayMaxSteps != null) {
+            this.cfg.freeplayBudget(config.freeplayMaxSteps, config.freeplayMaxDurationMs,
+                    config.freeplayTerminationListener);
+        }
         if (cfg.roots.isEmpty()) throw new IllegalArgumentException("A root component is required");
         driver = new UiDriver(cfg.roots, cfg.modalProbe);
         edt = new EdtExecutor(cfg.edtTimeoutMs, journal);
         fixtures = new FixtureLoader(cfg.fixturesDir, cfg.adapters, edt);
         holds = new HoldCoordinator(driver, edt, cfg.adapters, journal);
         audio = new CaptureStore(edt, cfg.adapters);
-        operations = new OperationExecutor(cfg, driver, edt, holds, audio, fixtures, journal, redactor, clients);
+        freeplay = cfg.freeplayMaxSteps == null ? null
+                : new FreeplayBudget(cfg.freeplayMaxSteps, cfg.freeplayMaxDurationMs, cfg.freeplayTerminationListener);
+        operations = new OperationExecutor(cfg, driver, edt, holds, audio, fixtures, journal, redactor, clients,
+                coverage, freeplay);
     }
 
     // ------------------------------------------------------------------ public API
@@ -179,6 +238,11 @@ public final class DriveEngine implements AutoCloseable {
 
     /** Runs a scenario from start to cleanup and returns the full report. */
     public RunReport run(Scenario scenario, Map<String, ?> params) {
+        return run(scenario, params, null);
+    }
+
+    /** Runs a scenario with an optional Java-only post-step observer (used for offline guide generation). */
+    public RunReport run(Scenario scenario, Map<String, ?> params, StepObserver observer) {
         return locked(() -> {
             String runId = scenario.name() + "-" + java.util.UUID.randomUUID();
             journal.startRun(runId);
@@ -189,6 +253,9 @@ public final class DriveEngine implements AutoCloseable {
                 scenarioClient = ctx.client;
                 report.origin(journal.instanceId, ctx.client.id, fixtures.generation(), audio.frame);
                 try {
+                    if (freeplay != null) {
+                        freeplay.checkAndConsume(Math.max(1, scenario.steps().size()));
+                    }
                     operations.requireNoForeignHolds();
                     checkRequirements(scenario);
                 } catch (DriveException e) {
@@ -196,7 +263,7 @@ public final class DriveEngine implements AutoCloseable {
                     journal.finish(report, audio.frame);
                     return report;
                 }
-                ScenarioRunner.run(scenario, params, executorFor(ctx), report);
+                ScenarioRunner.run(scenario, params, executorFor(ctx, observer), report);
                 journal.finish(report, audio.frame);
                 return report;
             } finally {
@@ -227,6 +294,11 @@ public final class DriveEngine implements AutoCloseable {
                     return report;
                 }
                 try {
+                    boolean allReleases = !steps.isEmpty()
+                            && steps.stream().allMatch(s -> OperationExecutor.isReleaseOp(s.op()));
+                    if (freeplay != null && !allReleases) {
+                        freeplay.checkAndConsume(Math.max(1, steps.size()));
+                    }
                     operations.requireNoForeignHolds();
                 } catch (DriveException e) {
                     report.fail(RunReport.ERROR, "(requirements)", e.toMap());
@@ -234,7 +306,7 @@ public final class DriveEngine implements AutoCloseable {
                     return report;
                 }
                 Context ctx = new Context(client, report, cfg.timeoutMs, true);
-                ScenarioRunner.runSequence(List.copyOf(steps), executorFor(ctx), report);
+                ScenarioRunner.runSequence(List.copyOf(steps), executorFor(ctx, null), report);
                 if (!client.disconnected) client.captures.putAll(report.captures());
                 journal.finish(report, audio.frame);
                 return report;
@@ -299,11 +371,85 @@ public final class DriveEngine implements AutoCloseable {
         if (frame != null) {
             status.put("frame", frame);
         }
+        status.put("coverage", coverageSnapshotForStatus());
+        if (freeplay != null) {
+            status.put("freeplay", freeplay.toMap());
+        }
         status.put("notPermitted", List.of(
                 "controls without a Drive ID, including arming, device selection, file dialogs, profiles and settings",
                 "setup operations outside a fixture or a scenario setup block",
                 "advancing an audio engine that has its own clock"));
         return status;
+    }
+
+    /** Current UI control and action coverage snapshot. */
+    public Map<String, Object> coverage() {
+        return coverageSnapshotForStatus();
+    }
+
+    /** Returns the configured freeplay budget, or {@code null} if freeplay limits are disabled. */
+    public FreeplayBudget freeplayBudget() {
+        return freeplay;
+    }
+
+    private Map<String, Object> coverageSnapshotForStatus() {
+        if (edt.degraded() || operations.closed || holds.recovering()
+                || (freeplay != null && freeplay.isTerminated())) {
+            return coverage.snapshot(lastKnownTree);
+        }
+        List<Map<String, Object>> liveTree = lastKnownTree;
+        if (opLock.tryLock()) {
+            try {
+                if (!edt.degraded() && !operations.closed) {
+                    List<Map<String, Object>> fresh = snapshotTreeWithoutJournaling();
+                    if (fresh != null) {
+                        liveTree = fresh;
+                        lastKnownTree = fresh;
+                    }
+                }
+            } finally {
+                opLock.unlock();
+            }
+        }
+        return coverage.snapshot(liveTree);
+    }
+
+    private List<Map<String, Object>> snapshotTreeWithoutJournaling() {
+        java.util.concurrent.Callable<List<Map<String, Object>>> read = () -> {
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (UiNode node : driver.tree(null)) {
+                Map<String, Object> map = node.toMap();
+                if (map.get("text") instanceof String text) {
+                    map.put("text", redactor.redact(text));
+                }
+                out.add(map);
+            }
+            return out;
+        };
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            try {
+                return read.call();
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+        var done = new java.util.concurrent.CompletableFuture<List<Map<String, Object>>>();
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (done.isDone() || operations.closed) {
+                return;
+            }
+            try {
+                done.complete(read.call());
+            } catch (Throwable t) {
+                done.complete(null);
+            }
+        });
+        try {
+            return done.get(Math.min(250L, cfg.edtTimeoutMs), TimeUnit.MILLISECONDS);
+        } catch (Exception ignored) {
+            done.cancel(false);
+            return null;
+        }
     }
 
     /** A copy of the journal: every step and system event, oldest first. */
@@ -398,7 +544,23 @@ public final class DriveEngine implements AutoCloseable {
         holds.close();
     }
 
-    private ScenarioRunner.Executor executorFor(Context ctx) {
+    private ScenarioRunner.Executor executorFor(Context ctx, StepObserver observer) {
+        StepContext stepContext = observer == null ? null : new StepContext() {
+            @Override
+            public List<Map<String, Object>> tree(String scope) {
+                return treeUnlocked(scope);
+            }
+
+            @Override
+            public Map<String, Object> state() {
+                return operations.observeUnlocked();
+            }
+
+            @Override
+            public BufferedImage paintScope(String scope, int paddingPx) {
+                return paintScopeUnlocked(scope, paddingPx);
+            }
+        };
         return new ScenarioRunner.Executor() {
             @Override
             public Map<String, Object> execute(Step step, ScenarioOps.Block block) {
@@ -427,11 +589,42 @@ public final class DriveEngine implements AutoCloseable {
                 }
                 return entries;
             }
+
+            @Override
+            public void afterStep(Step step, Map<String, Object> entry) {
+                if (observer != null) {
+                    observer.afterStep(step, entry, stepContext);
+                }
+            }
         };
     }
 
+    private BufferedImage paintScopeUnlocked(String scope, int paddingPx) {
+        return edt.call("paintScope " + scope, () -> {
+            List<JComponent> targets = driver.componentsInScope(scope);
+            if (targets.isEmpty()) {
+                throw new DriveException(DriveError.UNKNOWN_TARGET,
+                        "No tagged controls matched capture scope '" + scope + "'",
+                        Map.of("scope", String.valueOf(scope)));
+            }
+            Component enclosingRoot = null;
+            for (Component root : cfg.roots) {
+                boolean contains = targets.stream().allMatch(
+                        t -> t == root || javax.swing.SwingUtilities.isDescendingFrom(t, root));
+                if (contains) {
+                    enclosingRoot = root;
+                    break;
+                }
+            }
+            if (enclosingRoot == null) {
+                enclosingRoot = cfg.roots.getFirst();
+            }
+            return UiCapture.paintScope(enclosingRoot, targets, paddingPx, redactor);
+        });
+    }
+
     private List<Map<String, Object>> treeUnlocked(String scope) {
-        return edt.call("tree", () -> {
+        List<Map<String, Object>> result = edt.call("tree", () -> {
             List<Map<String, Object>> out = new ArrayList<>();
             for (UiNode node : driver.tree(scope)) {
                 Map<String, Object> map = node.toMap();
@@ -442,6 +635,10 @@ public final class DriveEngine implements AutoCloseable {
             }
             return out;
         });
+        if (scope == null || scope.isBlank()) {
+            lastKnownTree = result;
+        }
+        return result;
     }
 
     private void checkRequirements(Scenario scenario) {
@@ -483,6 +680,9 @@ public final class DriveEngine implements AutoCloseable {
             edt.deadline(null);
             journal.clear();
             opLock.unlock();
+            if (freeplay != null) {
+                freeplay.flushTerminationCallback();
+            }
         }
     }
 }
