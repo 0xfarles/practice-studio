@@ -1,0 +1,18 @@
+{
+  "drive": 1,
+  "name": "groove.missing-kit",
+  "description": "When no Groove Lab kit is present, the status label shows the build-kit message and all transport controls remain disabled.",
+  "requires": { "mode": "sim", "clock": "wall" },
+  "setup": [ { "op": "setup.fixture", "name": "groove.missing-kit" } ],
+  "steps": [
+    { "id": "open-groove",      "op": "ui.select", "target": "studio.tabs", "option": "groove" },
+    { "id": "await-missing",    "op": "await", "path": "groove.kit.state", "equals": "missing", "timeoutMs": 5000 },
+    { "id": "build-message",    "op": "assert.ui", "target": "groove.status", "text": "Build the Groove Lab kit in mrt3-goose, then reopen Studio." },
+    { "id": "play-disabled",    "op": "assert.ui", "target": "groove.transport.play", "enabled": false },
+    { "id": "restart-disabled", "op": "assert.ui", "target": "groove.transport.restart", "enabled": false },
+    { "id": "stop-disabled",    "op": "assert.ui", "target": "groove.transport.stop", "enabled": false },
+    { "id": "mute-disabled",    "op": "assert.ui", "target": "groove.monitor.mute", "enabled": false },
+    { "id": "kit-not-ready",    "op": "assert.state", "path": "groove.kit.ready", "equals": false }
+  ],
+  "finally": [ { "op": "ui.releaseOwnedHolds" } ]
+}

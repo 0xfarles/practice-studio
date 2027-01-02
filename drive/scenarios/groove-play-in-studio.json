@@ -1,0 +1,43 @@
+{
+  "drive": 1,
+  "name": "groove.play-in-studio",
+  "description": "Groove Lab loads its synthetic 6-voice kit in the background, leaves ChordPulse untouched on tab selection, transfers transport ownership only when Play in Studio is clicked, toggles room mute, stops and restarts cleanly, and stays playing when another source is stopped.",
+  "requires": { "mode": "sim", "clock": "wall" },
+  "setup": [ { "op": "setup.fixture", "name": "groove.synthetic-kit" } ],
+  "steps": [
+    { "id": "open-groove",            "op": "ui.select", "target": "studio.tabs", "option": "groove" },
+    { "id": "await-ready",            "op": "await", "target": "groove.transport.play", "enabled": true, "timeoutMs": 5000 },
+    { "id": "kit-ready",              "op": "assert.state", "path": "groove.kit.state", "equals": "ready" },
+    { "id": "tab-keeps-chordpulse",   "op": "assert.state", "path": "transport.owner", "equals": "chordpulse" },
+    { "id": "cp-still-playing",       "op": "assert.state", "path": "transport.chordpulse.playing", "equals": true },
+    { "id": "groove-not-active",      "op": "assert.state", "path": "groove.active", "equals": false },
+    { "id": "stop-disabled-inactive", "op": "assert.ui", "target": "groove.transport.stop", "enabled": false },
+
+    { "id": "play-groove",            "op": "ui.click", "target": "groove.transport.play" },
+    { "id": "await-groove-playing",   "op": "await", "path": "groove.playing", "equals": true, "timeoutMs": 3000 },
+    { "id": "await-cp-stopped",       "op": "await", "path": "transport.chordpulse.playing", "equals": false, "timeoutMs": 2000 },
+    { "id": "owner-is-groove",        "op": "assert.state", "path": "transport.owner", "equals": "groove" },
+    { "id": "play-disabled-playing",  "op": "assert.ui", "target": "groove.transport.play", "enabled": false },
+    { "id": "stop-enabled-playing",   "op": "assert.ui", "target": "groove.transport.stop", "enabled": true },
+
+    { "id": "mute-room",              "op": "ui.click", "target": "groove.monitor.mute" },
+    { "id": "room-muted",             "op": "assert.state", "path": "groove.monitor.muted", "equals": true },
+    { "id": "mute-label-unmute",      "op": "assert.ui", "target": "groove.monitor.mute", "text": "Unmute room" },
+
+    { "id": "stop-groove",            "op": "ui.click", "target": "groove.transport.stop" },
+    { "id": "await-groove-stopped",   "op": "await", "path": "groove.playing", "equals": false, "timeoutMs": 2000 },
+    { "id": "restart-groove",         "op": "ui.click", "target": "groove.transport.restart" },
+    { "id": "await-groove-restarted", "op": "await", "path": "groove.playing", "equals": true, "timeoutMs": 2000 },
+
+    { "id": "open-mixer",             "op": "ui.select", "target": "studio.tabs", "option": "mixer" },
+    { "id": "stop-other-source",      "op": "ui.click", "target": "mixer.bus.drums.transport.stop" },
+    { "id": "other-source-stopped",   "op": "assert.state", "path": "mixer.bus.drums.playing", "equals": false },
+    { "id": "groove-still-playing",   "op": "assert.state", "path": "groove.playing", "equals": true },
+    { "id": "groove-still-owner",     "op": "assert.state", "path": "transport.owner", "equals": "groove" },
+
+    { "id": "return-to-groove",       "op": "ui.select", "target": "studio.tabs", "option": "groove" },
+    { "id": "stop-final",             "op": "ui.click", "target": "groove.transport.stop" },
+    { "id": "final-stopped",          "op": "await", "path": "groove.playing", "equals": false, "timeoutMs": 2000 }
+  ],
+  "finally": [ { "op": "ui.releaseOwnedHolds" } ]
+}

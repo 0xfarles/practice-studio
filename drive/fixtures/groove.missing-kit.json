@@ -1,0 +1,8 @@
+{
+  "drive": 1,
+  "fixture": "groove.missing-kit",
+  "description": "Removes any Groove Lab kit under the private simulator companion directory and triggers kit loading so the build-kit message appears with transport controls disabled.",
+  "ops": [
+    { "op": "setup.groove.kit", "present": false }
+  ]
+}

@@ -18,7 +18,19 @@ final class StudioDriveHost {
         var mixer = sim.runtime().studioMixerTab();
         return new DriveEngine(new DriveEngine.Config()
                 .roots(List.of(window == null ? sim.offscreenTabs() : window))
-                .adapters(List.of(new MixerDriveAdapter(mixer)))
+                .adapters(List.of(new MixerDriveAdapter(mixer), new GrooveDriveAdapter(sim)))
+                .fixturesDir(fixturesDir)
+                .surface(window == null ? "offscreen" : "window")
+                .appDisplayName(appDisplayName));
+    }
+
+    /** Wall-clock simulation engine for scenarios declaring {@code clock: wall} (no AudioProbe). */
+    static DriveEngine wallClockEngine(DriveSimFixture sim, Path fixturesDir, String appDisplayName) {
+        var window = sim.frame();
+        var mixer = sim.runtime().studioMixerTab();
+        return new DriveEngine(new DriveEngine.Config()
+                .roots(List.of(window == null ? sim.offscreenTabs() : window))
+                .adapters(List.of(new GrooveDriveAdapter(sim), MixerDriveAdapter.observeOnly(mixer)))
                 .fixturesDir(fixturesDir)
                 .surface(window == null ? "offscreen" : "window")
                 .appDisplayName(appDisplayName));

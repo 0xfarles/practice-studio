@@ -19,7 +19,8 @@ public final class DriveSimLauncher {
         if (GraphicsEnvironment.isHeadless()) {
             throw new IllegalStateException("Drive simulation needs a graphical session");
         }
-        return DriveSimFixture.window(request.newRoot(), installTheme, request.fixturesDir(), request.name());
+        boolean wallClock = request.scenario() != null && "wall".equals(request.scenario().requiredClock());
+        return DriveSimFixture.window(request.newRoot(), installTheme, request.fixturesDir(), request.name(), wallClock);
     }
 
     static int run(DriveScenarioMain.Request request) throws Exception {

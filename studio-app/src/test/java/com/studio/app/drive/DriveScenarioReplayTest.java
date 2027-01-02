@@ -3,6 +3,8 @@ package com.studio.app.drive;
 import static com.studio.app.drive.DriveTestSupport.FIXTURES;
 import static com.studio.app.drive.DriveTestSupport.GIVE_ME_SPACE;
 import static com.studio.app.drive.DriveTestSupport.GIVE_ME_SPACE_DEPTH;
+import static com.studio.app.drive.DriveTestSupport.GROOVE_MISSING_KIT;
+import static com.studio.app.drive.DriveTestSupport.GROOVE_PLAY;
 import static com.studio.app.drive.DriveTestSupport.SCENARIOS;
 import static com.studio.app.drive.DriveTestSupport.captureHashes;
 import static com.studio.app.drive.DriveTestSupport.detail;
@@ -51,7 +53,7 @@ class DriveScenarioReplayTest {
         try (Stream<Path> listing = Files.list(SCENARIOS)) {
             files = listing.filter(p -> p.toString().endsWith(".json")).sorted().toList();
         }
-        assertTrue(files.size() >= 2, "expected the reviewed scenarios under " + SCENARIOS.toAbsolutePath());
+        assertTrue(files.size() >= 4, "expected the reviewed scenarios under " + SCENARIOS.toAbsolutePath());
         for (Path file : files) {
             Scenario scenario = ScenarioParser.parse(file);
             Path evidence = tempDir.resolve("evidence-" + scenario.name());
@@ -67,14 +69,17 @@ class DriveScenarioReplayTest {
                     file.getFileName() + " failed at " + report.failedStep() + ": " + report.failure());
 
             JsonNode manifest = new ObjectMapper().readTree(evidence.resolve("manifest.json").toFile());
+            String expectedClock = scenario.requiredClock() == null ? "drive" : scenario.requiredClock();
             assertEquals("passed", manifest.get("result").asText());
             assertEquals("sim", manifest.get("mode").asText());
             assertEquals("offscreen", manifest.get("surface").asText());
-            assertEquals("drive", manifest.get("clock").get("mode").asText());
-            assertEquals(48_000, manifest.get("clock").get("sampleRate").asInt());
+            assertEquals(expectedClock, manifest.get("clock").get("mode").asText());
+            if ("drive".equals(expectedClock)) {
+                assertEquals(48_000, manifest.get("clock").get("sampleRate").asInt());
+                assertTrue(manifest.get("fixtures").has("mixer.separated-stems"));
+            }
             assertEquals("simulated", manifest.get("audio").asText());
             assertEquals("none", manifest.get("hardware").asText());
-            assertTrue(manifest.get("fixtures").has("mixer.separated-stems"));
             assertFalse(Files.readString(evidence.resolve("manifest.json"))
                     .contains(System.getProperty("user.home")), "no personal path in the manifest");
         }
@@ -170,6 +175,55 @@ class DriveScenarioReplayTest {
         });
     }
 
+    @Test
+    void grooveLabScenariosPassTwentyConsecutiveWallClockRunsAndPreserveSourceIsolation() throws Exception {
+        Scenario playScenario = scenario(GROOVE_PLAY);
+        Scenario missingScenario = scenario(GROOVE_MISSING_KIT);
+        for (int i = 0; i < 20; i++) {
+            RunReport playReport = run(playScenario, Map.of(), null, null);
+            assertEquals(RunReport.PASSED, playReport.result(),
+                    "Groove play run #" + (i + 1) + " failed at " + playReport.failedStep() + ": "
+                            + playReport.failure());
+            @SuppressWarnings("unchecked")
+            Map<String, Object> playClock = (Map<String, Object>) playReport.toManifest().get("clock");
+            assertEquals("wall", playClock.get("mode"));
+
+            RunReport missingReport = run(missingScenario, Map.of(), null, null);
+            assertEquals(RunReport.PASSED, missingReport.result(),
+                    "Groove missing-kit run #" + (i + 1) + " failed at " + missingReport.failedStep() + ": "
+                            + missingReport.failure());
+            @SuppressWarnings("unchecked")
+            Map<String, Object> missingClock = (Map<String, Object>) missingReport.toManifest().get("clock");
+            assertEquals("wall", missingClock.get("mode"));
+        }
+
+        // Also verify pre-staged synthetic kit assembly option and that Groove Stop cannot stop ChordPulse.
+        Path simRoot = tempDir.resolve("groove-isolation-" + (++runs));
+        try (DriveSimFixture sim = DriveSimFixture.assemble(simRoot, false, true, true);
+             DriveEngine engine = sim.newEngine(FIXTURES, null, true)) {
+            long deadline = System.nanoTime() + 5_000_000_000L;
+            while (!Boolean.TRUE.equals(engine.observe("groove.kit.ready").get("groove.kit.ready"))
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(20);
+            }
+            assertEquals(true, engine.observe("groove.kit.ready").get("groove.kit.ready"));
+            var client = engine.connect("groove-test");
+            engine.step(com.studio.drive.scenario.Step.of("ui.select",
+                    Map.of("target", "studio.tabs", "option", "groove")), client);
+            engine.step(com.studio.drive.scenario.Step.of("ui.click",
+                    Map.of("target", "groove.transport.play")), client);
+            assertEquals(true, engine.observe("groove.playing").get("groove.playing"));
+            onEdt(() -> sim.runtime().jamDeckTab().pushCurrentVampToChordPulse(true));
+            sim.runtime().coordinator().awaitChordPulseIdle();
+            // Even if Stop is clicked before refresh disables it, Groove Lab must not stop ChordPulse.
+            engine.step(com.studio.drive.scenario.Step.of("ui.click",
+                    Map.of("target", "groove.transport.stop")), client);
+            sim.runtime().coordinator().awaitChordPulseIdle();
+            assertEquals(true, engine.observe("transport.chordpulse.playing").get("transport.chordpulse.playing"));
+            assertEquals(false, engine.observe("groove.playing").get("groove.playing"));
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private interface AfterRun {
@@ -179,8 +233,9 @@ class DriveScenarioReplayTest {
     private RunReport run(Scenario scenario, Map<String, ?> params, Consumer<DriveSimFixture> beforeRun,
                           AfterRun afterRun) throws Exception {
         Path simRoot = tempDir.resolve("sim-" + (++runs));
-        try (DriveSimFixture fixture = DriveSimFixture.assemble(simRoot, false, false);
-             DriveEngine engine = fixture.newEngine(FIXTURES, null)) {
+        boolean wallClock = "wall".equals(scenario.requiredClock());
+        try (DriveSimFixture fixture = DriveSimFixture.assemble(simRoot, false, true);
+             DriveEngine engine = fixture.newEngine(FIXTURES, null, wallClock)) {
             if (beforeRun != null) {
                 beforeRun.accept(fixture);
             }

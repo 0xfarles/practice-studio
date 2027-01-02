@@ -45,8 +45,9 @@ public final class DriveScenarioMain {
         try {
             Request request = parse(args, window);
             if (window) return DriveSimLauncher.run(request);
+            boolean wallClock = request.scenario() != null && "wall".equals(request.scenario().requiredClock());
             try (var sim = DriveSimFixture.assemble(request.newRoot(), true, true)) {
-                return request.replay(sim.newEngine(request.fixturesDir(), null));
+                return request.replay(sim.newEngine(request.fixturesDir(), null, wallClock));
             }
         } catch (DriveException e) {
             System.err.println("ERROR " + e.error().code() + ": " + e.getMessage());

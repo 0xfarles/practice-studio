@@ -27,6 +27,8 @@ final class DriveTestSupport {
     static final String GIVE_ME_SPACE = "mixer-give-me-space-drums-only.json";
     static final String GIVE_ME_SPACE_DEPTH = "mixer-give-me-space-depth.json";
     static final String ALL_BACKING_NEGATIVE = "mixer-give-me-space-all-backing.json";
+    static final String GROOVE_PLAY = "groove-play-in-studio.json";
+    static final String GROOVE_MISSING_KIT = "groove-missing-kit.json";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 

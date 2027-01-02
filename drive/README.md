@@ -21,10 +21,13 @@ Offscreen:
 ```sh
 ./scripts/drive-run.sh drive/scenarios/mixer-give-me-space-drums-only.json
 ./scripts/drive-run.sh drive/scenarios/mixer-give-me-space-depth.json --param depthDb=-6 --keep-audio
+./scripts/drive-run.sh drive/scenarios/groove-play-in-studio.json
+./scripts/drive-run.sh drive/scenarios/groove-missing-kit.json
 ```
 Visible window:
 ```sh
 ./scripts/run-drive-sim.sh --scenario drive/scenarios/mixer-give-me-space-drums-only.json --keep-audio
+./scripts/run-drive-sim.sh --scenario drive/scenarios/groove-play-in-studio.json
 ```
 Exit codes: `0` passed, `1` assertion failed, `2` error, `3` completed without assertions.
 

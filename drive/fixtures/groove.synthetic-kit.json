@@ -1,0 +1,10 @@
+{
+  "drive": 1,
+  "fixture": "groove.synthetic-kit",
+  "description": "Stages a synthetic 6-voice 48 kHz stereo Groove Lab kit under the private simulator companion directory, triggers background kit loading, starts ChordPulse on a built-in vamp, and starts a simulated drums source on the mixer.",
+  "ops": [
+    { "op": "setup.groove.kit", "present": true },
+    { "op": "setup.groove.chordPulse", "playing": true },
+    { "op": "setup.mixer.source", "bus": "drums", "kind": "LEFT_ONLY_330HZ_MINUS_12DB" }
+  ]
+}

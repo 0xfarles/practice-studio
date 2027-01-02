@@ -43,6 +43,7 @@ public final class DriveSimFixture implements AutoCloseable {
     private final boolean deleteRootOnClose;
     private final CockpitShutdown shutdown = new CockpitShutdown(this::shutdownOnEdt);
     private StudioRuntime runtime;
+    private FakeChordPulseApi fakeChordPulse;
     private JTabbedPane tabs;
     private StudioFrame frame;
     private DriveEngine engine;
@@ -82,21 +83,34 @@ public final class DriveSimFixture implements AutoCloseable {
     /** Offscreen assembly. Leave theme installation off in a shared test JVM. */
     public static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose)
             throws Exception {
-        return assemble(root, installTheme, deleteRootOnClose, null, null);
+        return assemble(root, installTheme, deleteRootOnClose, false);
+    }
+
+    /** Offscreen assembly with optional pre-staged synthetic 6-voice Groove Lab kit. */
+    public static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
+                                           boolean syntheticGrooveKit) throws Exception {
+        return assemble(root, installTheme, deleteRootOnClose, null, null, false, syntheticGrooveKit);
     }
 
     static DriveSimFixture window(Path root, boolean installTheme, Path fixturesDir, String name)
             throws Exception {
-        return assemble(root, installTheme, true, fixturesDir, StudioApp.DISPLAY_NAME + " [DRIVE SIM] " + name);
+        return window(root, installTheme, fixturesDir, name, false);
+    }
+
+    static DriveSimFixture window(Path root, boolean installTheme, Path fixturesDir, String name, boolean wallClock)
+            throws Exception {
+        return assemble(root, installTheme, true, fixturesDir,
+                StudioApp.DISPLAY_NAME + " [DRIVE SIM] " + name, wallClock, false);
     }
 
     private static DriveSimFixture assemble(Path root, boolean installTheme, boolean deleteRootOnClose,
-                                             Path fixturesDir, String title) throws Exception {
+                                             Path fixturesDir, String title, boolean wallClock,
+                                             boolean syntheticGrooveKit) throws Exception {
         if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
         var sim = new DriveSimFixture(SimulatorDirectory.claim(root), deleteRootOnClose);
         try {
             if (Thread.interrupted()) throw new InterruptedException("Simulator assembly cancelled");
-            StudioSettings settings = sim.prepareStores();
+            StudioSettings settings = sim.prepareStores(syntheticGrooveKit);
             var mount = CompletableFuture.runAsync(() -> {
                 boolean shouldMount;
                 synchronized (sim) {
@@ -110,7 +124,7 @@ public final class DriveSimFixture implements AutoCloseable {
                 }
                 Throwable mountFailure = null;
                 try {
-                    sim.mount(settings, installTheme, fixturesDir, title);
+                    sim.mount(settings, installTheme, fixturesDir, title, wallClock);
                 } catch (RuntimeException | Error failure) {
                     mountFailure = failure;
                     sim.rollbackFailed = failure.getSuppressed().length != 0;
@@ -149,8 +163,11 @@ public final class DriveSimFixture implements AutoCloseable {
         }
     }
 
-    private StudioSettings prepareStores() throws IOException {
+    private StudioSettings prepareStores(boolean syntheticGrooveKit) throws IOException {
         Path companion = Files.createDirectory(root.resolve("companion"));
+        if (syntheticGrooveKit) {
+            writeSyntheticGrooveKit(root);
+        }
         Path loops = Files.createDirectory(root.resolve("real_loops"));
         Path file = root.resolve("settings.json");
         Files.write(file, new ObjectMapper().writeValueAsBytes(Map.of(
@@ -168,10 +185,63 @@ public final class DriveSimFixture implements AutoCloseable {
         return settings;
     }
 
-    private void mount(StudioSettings settings, boolean installTheme, Path fixturesDir, String title) {
+    static Path grooveKitDir(Path simRoot) {
+        return simRoot.resolve("companion").resolve("data/eval/jfugue/groove_v1");
+    }
+
+    /** Writes 6 deterministic 4-second stereo 48 kHz 16-bit WAV stems strictly inside {@code simRoot}. */
+    static void writeSyntheticGrooveKit(Path simRoot) throws IOException {
+        Path kitDir = Files.createDirectories(grooveKitDir(simRoot));
+        List<String> voices = List.of("common", "am7", "d9", "hat", "snare", "kick");
+        for (int i = 0; i < voices.size(); i++) {
+            writeStereo48kWav(kitDir.resolve(voices.get(i) + ".wav"), 4 * 48_000, 0.04f, 110.0 * (i + 1));
+        }
+    }
+
+    static void clearSyntheticGrooveKit(Path simRoot) throws IOException {
+        Path kitDir = grooveKitDir(simRoot);
+        if (!Files.isDirectory(kitDir)) {
+            return;
+        }
+        try (var stream = Files.list(kitDir)) {
+            for (Path entry : stream.toList()) {
+                Files.deleteIfExists(entry);
+            }
+        }
+        Files.deleteIfExists(kitDir);
+    }
+
+    private static void writeStereo48kWav(Path file, int frames, float amp, double hz) throws IOException {
+        int dataBytes = frames * 4;
+        var out = java.nio.ByteBuffer.allocate(44 + dataBytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        out.put((byte) 'R').put((byte) 'I').put((byte) 'F').put((byte) 'F');
+        out.putInt(36 + dataBytes);
+        out.put((byte) 'W').put((byte) 'A').put((byte) 'V').put((byte) 'E');
+        out.put((byte) 'f').put((byte) 'm').put((byte) 't').put((byte) ' ');
+        out.putInt(16);
+        out.putShort((short) 1);
+        out.putShort((short) 2);
+        out.putInt(48_000);
+        out.putInt(48_000 * 4);
+        out.putShort((short) 4);
+        out.putShort((short) 16);
+        out.put((byte) 'd').put((byte) 'a').put((byte) 't').put((byte) 'a');
+        out.putInt(dataBytes);
+        double step = 2.0 * Math.PI * hz / 48_000.0;
+        for (int i = 0; i < frames; i++) {
+            short sample = (short) Math.round(amp * Math.sin(step * i) * 32767.0);
+            out.putShort(sample);
+            out.putShort(sample);
+        }
+        Files.write(file, out.array());
+    }
+
+    private void mount(StudioSettings settings, boolean installTheme, Path fixturesDir, String title,
+                       boolean wallClock) {
         if (installTheme) ThemeSupport.installStandaloneTheme();
+        fakeChordPulse = new FakeChordPulseApi();
         runtime = StudioApp.assembleCockpit(
-                settings, new FakeChordPulseApi(), new FakeMrtApi(), new FakeMusicCoCaBridge(),
+                settings, fakeChordPulse, new FakeMrtApi(), new FakeMusicCoCaBridge(),
                 new FakeFm9ToneService(), new LlmClientHandle(null), null, null,
                 ProgressionCorpus.loadBuiltInFallback(), new FavoritesStore(root.resolve("favorites.json")),
                 Path.of(settings.promptIndexDbPath()), List.of(), Path.of(settings.a2aPresetsDir()),
@@ -190,10 +260,14 @@ public final class DriveSimFixture implements AutoCloseable {
             frame = runtime.buildFrame(title, null);
             discardFrame = frame.ownDisposal(this::close);
             tabs = frame.tabs();
-            newEngine(fixturesDir, StudioApp.DISPLAY_NAME);
+            newEngine(fixturesDir, StudioApp.DISPLAY_NAME, wallClock);
             frame.setVisible(true);
             if (!frame.isShowing() || !tabs.isShowing()) throw new IllegalStateException("Simulator is not visible");
         }
+    }
+
+    FakeChordPulseApi fakeChordPulse() {
+        return fakeChordPulse;
     }
 
     public StudioRuntime runtime() {
@@ -218,10 +292,16 @@ public final class DriveSimFixture implements AutoCloseable {
     }
 
     public synchronized DriveEngine newEngine(Path fixturesDir, String appDisplayName) {
+        return newEngine(fixturesDir, appDisplayName, false);
+    }
+
+    public synchronized DriveEngine newEngine(Path fixturesDir, String appDisplayName, boolean wallClock) {
         if (closing || engine != null) {
             throw new IllegalStateException("Simulator clock is closed or already claimed");
         }
-        engine = StudioDriveHost.simEngine(this, fixturesDir, appDisplayName);
+        engine = wallClock
+                ? StudioDriveHost.wallClockEngine(this, fixturesDir, appDisplayName)
+                : StudioDriveHost.simEngine(this, fixturesDir, appDisplayName);
         return engine;
     }
 

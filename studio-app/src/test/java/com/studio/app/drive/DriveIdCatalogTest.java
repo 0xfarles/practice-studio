@@ -89,6 +89,26 @@ class DriveIdCatalogTest {
         }
     }
 
+    @Test
+    void grooveLabExposesExactlyTheCatalogedIdsWithoutUpstreamInternals() throws Exception {
+        Path simRoot = tempDir.resolve("groove-catalog");
+        try (DriveSimFixture sim = DriveSimFixture.assemble(simRoot, false, true, false)) {
+            List<UiNode> nodes = new ArrayList<>();
+            SwingUtilities.invokeAndWait(() -> nodes.addAll(
+                    new UiDriver(List.of(sim.runtime().grooveLabTab()), target -> null).tree("groove")));
+            Set<String> expected = new TreeSet<>(List.of(
+                    "groove.transport.play", "groove.transport.restart", "groove.transport.stop",
+                    "groove.monitor.mute", "groove.status", "groove.route"));
+            Set<String> found = new TreeSet<>();
+            for (UiNode node : nodes) {
+                assertTrue(DriveIds.isValidId(node.id()), node.id());
+                assertEquals(1, node.matches(), node.id() + " must be unique");
+                found.add(node.id());
+            }
+            assertEquals(expected, found);
+        }
+    }
+
     /** Arm buttons, device choosers and dialog openers must never be tagged. */
     private static void collectSensitiveWithId(Component c, List<String> out) {
         String id = DriveIds.idOf(c);

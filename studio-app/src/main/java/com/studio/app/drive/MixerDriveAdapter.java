@@ -38,16 +38,26 @@ public class MixerDriveAdapter implements DriveAdapter {
     private final StudioMixerTabPanel panel;
     private final MixEngine observedEngine;
     private final AudioProbe probe;
+    private final boolean observeOnly;
 
     private long origin;
     private final Set<BusId> loaded = java.util.EnumSet.noneOf(BusId.class);
 
     MixerDriveAdapter(StudioMixerTabPanel panel) {
+        this(panel, false);
+    }
+
+    static MixerDriveAdapter observeOnly(StudioMixerTabPanel panel) {
+        return new MixerDriveAdapter(panel, true);
+    }
+
+    private MixerDriveAdapter(StudioMixerTabPanel panel, boolean observeOnly) {
         this.panel = panel;
         this.observedEngine = panel.engine();
+        this.observeOnly = observeOnly;
         requireOffline();
         panel.enableManualHoldDelivery();
-        this.probe = new OfflineProbe();
+        this.probe = observeOnly ? null : new OfflineProbe();
     }
 
     private void requireOffline() {
@@ -58,6 +68,15 @@ public class MixerDriveAdapter implements DriveAdapter {
 
     @Override
     public void resetFixture() {
+        if (observeOnly) {
+            loaded.clear();
+            for (BusId bus : BusId.values()) {
+                panel.clearBusSource(bus);
+                observedEngine.stop(bus, true);
+            }
+            panel.refreshTelemetryUi();
+            return;
+        }
         requireOffline();
         if (panel.isGiveMeSpaceHeld()) {
             throw new DriveException(DriveError.NOT_PERMITTED, "Release physical input before loading a fixture");
@@ -101,6 +120,9 @@ public class MixerDriveAdapter implements DriveAdapter {
 
     @Override
     public void validateFixture() {
+        if (observeOnly) {
+            return;
+        }
         requireOffline();
         var t = observedEngine.latestTelemetry();
         if (t.masterMuted() || t.monitorMasterMuted() || t.masterTrimDb() != 0 || t.monitorMasterTrimDb() != -6
